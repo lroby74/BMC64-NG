@@ -427,6 +427,43 @@ bool BuildHvs5Dlist(const Hvs5Plane *planes, uint32_t plane_count,
   return true;
 }
 
+
+
+bool BuildHvs5DlistDa(const Hvs5Plane *planes, uint32_t plane_count,
+                      uint32_t primo_piano,
+                      uint32_t display_width, uint32_t display_height,
+                      uint32_t *words, uint32_t capacity,
+                      uint32_t *word_count,
+                      Hvs5FilterKernelUsage *required_kernels) {
+  if (word_count != nullptr) {
+    *word_count = 0U;
+  }
+  if (required_kernels != nullptr) {
+    memset(required_kernels, 0, sizeof *required_kernels);
+  }
+  if (planes == nullptr || plane_count == 0U ||
+      plane_count > kHvs5MaximumPlanes || primo_piano > 8U ||
+      words == nullptr || word_count == nullptr ||
+      required_kernels == nullptr ||
+      capacity == 0U || capacity > kHvs5MaximumArmDlistWords) {
+    return false;
+  }
+
+  uint32_t count = 0U;
+  for (uint32_t i = 0U; i < plane_count; ++i) {
+    if (!AppendPlane(planes[i], primo_piano + i, display_width,
+                     display_height, words, capacity, &count,
+                     required_kernels)) {
+      return false;
+    }
+  }
+  if (!AppendWord(kHvsCtl0End, words, capacity, &count)) {
+    return false;
+  }
+  *word_count = count;
+  return true;
+}
+
 void BuildHvs5NearestKernel(uint32_t words[kHvs5FilterKernelWords]) {
   if (words == nullptr) {
     return;

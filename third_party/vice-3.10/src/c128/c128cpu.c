@@ -81,11 +81,29 @@ CLOCK c128cpu_memory_refresh_clk;
 
 #define DMA_FUNC z80_mainloop(CPU_INT_STATUS, ALARM_CONTEXT)
 
-#define DMA_ON_RESET                   \
-    EXPORT_REGISTERS();                \
-    DMA_FUNC;                          \
-    interrupt_ack_dma(CPU_INT_STATUS); \
-    IMPORT_REGISTERS();
+
+
+
+
+
+
+#include "scpucart.h"
+#define DMA_ON_RESET                       \
+    if (scpucart_active) {                 \
+        mmu_scpucart_go64();               \
+        scpucart_run_on_reset();           \
+    }                                      \
+    if (!scpucart_active) {                \
+        EXPORT_REGISTERS();                \
+        DMA_FUNC;                          \
+        interrupt_ack_dma(CPU_INT_STATUS); \
+        IMPORT_REGISTERS();                \
+    }
+#define MAINCPU_RESYNC_LIMITS_EXTRA       \
+    if (scpucart_running) {               \
+        scpucart_maincpu_resync_limits(); \
+        return;                           \
+    }
 
 inline static void c128cpu_clock_add(CLOCK *clock, int amount)
 {

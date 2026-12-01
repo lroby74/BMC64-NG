@@ -148,6 +148,7 @@
 #include "vice-event.h"
 #include "vicii.h"
 #include "vicii-mem.h"
+#include "scpucart.h"
 #include "video.h"
 #include "video-sound.h"
 #include "vizawrite64_dongle.h"
@@ -696,6 +697,11 @@ int machine_resources_init(void)
         init_resource_fail("c64");
         return -1;
     }
+
+    if (scpucart_resources_init() < 0) {
+        init_resource_fail("scpucart");
+        return -1;
+    }
     if (export_resources_init() < 0) {
         init_resource_fail("c64export");
         return -1;
@@ -836,6 +842,7 @@ void machine_resources_shutdown(void)
 {
     serial_shutdown();
     c64_resources_shutdown();
+    scpucart_resources_shutdown();
     plus60k_resources_shutdown();
     plus256k_resources_shutdown();
     c64_256k_resources_shutdown();
@@ -868,6 +875,10 @@ int machine_cmdline_options_init(void)
     }
     if (c64_cmdline_options_init() < 0) {
         init_cmdline_options_fail("c64");
+        return -1;
+    }
+    if (scpucart_cmdline_options_init() < 0) {
+        init_cmdline_options_fail("scpucart");
         return -1;
     }
     if (memory_hacks_cmdline_options_init() < 0) {
@@ -1167,6 +1178,9 @@ int machine_specific_init(void)
 
     cartridge_init();
 
+
+    scpucart_init();
+
     machine_drive_stub();
 
     DBG(("machine_specific_init (done)"));
@@ -1211,6 +1225,9 @@ void machine_specific_reset(void)
     plus256k_reset();
     c64_256k_reset();
 
+
+    scpucart_reset();
+
     sampler_reset();
 
 #ifdef RASPI_COMPILE
@@ -1229,6 +1246,8 @@ void machine_specific_reset(void)
 
 void machine_specific_powerup(void)
 {
+
+    scpucart_powerup();
     vicii_reset_registers();
     cartridge_powerup();
     userport_powerup();
@@ -1255,6 +1274,7 @@ void machine_specific_shutdown(void)
     c64_256k_shutdown();
 
     cartridge_shutdown();
+    scpucart_shutdown();
 
 #ifdef HAVE_MOUSE
     mouse_shutdown();
@@ -1481,6 +1501,13 @@ static int check_cart_range(unsigned int addr)
 /* returns TRUE if in RAM */
 int machine_addr_in_ram(unsigned int addr)
 {
+
+    if (scpucart_active) {
+        if (addr < 0x100) {
+            return 0;
+        }
+        return ((addr < 0xe000 && !(addr >= 0xa000 && addr < 0xc000)) && check_cart_range(addr));
+    }
     return (
         (addr < 0xe000
             && !(addr >= 0xa000 && addr < 0xc000)

@@ -104,9 +104,18 @@ static sound_chip_t sidcart_sound_chip = {
 
 static uint16_t sidcart_sound_chip_offset = 0;
 
+#ifdef RASPI_COMPILE
+extern uint16_t sid_suono_offset;
+#endif
+
 void sidcart_sound_chip_init(void)
 {
     sidcart_sound_chip_offset = sound_chip_register(&sidcart_sound_chip);
+#ifdef RASPI_COMPILE
+
+
+    sid_suono_offset = sidcart_sound_chip_offset;
+#endif
 }
 
 /* ---------------------------------------------------------------------*/

@@ -4,6 +4,11 @@
 
 MACHINE_CLASS = RASPI_C64
 
+
+
+
+LDFLAGS += --wrap=dma_maincpu_steal_cycles
+
 VICE = third_party/vice-3.10/src
 
 ifeq ($(BOARD),pi0)

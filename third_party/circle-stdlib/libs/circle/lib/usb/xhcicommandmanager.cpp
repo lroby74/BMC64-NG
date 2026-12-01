@@ -25,6 +25,28 @@
 
 static const char From[] = "xhcicmd";
 
+
+
+static volatile int s_nCommandOwner = 0;
+
+static int CommandThisCore (void)
+{
+#if defined (__aarch64__)
+	unsigned long nMPIDR;
+	asm volatile ("mrs %0, mpidr_el1" : "=r" (nMPIDR));
+
+	return (int) (nMPIDR & 0xFFFF) + 1;
+#elif defined (__arm__)
+	unsigned long nMPIDR;
+	asm volatile ("mrc p15, 0, %0, c0, c0, 5" : "=r" (nMPIDR));
+
+	return (int) (nMPIDR & 0xFFFF) + 1;
+#else
+
+	return 1;
+#endif
+}
+
 CXHCICommandManager::CXHCICommandManager (CXHCIDevice *pXHCIDevice)
 :	m_pXHCIDevice (pXHCIDevice),
 	m_pMMIO (pXHCIDevice->GetMMIOSpace ()),
@@ -205,6 +227,36 @@ int CXHCICommandManager::DoCommand (u32 nControl, u32 nParameter1, u32 nParamete
 				>> XHCI_TRB_CONTROL_TRB_TYPE__SHIFT,
 				nControl);
 #endif
+
+
+
+
+
+
+	const int nMyCore = CommandThisCore ();
+	const unsigned nLockStart = CTimer::Get ()->GetTicks ();
+	for (;;)
+	{
+		const int nOwner = __sync_val_compare_and_swap (&s_nCommandOwner, 0, nMyCore);
+		if (nOwner == 0)
+		{
+			break;
+		}
+
+		if (   nOwner == nMyCore
+		    || CTimer::Get ()->GetTicks () - nLockStart >= 10*HZ)
+		{
+			return XHCI_PRIV_COMPLETION_CODE_TIMEOUT;
+		}
+	}
+
+	struct CCommandOwnerGuard
+	{
+		~CCommandOwnerGuard (void)
+		{
+			__sync_lock_release (&s_nCommandOwner);
+		}
+	} CommandOwnerGuard;
 
 	assert (m_bCommandCompleted);
 

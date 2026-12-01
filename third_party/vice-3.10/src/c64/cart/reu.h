@@ -48,6 +48,8 @@ void reu_ba_register(reu_ba_check_callback_t *ba_check,
                      reu_ba_steal_callback_t *ba_steal,
                      int *ba_var, int ba_mask);
 
+
+void reu_ba_sospendi(int sospeso);
 void reu_reset(void);
 int reu_dma(int immed);
 void reu_dma_start(void);

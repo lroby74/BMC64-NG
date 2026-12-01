@@ -1,0 +1,157 @@
+# BMC64 NG - tastiera C128 con controller Tynemouth USB - macchina C128
+# Copiare come /C128/rpi_pos.vkm e scegliere Keyboard Mapping = Positional
+#
+# La scheda Tynemouth manda i simboli come una tastiera PC inglese (UK):
+#   +  = Shift+=      -  = -         =  = =
+#   *  = Shift+8      ^  = Shift+6   sterlina = Shift+3
+#   :  = Shift+;      ;  = ;         @  = Shift+'
+# Per distinguere "8" da "*" ecc. si usano due righe per lo stesso tasto:
+#   flag 32 = riga usata quando lo SHIFT NON e' premuto
+#   flag 16 = riga usata quando lo SHIFT e' premuto (lo shift non arriva al C128)
+#   flag 1  = riga usata con SHIFT, che arriva al C128 come shift
+# La riga con 32 deve stare SOPRA quella con 16 o 1.
+
+!CLEAR
+!LSHIFT 1 7
+!RSHIFT 6 4
+!VSHIFT RSHIFT
+
+Super_L        7 5 8    /* C= */
+Tab            7 2 8    /* TAB = secondo CTRL: TAB + numeri = colori. Sta PRIMA di Control_L: in BMC64-NG 1.6 cosi' TAB + Fx fa le scorciatoie "CTRL + Fx" */
+Control_L      7 2 8    /* CTRL */
+Alt_L          7 7 8    /* RUN STOP */
+End           -3 0 32768 /* RESTORE: 32768 = tasto normale, non a scatto */
+F1             0 4 8    /* F1 F2 */
+F3             0 5 8    /* F3 F4 */
+F5             0 6 8    /* F5 F6 */
+F7             0 3 8    /* F7 F8 */
+# SHIFT + f1/f3/f5/f7: la scheda manda F2/F4/F6/F8 invece di Shift+F1...
+F4             0 5 1    /* f4 = SHIFT + f3 */
+F6             0 6 1    /* f6 = SHIFT + f5 */
+F8             0 3 1    /* f8 = SHIFT + f7 */
+
+# ESC fa da secondo RUN/STOP: ESC + RESTORE = RUN/STOP + RESTORE
+# (il RUN/STOP vero arriva come Alt e con Alt premuto la scheda non manda RESTORE)
+# Attenzione: il tasto freccia sinistra manda lo stesso codice di ESC,
+# quindi anche lui fa RUN/STOP.
+Escape         7 7 8    /* ESC -> RUN/STOP */
+BackQuote      7 1 32   /* freccia sinistra (se la scheda la manda come ` ) */
+BackQuote      6 6 1    /* pi greco */
+
+# --- riga dei numeri ------------------------------------------------------
+1              7 0 8    /* 1 !  */
+2              7 3 8    /* 2 "  (Shift+2 sulla tastiera UK = ") */
+3              1 0 32   /* 3    */
+3              6 0 16   /* sterlina (la scheda manda Shift+3) */
+4              1 3 8    /* 4 $  */
+5              2 0 8    /* 5 %  */
+6              2 3 32   /* 6    */
+6              6 6 16   /* freccia su (la scheda manda Shift+6) */
+7              3 0 32   /* 7    */
+7              2 3 1    /* &    (SHIFT+6 del C128 arriva come Shift+7) */
+8              3 3 32   /* 8    */
+8              6 1 16   /* *    (la scheda manda Shift+8) */
+9              4 0 32   /* 9    */
+9              3 3 1    /* (    (SHIFT+8 del C128 arriva come Shift+9) */
+0              4 3 32   /* 0    */
+0              4 0 1    /* )    (SHIFT+9 del C128 arriva come Shift+0) */
+Dash           5 3 8    /* -    */
+Equals         6 5 32   /* =    */
+Equals         5 0 16   /* +    (la scheda manda Shift+=) */
+BackSlash      1 0 1    /* # (vecchia ipotesi, innocua) */
+Pound          1 0 1    /* # = SHIFT + 3: la scheda manda il tasto # UK (0x32, Pound) senza SHIFT */
+Home           6 3 8    /* CLR HOME */
+BackSpace      0 0 8    /* INST DEL */
+
+# --- lettere e punteggiatura -------------------------------------------------
+q              7 6 8
+w              1 1 8
+e              1 6 8
+r              2 1 8
+t              2 6 8
+y              3 1 8
+u              3 6 8
+i              4 1 8
+o              4 6 8
+p              5 1 8
+SingleQuote    3 0 33   /* '    (SHIFT+7 del C128 arriva come ' ) */
+SingleQuote    5 6 16   /* @    (la scheda manda Shift+') */
+LeftBracket    5 5 1    /* [    (SHIFT+: del C128) */
+RightBracket   6 2 1    /* ]    (SHIFT+; del C128) */
+
+a              1 2 8
+s              1 5 8
+d              2 2 8
+f              2 5 8
+g              3 2 8
+h              3 5 8
+j              4 2 8
+k              4 5 8
+l              5 2 8
+SemiColon      6 2 32   /* ;    */
+SemiColon      5 5 16   /* :    (la scheda manda Shift+;) */
+Return         0 1 8
+
+Shift_L        1 7 2    /* SHIFT sinistro e SHIFT LOCK */
+z              1 4 8
+x              2 7 8
+c              2 4 8
+v              3 7 8
+b              3 4 8
+n              4 7 8
+m              4 4 8
+Comma          5 7 8    /* , <  */
+Period         5 4 8    /* . >  */
+Slash          6 7 8    /* / ?  */
+Shift_R        6 4 4    /* SHIFT destro */
+Space          7 4 8
+
+# --- cursori: i CRSR e le frecce in alto mandano gli stessi codici ----------
+Down           0 7 8
+Up             0 7 1
+Right          0 2 8
+Left           0 2 1
+
+# --- tasti extra del C128 ---------------------------------------------------------
+# SHIFT + f1 e LINE FEED mandano lo stesso F2 (senza Shift): vince f2.
+# Per riavere LINE FEED al posto di f2:  F2 9 3 8
+F2             0 4 1    /* f2 = SHIFT + f1 */
+CapsLock      -4 1 32768 /* CAPS LOCK (ASCII/DIN): la scheda lo tiene premuto finche' e' abbassato */
+ScrollLock    10 7 8    /* NO SCROLL (funzione originale) */
+
+# --- tastierino del C128 ------------------------------------------------------------
+KP_0          10 1 8
+KP_1           8 7 8
+KP_2           8 4 32
+KP_2           5 6 1    /* grafico di @ (SHIFT + @) = SHIFT + 2 del tastierino */
+KP_3           9 7 32
+KP_3           6 0 1    /* grafico di sterlina (SHIFT + sterlina) = SHIFT + 3 del tastierino */
+KP_4           8 5 32   /* 4 del tastierino */
+KP_4           7 1 16   /* freccia sinistra = SHIFT + 4 del tastierino (la scheda manda Escape sia per ESC sia per la freccia) */
+KP_5           8 2 8
+KP_6           9 5 32
+KP_6           6 6 1    /* pi greco (SHIFT + freccia su) = SHIFT + 6 del tastierino */
+KP_7           8 6 32
+KP_7           6 3 1    /* CLR = SHIFT + 7 del tastierino (sul PC il 7 del tastierino e' HOME) */
+KP_8           8 1 32
+KP_8           6 1 1    /* grafico di * (SHIFT + *) = SHIFT + 8 del tastierino */
+KP_9           9 6 8
+KP_Enter       9 4 32   /* ENTER del tastierino */
+KP_Enter       1 0 1    /* #  = SHIFT + ENTER del tastierino (SHIFT+3 normale non arriva) */
+KP_Decimal    10 2 8
+KP_Add         9 1 32
+KP_Add         5 0 1    /* grafico di + (SHIFT + +) = SHIFT + + del tastierino */
+KP_Subtract    9 2 8
+KP_Divide      5 6 1
+KP_Multiply    6 1 1
+PageDown       5 0 1
+NonUSBackSlash 6 0 1
+
+
+
+# Note:
+# - Con lo SHIFT, i tasti + - sterlina * freccia-su : non danno piu' il loro
+#   carattere grafico: la scheda manda gia' lo Shift per il simbolo base e
+#   BMC64 non puo' distinguere le due cose. Con C= invece i grafici funzionano.
+# - ESC e freccia sinistra mandano lo stesso codice (Escape). Per riavere la
+#   freccia sinistra:  Escape 7 1 8   (per il vero ESC del C128: Escape 9 0 8)

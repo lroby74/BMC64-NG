@@ -50,3 +50,8 @@ boot_delay=0
 # IMPORTANT: A kernel= parameter will appear here after
 # a machine switch to a kernel other than C64.
 
+[pi3]
+temp_soft_limit=75
+initial_turbo=60
+include config-pi3.txt
+[all]

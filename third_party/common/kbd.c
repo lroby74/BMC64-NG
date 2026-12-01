@@ -543,6 +543,13 @@ static int comando_nastro(long key) {
   case KEYCODE_a:
     emu_quick_func_interrupt(BTN_ASSIGN_AUTOSTART_2);
     return 1;
+  case KEYCODE_f:
+
+
+
+
+    emu_quick_func_interrupt(BTN_ASSIGN_PREFERITI);
+    return 1;
   case KEYCODE_o:
 
 
@@ -1204,6 +1211,54 @@ static int super_da_solo(long key, int giu) {
   return 1;
 }
 
+
+
+
+#define KBD_ALLA_MACCHINA 24
+static volatile unsigned kbd_macchina_n = 0;
+static unsigned kbd_macchina_ms[KBD_ALLA_MACCHINA];
+static long kbd_macchina_tasto[KBD_ALLA_MACCHINA];
+static unsigned char kbd_macchina_giu[KBD_ALLA_MACCHINA];
+
+static void kbd_alla_macchina(long key, int giu) {
+  unsigned r = kbd_macchina_n % KBD_ALLA_MACCHINA;
+  kbd_macchina_ms[r] = (unsigned)(circle_get_ticks() / 1000u);
+  kbd_macchina_tasto[r] = key;
+  kbd_macchina_giu[r] = (unsigned char)(giu != 0);
+  kbd_macchina_n++;
+}
+
+void kbd_diag_alla_macchina(char *buf, unsigned n);
+void kbd_diag_alla_macchina(char *buf, unsigned n) {
+  unsigned tot = kbd_macchina_n;
+  unsigned quanti = tot < KBD_ALLA_MACCHINA ? tot : KBD_ALLA_MACCHINA;
+  unsigned usato = 0;
+  unsigned j;
+  int k;
+  if (buf == NULL || n < 2) {
+    return;
+  }
+  buf[0] = '\0';
+  k = snprintf(buf, n, "%u in tutto, gli ultimi %u (secondi, + giu' - su, il tasto; C= dei tasti rapidi 0x%lx):",
+               tot, quanti, (unsigned long)commodore_key_sym);
+  usato = k < 0 ? 0 : ((unsigned)k >= n ? n - 1 : (unsigned)k);
+  for (j = tot - quanti; j < tot && usato + 40 < n; j++) {
+    unsigned r = j % KBD_ALLA_MACCHINA;
+    k = snprintf(buf + usato, n - usato, "%s %u.%03u %c%lx",
+                 (j - (tot - quanti)) % 8 == 0 ? "\n     " : "", kbd_macchina_ms[r] / 1000u,
+                 kbd_macchina_ms[r] % 1000u, kbd_macchina_giu[r] ? '+' : '-',
+                 (unsigned long)kbd_macchina_tasto[r]);
+    if (k < 0) {
+      break;
+    }
+    usato += (unsigned)k;
+    if (usato >= n) {
+      usato = n - 1;
+      break;
+    }
+  }
+}
+
 void emu_key_pressed(long key) {
   kbd_tasti_arrivati++;
   kbd_ultimo_tasto = key;
@@ -1483,6 +1538,7 @@ void emu_key_pressed(long key) {
     c128_finto_dato[key] = KEYCODE_C128_CAPS;
     emux_key_interrupt(KEYCODE_C128_CAPS, 1);
   } else {
+    kbd_alla_macchina(key, 1);
     emux_key_interrupt(key, 1 /* down */);
   }
 }
@@ -1616,6 +1672,7 @@ void emu_key_released(long key) {
   if (ui_enabled) {
     emu_ui_key_interrupt(key, 0 /* up */);
   } else if (!solo_gs()) {
+    kbd_alla_macchina(key, 0);
     emux_key_interrupt(key, 0 /* up */);
   }
 

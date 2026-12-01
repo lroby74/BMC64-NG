@@ -313,6 +313,72 @@ bool g_native_mode_configured = false;
 bool g_native_mode_active = false;
 bool g_native_mode_failed = false;
 
+
+
+
+
+
+
+
+
+
+
+
+struct SecondaPorta {
+  bool catturata;
+  const HdmiPortRegisters *port;
+  int32_t pixel_valve;
+  int32_t channel;
+  DisplayPipelineSnapshot pipeline;
+  uint32_t packet_ram[kHdmiPacketRamWords];
+  bool packet_ram_saved;
+  uint32_t channel_control;
+  uint32_t channel_background;
+  uint32_t dlist_pointer;
+  uint32_t dlist_word_count;
+};
+SecondaPorta g_p2 = {};
+bool g_p2_attiva = false;
+uint32_t g_p2_w = 0U;
+uint32_t g_p2_h = 0U;
+uint32_t g_p2_canale = 0U;
+uint32_t g_p2_lista = 0U;
+uint32_t g_p2_riprese = 0U;
+uint32_t g_p2_presentazioni = 0U;
+bool g_p2_dopo_detto = false;
+const uint32_t kP2Slots[2] = {3200U, 3264U};
+const uint32_t kP2PrimoPiano = 4U;
+const uint32_t kHvsBackgroundFill = 1U << 24U;
+
+void P2Scambia() {
+  const HdmiPortRegisters *port = g_port;
+  g_port = g_p2.port;
+  g_p2.port = port;
+  const int32_t pixel_valve = g_probe_info.selected_pixel_valve;
+  g_probe_info.selected_pixel_valve = g_p2.pixel_valve;
+  g_p2.pixel_valve = pixel_valve;
+  const int32_t channel = g_probe_info.selected_channel;
+  g_probe_info.selected_channel = g_p2.channel;
+  g_p2.channel = channel;
+  const DisplayPipelineSnapshot pipeline = g_firmware_pipeline;
+  g_firmware_pipeline = g_p2.pipeline;
+  g_p2.pipeline = pipeline;
+  for (uint32_t i = 0U; i < kHdmiPacketRamWords; ++i) {
+    const uint32_t word = g_firmware_packet_ram[i];
+    g_firmware_packet_ram[i] = g_p2.packet_ram[i];
+    g_p2.packet_ram[i] = word;
+  }
+  const bool saved = g_firmware_packet_ram_saved;
+  g_firmware_packet_ram_saved = g_p2.packet_ram_saved;
+  g_p2.packet_ram_saved = saved;
+}
+
+struct P2Scambio {
+  P2Scambio() { P2Scambia(); }
+  ~P2Scambio() { P2Scambia(); }
+};
+
+
 struct DlistTemplate {
   bool valid;
   uint32_t plane_count;
@@ -497,12 +563,27 @@ bool SetFirmwareClockRate(uint32_t clock_id, uint32_t rate_hz) {
       rate.nRate != 0U;
 }
 
+
+
+
+bool P2ClockCondiviso(uint32_t clock_id, uint32_t rate_hz) {
+  uint32_t adesso = 0U;
+  if (g_p2.catturata && GetFirmwareClockRate(clock_id, &adesso) &&
+      adesso >= rate_hz) {
+    printf("boot: pi4kms clock %u resta a %u (ne servono %u, la seconda HDMI "
+           "e' accesa)\r\n", static_cast<unsigned>(clock_id),
+           static_cast<unsigned>(adesso), static_cast<unsigned>(rate_hz));
+    return true;
+  }
+  return SetFirmwareClockRate(clock_id, rate_hz);
+}
+
 bool ProgramNativeModeClocks(const ModeRegisterPlan &plan) {
   const bool pixel = SetFirmwareClockRate(
       kFirmwareClockPixel, plan.mode.pixel_clock);
-  const bool m2mc = SetFirmwareClockRate(
+  const bool m2mc = P2ClockCondiviso(
       kFirmwareClockM2mc, plan.hsm_clock);
-  const bool pixel_bvb = SetFirmwareClockRate(
+  const bool pixel_bvb = P2ClockCondiviso(
       kFirmwareClockPixelBvb, plan.pixel_bvb_clock);
   printf("boot: pi4kms native clocks pixel=%u/%u m2mc=%u/%u "
          "pixel_bvb=%u/%u status=%s\r\n",
@@ -1057,9 +1138,12 @@ bool WaitForHdmiActive(bool active) {
            kHdmiSchedulerHdmiActive) != 0U) == active;
 }
 
+
+
 bool RestartDisplayPipeline(uint32_t control, uint32_t background,
                             const char *owner,
-                            const ModeRegisterPlan *native_plan) {
+                            const ModeRegisterPlan *native_plan,
+                            bool seconda = false) {
   if (!g_firmware_pipeline.valid) {
     return false;
   }
@@ -1125,7 +1209,9 @@ bool RestartDisplayPipeline(uint32_t control, uint32_t background,
               kPixelValveFifoClear);
   DataSyncBarrier();
 
-  write32(kHvsBase + kHvsControl, g_firmware_pipeline.hvs_control);
+  if (!seconda) {
+    write32(kHvsBase + kHvsControl, g_firmware_pipeline.hvs_control);
+  }
 
   ResetHdmiCoreForTakeover();
 
@@ -1423,6 +1509,167 @@ void LogDisplayOwnershipState(const char *phase) {
   LogFirmwareClockRate(phase, "pixel-bvb", kFirmwareClockPixelBvb);
   LogFirmwareClockRate(phase, "display", kFirmwareClockDisplay);
 }
+
+
+
+
+void P2Cattura() {
+  g_p2.catturata = false;
+  if (g_requested_composite) {
+    return;
+  }
+  const int32_t pv1 = g_probe_info.selected_pixel_valve;
+  if (pv1 != 2 && pv1 != 4) {
+    return;
+  }
+  const int32_t pv2 = pv1 == 2 ? 4 : 2;
+  const uintptr base2 = pv2 == 2 ? kPixelValve2Base : kPixelValve4Base;
+  const uint32_t pv_control = ReadRegister(base2, kPixelValveControl);
+  const uint32_t pv_vertical = ReadRegister(base2, kPixelValveVerticalControl);
+  const uint32_t mux = ReadRegister(
+      kHvsBase, pv2 == 2 ? kHvsOutput4Mux : kHvsOutput5Mux);
+  const uint32_t ch2 = (mux >> 30U) & 3U;
+  const char *perche = nullptr;
+  uint32_t control = 0U;
+  uint32_t background = 0U;
+  uint32_t active = 0U;
+  uint32_t pending = 0U;
+  if ((pv_control & kPixelValveEnable) == 0U ||
+      (pv_vertical & kPixelValveVideoEnable) == 0U) {
+    perche = "spenta";
+  } else if (ch2 >= kHvsChannelCount ||
+             static_cast<int32_t>(ch2) == g_probe_info.selected_channel) {
+    perche = "canale";
+  } else {
+    control = ReadRegister(kHvsBase,
+                           kHvsChannelControl0 + ch2 * kHvsChannelStride);
+    background = ReadRegister(kHvsBase,
+                              kHvsChannelBackground0 + ch2 * kHvsChannelStride);
+    active = ReadRegister(kHvsBase, kHvsActiveDlist0 + ch2 * sizeof(uint32_t));
+    pending = ReadRegister(kHvsBase,
+                           kHvsPendingDlist0 + ch2 * sizeof(uint32_t));
+    if ((control & kHvs5ChannelEnable) == 0U) {
+      perche = "canale-spento";
+    } else if (active >= kHvs5DlistWordCapacity) {
+      perche = "lista";
+    }
+  }
+  if (perche != nullptr) {
+    printf("boot: pi4kms seconda hdmi: niente foto (%s) pv%d control=0x%08x "
+           "vertical=0x%08x mux=0x%08x canale=%u\r\n", perche,
+           static_cast<int>(pv2), static_cast<unsigned>(pv_control),
+           static_cast<unsigned>(pv_vertical), static_cast<unsigned>(mux),
+           static_cast<unsigned>(ch2));
+    return;
+  }
+  uint32_t words[kProbeDlistWordCapacity] = {};
+  uint32_t captured = 0U;
+  for (; captured < kProbeDlistWordCapacity &&
+         active + captured < kHvs5DlistWordCapacity; ++captured) {
+    words[captured] = ReadRegister(
+        kHvsBase, kHvs5DlistStart + (active + captured) * sizeof(uint32_t));
+  }
+  Hvs5DlistInfo info = {};
+  const bool lista = InspectHvs5Dlist(words, captured, &info) &&
+                     info.end_found;
+  g_p2.port = &kHdmiPorts[pv2 == 4 ? 1 : 0];
+  g_p2.pixel_valve = pv2;
+  g_p2.channel = static_cast<int32_t>(ch2);
+  bool foto = false;
+  {
+    P2Scambio scambio;
+    foto = CaptureDisplayPipeline(&g_firmware_pipeline);
+    if (foto) {
+      CaptureFirmwarePacketRam();
+    }
+  }
+  g_p2.channel_control = control;
+  g_p2.channel_background = background;
+  g_p2.dlist_pointer = active;
+  g_p2.dlist_word_count = lista ? info.used_words : kProbeDlistWordCapacity;
+  g_p2.catturata = foto && g_p2.pipeline.valid && g_p2.packet_ram_saved;
+  printf("boot: pi4kms seconda hdmi: foto %s pv%d canale %u %ux%u "
+         "control=0x%08x background=0x%08x lista=%u parole=%u pending=%u\r\n",
+         g_p2.catturata ? "presa" : "NON presa", static_cast<int>(pv2),
+         static_cast<unsigned>(ch2),
+         static_cast<unsigned>((control >> kHvs5ChannelWidthShift) &
+                               kHvs5ChannelDimensionMask),
+         static_cast<unsigned>(control & kHvs5ChannelDimensionMask),
+         static_cast<unsigned>(control), static_cast<unsigned>(background),
+         static_cast<unsigned>(active),
+         static_cast<unsigned>(g_p2.dlist_word_count),
+         static_cast<unsigned>(pending));
+}
+
+
+void P2DopoIlPassaggio() {
+  if (!g_p2.catturata || g_p2_dopo_detto) {
+    return;
+  }
+  g_p2_dopo_detto = true;
+  const uint32_t ch2 = static_cast<uint32_t>(g_p2.channel);
+  const uintptr base2 =
+      g_p2.pixel_valve == 2 ? kPixelValve2Base : kPixelValve4Base;
+  printf("boot: pi4kms seconda hdmi dopo il passaggio: pv control=0x%08x "
+         "vertical=0x%08x canale control=0x%08x status=0x%08x active=%u "
+         "pending=%u sched=0x%08x hd_vid=0x%08x\r\n",
+         static_cast<unsigned>(ReadRegister(base2, kPixelValveControl)),
+         static_cast<unsigned>(ReadRegister(base2,
+                                            kPixelValveVerticalControl)),
+         static_cast<unsigned>(ReadRegister(
+             kHvsBase, kHvsChannelControl0 + ch2 * kHvsChannelStride)),
+         static_cast<unsigned>(ReadRegister(
+             kHvsBase, kHvsChannelStatus0 + ch2 * kHvsChannelStride)),
+         static_cast<unsigned>(ReadRegister(
+             kHvsBase, kHvsActiveDlist0 + ch2 * sizeof(uint32_t))),
+         static_cast<unsigned>(ReadRegister(
+             kHvsBase, kHvsPendingDlist0 + ch2 * sizeof(uint32_t))),
+         static_cast<unsigned>(ReadRegister(g_p2.port->core,
+                                            kHdmiSchedulerControl)),
+         static_cast<unsigned>(ReadRegister(ARM_HD_BASE,
+                                            g_p2.port->hd_video_control)));
+}
+
+
+bool P2CanaleVivo(uint32_t canale, uint32_t *periodo_us) {
+  const uintptr r = kHvsBase + kHvsChannelStatus0 + canale * kHvsChannelStride;
+  bool fuori = false;
+  uint64_t prima_entrata = 0U;
+  const uint64_t inizio = CTimer::GetClockTicks64();
+  while (CTimer::GetClockTicks64() - inizio < 150000U) {
+    if ((read32(r) >> 30U) != 3U) {
+      fuori = true;
+    } else if (fuori) {
+      const uint64_t adesso = CTimer::GetClockTicks64();
+      if (prima_entrata != 0U) {
+        *periodo_us = static_cast<uint32_t>(adesso - prima_entrata);
+        return true;
+      }
+      prima_entrata = adesso;
+      fuori = false;
+    }
+    CTimer::SimpleusDelay(10U);
+  }
+  return false;
+}
+
+void P2ScriviInAttesa(uint32_t canale, uint32_t pointer) {
+  DataSyncBarrier();
+  write32(kHvsBase + kHvsPendingDlist0 + canale * sizeof(uint32_t), pointer);
+  DataSyncBarrier();
+}
+
+bool P2AttendiAttiva(uint32_t canale, uint32_t pointer, uint32_t timeout_us) {
+  const uintptr r = kHvsBase + kHvsActiveDlist0 + canale * sizeof(uint32_t);
+  const uint64_t inizio = CTimer::GetClockTicks64();
+  do {
+    if (read32(r) == pointer) {
+      return true;
+    }
+  } while (CTimer::GetClockTicks64() - inizio < timeout_us);
+  return read32(r) == pointer;
+}
+
 
 bool NotifyFirmwareDisplayDone() {
   TPropertyTagSimple tag = {};
@@ -2191,6 +2438,7 @@ bool PresentPlanes(const Plane *planes, uint32_t plane_count,
 
   if (!g_requested_composite &&
       !g_recovery_lifecycle.FirmwareDisplayClaimed()) {
+    P2Cattura();
     if (!NotifyFirmwareDisplayDone()) {
       g_takeover_failed = true;
       return false;
@@ -2378,6 +2626,7 @@ bool PresentPlanes(const Plane *planes, uint32_t plane_count,
            static_cast<unsigned>(slot),
            static_cast<unsigned>(firmware_dlist),
            static_cast<unsigned>(firmware_words));
+    P2DopoIlPassaggio();
   }
   if (g_present_sequence <= 3U) {
     printf("boot: pi4kms present sequence=%u slot=%u dlist=%u words=%u "
@@ -2938,5 +3187,243 @@ void Shutdown() {
   g_probe_snapshot = {};
   g_probe_info = {};
 }
+
+
+bool SecondaPortaPrendi(uint32_t *width, uint32_t *height) {
+  if (width == nullptr || height == nullptr) {
+    return false;
+  }
+  if (g_p2_attiva) {
+    *width = g_p2_w;
+    *height = g_p2_h;
+    return true;
+  }
+  const char *rifiuto = nullptr;
+  uint32_t canale = 0U;
+  uint32_t w = 0U;
+  uint32_t h = 0U;
+  uint32_t periodo = 0U;
+  bool viva = false;
+  bool modo_noto = false;
+  ModeRegisterPlan piano = {};
+  const char *nome = "?";
+  if (g_requested_composite) {
+    rifiuto = "composito";
+  } else if (!g_takeover_active || g_takeover_failed ||
+             !g_recovery_lifecycle.NativeScanoutCommitted()) {
+    rifiuto = "principale-non-presa";
+  } else if (!g_p2.catturata) {
+    rifiuto = "seconda-spenta-all-avvio";
+  } else {
+    canale = static_cast<uint32_t>(g_p2.channel);
+    w = (g_p2.channel_control >> kHvs5ChannelWidthShift) &
+        kHvs5ChannelDimensionMask;
+    h = g_p2.channel_control & kHvs5ChannelDimensionMask;
+    if ((g_p2.channel_background & kHvsBackgroundInterlace) != 0U) {
+      rifiuto = "interlacciato";
+    } else if (w < 320U || h < 200U || w > 4096U || h > 2400U) {
+      rifiuto = "misure";
+    }
+  }
+  if (rifiuto == nullptr) {
+    const uint32_t control = ReadRegister(
+        kHvsBase, kHvsChannelControl0 + canale * kHvsChannelStride);
+    viva = (control & kHvs5ChannelEnable) != 0U &&
+           P2CanaleVivo(canale, &periodo);
+
+    const ModeTimingSignature firma = {
+      g_p2.pipeline.hdmi_horizontal_a,
+      g_p2.pipeline.hdmi_horizontal_b,
+      g_p2.pipeline.hdmi_vertical_a0,
+      g_p2.pipeline.hdmi_vertical_b0,
+      g_p2.pipeline.pixel_valve_horizontal_a,
+      g_p2.pipeline.pixel_valve_horizontal_b,
+      g_p2.pipeline.pixel_valve_vertical_a,
+      g_p2.pipeline.pixel_valve_vertical_b
+    };
+    modo_noto = ResolveKnownModeTiming(firma, &piano, &nome);
+    if (!viva && !modo_noto) {
+      rifiuto = "ferma-e-modo-sconosciuto";
+    } else {
+
+      const uint32_t active = ReadRegister(
+          kHvsBase, kHvsActiveDlist0 + canale * sizeof(uint32_t));
+      const uint32_t pending = ReadRegister(
+          kHvsBase, kHvsPendingDlist0 + canale * sizeof(uint32_t));
+      const bool nostra = active == kP2Slots[0] || active == kP2Slots[1];
+      if (!nostra &&
+          (RangesOverlap(kP2Slots[0], 2U * kHvs5MaximumArmDlistWords,
+                         g_p2.dlist_pointer, g_p2.dlist_word_count) ||
+           RangesOverlap(kP2Slots[0], 2U * kHvs5MaximumArmDlistWords,
+                         active, kProbeDlistWordCapacity) ||
+           RangesOverlap(kP2Slots[0], 2U * kHvs5MaximumArmDlistWords,
+                         pending, 1U))) {
+        rifiuto = "posto-liste";
+      }
+    }
+  }
+  if (rifiuto != nullptr) {
+    printf("boot: pi4kms seconda hdmi allo scalatore: no (%s) canale=%u "
+           "%ux%u viva=%u modo=%s\r\n", rifiuto,
+           static_cast<unsigned>(canale), static_cast<unsigned>(w),
+           static_cast<unsigned>(h), viva ? 1U : 0U, modo_noto ? nome : "?");
+    return false;
+  }
+
+  if (modo_noto) {
+    (void)P2ClockCondiviso(kFirmwareClockM2mc, piano.hsm_clock);
+    (void)P2ClockCondiviso(kFirmwareClockPixelBvb, piano.pixel_bvb_clock);
+  }
+  const uint32_t nero = 1U << 31U;
+  if (!WriteAndVerifyDlist(kP2Slots[0], &nero, 1U, kVerifyCustom)) {
+    printf("boot: pi4kms seconda hdmi allo scalatore: no (lista-non-scritta)"
+           "\r\n");
+    return false;
+  }
+  const uint32_t background =
+      (g_p2.channel_background &
+       ~(kHvs5BackgroundBackToBack | kHvsBackgroundInterlace |
+         kHvsBackgroundGamma | 0x00ffffffU)) | kHvsBackgroundFill;
+  P2ScriviInAttesa(canale, kP2Slots[0]);
+  bool ok = true;
+  if (viva) {
+    write32(kHvsBase + kHvsChannelBackground0 + canale * kHvsChannelStride,
+            background);
+  } else {
+
+
+    const uint32_t controllo = g_p2.channel_control;
+    P2Scambio scambio;
+    ok = RestartDisplayPipeline(controllo, background, "seconda-hdmi",
+                                nullptr, true);
+  }
+  ok = ok && P2AttendiAttiva(canale, kP2Slots[0], 100000U);
+  if (!ok) {
+    printf("boot: pi4kms seconda hdmi allo scalatore: no (%s) canale=%u "
+           "active=%u\r\n", viva ? "lista-non-presa" : "ripartenza",
+           static_cast<unsigned>(canale),
+           static_cast<unsigned>(ReadRegister(
+               kHvsBase, kHvsActiveDlist0 + canale * sizeof(uint32_t))));
+    return false;
+  }
+  g_p2_canale = canale;
+  g_p2_w = w;
+  g_p2_h = h;
+  g_p2_lista = 0U;
+  g_p2_riprese = 0U;
+  g_p2_presentazioni = 0U;
+  g_p2_attiva = true;
+  printf("boot: pi4kms seconda hdmi allo scalatore: presa pv%d canale %u "
+         "%ux%u %s quadro=%uus modo=%s liste=%u,%u\r\n",
+         static_cast<int>(g_p2.pixel_valve), static_cast<unsigned>(canale),
+         static_cast<unsigned>(w), static_cast<unsigned>(h),
+         viva ? "girava" : "ripartita", static_cast<unsigned>(periodo),
+         modo_noto ? nome : "?", static_cast<unsigned>(kP2Slots[0]),
+         static_cast<unsigned>(kP2Slots[1]));
+  *width = w;
+  *height = h;
+  return true;
+}
+
+
+bool SecondaPortaPronta() {
+  if (!g_p2_attiva) {
+    return false;
+  }
+  const uint32_t active = ReadRegister(
+      kHvsBase, kHvsActiveDlist0 + g_p2_canale * sizeof(uint32_t));
+  if (active == kP2Slots[g_p2_lista]) {
+    return true;
+  }
+  if (active != kP2Slots[g_p2_lista ^ 1U]) {
+    ++g_p2_riprese;
+    if (g_p2_riprese <= 8U || (g_p2_riprese & 1023U) == 0U) {
+      printf("boot: pi4kms seconda hdmi: lista ripresa dal firmware volte=%u "
+             "active=%u\r\n", static_cast<unsigned>(g_p2_riprese),
+             static_cast<unsigned>(active));
+    }
+    return true;
+  }
+  return false;
+}
+
+bool SecondaPortaPresenta(const Plane *plane) {
+  if (!SecondaPortaPronta()) {
+    return false;
+  }
+  uint32_t words[kHvs5MaximumArmDlistWords] = {};
+  uint32_t word_count = 0U;
+  if (plane != nullptr) {
+    Hvs5Plane hvs = {};
+    hvs.framebuffer_bus_address = plane->framebuffer_bus_address;
+    hvs.pitch = plane->pitch;
+    hvs.width = plane->width;
+    hvs.height = plane->height;
+    hvs.format = plane->format == kPlaneFormatArgb8888
+        ? kHvs5PixelFormatArgb8888 : kHvs5PixelFormatRgb565;
+    hvs.filter = plane->filter == kScaleFilterLow ? kHvs5ScaleFilterLow
+        : plane->filter == kScaleFilterMitchell ? kHvs5ScaleFilterMitchell
+        : kHvs5ScaleFilterNearest;
+    hvs.destination_x = plane->destination_x;
+    hvs.destination_y = plane->destination_y;
+    hvs.destination_width = plane->destination_width;
+    hvs.destination_height = plane->destination_height;
+    Hvs5FilterKernelUsage kernels = {};
+    if (!BuildHvs5DlistDa(&hvs, 1U, kP2PrimoPiano, g_p2_w, g_p2_h, words,
+                          kHvs5MaximumArmDlistWords, &word_count, &kernels)) {
+      return false;
+    }
+    if ((kernels.mitchell &&
+         !UploadHvs5FilterKernel(kHvs5MitchellKernelSlot, "mitchell",
+                                 BuildHvs5MitchellKernel)) ||
+        (kernels.nearest &&
+         !UploadHvs5FilterKernel(kHvs5NearestKernelSlot, "nearest",
+                                 BuildHvs5NearestKernel)) ||
+        (kernels.low &&
+         !UploadHvs5FilterKernel(kHvs5LowKernelSlot, "low",
+                                 BuildHvs5LowKernel))) {
+      return false;
+    }
+  } else {
+    words[0] = 1U << 31U;
+    word_count = 1U;
+  }
+  const uint32_t lista = g_p2_lista ^ 1U;
+  if (!WriteAndVerifyDlist(kP2Slots[lista], words, word_count,
+                           kVerifyCustom)) {
+    return false;
+  }
+  P2ScriviInAttesa(g_p2_canale, kP2Slots[lista]);
+  g_p2_lista = lista;
+  if (++g_p2_presentazioni <= 2U) {
+    printf("boot: pi4kms seconda hdmi presentazione %u lista=%u parole=%u "
+           "piani=%u\r\n", static_cast<unsigned>(g_p2_presentazioni),
+           static_cast<unsigned>(kP2Slots[lista]),
+           static_cast<unsigned>(word_count), plane != nullptr ? 1U : 0U);
+  }
+  return true;
+}
+
+void SecondaPortaLascia() {
+  if (!g_p2_attiva) {
+    return;
+  }
+  const uint64_t inizio = CTimer::GetClockTicks64();
+  while (!SecondaPortaPronta() &&
+         CTimer::GetClockTicks64() - inizio < 100000U) {
+    CTimer::SimpleusDelay(100U);
+  }
+  (void)SecondaPortaPresenta(nullptr);
+  g_p2_attiva = false;
+  printf("boot: pi4kms seconda hdmi lasciata: di la' il nero (presentazioni "
+         "%u, riprese del firmware %u)\r\n",
+         static_cast<unsigned>(g_p2_presentazioni),
+         static_cast<unsigned>(g_p2_riprese));
+}
+
+bool SecondaPortaAttiva() {
+  return g_p2_attiva;
+}
+
 
 }  // namespace pi4kms

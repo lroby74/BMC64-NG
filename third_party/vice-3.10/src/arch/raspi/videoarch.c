@@ -54,6 +54,7 @@ void raspi_alza_i_tasti(int fotogrammi)
 
 // VICE includes
 #include "joyport/joystick.h"
+#include "util.h"
 #include "kbdbuf.h"
 #include "keyboard.h"
 #include "machine.h"
@@ -407,7 +408,9 @@ static struct video_canvas_s *video_canvas_create_vic(
   canvas->draw_buffer->canvas_physical_width = *width;
   canvas->draw_buffer->canvas_physical_height = *height;
   canvas->videoconfig->external_palette = 1;
-  canvas->videoconfig->external_palette_name = "RASPI";
+
+
+  util_string_set(&canvas->videoconfig->external_palette_name, "RASPI");
 
   return canvas;
 }
@@ -423,7 +426,7 @@ static struct video_canvas_s *video_canvas_create_vdc(
   canvas->draw_buffer->canvas_physical_width = *width;
   canvas->draw_buffer->canvas_physical_height = *height;
   canvas->videoconfig->external_palette = 1;
-  canvas->videoconfig->external_palette_name = "RASPI2";
+  util_string_set(&canvas->videoconfig->external_palette_name, "RASPI2");
 
   return canvas;
 }

@@ -87,6 +87,15 @@ bool BuildHvs5Dlist(const Hvs5Plane *planes, uint32_t plane_count,
                     uint32_t *word_count,
                     Hvs5FilterKernelUsage *required_kernels);
 
+
+
+bool BuildHvs5DlistDa(const Hvs5Plane *planes, uint32_t plane_count,
+                      uint32_t primo_piano,
+                      uint32_t display_width, uint32_t display_height,
+                      uint32_t *words, uint32_t capacity,
+                      uint32_t *word_count,
+                      Hvs5FilterKernelUsage *required_kernels);
+
 // Expands six unique coefficients into the symmetric eleven-word HVS filter
 // kernel representations.
 void BuildHvs5NearestKernel(uint32_t words[kHvs5FilterKernelWords]);

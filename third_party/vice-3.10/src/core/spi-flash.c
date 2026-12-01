@@ -211,7 +211,7 @@ void spi_flash_write_clock(uint8_t value)
                         reset_input_shiftreg();
                     } else if (command == FLASH_CMD_READ_DATA) {
                         addr &= (spi_flash_size - 1);
-                        output_shiftreg = spi_flash_data[addr] << 24;
+                        output_shiftreg = (unsigned int)spi_flash_data[addr] << 24;
                         output_count = 8;
                         LOG(("reading byte: %02x %08x", output_shiftreg, addr));
                         addr++;
@@ -302,7 +302,7 @@ void spi_flash_write_clock(uint8_t value)
                         case FLASH_CMD_READ_DATA:
                             LOG(("got addr command FLASH_CMD_READ_DATA %08x", input_shiftreg));
                             addr = input_shiftreg & (spi_flash_size - 1);
-                            output_shiftreg = spi_flash_data[addr] << 24;
+                            output_shiftreg = (unsigned int)spi_flash_data[addr] << 24;
                             output_count = 8;
                             LOG(("reading byte: %02x %08x", output_shiftreg, addr));
                             addr++;
@@ -332,7 +332,7 @@ void spi_flash_set_image(uint8_t *img, uint32_t size)
 /*    snapshot support functions                                             */
 
 #define CART_DUMP_VER_MAJOR   0
-#define CART_DUMP_VER_MINOR   1
+#define CART_DUMP_VER_MINOR   2
 #define SNAP_MODULE_NAME  "EN25QH128A"
 
 int spi_flash_snapshot_write_module(snapshot_t *s)
@@ -350,12 +350,12 @@ int spi_flash_snapshot_write_module(snapshot_t *s)
         || SMW_B(m, eeprom_clock) < 0
         || SMW_B(m, eeprom_data_in) < 0
         || SMW_B(m, eeprom_data_out) < 0
-        || SMW_B(m, input_shiftreg) < 0
+        || SMW_DW(m, input_shiftreg) < 0
         || SMW_B(m, input_count) < 0
-        || SMW_B(m, output_shiftreg) < 0
+        || SMW_DW(m, output_shiftreg) < 0
         || SMW_B(m, output_count) < 0
         || SMW_B(m, command) < 0
-        || SMW_B(m, addr) < 0
+        || SMW_DW(m, addr) < 0
         || SMW_B(m, write_enable_status) < 0
         || SMW_B(m, ready_busy_status) < 0
         || SMW_BA(m, spi_flash_data, MAX_ROM_SIZE) < 0) {
@@ -367,10 +367,20 @@ int spi_flash_snapshot_write_module(snapshot_t *s)
     return 0;
 }
 
+
+static int read_wide(snapshot_module_t *m, int old, unsigned int *value)
+{
+    if (old) {
+        return SMR_B_INT(m, (int *)value);
+    }
+    return SMR_DW_UINT(m, value);
+}
+
 int spi_flash_snapshot_read_module(snapshot_t *s)
 {
     uint8_t vmajor, vminor;
     snapshot_module_t *m;
+    int old;
 
     m = snapshot_module_open(s, SNAP_MODULE_NAME, &vmajor, &vminor);
     if (m == NULL) {
@@ -383,17 +393,19 @@ int spi_flash_snapshot_read_module(snapshot_t *s)
         return -1;
     }
 
+    old = snapshot_version_is_smaller(vmajor, vminor, 0, 2);
+
     if (0
         || SMR_B_INT(m, &eeprom_cs) < 0
         || SMR_B_INT(m, &eeprom_clock) < 0
         || SMR_B_INT(m, &eeprom_data_in) < 0
         || SMR_B_INT(m, &eeprom_data_out) < 0
-        || SMR_B_INT(m, (int*)&input_shiftreg) < 0
+        || read_wide(m, old, &input_shiftreg) < 0
         || SMR_B_INT(m, (int*)&input_count) < 0
-        || SMR_B_INT(m, (int*)&output_shiftreg) < 0
+        || read_wide(m, old, &output_shiftreg) < 0
         || SMR_B_INT(m, (int*)&output_count) < 0
         || SMR_B_INT(m, (int*)&command) < 0
-        || SMR_B_INT(m, (int*)&addr) < 0
+        || read_wide(m, old, &addr) < 0
         || SMR_B_INT(m, &write_enable_status) < 0
         || SMR_B_INT(m, &ready_busy_status) < 0
         || SMR_BA(m, spi_flash_data, MAX_ROM_SIZE) < 0) {

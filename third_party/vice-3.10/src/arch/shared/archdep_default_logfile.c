@@ -38,5 +38,13 @@
  */
 char *archdep_default_logfile(void)
 {
+#ifdef RASPI_COMPILE
+
+
+    extern int circle_board_type(void);
+    if (circle_board_type() == 0x0e) {
+        return util_join_paths(archdep_user_state_path(), "vice-3A.log", NULL);
+    }
+#endif
     return util_join_paths(archdep_user_state_path(), "vice.log", NULL);
 }

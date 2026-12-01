@@ -320,6 +320,9 @@ public:
   int ScanWifiAccessPoints(struct wifi_access_point *access_points,
                            unsigned int max_access_points);
 
+
+  void RegistraContatoriWlan(void);
+
 private:
   // Must be called after fatfs/stdio has been initialized
   // This routine loads the bootstat.txt file and passes the

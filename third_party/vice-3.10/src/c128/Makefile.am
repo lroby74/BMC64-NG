@@ -12,6 +12,7 @@ AM_CPPFLAGS = \
 	-I$(top_srcdir)/src/c64/cart \
 	-I$(top_srcdir)/src/c128 \
 	-I$(top_srcdir)/src/c128/cart \
+	-I$(top_srcdir)/src/scpu64 \
 	-I$(top_srcdir)/src/raster \
 	-I$(top_srcdir)/src/sid \
 	-I$(top_srcdir)/src/tape \
@@ -40,6 +41,11 @@ libc128stubs_a_SOURCES = \
 	c128-stubs.c
 
 libc128_a_SOURCES = \
+	scpucart128.c \
+	scpucart128_cpu_std.c \
+	scpucart128_mem.c \
+	scpucart128_meminit.c \
+	scpucart128_rom.c \
 	c128-cmdline-options.c \
 	c128-cmdline-options.h \
 	c128-resources.c \

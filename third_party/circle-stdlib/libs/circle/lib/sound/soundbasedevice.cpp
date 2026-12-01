@@ -382,6 +382,12 @@ int CSoundBaseDevice::Write (const void *pBuffer, size_t nCount)
 				pBuffer8 += m_nWriteSampleSize;
 			}
 
+			if (m_nWriteChannels > nMinChannels)
+			{
+
+				pBuffer8 += (m_nWriteChannels - nMinChannels) * m_nWriteSampleSize;
+			}
+
 			if (bMonoSuiDue)
 			{
 				memcpy (pFrame, Frame, m_nHWSampleSize);
@@ -726,7 +732,13 @@ void CSoundBaseDevice::ConvertSoundFormat (void *pTo, const void *pFrom)
 		nValue <<= 16;
 		} break;
 
-	case SoundFormatSigned24:
+	case SoundFormatSigned24: {
+
+		const u8 *pValue = reinterpret_cast<const u8 *> (pFrom);
+		nValue = pValue[0] | pValue[1] << 8 | pValue[2] << 16;
+		nValue <<= 8;
+		} break;
+
 	case SoundFormatSigned24_32: {
 		const u32 *pValue = reinterpret_cast<const u32 *> (pFrom);
 		nValue = *pValue & 0xFFFFFF;
@@ -754,7 +766,15 @@ void CSoundBaseDevice::ConvertSoundFormat (void *pTo, const void *pFrom)
 		*pValue = nValue >> 16;
 		} break;
 
-	case SoundFormatSigned24:
+	case SoundFormatSigned24: {
+
+		u8 *pValue = reinterpret_cast<u8 *> (pTo);
+		u32 nValue24 = (u32) nValue >> 8;
+		pValue[0] = nValue24 & 0xFF;
+		pValue[1] = (nValue24 >> 8) & 0xFF;
+		pValue[2] = (nValue24 >> 16) & 0xFF;
+		} break;
+
 	case SoundFormatSigned24_32: {
 		s32 *pValue = reinterpret_cast<s32 *> (pTo);
 		*pValue = nValue >> 8;
@@ -1000,8 +1020,9 @@ void CSoundBaseDevice::ConvertReadSoundFormat (void *pTo, const void *pFrom)
 		} break;
 
 	case SoundFormatSigned24: {
-		const u32 *pValue = reinterpret_cast<const u32 *> (pFrom);
-		nValue = *pValue & 0xFFFFFFU;
+
+		const u8 *pValue = reinterpret_cast<const u8 *> (pFrom);
+		nValue = pValue[0] | pValue[1] << 8 | pValue[2] << 16;
 		} break;
 
 	case SoundFormatSigned24_32: {
@@ -1027,7 +1048,14 @@ void CSoundBaseDevice::ConvertReadSoundFormat (void *pTo, const void *pFrom)
 		*pValue = (s16) (nValue >> 8);
 		} break;
 
-	case SoundFormatSigned24:
+	case SoundFormatSigned24: {
+
+		u8 *pValue = reinterpret_cast<u8 *> (pTo);
+		pValue[0] = nValue & 0xFF;
+		pValue[1] = (nValue >> 8) & 0xFF;
+		pValue[2] = (nValue >> 16) & 0xFF;
+		} break;
+
 	case SoundFormatSigned24_32: {
 		u32 *pValue = reinterpret_cast<u32 *> (pTo);
 		*pValue = nValue;

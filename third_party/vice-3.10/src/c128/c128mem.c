@@ -42,6 +42,7 @@
 #include "c128memrom.h"
 #include "c128mmu.h"
 #include "c64cart.h"
+#include "scpucart.h"
 #include "c128cart.h"
 #include "c64cia.h"
 #include "c64meminit.h"
@@ -631,6 +632,11 @@ void mem_pla_config_changed(void)
     if (mem_machine_type != C128_MACHINE_INT) {
         mem_update_chargen(pport.data_read & 0x40);
     }
+
+
+    if (scpucart_active) {
+        scpucart_mem_pla_config_changed();
+    }
 }
 
 /* called when CAPS was pressed or released */
@@ -925,6 +931,10 @@ void chargen_store(uint16_t addr, uint8_t value)
 
 void mem_dma_store(uint16_t addr, uint8_t value)
 {
+    if (scpucart_active) {
+        scpucart_mem_dma_store(addr, value);
+        return;
+    }
     mem_dma_rw = 1;
     if ((addr & 0xff00) == 0) {
         /* exception: 0/1 accesses RAM! */
@@ -937,6 +947,9 @@ void mem_dma_store(uint16_t addr, uint8_t value)
 
 uint8_t mem_dma_read(uint16_t addr)
 {
+    if (scpucart_active) {
+        return scpucart_mem_dma_read(addr);
+    }
     uint8_t retval = 0;
 
     mem_dma_rw = 1;
@@ -957,16 +970,27 @@ uint8_t mem_dma_read(uint16_t addr)
 
 void mem_store(uint16_t addr, uint8_t value)
 {
+    if (scpucart_active) {
+        scpucart_mem_store(addr, value);
+        return;
+    }
     _mem_write_tab_ptr[addr >> 8](addr, value);
 }
 
 uint8_t mem_read(uint16_t addr)
 {
+    if (scpucart_active) {
+        return scpucart_mem_read(addr);
+    }
     return _mem_read_tab_ptr[addr >> 8](addr);
 }
 
 void mem_store_without_ultimax(uint16_t addr, uint8_t value)
 {
+    if (scpucart_active) {
+        scpucart_mem_store_without_ultimax(addr, value);
+        return;
+    }
     store_func_ptr_t *write_tab_ptr;
 
     write_tab_ptr = mem_write_tab[vbank][mem_config & 7];
@@ -976,6 +1000,9 @@ void mem_store_without_ultimax(uint16_t addr, uint8_t value)
 
 uint8_t mem_read_without_ultimax(uint16_t addr)
 {
+    if (scpucart_active) {
+        return scpucart_mem_read_without_ultimax(addr);
+    }
     read_func_ptr_t *read_tab_ptr;
 
     read_tab_ptr = mem_read_tab[mem_config & 7];
@@ -985,6 +1012,10 @@ uint8_t mem_read_without_ultimax(uint16_t addr)
 
 void mem_store_without_romlh(uint16_t addr, uint8_t value)
 {
+    if (scpucart_active) {
+        scpucart_mem_store_without_romlh(addr, value);
+        return;
+    }
     store_func_ptr_t *write_tab_ptr;
 
     write_tab_ptr = mem_write_tab[vbank][0];
@@ -1969,6 +2000,8 @@ void mem_powerup(void)
 
     vicii_init_colorram(mem_color_ram);
     vicii_init_colorram(mem_color_ram + 0x400);
+
+    scpucart_ram_powerup();
 }
 
 /* ------------------------------------------------------------------------- */
@@ -1998,6 +2031,10 @@ void mem_set_tape_motor_in(int val)
 
 void mem_get_basic_text(uint16_t *start, uint16_t *end)
 {
+    if (scpucart_active) {
+        scpucart_mem_get_basic_text(start, end);
+        return;
+    }
     if (start != NULL) {
         *start = mem_ram[0x2b] | (mem_ram[0x2c] << 8);
     }
@@ -2014,6 +2051,10 @@ void mem_get_basic_text(uint16_t *start, uint16_t *end)
 
 void mem_set_basic_text(uint16_t start, uint16_t end)
 {
+    if (scpucart_active) {
+        scpucart_mem_set_basic_text(start, end);
+        return;
+    }
     mem_ram[0x2b] = mem_ram[0xac] = start & 0xff;
     mem_ram[0x2c] = mem_ram[0xad] = start >> 8;
     if (mmu_is_c64config()) {
@@ -2032,6 +2073,9 @@ void mem_set_basic_text(uint16_t start, uint16_t end)
 */
 uint8_t mem_read_screen(uint16_t addr)
 {
+    if (scpucart_active) {
+        return scpucart_mem_read_screen(addr);
+    }
     /* we assume in C64 mode the kernal never uses the VDC :) */
     if (mmu_is_c64config()) {
         /* directly read the memory without going through the mmu - it may
@@ -2050,6 +2094,10 @@ uint8_t mem_read_screen(uint16_t addr)
 
 void mem_inject(uint32_t addr, uint8_t value)
 {
+    if (scpucart_active) {
+        scpucart_mem_inject(addr, value);
+        return;
+    }
     /* this could be altered to handle more that 64 Kb in some
        useful way */
     mem_ram[addr & 0xffff] = value;
@@ -2063,6 +2111,10 @@ void mem_inject(uint32_t addr, uint8_t value)
 */
 void mem_inject_key(uint16_t addr, uint8_t value)
 {
+    if (scpucart_active) {
+        scpucart_mem_inject_key(addr, value);
+        return;
+    }
     mem_inject(addr, value);
 }
 
@@ -2070,6 +2122,9 @@ void mem_inject_key(uint16_t addr, uint8_t value)
 
 int mem_rom_trap_allowed(uint16_t addr)
 {
+    if (scpucart_active) {
+        return scpucart_mem_rom_trap_allowed(addr);
+    }
     if (addr >= 0xe000) {
         if (mem_config < NUM_CONFIGS64) {
             switch (mem_config) {
@@ -2929,6 +2984,10 @@ mem_ioreg_list_t *mem_ioreg_list_get(void *context)
 
 void mem_get_screen_parameter(uint16_t *base, uint8_t *rows, uint8_t *columns, int *bank)
 {
+    if (scpucart_active) {
+        scpucart_mem_get_screen_parameter(base, rows, columns, bank);
+        return;
+    }
     int chip_idx = video_arch_get_active_chip();
 
     /* Check the 40/80 DISPLAY switch state */
@@ -2963,6 +3022,10 @@ void mem_get_screen_parameter(uint16_t *base, uint8_t *rows, uint8_t *columns, i
  */
 void mem_get_cursor_parameter(uint16_t *screen_addr, uint8_t *cursor_column, uint8_t *line_length, int *blinking)
 {
+    if (scpucart_active) {
+        scpucart_mem_get_cursor_parameter(screen_addr, cursor_column, line_length, blinking);
+        return;
+    }
     if (mmu_is_c64config()) {
         /* CAUTION: this function can be called at any time when the emulation (KERNAL)
                     is in the middle of a screen update. we must make sure that all

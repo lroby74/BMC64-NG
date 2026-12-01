@@ -787,8 +787,47 @@ static int keyboard_parse_keymap(const char *filename, int child)
     return 0;
 }
 
+#ifdef RASPI_COMPILE
+
+
+
+
+
+
+
+
+
+
+
+extern void raspi_keymap_changed(int, int, signed long);
+extern signed long commodore_key_sym;
+extern signed long ctrl_key_sym;
+extern signed long restore_key_sym;
+
+static void bmc64_tasti_speciali_dalla_mappa(void)
+{
+    int i;
+
+    raspi_keymap_changed(-1, -1, 0);
+    if (key_ctrl_restore1 != -1) {
+        raspi_keymap_changed(-3, 0, key_ctrl_restore1);
+    }
+    if (key_ctrl_restore2 != -1) {
+        raspi_keymap_changed(-3, 1, key_ctrl_restore2);
+    }
+    for (i = 0; i < keyconvmap_num_keys; ++i) {
+        raspi_keymap_changed(keyconvmap[i].row, keyconvmap[i].column, keyconvmap[i].sym);
+    }
+    log_message(keyboard_log, "BMC64: tasti del menu dalla mappa: C= %ld, CTRL %ld, RESTORE %ld.",
+                commodore_key_sym, ctrl_key_sym, restore_key_sym);
+}
+#endif
+
 static int keyboard_keymap_load(const char *filename)
 {
+#ifdef RASPI_COMPILE
+    int esito;
+#endif
     DBG((">keyboard_keymap_load(%s)", filename));
     if (filename == NULL) {
         DBG(("<keyboard_keymap_load ERROR"));
@@ -802,7 +841,13 @@ static int keyboard_keymap_load(const char *filename)
     keyboard_keyconvmap_alloc();
 
     DBG(("<keyboard_keymap_load -> keyboard_parse_keymap"));
+#ifdef RASPI_COMPILE
+    esito = keyboard_parse_keymap(filename, 0);
+    bmc64_tasti_speciali_dalla_mappa();
+    return esito;
+#else
     return keyboard_parse_keymap(filename, 0);
+#endif
 }
 
 /*-----------------------------------------------------------------------*/

@@ -58,6 +58,7 @@ public:
   bool V3DCrtCore3(void) const;
   bool SidCore2(void) const;
   bool SidCore3(void) const;
+  bool SidCoda(void) const;
   const char *GetV3DCrtShader(void) const;
   const char *GetV3DCrtTest(void) const;
   // Diagnostic package overrides are parsed only by debug builds.
@@ -94,6 +95,13 @@ public:
 
 
   bool CompositoHvs(void) const;
+
+
+
+
+
+
+  bool Composito50125(void) const;
 #if RASPPI >= 4
 
 
@@ -152,6 +160,7 @@ private:
   bool m_bV3DCrtCore3;
   bool m_bSidCore2;
   bool m_bSidCore3;
+  bool m_bSidCoda;
   char m_v3dCrtShader[V3DCRT_SHADER_LEN];
   char m_v3dCrtTest[V3DCRT_TEST_LEN];
   char m_v3dCrtFragmentPackage[V3DCRT_FRAGMENT_PACKAGE_LEN];
@@ -180,6 +189,7 @@ private:
   unsigned m_nUsbSpegniRiavvio = 0;
   bool m_bComposito;
   bool m_bCompositoHvs;
+  bool m_bComposito50125;
 #if RASPPI >= 4
   int m_nVentola = -1;
 #endif

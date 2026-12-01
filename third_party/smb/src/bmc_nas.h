@@ -33,6 +33,7 @@ void bmc_nas_riavvolgi_cartella(void *c);
 void bmc_nas_chiudi_cartella(void *c);
 int bmc_nas_cancella(const char *percorso);
 int bmc_nas_rinomina(const char *da, const char *a);
+int bmc_nas_cancella_cartella(const char *percorso);
 
 #ifdef __cplusplus
 }

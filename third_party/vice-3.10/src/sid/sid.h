@@ -190,6 +190,8 @@ enum {
 void machine_sid2_enable(int val);
 
 uint8_t sid_read(uint16_t address);
+
+extern int sid_lettura_a_cicli;
 uint8_t sid2_read(uint16_t address);
 uint8_t sid3_read(uint16_t address);
 uint8_t sid4_read(uint16_t address);

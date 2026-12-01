@@ -889,8 +889,15 @@ static void aggiungi_lettore(struct machine_entry *primo) {
   for (fine = primo; fine->next != NULL; fine = fine->next) {
   }
   ultima = fine;
+
+
+
+
+
+
+  const int da_variante = circle_get_model() == 3 ? 1 : 0;
   for (p = primo; p != NULL; p = p->next) {
-    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 0) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == da_variante) {
       struct machine_entry *c = clona_voce_lettore(p);
       if (c == NULL) {
         break;
@@ -904,14 +911,45 @@ static void aggiungi_lettore(struct machine_entry *primo) {
     }
   }
   if (n > 0) {
-    printf("[SWI] voci del lettore di SID (come il C64): %d\n", n);
+    printf("[SWI] voci del lettore di SID (come il C64%s): %d\n",
+           da_variante == 1 ? " Std" : "", n);
   }
+}
+
+
+
+
+
+
+#include "machines_ng.h"
+FILE *fmemopen(void *buf, size_t size, const char *mode);
+static FILE *apri_machines(void) {
+  FILE *fp = fopen("/machines.txt", "r");
+  if (fp != NULL) {
+    char riga[CONFIG_TXT_LINE_LEN];
+    int nostro = 0;
+    while (fgets(riga, sizeof(riga), fp)) {
+      if (strncmp(riga, "[X64/", 5) == 0) {
+        nostro = 1;
+        break;
+      }
+    }
+    if (nostro) {
+      rewind(fp);
+      return fp;
+    }
+    fclose(fp);
+    printf("[SWI] il machines.txt della scheda non e' quello di BMC64-NG (niente sezioni X64): uso quello incorporato\n");
+  } else {
+    printf("[SWI] machines.txt non c'e': uso quello incorporato\n");
+  }
+  return fmemopen((void *) machines_ng_txt, sizeof(machines_ng_txt) - 1, "r");
 }
 
 // Load and parse the machine config from machines.txt
 // Returns non-zero on error.
 int load_machines(struct machine_entry** head) {
-  FILE* fp = fopen("/machines.txt","r");
+  FILE* fp = apri_machines();
   if (fp == NULL) {
      *head = NULL;
      return 1;
@@ -1968,7 +2006,9 @@ static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_f
 
   if (per_famiglia) {
     if (cfg_flags->need_kernel) {
-      fprintf(fp2, "%s %s\n", KERNEL_BEGIN, suffisso + 1);
+
+
+      fprintf(fp2, "%s %s\n", KERNEL_BEGIN, *suffisso ? suffisso + 1 : "c64");
       fprintf(fp2, "[pi4]\nkernel=kernel8.img%s\n", suffisso);
       fprintf(fp2, "[pi5]\nkernel=kernel_2712.img%s\n", suffisso);
 
@@ -3156,6 +3196,143 @@ int tvout_applica(int acceso) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#define USCITA_AUTO "/USCITA-AUTO.TXT"
+static char uscita_testo[240] = "non guardata";
+
+const char *uscita_avvio_perche(void) {
+   return uscita_testo;
+}
+
+
+
+
+int uscita_avvio_scegli(int board, int qemu, int n_display, int edid, int vga,
+                        int blocco, int blocco_pi3, int composito, int cambi) {
+   if (blocco_pi3) {
+      return 1;
+   }
+   if (board != 0x11 || qemu) {
+      return 0;
+   }
+
+
+
+   const int hdmi = vga || edid || (!blocco && n_display > 0);
+   if (hdmi ? (!blocco && !composito) : (blocco && composito)) {
+      return 0;
+   }
+   if (cambi >= 2) {
+      return 4;
+   }
+   return hdmi ? 3 : 2;
+}
+
+int uscita_avvio(int board, int qemu, int n_display, int edid) {
+   int blocco = 0, blocco_pi3 = 0, dentro = 0, cambi = 0, status = 0;
+   char line[CONFIG_TXT_LINE_LEN];
+   static const char *cosa[] = {
+      "niente da cambiare",
+      "via il blocco del composito con hdmi_ignore_hotplug (lo Switch del Pi 3 di prima)",
+      "nessun televisore HDMI: si accende il composito",
+      "un televisore HDMI: si torna all'HDMI",
+      "fermi: due cambi di fila"};
+   if (vidtrial_pending()) {
+      snprintf(uscita_testo, sizeof(uscita_testo),
+               "niente: c'e' la prova di un modo video (vidtrial)");
+      printf("[VID] uscita all'avvio: %s\n", uscita_testo);
+      return 0;
+   }
+   FILE *fp = fopen("/config.txt", "r");
+   if (fp == NULL) {
+      snprintf(uscita_testo, sizeof(uscita_testo),
+               "niente: config.txt non si legge");
+      printf("[VID] uscita all'avvio: %s\n", uscita_testo);
+      return 0;
+   }
+   while (fgets(line, CONFIG_TXT_LINE_LEN - 1, fp)) {
+      char *p = ltrim(line);
+      if (!dentro && strncmp(p, TV_BEGIN, strlen(TV_BEGIN)) == 0) {
+         dentro = 1;
+         blocco = 1;
+      } else if (dentro && strncmp(p, TV_END, strlen(TV_END)) == 0) {
+         dentro = 0;
+      } else if (dentro && strstr(p, "hdmi_ignore_hotplug") != NULL) {
+         blocco_pi3 = 1;
+      }
+   }
+   fclose(fp);
+   const int composito = cmdline_cifra("composito") == 1;
+   const int vga = porta_vga_leggi() >= 0;
+   fp = fopen(USCITA_AUTO, "r");
+   if (fp != NULL) {
+      if (fscanf(fp, "%d", &cambi) != 1) {
+         cambi = 0;
+      }
+      fclose(fp);
+   }
+   const int scelta = uscita_avvio_scegli(board, qemu, n_display, edid, vga,
+                                          blocco, blocco_pi3, composito, cambi);
+   if (scelta == 1) {
+      status = tvout_applica(0);
+   } else if (scelta == 2) {
+      if (!blocco) {
+         status |= tvout_applica(1);
+      }
+      if (!composito) {
+         status |= cmdline_opzione("composito", "1");
+      }
+   } else if (scelta == 3) {
+      if (blocco) {
+         status |= tvout_applica(0);
+      }
+      if (composito) {
+         status |= cmdline_opzione("composito", NULL);
+      }
+   }
+   if (scelta == 2 || scelta == 3) {
+      fp = fopen(USCITA_AUTO, "w");
+      if (fp != NULL) {
+         fprintf(fp, "%d\n", cambi + 1);
+         fclose(fp);
+      }
+   } else if (scelta == 0 && cambi > 0) {
+      unlink(USCITA_AUTO);
+   }
+   snprintf(uscita_testo, sizeof(uscita_testo),
+            "%s%s (scheda 0x%02x%s, display %d, EDID %s, VGA %s, blocco %s, "
+            "composito=1 %s, cambi %d)",
+            cosa[scelta], status ? ": NON SCRITTO" : "", board & 0xff,
+            qemu ? " QEMU" : "", n_display, edid ? "si'" : "no",
+            vga ? "si'" : "no",
+            blocco ? (blocco_pi3 ? "si' (del Pi 3)" : "si'") : "no",
+            composito ? "si'" : "no", cambi);
+   printf("[VID] uscita all'avvio: %s\n", uscita_testo);
+   return (scelta >= 1 && scelta <= 3 && status == 0) ? 1 : 0;
+}
+
+
+
+
+
+
 int risoluzione_hdmi_leggi(void) {
   FILE *fp = fopen("/cmdline.txt", "r");
   char riga[CMDLINE_LINE_LEN];
@@ -3205,12 +3382,17 @@ static int variante_adesso(void) {
   if (emux_machine_class != BMC64_MACHINE_CLASS_C64 || e == NULL) {
     return 0;
   }
+
+
+
+  if (cmdline_cifra("lettore_sid") == 1) {
+    return 2;
+  }
   n = strlen(e);
   if (n >= 4 && strcmp(e + n - 4, " x64") == 0) {
     return 1;
   }
-
-  return cmdline_cifra("lettore_sid") == 1 ? 2 : 0;
+  return 0;
 }
 
 

@@ -50,6 +50,12 @@ int cmdline_opzione(const char *chiave, const char *valore);
 int tvout_applica(int acceso);
 
 
+int uscita_avvio_scegli(int board, int qemu, int n_display, int edid, int vga,
+                        int blocco, int blocco_pi3, int composito, int cambi);
+int uscita_avvio(int board, int qemu, int n_display, int edid);
+const char *uscita_avvio_perche(void);
+
+
 int porta_vga_leggi(void);
 int porta_vga_scrivi(int porta);
 

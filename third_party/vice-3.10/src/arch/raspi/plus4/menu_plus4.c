@@ -303,8 +303,9 @@ void machine_keymap_changed(int row, int col, signed long sym) {
   } else if (row == 7 && col == 2 && !ctrl_key_sym_set) {
      ctrl_key_sym = sym;
      ctrl_key_sym_set = 1;
-  } else if (row == 7 && col == 0 && !restore_key_sym_set) {
-     // No restore, use as HOME key
+  } else if (row == 7 && col == 1 && !restore_key_sym_set) {
+
+
      restore_key_sym = sym;
      restore_key_sym_set = 1;
   }

@@ -28,6 +28,12 @@ extern "C" {
 #include "third_party/common/circle.h"
 }
 
+
+
+extern "C" {
+int bmc64_tynemouth_simbolica = 0;
+}
+
 #define INVALID_VALUE ((unsigned)-1)
 
 ViceOptions *ViceOptions::s_pThis = 0;
@@ -45,6 +51,7 @@ ViceOptions::ViceOptions(void)
       m_bV3DCrtCore3(true),
       m_bSidCore2(true),
       m_bSidCore3(true),
+      m_bSidCoda(true),
       m_bV3DCrtFragmentProbeWaitVblank(true),
       m_bV3DCrtScanlineWeightOverride(false),
       m_bV3DCrtScanlineGapBrightnessOverride(false),
@@ -54,7 +61,7 @@ ViceOptions::ViceOptions(void)
       m_scaling_param_sx{0,0}, m_scaling_param_sy{0,0},
       m_raster_skip(false), m_raster_skip2(false),
       m_fb_size_w(0), m_fb_size_h(0), m_fb_display(0), m_fb_pages(2), m_bDoppioHdmi(false), m_bViceDopoUsb(false),
-      m_bComposito(false), m_bCompositoHvs(true) {
+      m_bComposito(false), m_bCompositoHvs(true), m_bComposito50125(false) {
   s_pThis = this;
 
 
@@ -106,6 +113,9 @@ ViceOptions::ViceOptions(void)
       } else if (strcmp(pValue, "pal-custom") == 0) {
         m_nMachineTiming = MACHINE_TIMING_PAL_CUSTOM_HDMI;
       }
+    } else if (strcmp(pOption, "tynemouth") == 0) {
+
+      bmc64_tynemouth_simbolica = (strcmp(pValue, "true") == 0 || strcmp(pValue, "1") == 0) ? 1 : 0;
     } else if (strcmp(pOption, "enable_demo") == 0) {
       if (strcmp(pValue,"true") == 0 || strcmp(pValue, "1") == 0) {
         m_bDemoEnabled = true;
@@ -191,7 +201,10 @@ ViceOptions::ViceOptions(void)
       m_nUsbSpegniRiavvio = v == 1 ? 1500 : (v < 0 ? 0 : (v > 10000 ? 10000 : v));
     } else if (strcmp(pOption, "doppio_hdmi") == 0) {
 
-      m_bDoppioHdmi = strcmp(pValue, "1") == 0 || strcmp(pValue, "true") == 0;
+
+
+
+      m_bDoppioHdmi = strcmp(pValue, "2") == 0;
 #if RASPPI >= 4
     } else if (strcmp(pOption, "ventola") == 0) {
 
@@ -210,6 +223,10 @@ ViceOptions::ViceOptions(void)
 
       m_bCompositoHvs = !(strcmp(pValue, "0") == 0 ||
                           strcmp(pValue, "false") == 0);
+    } else if (strcmp(pOption, "composito_50125") == 0) {
+
+
+      m_bComposito50125 = strcmp(pValue, "1") == 0 || strcmp(pValue, "true") == 0;
 
 
     } else if (strcmp(pOption, "pi4kms") == 0) {
@@ -242,6 +259,11 @@ ViceOptions::ViceOptions(void)
 
       m_bSidCore2 = !(strcmp(pValue, "false") == 0 ||
                       strcmp(pValue, "0") == 0);
+    } else if (strcmp(pOption, "sid_coda") == 0) {
+
+
+      m_bSidCoda = !(strcmp(pValue, "false") == 0 ||
+                     strcmp(pValue, "0") == 0);
     } else if (strcmp(pOption, "sid_core3") == 0) {
 
 
@@ -384,6 +406,13 @@ ViceOptions::ViceOptions(void)
     m_nMachineTiming = MACHINE_TIMING_NTSC_DPI;
   }
 
+#if RASPPI == 3
+
+
+
+  m_bComposito50125 = false;
+#endif
+
   if (m_bDPIEnabled) {
      m_bSerialEnabled = false;
   }
@@ -465,6 +494,7 @@ bool ViceOptions::Composito(void) const {
          CMachineInfo::Get()->GetMachineModel() == MachineModel4B;
 }
 bool ViceOptions::CompositoHvs(void) const { return m_bCompositoHvs; }
+bool ViceOptions::Composito50125(void) const { return m_bComposito50125; }
 #if RASPPI >= 4
 int ViceOptions::Ventola(void) const { return m_nVentola; }
 #endif
@@ -481,6 +511,9 @@ bool ViceOptions::V3DCrtCore3(void) const { return m_bV3DCrtCore3; }
 bool ViceOptions::SidCore2(void) const { return m_bSidCore2; }
 
 bool ViceOptions::SidCore3(void) const { return m_bSidCore3; }
+
+
+bool ViceOptions::SidCoda(void) const { return m_bSidCoda; }
 
 const char *ViceOptions::GetV3DCrtShader(void) const {
   return m_v3dCrtShader;

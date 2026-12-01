@@ -21,6 +21,9 @@
 
 
 #include "sidworker.h"
+#if !defined(__aarch64__) && !defined(__arm__)
+#include <sched.h>
+#endif
 
 #include <limits.h>
 #include <stdio.h>
@@ -36,6 +39,9 @@ int fbl_core3_libero(void) __attribute__((weak));
 
 
 extern volatile unsigned long bmc_sid3_lavori;
+
+
+int sid_coda_aiuta(int core, int limite) __attribute__((weak));
 }
 
 namespace {
@@ -85,6 +91,17 @@ bool Prendi(uint32_t *contatore) {
 bool MachineSupportsDualSIDWorker() {
 #if defined(RASPI_C64) || defined(RASPI_C64SC) || defined(RASPI_SCPU64) || \
     defined(RASPI_C128)
+  return true;
+#else
+  return false;
+#endif
+}
+
+
+
+bool MachineSupportsSidCoda() {
+#if defined(RASPI_C64) || defined(RASPI_C64SC) || defined(RASPI_SCPU64) || \
+    defined(RASPI_C128) || defined(RASPI_VIC20) || defined(RASPI_PLUS4) || defined(RASPI_PET)
   return true;
 #else
   return false;
@@ -216,13 +233,27 @@ extern "C" {
 
 void bmx_sid_worker_run(void) {
 #if BMX_SID_WORKER
-  if (!MachineSupportsDualSIDWorker()) {
+  if (!MachineSupportsSidCoda()) {
     return;
   }
 
   __atomic_store_n(&g_ready, 1U, __ATOMIC_RELEASE);
   for (;;) {
-    sem_dec(&g_request);
+
+
+
+
+    if (!Prendi(&g_request)) {
+      if (sid_coda_aiuta != nullptr && sid_coda_aiuta(2, 0)) {
+        continue;
+      }
+#if defined(__aarch64__) || defined(__arm__)
+      asm volatile("wfe" ::: "memory");
+#else
+      sched_yield();
+#endif
+      continue;
+    }
 #ifdef BMX_SID_WORKER_TEST
     if (__atomic_load_n(&g_stop, __ATOMIC_ACQUIRE) != 0) {
       __atomic_store_n(&g_ready, 0U, __ATOMIC_RELEASE);
@@ -247,7 +278,7 @@ void bmx_sid_worker_run(void) {
 
 int bmx_sid_worker_available(void) {
 #if BMX_SID_WORKER
-  return MachineSupportsDualSIDWorker() &&
+  return MachineSupportsSidCoda() &&
          __atomic_load_n(&g_ready, __ATOMIC_ACQUIRE) != 0;
 #else
   return 0;

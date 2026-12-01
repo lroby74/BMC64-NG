@@ -51,6 +51,17 @@ unsigned ActiveHdmiPort();
 bool HdmiPortSupported(unsigned port);
 void SondaHdmi1();
 
+
+
+
+
+
+bool SecondaPortaPrendi(u32 *width, u32 *height);
+bool SecondaPortaPronta();
+bool SecondaPortaPresenta(const Plane *planes, unsigned plane_count);
+void SecondaPortaLascia();
+bool SecondaPortaAttiva();
+
 }  // namespace pi5kms
 
 #endif

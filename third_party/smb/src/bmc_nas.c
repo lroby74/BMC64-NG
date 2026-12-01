@@ -31,8 +31,17 @@ int circle_get_network_ip_address(char *address, unsigned int address_size);
 
 extern volatile unsigned long bmc_scheda_settori;
 #define AVANZA() (bmc_scheda_settori++)
+
+
+extern unsigned long circle_get_ticks(void);
+void bmc_log_rete(const char *sorgente, const char *testo);
+#define NAS_ORA() circle_get_ticks()
+#define NAS_REGISTRA(...) do { char r_[200]; snprintf(r_, sizeof(r_), __VA_ARGS__); \
+                               bmc_log_rete("nas", r_); } while (0)
 #else
 #define AVANZA() ((void) 0)
+#define NAS_ORA() 0UL
+#define NAS_REGISTRA(...) ((void) 0)
 #endif
 
 #define PEZZO 65536
@@ -191,6 +200,8 @@ int bmc_nas_collega(void)
 		}
 	}
 #endif
+	const unsigned long t0 = NAS_ORA();
+	(void) t0;
 	s = smb2_init_context();
 	if (s == NULL) {
 		copia(g_errore, sizeof(g_errore), "Out of memory");
@@ -225,10 +236,14 @@ int bmc_nas_collega(void)
 			spiega(smb2_get_error(s), r);
 			break;
 		}
+		NAS_REGISTRA("collegamento a %s (%s) fallito dopo %lu ms: %s", g_ip,
+		             g_condivisione, (NAS_ORA() - t0) / 1000UL, g_errore);
 		smb2_destroy_context(s);
 		return -1;
 	}
 	g_smb2 = s;
+	NAS_REGISTRA("collegato a %s (%s, %s) in %lu ms", g_ip, g_condivisione,
+	             nomi_versioni[g_versione], (NAS_ORA() - t0) / 1000UL);
 	return 0;
 }
 
@@ -315,12 +330,21 @@ int bmc_nas_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione)
 	if (pezzo == 0 || pezzo > PEZZO) {
 		pezzo = PEZZO;
 	}
+	const unsigned long t0 = NAS_ORA();
+	unsigned long lenta = 0;
+	unsigned richieste = 0;
+	(void) t0;
 	while (fatto < st.smb2_size) {
 		uint32_t vuoi = (uint32_t) (st.smb2_size - fatto);
 		if (vuoi > pezzo) {
 			vuoi = pezzo;
 		}
+		const unsigned long t1 = NAS_ORA();
 		r = smb2_pread(g_smb2, fh, (uint8_t *) buf + fatto, vuoi, fatto);
+		if (NAS_ORA() - t1 > lenta) {
+			lenta = NAS_ORA() - t1;
+		}
+		richieste++;
 		if (r < 0) {
 			spiega(smb2_get_error(g_smb2), r);
 			free(buf);
@@ -335,6 +359,16 @@ int bmc_nas_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione)
 		AVANZA();
 	}
 	smb2_close(g_smb2, fh);
+	{
+		const unsigned long ms = (NAS_ORA() - t0) / 1000UL;
+		(void) ms;
+		NAS_REGISTRA("letti %lu byte di %s in %lu ms (%lu KB/s), %u richieste da %u byte, "
+		             "la piu' lenta %lu ms", (unsigned long) fatto, p, ms,
+		             ms ? (unsigned long) (fatto / ms) : 0UL, richieste, (unsigned) pezzo,
+		             lenta / 1000UL);
+	}
+	(void) lenta;
+	(void) richieste;
 	*dati = buf;
 	*dimensione = (unsigned) fatto;
 	return 0;
@@ -509,6 +543,40 @@ int bmc_nas_rinomina(const char *da, const char *a)
 	forse_caduta(r);
 	return r;
 }
+
+
+int bmc_nas_cancella_cartella(const char *percorso)
+{
+	char p[1024];
+	int r;
+
+	if (percorso_smb(percorso, p, sizeof(p)) < 0) {
+		return -ENAMETOOLONG;
+	}
+	if (bmc_nas_collega() < 0) {
+		return -EIO;
+	}
+	r = smb2_rmdir(g_smb2, p);
+	forse_caduta(r);
+	return r;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

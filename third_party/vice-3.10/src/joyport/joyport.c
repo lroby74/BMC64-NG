@@ -89,6 +89,13 @@ static joyport_port_props_t port_props[JOYPORT_MAX_PORTS];
 static int pot_port_mask = 1;
 static CLOCK pot_port_mask_clk = 0; /* time when the mask changed */
 
+
+
+
+
+static CLOCK pot_unplug_clk[JOYPORT_MAX_PORTS];
+static int pot_unplug_active[JOYPORT_MAX_PORTS];
+
 static uint8_t joyport_dig_stored[JOYPORT_MAX_PORTS];
 
 static uint8_t joystick_adapter_id = JOYSTICK_ADAPTER_ID_NONE;
@@ -220,6 +227,45 @@ static int joyport_device_is_single_port(int id)
     return 1;
 }
 
+
+
+static int joyport_device_uses_pots(int id)
+{
+    if (id == JOYPORT_ID_NONE) {
+        return 0;
+    }
+    return joyport_device[id].read_potx != NULL || joyport_device[id].read_poty != NULL;
+}
+
+
+
+
+
+static int joyport_pots_unplugged(int port)
+{
+    if (pot_unplug_active[port]) {
+        if (maincpu_clk < pot_unplug_clk[port]) {
+
+            return 1;
+        }
+        DBG(("joyport_pots_unplugged port:%d plug in again", port));
+
+        pot_unplug_active[port] = 0;
+    }
+    return 0;
+}
+
+static void joyport_set_plugged(int port, int plugged)
+{
+    if (plugged == 0) {
+        if (pot_unplug_active[port] == 0) {
+            DBG(("joyport_set_plugged port:%d unplug", port));
+        }
+        pot_unplug_clk[port] = maincpu_clk + ((CLOCK)(machine_get_cycles_per_second() / 10));
+        pot_unplug_active[port] = 1;
+    }
+}
+
 /* attach device 'id' to port 'port' */
 static int joyport_set_device(int port, int id)
 {
@@ -296,6 +342,16 @@ static int joyport_set_device(int port, int id)
             joystick_set_hook(port, 0, 0);
         }
     }
+
+
+
+
+
+
+    if (joyport_device_uses_pots(joy_port[port]) && joyport_device_uses_pots(id)) {
+        joyport_set_plugged(port, 0);
+    }
+
     if (joyport_device[id].set_enabled) {
         joyport_device[id].set_enabled(port, id);
         if (joyport_device[id].hook) {
@@ -487,13 +543,13 @@ uint8_t read_joyport_potx(void)
     }
 
     if (pot_port_mask == 1 || pot_port_mask == 3) {
-        if (pot_port1 != -2) {
+        if (pot_port1 != -2 && !joyport_pots_unplugged(pot_port1)) {
             id1 = joy_port[pot_port1];
         }
     }
 
     if (pot_port_mask == 2 || pot_port_mask == 3) {
-        if (pot_port2 != -2) {
+        if (pot_port2 != -2 && !joyport_pots_unplugged(pot_port2)) {
             id2 = joy_port[pot_port2];
         }
     }
@@ -538,13 +594,13 @@ uint8_t read_joyport_poty(void)
     }
 
     if (pot_port_mask == 1 || pot_port_mask == 3) {
-        if (pot_port1 != -2) {
+        if (pot_port1 != -2 && !joyport_pots_unplugged(pot_port1)) {
             id1 = joy_port[pot_port1];
         }
     }
 
     if (pot_port_mask == 2 || pot_port_mask == 3) {
-        if (pot_port2 != -2) {
+        if (pot_port2 != -2 && !joyport_pots_unplugged(pot_port2)) {
             id2 = joy_port[pot_port2];
         }
     }

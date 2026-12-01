@@ -365,6 +365,34 @@ static int kbd_fuori_scala_detto = 0;
 static volatile unsigned char kbd_led_voluto = 0;
 static volatile bool kbd_led_da_mandare = false;
 
+
+
+
+
+
+
+static volatile int kbd_led_modo = 0;
+static volatile unsigned kbd_led_cambi_shift = 0;
+static volatile unsigned kbd_led_cambi_menu = 0;
+static volatile unsigned kbd_led_rimandi = 0;
+static volatile unsigned kbd_led_mandati = 0;
+static volatile unsigned kbd_led_ultimo_ms = 0;
+static volatile unsigned char kbd_led_ultimo_perche = 0;
+static volatile unsigned kbd_caps_premuti = 0;
+static volatile unsigned kbd_caps_ultimo_ms = 0;
+
+
+
+
+
+
+
+
+#define KBD_RAPPORTI 24
+static volatile unsigned kbd_rapporti_n = 0;
+static unsigned kbd_rapporti_ms[KBD_RAPPORTI];
+static unsigned char kbd_rapporti_dati[KBD_RAPPORTI][9];
+
 extern "C" {
 
 
@@ -383,6 +411,14 @@ void circle_sleep(long delay) {
 unsigned long circle_get_ticks() {
   // Timer guaranteed to be ready before vice can call this.
   return static_kernel->circle_get_ticks();
+}
+
+
+
+extern "C" void bmc_wlan_contatori_nel_registro(void) {
+  if (static_kernel != nullptr) {
+    static_kernel->RegistraContatoriWlan();
+  }
 }
 
 int circle_sound_bufferspace() {
@@ -937,6 +973,12 @@ int circle_board_type(void) {
   return (int)((r >> 4) & 0xFF);
 }
 
+
+
+extern "C" int circle_ha_il_jack(void) {
+  return uscita_audio_ha_il_jack(CMachineInfo::Get()->GetMachineModel()) ? 1 : 0;
+}
+
 int circle_gpio_enabled() {
   return static_kernel->circle_gpio_enabled();
 }
@@ -966,6 +1008,11 @@ void circle_get_scaling_params(int display,
 
 void circle_set_interpolation(int enable) {
   static_kernel->circle_set_interpolation(enable);
+}
+
+
+void circle_set_pixel_filter(int mode) {
+  FrameBufferLayer::SetPixelFilter(mode);
 }
 
 void circle_set_use_shader(int enable) {
@@ -1989,6 +2036,7 @@ void CKernel::SetupUSBKeyboard() {
                                                     &usb_input_indices[i]);
 
         kbd_led_da_mandare = true;
+        kbd_led_rimandi++;
         CLogger::Get()->Write("kernel", LogNotice,
                               "Keyboard %u connected and registered.", i + 1);
       }
@@ -2115,6 +2163,88 @@ void CKernel::UpdateKeyboardLEDs() {
   for (unsigned i = 0; i < MAX_USB_DEVICES; i++) {
     if (m_pKeyboard[i] != 0) {
       m_pKeyboard[i]->SetLEDs(stato);
+      kbd_led_mandati++;
+    }
+  }
+}
+
+
+extern "C" void circle_caps_led_modo(int modo) {
+  if (modo < 0 || modo > 2) {
+    modo = 0;
+  }
+  kbd_led_modo = modo;
+}
+
+
+extern "C" void circle_caps_led_diag(char *riga, unsigned n) {
+  static const char *const modi[3] = {"Shift Lock", "Always On", "Off"};
+  static const char *const perche[3] = {"-", "lo Shift Lock della macchina", "la voce del menu"};
+  int modo = kbd_led_modo;
+  unsigned p = kbd_led_ultimo_perche;
+  if (riga == NULL || n == 0) {
+    return;
+  }
+  snprintf(riga, n,
+           "%s, adesso %s; %u cambi (%u dallo Shift Lock, %u dal menu), l'ultimo a %u ms per %s; "
+           "rimandata alle tastiere collegate %u volte, mandata %u volte; il tasto Caps Lock e' arrivato "
+           "%u volte, l'ultima a %u ms",
+           modi[modo >= 0 && modo <= 2 ? modo : 0], kbd_led_voluto ? "accesa" : "spenta",
+           kbd_led_cambi_shift + kbd_led_cambi_menu, kbd_led_cambi_shift, kbd_led_cambi_menu,
+           kbd_led_ultimo_ms, perche[p <= 2 ? p : 0], kbd_led_rimandi, kbd_led_mandati,
+           kbd_caps_premuti, kbd_caps_ultimo_ms);
+}
+
+
+
+static void rapporti_accoda(char *buf, unsigned n, unsigned *usato, const char *testo) {
+  if (*usato + 1 >= n) {
+    return;
+  }
+  int k = snprintf(buf + *usato, n - *usato, "%s", testo);
+  if (k < 0) {
+    return;
+  }
+  *usato += (unsigned)k;
+  if (*usato >= n) {
+    *usato = n - 1;
+  }
+}
+
+extern "C" void circle_rapporti_usb_diag(char *buf, unsigned n) {
+  unsigned tot = kbd_rapporti_n;
+  unsigned quanti = tot < KBD_RAPPORTI ? tot : KBD_RAPPORTI;
+  unsigned usato = 0;
+  char pezzo[160];
+  if (buf == NULL || n == 0) {
+    return;
+  }
+  buf[0] = '\0';
+  snprintf(pezzo, sizeof(pezzo),
+           "%u diversi in tutto, gli ultimi %u (secondi, posto, modificatori/tasti, L = spia del Caps Lock accesa):",
+           tot, quanti);
+  rapporti_accoda(buf, n, &usato, pezzo);
+  for (unsigned j = tot - quanti; j < tot; j++) {
+    unsigned r = j % KBD_RAPPORTI;
+    if ((j - (tot - quanti)) % 6 == 0) {
+      rapporti_accoda(buf, n, &usato, "\n     ");
+    }
+    snprintf(pezzo, sizeof(pezzo), " %u.%03u %u %02x/", kbd_rapporti_ms[r] / 1000u, kbd_rapporti_ms[r] % 1000u,
+             (unsigned)kbd_rapporti_dati[r][0], (unsigned)kbd_rapporti_dati[r][1]);
+    rapporti_accoda(buf, n, &usato, pezzo);
+    int tasti = 0;
+    for (unsigned k = 2; k < 8; k++) {
+      if (kbd_rapporti_dati[r][k] != 0) {
+        snprintf(pezzo, sizeof(pezzo), tasti ? ",%02x" : "%02x", (unsigned)kbd_rapporti_dati[r][k]);
+        rapporti_accoda(buf, n, &usato, pezzo);
+        tasti++;
+      }
+    }
+    if (tasti == 0) {
+      rapporti_accoda(buf, n, &usato, "-");
+    }
+    if (kbd_rapporti_dati[r][8] != 0) {
+      rapporti_accoda(buf, n, &usato, "L");
     }
   }
 }
@@ -2257,6 +2387,29 @@ void CKernel::circle_usb_spegni_imposta(int ms) {
   mViceOptions.SetUsbSpegniRiavvio(ms < 0 ? 0 : (unsigned)ms);
 #else
   (void)ms;
+#endif
+}
+
+
+
+
+
+extern "C" int circle_composito_50125(void) {
+  return static_kernel->circle_composito_50125();
+}
+
+int CKernel::circle_composito_50125() {
+
+
+
+
+
+
+
+#if RASPPI == 3 && (defined(RASPI_C64) || defined(RASPI_C128))
+  return mViceOptions.Composito50125() ? 1 : 0;
+#else
+  return -1;
 #endif
 }
 
@@ -3035,6 +3188,11 @@ static void cane_da_guardia(void) {
   scatola_a_schermo(ora, fermo_da, suono_prima, schermo_prima, esito);
 }
 
+
+
+extern "C" int sid_coda_aiuta(int core, int limite) __attribute__((weak));
+extern "C" int sid_coda_aperta_ora(void) __attribute__((weak));
+
 ViceApp::TShutdownMode CKernel::Run(void) {
 
   bmc_core0_dove = "Run: tastiera, mouse, gamepad USB";
@@ -3092,6 +3250,23 @@ ViceApp::TShutdownMode CKernel::Run(void) {
 
 
       UpdateKeyboardLEDs();
+
+
+
+
+
+
+
+      if (sid_coda_aperta_ora != nullptr && sid_coda_aperta_ora()) {
+        const unsigned long inizio_coda = circle_get_ticks();
+        while (!usb_chiesta_dal_core1 && sid_coda_aperta_ora() &&
+               circle_get_ticks() - inizio_coda < 10000UL) {
+          if (!sid_coda_aiuta(0, 64)) {
+            asm volatile("wfe" ::: "memory");
+          }
+        }
+        continue;
+      }
       asm("wfi");
   }
 
@@ -3817,6 +3992,194 @@ void CKernel::MouseStatusHandler(unsigned nButtons, int deltaX, int deltaY,
 
 
 
+
+
+
+
+
+
+
+
+
+
+extern "C" int bmc64_tynemouth_simbolica;
+static unsigned char tyn117_mod_prima[MAX_USB_DEVICES];
+static unsigned char tyn117_tasti_prima[MAX_USB_DEVICES][6];
+static bool tyn117_alt[MAX_USB_DEVICES];
+static unsigned char tyn117_shift[MAX_USB_DEVICES];
+static bool tyn117_home[MAX_USB_DEVICES];
+static volatile unsigned tyn117_restore = 0, tyn117_clr = 0;
+
+static bool tyn117_c(const unsigned char tasti[6], unsigned char k) {
+  for (unsigned i = 0; i < 6; i++) {
+    if (tasti[i] == k) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static void tyn_tieni(unsigned posto, unsigned char *mod, unsigned char tasti[6]) {
+  const unsigned char ora = *mod;
+  const unsigned char prima = tyn117_mod_prima[posto];
+  unsigned char in[6];
+  memcpy(in, tasti, 6);
+  if (tyn117_c(in, 0x4D) && !tyn117_c(tyn117_tasti_prima[posto], 0x4D) && (prima & 0x04) && !(ora & 0x04)) {
+    tyn117_alt[posto] = true;
+    tyn117_restore++;
+  }
+  if (tyn117_c(in, 0x4B) && !tyn117_c(tyn117_tasti_prima[posto], 0x4B) && (prima & 0x22) && !(ora & 0x22)) {
+    tyn117_shift[posto] = (unsigned char)(prima & 0x22);
+    tyn117_home[posto] = true;
+    tyn117_clr++;
+  }
+  if (tyn117_alt[posto] && (!tyn117_c(in, 0x4D) || (ora & 0x04))) {
+    tyn117_alt[posto] = false;
+  }
+  if (!tyn117_c(in, 0x4B)) {
+    tyn117_home[posto] = false;
+  }
+  if (tyn117_shift[posto] && (!tyn117_home[posto] || (ora & 0x22))) {
+    tyn117_shift[posto] = 0;
+  }
+  if (tyn117_alt[posto]) {
+    *mod = (unsigned char)(*mod | 0x04);
+  }
+  *mod = (unsigned char)(*mod | tyn117_shift[posto]);
+  if (tyn117_home[posto]) {
+    for (unsigned i = 0; i < 6; i++) {
+      if (tasti[i] == 0x4B) {
+        tasti[i] = 0x4A;
+      }
+    }
+  }
+  tyn117_mod_prima[posto] = ora;
+  memcpy(tyn117_tasti_prima[posto], in, 6);
+}
+
+
+extern "C" int circle_tynemouth_diag117(char *riga, unsigned n) {
+  if (riga == NULL || n == 0 || !bmc64_tynemouth_simbolica) {
+    return 0;
+  }
+  snprintf(riga, n, "RUN/STOP + RESTORE %u volte, SHIFT + CLR HOME %u volte", tyn117_restore, tyn117_clr);
+  return 1;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+extern "C" int bmc64_tynemouth_simbolica;
+static unsigned char tyn_mod_prima[MAX_USB_DEVICES];
+static unsigned char tyn_tasti_prima[MAX_USB_DEVICES][6];
+static unsigned char tyn_sostituto[MAX_USB_DEVICES][256];
+static bool tyn_shift_vero[MAX_USB_DEVICES];
+static unsigned char tyn_shift_legati[MAX_USB_DEVICES][6];
+static volatile unsigned tyn_cambi_shift = 0, tyn_cambi_sterlina = 0;
+
+static bool tyn_contiene(const unsigned char tasti[6], unsigned char k) {
+  for (unsigned i = 0; i < 6; i++) {
+    if (tasti[i] == k) {
+      return true;
+    }
+  }
+  return false;
+}
+
+static void tyn_filtra(unsigned posto, unsigned char *mod, const unsigned char in[6], unsigned char out[6]) {
+  const unsigned char grezzi = *mod;
+  const unsigned char mod_prima = tyn_mod_prima[posto];
+  const bool shift_vero = tyn_shift_vero[posto];
+  unsigned char nuovi[6] = {0, 0, 0, 0, 0, 0};
+  unsigned quanti_nuovi = 0;
+  bool altgr_finto = false;
+  for (unsigned i = 0; i < 6; i++) {
+    const unsigned char k = in[i];
+    out[i] = k;
+    if (k == 0) {
+      continue;
+    }
+    if (!tyn_contiene(tyn_tasti_prima[posto], k)) {
+      unsigned char sost = 0;
+      nuovi[quanti_nuovi++] = k;
+      if (k == 0x21 && (grezzi & 0x40) && !(mod_prima & 0x40)) {
+        sost = 0x64;
+        tyn_cambi_sterlina++;
+      } else if (shift_vero && (grezzi & 0x22)) {
+        if (k == 0x34) {
+          sost = 0x54;
+        } else if (k == 0x25) {
+          sost = 0x55;
+        } else if (k == 0x2E) {
+          sost = 0x4E;
+        }
+        if (sost != 0) {
+          tyn_cambi_shift++;
+        }
+      }
+      tyn_sostituto[posto][k] = sost;
+    }
+    if (tyn_sostituto[posto][k] != 0) {
+      out[i] = tyn_sostituto[posto][k];
+      if (out[i] == 0x64) {
+        altgr_finto = true;
+      }
+    }
+  }
+  for (unsigned i = 0; i < 6; i++) {
+    const unsigned char k = tyn_tasti_prima[posto][i];
+    if (k != 0 && !tyn_contiene(in, k)) {
+      tyn_sostituto[posto][k] = 0;
+    }
+  }
+  if (!(grezzi & 0x22)) {
+    tyn_shift_vero[posto] = false;
+    memset(tyn_shift_legati[posto], 0, 6);
+  } else if (!(mod_prima & 0x22)) {
+    tyn_shift_vero[posto] = (quanti_nuovi == 0);
+    memcpy(tyn_shift_legati[posto], nuovi, 6);
+  } else if (!shift_vero) {
+    bool ancora = false;
+    for (unsigned i = 0; i < 6; i++) {
+      if (tyn_shift_legati[posto][i] != 0 && tyn_contiene(in, tyn_shift_legati[posto][i])) {
+        ancora = true;
+      }
+    }
+    if (!ancora) {
+      tyn_shift_vero[posto] = true;
+      memset(tyn_shift_legati[posto], 0, 6);
+    }
+  }
+  if (altgr_finto) {
+    *mod = (unsigned char)(grezzi & ~0x40);
+  }
+  tyn_mod_prima[posto] = grezzi;
+  memcpy(tyn_tasti_prima[posto], in, 6);
+}
+
+
+extern "C" void circle_tynemouth_diag(char *riga, unsigned n) {
+  if (riga == NULL || n == 0) {
+    return;
+  }
+  if (!bmc64_tynemouth_simbolica) {
+    snprintf(riga, n, "spenta (tynemouth=1 in cmdline.txt per la scheda Tynemouth in modalita' normale)");
+    return;
+  }
+  snprintf(riga, n, "tynemouth=1: SHIFT vero + @, * o + cambiati %u volte, AltGr + 4 (SHIFT + sterlina) %u volte",
+           tyn_cambi_shift, tyn_cambi_sterlina);
+}
+
 void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
                                   const unsigned char RawKeys[6],
                                   void *pContext) {
@@ -3825,8 +4188,41 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
     return;
   }
 
+
+  {
+    unsigned char dati[9];
+    dati[0] = (unsigned char)posto;
+    dati[1] = ucModifiers;
+    for (unsigned i = 0; i < 6; i++) {
+      dati[2 + i] = RawKeys[i];
+    }
+    dati[8] = kbd_led_voluto;
+    unsigned tot = kbd_rapporti_n;
+    if (tot == 0 || memcmp(kbd_rapporti_dati[(tot - 1) % KBD_RAPPORTI], dati, sizeof(dati)) != 0) {
+      unsigned r = tot % KBD_RAPPORTI;
+      kbd_rapporti_ms[r] = (unsigned)(CTimer::GetClockTicks64() / 1000u);
+      memcpy(kbd_rapporti_dati[r], dati, sizeof(dati));
+      kbd_rapporti_n = tot + 1;
+    }
+  }
+
+
+
+
+  unsigned char tyn_tasti[6];
+  if (bmc64_tynemouth_simbolica) {
+    tyn_filtra(posto, &ucModifiers, RawKeys, tyn_tasti);
+    RawKeys = tyn_tasti;
+  }
+
   bool new_states[MAX_KEY_CODES];
   memset(new_states, 0, MAX_KEY_CODES * sizeof(bool));
+
+
+
+  if (bmc64_tynemouth_simbolica) {
+    tyn_tieni(posto, &ucModifiers, tyn_tasti);
+  }
 
 
   mod_states[posto] = ucModifiers;
@@ -3845,6 +4241,12 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
     if (key != 0) {
       new_states[key] = true;
     }
+  }
+
+
+  if (new_states[0x39] && !key_states[posto][0x39]) {
+    kbd_caps_premuti++;
+    kbd_caps_ultimo_ms = (unsigned)(CTimer::GetClockTicks64() / 1000u);
   }
   memcpy(key_states[posto], new_states, sizeof(new_states));
 
@@ -3881,6 +4283,53 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
     }
     emu_set_raw_keyboard(posto, ucModifiers, RawKeys);
     return;
+  }
+
+
+
+
+
+  {
+    static unsigned char ctrl_rimandato = 0;
+    static bool ctrl_tasti[MAX_KEY_CODES];
+    bool giu[MAX_KEY_CODES];
+    bool nuovo = false;
+    giu[0] = false;
+    for (unsigned i = 1; i < MAX_KEY_CODES; i++) {
+      bool s = false;
+      for (unsigned d = 0; d < MAX_USB_DEVICES; d++) {
+        s |= key_states[d][i];
+      }
+      giu[i] = s;
+      if (s && !merged_key_states[i]) {
+        nuovo = true;
+      }
+    }
+    const unsigned char via = (unsigned char)(merged_mod_states & ~mod_uniti & 0x11);
+    if (nuovo && via) {
+      ctrl_rimandato |= via;
+      for (unsigned i = 1; i < MAX_KEY_CODES; i++) {
+        if (giu[i] && !merged_key_states[i]) {
+          ctrl_tasti[i] = true;
+        }
+      }
+    }
+    if (ctrl_rimandato) {
+      ctrl_rimandato &= (unsigned char)~mod_uniti;
+      bool ancora = false;
+      for (unsigned i = 1; i < MAX_KEY_CODES; i++) {
+        if (ctrl_tasti[i] && !giu[i]) {
+          ctrl_tasti[i] = false;
+        }
+        ancora = ancora || ctrl_tasti[i];
+      }
+      if (!ancora) {
+        ctrl_rimandato = 0;
+      }
+      mod_uniti |= ctrl_rimandato;
+    } else {
+      memset(ctrl_tasti, 0, sizeof(ctrl_tasti));
+    }
   }
 
   // Compare previous to present and handle press/release that come from
@@ -4050,12 +4499,28 @@ void CKernel::circle_check_gpio() {
 
 
 
+
+
   {
-    unsigned char voluto = emu_get_keyboard_shiftlock() ? 0x02 : 0x00;
+    static int modo_visto = 0;
+    int modo = kbd_led_modo;
+    unsigned char voluto =
+        modo == 1 ? 0x02
+                  : (modo == 2 ? 0x00
+                               : (emu_get_keyboard_shiftlock() ? 0x02 : 0x00));
     if (voluto != kbd_led_voluto) {
       kbd_led_voluto = voluto;
       kbd_led_da_mandare = true;
+      if (modo != modo_visto) {
+        kbd_led_cambi_menu++;
+        kbd_led_ultimo_perche = 2;
+      } else {
+        kbd_led_cambi_shift++;
+        kbd_led_ultimo_perche = 1;
+      }
+      kbd_led_ultimo_ms = (unsigned)(CTimer::GetClockTicks64() / 1000u);
     }
+    modo_visto = modo;
   }
 
 

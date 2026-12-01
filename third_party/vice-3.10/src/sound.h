@@ -249,6 +249,11 @@ sound_desc_t *sound_get_valid_devices(int type, int sort);
 /* external functions for vice */
 void sound_init(unsigned int clock_rate, unsigned int ticks_per_frame);
 void sound_reset(void);
+#ifdef RASPI_COMPILE
+
+
+void sound_coda_ferma(void);
+#endif
 bool sound_flush(void);
 void sound_suspend(void);
 void sound_resume(void);

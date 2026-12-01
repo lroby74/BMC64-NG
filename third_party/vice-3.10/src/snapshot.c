@@ -814,6 +814,35 @@ int snapshot_module_close(snapshot_module_t *m)
     return 0;
 }
 
+
+
+
+uint32_t snapshot_module_get_remaining(snapshot_module_t *m)
+{
+    long pos;
+    long end;
+    long file_end;
+
+
+    pos = ftell(m->file);
+    if (pos < 0 || fseek(m->file, 0, SEEK_END) < 0) {
+        return 0;
+    }
+    file_end = ftell(m->file);
+    if (fseek(m->file, pos, SEEK_SET) < 0) {
+        return 0;
+    }
+
+    end = m->offset + (long)m->size;
+
+
+    if (file_end < end) {
+        end = file_end;
+    }
+
+    return (end > pos) ? (uint32_t)(end - pos) : 0;
+}
+
 /* ------------------------------------------------------------------------- */
 
 

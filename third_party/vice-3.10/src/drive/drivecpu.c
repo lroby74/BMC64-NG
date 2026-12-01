@@ -188,12 +188,19 @@ void drivecpu_reset_clk(diskunit_context_t *drv)
     drv->cpu->last_clk = maincpu_clk;
     drv->cpu->last_exc_cycles = 0;
     drv->cpu->stop_clk = 0;
+    rotation_reset(drv->drives[0]);
+    rotation_reset(drv->drives[1]);
 }
 
 /* called by drive_reset() (via machine_specific_reset()) */
 void drivecpu_reset(diskunit_context_t *drv)
 {
     int preserve_monitor;
+
+
+
+
+
 
     *(drv->clk_ptr) = 0;
     drivecpu_reset_clk(drv);

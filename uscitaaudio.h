@@ -18,12 +18,30 @@
 
 
 
+
+
+
+
 static inline bool uscita_audio_ha_il_jack(TMachineModel modello) {
 #if RASPPI >= 5
   (void) modello;
   return false;
 #else
-  return modello != MachineModel400 && modello != MachineModelCM4;
+  switch (modello) {
+  case MachineModel400:
+  case MachineModelCM4:
+  case MachineModelCM4S:
+  case MachineModelCM3:
+  case MachineModelCM3Plus:
+  case MachineModelCM0:
+  case MachineModelCM:
+  case MachineModelZero:
+  case MachineModelZeroW:
+  case MachineModelZero2W:
+    return false;
+  default:
+    return true;
+  }
 #endif
 }
 

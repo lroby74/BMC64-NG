@@ -49,6 +49,40 @@ static CUSBXum1541Device *trova(void) {
       CDeviceNameService::Get()->GetDevice("uxum", 1, FALSE);
 }
 
+
+
+
+
+
+
+
+static inline bool xum_diretto(const void *buf) {
+#if RASPPI <= 3
+  (void) buf;
+  return false;
+#else
+  return (uintptr) buf > MEM_KERNEL_END;
+#endif
+}
+
+
+
+
+
+
+static CDevice *s_pXumAvvisato = 0;
+
+static void xum_staccata(CDevice *pDevice, void *pContext) {
+  (void) pContext;
+  if (pDevice == s_pXum) {
+    s_pXum = 0;
+  }
+  if (pDevice == s_pXumAvvisato) {
+    s_pXumAvvisato = 0;
+  }
+  CLogger::Get()->Write("uxum", LogWarning, "xum1541 removed");
+}
+
 extern "C" {
 
 int circle_xum1541_present(void) { return trova() != 0 ? 1 : 0; }
@@ -58,6 +92,11 @@ int circle_xum1541_open(void) {
   if (s_pXum == 0) {
     CLogger::Get()->Write("uxum", LogWarning, "no xum1541 plugged in");
     return -1;
+  }
+
+  if (s_pXumAvvisato != s_pXum) {
+    s_pXum->RegisterRemovedHandler(xum_staccata, 0);
+    s_pXumAvvisato = s_pXum;
   }
   return 0;
 }
@@ -127,7 +166,7 @@ int circle_xum1541_control_in(int request, unsigned char *buf, int len) {
   if (s_pXum == 0) {
     return -1;
   }
-  if (buf == 0 || len <= 0 || (uintptr)buf > MEM_KERNEL_END) {
+  if (buf == 0 || len <= 0 || xum_diretto(buf)) {
     return s_pXum->ControlIn((unsigned char)request, buf, (unsigned short)len);
   }
 
@@ -153,7 +192,7 @@ int circle_xum1541_bulk_out(const unsigned char *buf, int len) {
   if (s_pXum == 0 || len <= 0) {
     return -1;
   }
-  if ((uintptr)buf > MEM_KERNEL_END) {
+  if (xum_diretto(buf)) {
     return s_pXum->BulkOut(buf, (unsigned)len, XUM_NO_DEADLINE);
   }
 
@@ -169,7 +208,7 @@ int circle_xum1541_bulk_in(unsigned char *buf, int len) {
   if (s_pXum == 0 || len <= 0) {
     return -1;
   }
-  if ((uintptr)buf > MEM_KERNEL_END) {
+  if (xum_diretto(buf)) {
     return s_pXum->BulkIn(buf, (unsigned)len, XUM_NO_DEADLINE);
   }
 

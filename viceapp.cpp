@@ -15,6 +15,21 @@
 
 #include "viceapp.h"
 
+
+
+extern "C" {
+extern int sid_coda_accesa __attribute__((weak));
+extern int sid_coda_permessa __attribute__((weak));
+extern volatile unsigned long sid_coda_tratti[4] __attribute__((weak));
+extern volatile unsigned long sid_coda_fermate __attribute__((weak));
+extern volatile unsigned long sid_coda_core1 __attribute__((weak));
+extern volatile unsigned long sid_coda_letture __attribute__((weak));
+extern volatile unsigned long sid_coda_errori __attribute__((weak));
+
+extern const char *sound_coda_chip __attribute__((weak));
+extern volatile unsigned long sound_coda_rigiocati __attribute__((weak));
+}
+
 #include "usblog.h"
 #include "vice_network.h"
 #include "network_time_sync.h"
@@ -27,9 +42,15 @@ extern "C" void circle_diag_schermo(const char *quando);
 extern "C" void circle_diag_audio(const char *quando);
 extern "C" void bmc_righe_boot_scrivi(FILE *fp);
 extern "C" int circle_fb_display_chiesto(void);
+extern "C" int cmdline_cifra(const char *chiave);
 extern "C" int circle_composito_chiesto(void);
 extern "C" const char *circle_nome_in_rete(void);
 extern "C" unsigned bmc_firmware_versione(void);
+
+
+extern "C" int circle_board_type(void);
+extern "C" int uscita_avvio(int board, int qemu, int n_display, int edid);
+extern "C" const char *uscita_avvio_perche(void);
 extern "C" unsigned bmc_alimentazione_chiedi(void);
 extern "C" const char *bmc_alimentazione_it(unsigned v);
 #include "third_party/common/circle.h"
@@ -44,6 +65,9 @@ extern "C" int vidtrial_pending(void);
 #include <circle/bcm2835.h>
 #include <circle/memio.h>
 #include <circle/timer.h>
+#include <circle/bcmpropertytags.h>
+#include <circle/bcmframebuffer.h>
+#include <circle/startup.h>
 #include "fbl.h"
 #include "uscitaaudio.h"
 
@@ -507,6 +531,42 @@ static void diag_echo_file(FILE *out, const char *path, const char *keys[]) {
 
 
 
+
+
+extern "C" void circle_caps_led_diag(char *riga, unsigned n);
+extern "C" void circle_rapporti_usb_diag(char *buf, unsigned n);
+extern "C" void kbd_diag_alla_macchina(char *buf, unsigned n);
+extern "C" void circle_tynemouth_diag(char *riga, unsigned n);
+extern "C" int circle_tynemouth_diag117(char *riga, unsigned n);
+#if RASPPI <= 3
+
+extern "C" volatile unsigned bmc_dwhci_ssplit_nak, bmc_dwhci_csplit_nyet_max, bmc_dwhci_csplit_arresi,
+    bmc_dwhci_falliti, bmc_dwhci_ultimo_fase, bmc_dwhci_ultimo_stato, bmc_dwhci_ultimo_ep;
+
+
+extern "C" volatile unsigned bmc_dwhci_split_ripresi, bmc_dwhci_csplit_nak;
+
+
+extern "C" void bmc_usb_divisa_riga(char *buf, unsigned n) {
+  static const char *const fasi[4] = {"nessuno", "senza split", "start split", "complete split"};
+  unsigned fase = bmc_dwhci_ultimo_fase;
+  snprintf(buf, n, "USB divisa (12 Mbit dietro l'hub): start split col NAK ripresi %u, NYET di fila al massimo %u "
+                   "(prima dopo 3 si lasciava), complete split arresi %u, errori di transazione ripresi %u (prima "
+                   "il trasferimento falliva), complete split col NAK del dispositivo %u; trasferimenti falliti %u, "
+                   "l'ultimo: %s, stato 0x%08x, endpoint 0x%03x",
+           bmc_dwhci_ssplit_nak, bmc_dwhci_csplit_nyet_max, bmc_dwhci_csplit_arresi, bmc_dwhci_split_ripresi,
+           bmc_dwhci_csplit_nak, bmc_dwhci_falliti, fasi[fase <= 3 ? fase : 0], bmc_dwhci_ultimo_stato,
+           bmc_dwhci_ultimo_ep);
+}
+#else
+
+
+extern "C" void bmc_usb_divisa_riga(char *buf, unsigned n) {
+  if (buf != 0 && n > 0) {
+    snprintf(buf, n, "USB: xHCI (Pi 4 e Pi 5), niente trasferimenti divisi");
+  }
+}
+#endif
 extern "C" void circle_diag_schermo(const char *quando) {
   FILE *fp = fopen("/BMC64-DIAG.TXT", "a");
   if (fp == NULL) {
@@ -531,6 +591,35 @@ extern "C" void circle_diag_schermo(const char *quando) {
             kbd_tasti_arrivati, kbd_tasti_col_gs,
             (unsigned long)kbd_ultimo_tasto);
   }
+
+
+
+  {
+    static char tasti[1200];
+    circle_caps_led_diag(tasti, sizeof(tasti));
+    fprintf(fp, "   spia del Caps Lock: %s\n", tasti);
+    circle_rapporti_usb_diag(tasti, sizeof(tasti));
+    fprintf(fp, "   tastiera USB, i rapporti: %s\n", tasti);
+    kbd_diag_alla_macchina(tasti, sizeof(tasti));
+    fprintf(fp, "   tastiera, i tasti alla macchina: %s\n", tasti);
+    circle_tynemouth_diag(tasti, sizeof(tasti));
+    fprintf(fp, "   tastiera Tynemouth: %s\n", tasti);
+  }
+  {
+    static char t117[160];
+    if (circle_tynemouth_diag117(t117, sizeof(t117))) {
+      fprintf(fp, "   Tynemouth, i tasti tenuti (voce 117): %s\n", t117);
+    }
+  }
+#if RASPPI <= 3
+
+
+  {
+    static char riga[640];
+    bmc_usb_divisa_riga(riga, sizeof(riga));
+    fprintf(fp, "   %s\n", riga);
+  }
+#endif
 #if RASPPI >= 4
 
 
@@ -580,6 +669,26 @@ extern "C" void circle_diag_audio(const char *quando) {
 
 
   fprintf(fp, "   SID sul core 3    %lu pezzi calcolati\n", bmc_sid3_lavori);
+
+
+
+
+  if (&sid_coda_permessa != nullptr && &sid_coda_tratti[0] != nullptr) {
+    fprintf(fp, "   SID in coda       %s, tratti: core 2 %lu, core 0 %lu, "
+                "core 3 %lu, core 1 %lu\n",
+            !sid_coda_permessa ? "spenta (sid_coda=0)"
+            : sid_coda_accesa ? "accesa" : "pronta",
+            sid_coda_tratti[2], sid_coda_tratti[0], sid_coda_tratti[3],
+            sid_coda_tratti[1]);
+    fprintf(fp, "   coda dei SID      %lu fermate, %lu volte il core 1, "
+                "%lu letture, %lu errori\n",
+            sid_coda_fermate, sid_coda_core1, sid_coda_letture,
+            sid_coda_errori);
+    if (&sound_coda_chip != nullptr && sound_coda_chip != nullptr && sound_coda_chip[0] != 0) {
+      fprintf(fp, "   coda, la macchina %s al rigioco, %lu tratti rigiocati\n", sound_coda_chip,
+              &sound_coda_rigiocati != nullptr ? sound_coda_rigiocati : 0UL);
+    }
+  }
   if (raspi_snd_dev == 1) {
 
 
@@ -724,6 +833,8 @@ void ViceStdioApp::WriteBootDiag(void) {
                 "scalatore della GPU)"
               : "si' (composito=1: HDMI spenta, jack, schermo al firmware, "
                 "composto dal core 3)");
+
+  fprintf(fp, "uscita all'avvio  %s\n", uscita_avvio_perche());
   fprintf(fp, "framebuffer chies %u x %u\n", raspi_fb_ask_w, raspi_fb_ask_h);
   fprintf(fp, "framebuffer avuto %u x %u\n", raspi_fb_got_w, raspi_fb_got_h);
   fprintf(fp, "pitch / size      %u / %u byte\n", raspi_fb_pitch,
@@ -876,7 +987,8 @@ void ViceStdioApp::LoadNetworkDevice() {
 #if defined(RASPI_SCPU64)
   settings_path = "/settings-scpu64.txt";
 #elif defined(RASPI_C64)
-  settings_path = "/settings.txt";
+
+  settings_path = cmdline_cifra("lettore_sid") == 1 ? "/settings-sidplayer.txt" : "/settings.txt";
 #elif defined(RASPI_C128)
   settings_path = "/settings-c128.txt";
 #elif defined(RASPI_VIC20)
@@ -1002,7 +1114,18 @@ CNetSubSystem *ViceStdioApp::NuovaRete(TNetDeviceType tipo) {
 
 
 
+
+
+
+
+
+
+
+#if RASPPI == 3
+  const unsigned finestra_tcp = tipo == NetDeviceTypeWLAN ? 44 : 10;
+#else
   const unsigned finestra_tcp = 44;
+#endif
   CTCPConnection::SetReceiveWindow(finestra_tcp);
   mLogger.Write(GetKernelName(), LogNotice,
                 "TCP receive window: %u segments (%s)", finestra_tcp,
@@ -1324,6 +1447,34 @@ bool ViceStdioApp::Initialize(void) {
     }
   }
 
+
+
+
+
+
+
+  {
+    int edid = 0;
+    TPropertyTagEDIDBlock blocco;
+    memset(&blocco, 0, sizeof blocco);
+    blocco.nBlockNumber = EDID_FIRST_BLOCK;
+    CBcmPropertyTags Tags;
+    if (Tags.GetTag(PROPTAG_GET_EDID_BLOCK, &blocco, sizeof blocco, 4) &&
+        blocco.nStatus == EDID_STATUS_SUCCESS && blocco.Block[0] == 0x00 &&
+        blocco.Block[1] == 0xFF && blocco.Block[6] == 0xFF &&
+        blocco.Block[7] == 0x00) {
+      edid = 1;
+    }
+    if (uscita_avvio(circle_board_type(),
+                     bmc_firmware_versione() < 1000000000U ? 1 : 0,
+                     (int)CBcmFrameBuffer::GetNumDisplays(), edid)) {
+      WriteBootDiag();
+      mLogger.Write(GetKernelName(), LogNotice, "uscita all'avvio: %s: si riparte",
+                    uscita_avvio_perche());
+      CTimer::SimpleMsDelay(200);
+      reboot();
+    }
+  }
   WriteBootDiag();
 
 
@@ -1573,3 +1724,45 @@ void ViceStdioApp::circle_find_floppy(int (*flp)[2]) {
 
 
 
+
+
+
+
+
+
+
+
+void ViceStdioApp::RegistraContatoriWlan(void) {
+  static unsigned long rx_prima = ~0UL;
+  static unsigned long tx_prima = ~0UL;
+  if (mWLAN == nullptr) {
+    return;
+  }
+  bmx_wlan_flow_status_t s;
+  memset(&s, 0, sizeof(s));
+  if (!mWLAN->GetFlowStatus(&s)) {
+    return;
+  }
+  if ((unsigned long)s.rx_data_frames == rx_prima &&
+      (unsigned long)s.tx_frames == tx_prima) {
+    return;
+  }
+  rx_prima = (unsigned long)s.rx_data_frames;
+  tx_prima = (unsigned long)s.tx_frames;
+  mLogger.Write("wlan", LogNotice,
+                "contatori: ricevuti %lu frame (bus SDIO %lu us, il piu' lungo "
+                "%lu; turno ceduto %lu volte per %lu us, il piu' lungo %lu; "
+                "lucchetto %lu us), mandati %lu frame (finestra piena %lu "
+                "volte, la piu' lunga %lu ms; flusso fermo %lu volte, il piu' "
+                "lungo %lu ms)",
+                rx_prima, (unsigned long)s.rx_sdio_us,
+                (unsigned long)s.rx_sdio_max_us,
+                (unsigned long)s.rx_pktlock_yield_calls,
+                (unsigned long)s.rx_pktlock_yield_us,
+                (unsigned long)s.rx_pktlock_yield_max_us,
+                (unsigned long)s.rx_pktlock_wait_us, tx_prima,
+                (unsigned long)s.tx_window_stalls,
+                (unsigned long)s.tx_window_stall_max_ms,
+                (unsigned long)s.tx_flow_stalls,
+                (unsigned long)s.tx_flow_stall_max_ms);
+}

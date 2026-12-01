@@ -21,6 +21,14 @@ const StandardMode kStandardModes[] = {
              4U, 5U, 36U, true, true}},
   {1U, 31U, {1920U, 1080U, 148500000U, 528U, 44U, 148U,
              4U, 5U, 36U, true, true}},
+
+
+
+
+
+
+  {2U, 16U, {1024U, 768U, 65000000U, 24U, 136U, 160U,
+             3U, 6U, 29U, false, false}},
 };
 
 struct NamedMode {

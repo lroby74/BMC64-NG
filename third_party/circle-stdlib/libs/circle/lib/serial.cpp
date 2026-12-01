@@ -367,6 +367,13 @@ boolean CSerialDevice::Initialize (unsigned nBaudrate,
 	unsigned nFractDiv = nFractDiv2 / 2 + nFractDiv2 % 2;
 	assert (nFractDiv <= 0x3F);
 
+
+
+	PeripheralEntry ();
+	write32 (ARM_UART_IMSC, 0);
+	write32 (ARM_UART_ICR,  0x7FF);
+	PeripheralExit ();
+
 	if (m_pInterruptSystem != 0)		// do we want to use interrupts?
 	{
 #if RASPPI <= 4
@@ -426,8 +433,6 @@ boolean CSerialDevice::Initialize (unsigned nBaudrate,
 
 	PeripheralEntry ();
 
-	write32 (ARM_UART_IMSC, 0);
-	write32 (ARM_UART_ICR,  0x7FF);
 	write32 (ARM_UART_IBRD, nIntDiv);
 	write32 (ARM_UART_FBRD, nFractDiv);
 
@@ -482,11 +487,11 @@ boolean CSerialDevice::Initialize (unsigned nBaudrate,
 		write32 (ARM_UART_IFLS,   IFLS_IFSEL_1_4 << IFLS_TXIFSEL_SHIFT
 					| IFLS_IFSEL_1_4 << IFLS_RXIFSEL_SHIFT);
 		write32 (ARM_UART_LCRH, nLCRH);
-		write32 (ARM_UART_IMSC, INT_RX | INT_RT | INT_OE);
 
 		// add device to interrupt handling
 		s_nInterruptDeviceMask |= 1 << m_nDevice;
 		DataSyncBarrier ();
+		write32 (ARM_UART_IMSC, INT_RX | INT_RT | INT_OE);
 	}
 	else
 	{
@@ -745,8 +750,10 @@ void CSerialDevice::RegisterCharReceivedHandler (TCharReceivedHandler *pHandler,
 {
 	assert (m_pInterruptSystem != 0);
 
+	m_SpinLock.Acquire ();
 	m_pParam = pParam;
 	m_pCharReceivedHandler = pHandler;
+	m_SpinLock.Release ();
 }
 
 void CSerialDevice::RegisterMagicReceivedHandler (const char *pMagic, TMagicReceivedHandler *pHandler)
@@ -879,7 +886,8 @@ void CSerialDevice::InterruptHandler (void)
 {
 	boolean bMagicReceived = FALSE;
 
-	boolean bCharReceived = FALSE;
+	TCharReceivedHandler *pHandler = 0;
+	void *pParam = 0;
 	u8 uchChar;
 	int nStatus;
 
@@ -939,7 +947,8 @@ void CSerialDevice::InterruptHandler (void)
 
 		if (m_pCharReceivedHandler != 0)
 		{
-			bCharReceived = TRUE;
+			pHandler = m_pCharReceivedHandler;
+			pParam = m_pParam;
 			uchChar = nDR & 0xFF;
 
 			nStatus = m_nRxStatus;
@@ -985,9 +994,9 @@ void CSerialDevice::InterruptHandler (void)
 		(*m_pMagicReceivedHandler) ();
 	}
 
-	if (bCharReceived)
+	if (pHandler != 0)
 	{
-		(*m_pCharReceivedHandler) (uchChar, nStatus, m_pParam);
+		(*pHandler) (uchChar, nStatus, pParam);
 	}
 }
 

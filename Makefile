@@ -74,6 +74,8 @@ endif
 
 ifeq ($(strip $(AARCH)),64)
 OBJS	+= fbl_native_kms.o
+
+OBJS	+= bmc_pixfilter.o
 else
 OBJS	+= fbl.o crt_pi_idx.o crt_pi_rgb.o
 endif
@@ -201,6 +203,9 @@ CPPFLAGS += -DBMX_SID_WORKER=1 -DBMX_SID_DIAGNOSTICS=0
 
 
 fbl_native_kms.o: CPPFLAGS += -DNDEBUG
+
+
+bmc_pixfilter.o: CFLAGS += -O3
 
 ifeq ($(HDMI_SOUND),1)
 CFLAGS += -DBMC64_HDMI_SOUND

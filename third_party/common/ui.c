@@ -1029,8 +1029,18 @@ static void ui_key_pressed(long key) {
   }
 }
 
+
+
+
+int ui_tasto_f_mangiato = 0;
+
 // Happens on main loop. Process a key release for the ui.
 static void ui_key_released(long key) {
+
+  if (ui_tasto_f_mangiato && (key == KEYCODE_F1 || key == KEYCODE_F7 || key == KEYCODE_F3)) {
+    ui_tasto_f_mangiato = 0;
+    return;
+  }
   if (ui_invio_su(key)) {
     return;
   }
@@ -1894,6 +1904,18 @@ static void lettore_salto_ferma(void) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
 int ui_lettore_sid_salta(int secondi) {
   int ora, dove, da, volo;
   unsigned long clk0 = 0;
@@ -1907,12 +1929,15 @@ int ui_lettore_sid_salta(int secondi) {
   if (dove < 0) {
     dove = 0;
   }
-  da = dove > 0 ? emux_sid_foto_cerca(dove) : -1;
-  if (da >= 0 && (dove < ora || da > ora) &&
+  da = emux_sid_foto_cerca(dove);
+  if (da >= 0 && (dove < ora || da > ora || (dove == 0 && secondi < 0)) &&
       emux_sid_foto_torna(da, &clk0) == 0) {
     let_clk0 = clk0;
     let_secondi_scritti = -1;
     ora = da;
+    if (dove == 0) {
+      printf("[SID] riavvolto allo 0:00 dalla fotografia, senza reset\n");
+    }
   } else if (dove < ora || (dove == 0 && secondi < 0)) {
     emux_sid_brano(0);
     lettore_tempo_riparte();
@@ -1948,6 +1973,7 @@ int ui_lettore_sid_salta(int secondi) {
 
 
 
+extern void menu_attesa_quadro(void);
 int ui_lettore_sid_tick(void) {
   int livello[24];
   int quanti;
@@ -1957,6 +1983,7 @@ int ui_lettore_sid_tick(void) {
 
 
 
+  menu_attesa_quadro();
 
 
   if (emux_sid_foto_andata_male()) {
@@ -2803,6 +2830,12 @@ static int lettere_del_nome(const struct menu_item *node, int indent) {
       colonne = libere;
     }
   }
+  if (strcmp(node->displayed_value, "*") == 0) {
+    int libere = node->menu_width / 8 - indent - 1 - 2;
+    if (libere > 0 && libere < colonne) {
+      colonne = libere;
+    }
+  }
   return colonne;
 }
 
@@ -2899,6 +2932,50 @@ static const char *testo_della_voce(struct menu_item *node,
   nome_che_scorre(intero, ora - scorre_da, finestra, buf, n);
   return buf;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -5885,8 +5962,43 @@ int emu_is_ui_activated(void) {
   return ui_enabled;
 }
 
+
+
+
+
+
+static int dialog_larghezza = 30;
+
+static int larghezza_del_testo(const char *testo) {
+  int piu_lunga = 0;
+  const char *riga = testo;
+  while (riga != NULL) {
+    const char *fine = strchr(riga, '\n');
+    char pezzo[MAX_MENU_STR];
+    size_t n = fine != NULL ? (size_t)(fine - riga) : strlen(riga);
+    if (n > MAX_MENU_STR - 1) {
+      n = MAX_MENU_STR - 1;
+    }
+    memcpy(pezzo, riga, n);
+    pezzo[n] = '\0';
+    int l = lettere_utf8(pezzo);
+    if (l > piu_lunga) {
+      piu_lunga = l;
+    }
+    riga = fine != NULL ? fine + 1 : NULL;
+  }
+  int w = piu_lunga + 2;
+  if (w < 30) {
+    w = 30;
+  }
+  if (w > menu_width_chars) {
+    w = menu_width_chars;
+  }
+  return w;
+}
+
 static struct menu_item *ui_push_dialog_header(int is_error) {
-  struct menu_item *root = ui_push_menu(30, 4);
+  struct menu_item *root = ui_push_menu(dialog_larghezza, 4);
   if (is_error) {
     ui_menu_add_button(MENU_ERROR_DIALOG, root, "Error");
   } else {
@@ -5956,7 +6068,16 @@ void ui_error(const char *format, ...) {
     return;
   }
   va_end(prima);
+
+
+  char buffer[256];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(buffer, 255, format, args);
+  va_end(args);
+  dialog_larghezza = larghezza_del_testo(buffer);
   struct menu_item *root = ui_push_dialog_header(1);
+  dialog_larghezza = 30;
   // Don't show layer info when we want to show error.
   ui_transparent_layer = 0;
   if (!ui_enabled) {
@@ -5964,11 +6085,6 @@ void ui_error(const char *format, ...) {
      ui_enable_osd();
      root->on_popped_off = glob_osd_popped;
   }
-  char buffer[256];
-  va_list args;
-  va_start(args, format);
-  vsnprintf(buffer, 255, format, args);
-  va_end(args);
   a_capo_in_voci(buffer, root, MENU_ERROR_DIALOG);
   ui_render_single_frame();
 }
@@ -5981,7 +6097,16 @@ void ui_info(const char *format, ...) {
     return;
   }
   va_end(prima);
+
+
+  char buffer[256];
+  va_list args;
+  va_start(args, format);
+  vsnprintf(buffer, 255, format, args);
+  va_end(args);
+  dialog_larghezza = larghezza_del_testo(buffer);
   struct menu_item *root = ui_push_dialog_header(0);
+  dialog_larghezza = 30;
   // Don't show layer info when we want to show info.
   ui_transparent_layer = 0;
   if (!ui_enabled) {
@@ -5989,11 +6114,6 @@ void ui_info(const char *format, ...) {
      ui_enable_osd();
      root->on_popped_off = glob_osd_popped;
   }
-  char buffer[256];
-  va_list args;
-  va_start(args, format);
-  vsnprintf(buffer, 255, format, args);
-  va_end(args);
   a_capo_in_voci(buffer, root, MENU_INFO_DIALOG);
   ui_render_single_frame();
 }
@@ -6150,6 +6270,28 @@ void ui_confirm_wrapped_cancel_default(char *title, const char *txt,
                                        int ok_value, int ok_id) {
   struct menu_item *it;
   ui_confirm_wrapped_labels(title, txt, ok_value, ok_id, "OK", "CANCEL");
+  if (ok_id < 0) {
+    return;
+  }
+  for (it = menu_roots[current_menu].first_child; it != NULL; it = it->next) {
+    if (it->id == MENU_CONFIRM_CANCEL) {
+      it->value = ok_value;
+      it->sub_id = ok_id;
+    }
+  }
+  ui_action_corpo(ACTION_Down);
+  ui_render_single_frame();
+}
+
+
+
+void ui_confirm_wrapped_labels_cancel_default(char *title, const char *txt,
+                                              int ok_value, int ok_id,
+                                              const char *ok_label,
+                                              const char *cancel_label) {
+  struct menu_item *it;
+  ui_confirm_wrapped_labels(title, txt, ok_value, ok_id, ok_label,
+                            cancel_label);
   if (ok_id < 0) {
     return;
   }
@@ -6401,11 +6543,17 @@ static void passi_riga(const char *verbo, const char *cosa) {
 
 
 
-    unlink("/PASSI-PRIMA.TXT");
-    link("/PASSI.TXT", "/PASSI-PRIMA.TXT");
 
 
-    passi_f = fopen("/PASSI.TXT", "w");
+
+    const int passi_3a = circle_board_type() == 0x0e;
+    const char *passi_nome = passi_3a ? "/PASSI-3A.TXT" : "/PASSI.TXT";
+    const char *passi_prima = passi_3a ? "/PASSI-3A-PRIMA.TXT" : "/PASSI-PRIMA.TXT";
+    unlink(passi_prima);
+    link(passi_nome, passi_prima);
+
+
+    passi_f = fopen(passi_nome, "w");
     if (passi_f == NULL) {
       passi_rotto = 1;
       return;
@@ -6414,7 +6562,7 @@ static void passi_riga(const char *verbo, const char *cosa) {
             "L'ULTIMA COSA CHE LA MACCHINA STAVA FACENDO.\n"
             "Se l'ultima riga dice \"PRIMA: X\" e non c'e' il suo\n"
             "\"FATTO: X\", e' li' che si e' fermata.\n"
-            "Il giro di prima sta in PASSI-PRIMA.TXT.\n\n");
+            "Il giro di prima sta in %s.\n\n", passi_prima + 1);
   }
   fprintf(passi_f, "%8lu ms  %s %s\n", circle_get_ticks() / 1000, verbo,
           cosa);

@@ -441,6 +441,46 @@ static void xum_diag(const char *testo, int a, int b, int c)
 
 
 
+
+
+extern void bmc_usb_divisa_riga(char *buf, unsigned n);
+static void xum_guasto_durevole(const char *why)
+{
+    static char usb[640];
+    FILE *f;
+    long n = 0;
+
+    f = fopen("/XUM-GUASTI.TXT", "r");
+    if (f != NULL) {
+        if (fseek(f, 0, SEEK_END) == 0) {
+            n = ftell(f);
+        }
+        fclose(f);
+    }
+    if (n > 64L * 1024L) {
+        remove("/XUM-GUASTI-PRIMA.TXT");
+        if (rename("/XUM-GUASTI.TXT", "/XUM-GUASTI-PRIMA.TXT") != 0) {
+            f = fopen("/XUM-GUASTI.TXT", "w");
+            if (f != NULL) {
+                fclose(f);
+            }
+        }
+    }
+    f = fopen("/XUM-GUASTI.TXT", "a");
+    if (f == NULL) {
+        return;
+    }
+    bmc_usb_divisa_riga(usb, sizeof(usb));
+    fprintf(f, "%lu ms dall'accensione: %s; la XUM: comandi %lu, risposte %lu, attese del drive %lu (%lu ms), "
+               "byte scritti %lu, letti %lu; %s\n",
+            circle_get_ticks() / 1000ul, why, c_out_n, c_in_n, c_busy_n, c_busy_us / 1000ul,
+            c_byte_scritti, c_byte_letti, usb);
+    fclose(f);
+}
+
+
+
+
 static void xum_sveglia(void);
 static void xum_parcheggia(void);
 static void xum_versa_ora(void);
@@ -589,6 +629,7 @@ static int xum_fallito(const char *why)
         log_error(xum_log, "xum1541: %s - the machine is told DEVICE NOT "
                            "PRESENT", why);
         xum_diag(why, 0, 0, 0);
+        xum_guasto_durevole(why);
         turbo_traccia_guasto(why);
     }
     xum_zitto = 1;

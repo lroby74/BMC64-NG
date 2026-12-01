@@ -16,6 +16,7 @@ Tutte le combinazioni usano il tasto **ALT**. Lo SHIFT, ove presente é per atti
 | **↑** e **↓** su un campo di testo | lasciandolo, quello che hai scritto vale come con **INVIO** (non nella ricerca e nei nomi dei file da salvare) |
 | **Reboot?** e **Power Off?** | le domande partono su **CANCEL**: per riavviare o spegnere si sale su **OK** |
 | tasto **Super** (logo di Windows, lampone) | da solo apre e chiude il menu, come **F12**. Con la mappatura **Maxi Positional** resta il tasto Commodore |
+| i tasti **C=**, **CTRL** e **RESTORE** delle scorciatoie | sono quelli della mappatura scelta, come nel BMC64 di Randy: di fabbrica **CTRL** di sinistra fa da **C=**, **TAB** da **CTRL** e **Stamp** da **RESTORE**; con la **Maxi Positional** il **C=** è **Super**, con una tastiera vera (la Keyrah, l'interfaccia USB per la tastiera del C128) il suo tasto **C=**. Sul Plus/4 il RESTORE del joystick è **CLR/HOME**. Il `vice.log` dice quali sono (riga *tasti del menu dalla mappa*) |
 | **AltGr** | in un campo di testo, con la mappatura **Symbolic** e la tastiera italiana o tedesca: **[ ] { } @ # ~** come sul PC |
 | **SPAZIO** su una voce | nel menu principale (un interruttore, una scelta, un pulsante, un numero) la mette in uno dei dieci posti di **Quick Access...**, da **Slot 0** a **Slot 9**, in cima al menu: si sceglie il posto e **INVIO**. **INVIO** su un posto porta alla sua voce, aprendo le cartelle |
 | **ESC** nel menu principale | porta su **Quick Access...**; un secondo **ESC** chiude il menu. I posti si salvano con **Save settings** |
@@ -54,6 +55,7 @@ Senza un nastro montato i comandi del registratore non fanno niente, né coi tas
 | **ALT + C** | inserisce una cartuccia |
 | **ALT + SHIFT + C** | stacca la cartuccia |
 | **ALT + A** | autostart: scegli un file PRG o Disk e parte da solo |
+| **ALT + F** | i preferiti: apre direttamente la lista di **Favourites...** (INVIO fa partire, ESC torna a giocare) |
 | **ALT + 0** | carica un file .REU dalla cartella /REU |
 | **ALT + SHIFT + 0** | stacca il file .REU (la REU resta accesa) |
 

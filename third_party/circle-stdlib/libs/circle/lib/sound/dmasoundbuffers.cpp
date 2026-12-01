@@ -156,6 +156,16 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
 		return FALSE;
 	}
 
+	if (!m_bDirectionOut)
+	{
+
+		for (unsigned i = 0; i < 2; ++i)
+		{
+			CleanAndInvalidateDataCacheRange ((uintptr) m_pDMABuffer[i],
+							  m_nChunkSize * sizeof (u32));
+		}
+	}
+
 	m_State = StateRunning;
 
 	// start DMA
@@ -326,6 +336,25 @@ void CDMASoundBuffers::InterruptHandler (void)
 	switch (m_State)
 	{
 	case StateRunning:
+	{
+
+
+		PeripheralEntry ();
+		u32 nActive = read32 (ARM_DMACHAN_CONBLK_AD (m_nDMAChannel));
+		PeripheralExit ();
+		if (nActive == BUS_ADDRESS ((uintptr) m_pControlBlock[0]))
+		{
+			m_nNextBuffer = 1;
+		}
+		else if (nActive == BUS_ADDRESS ((uintptr) m_pControlBlock[1]))
+		{
+			m_nNextBuffer = 0;
+		}
+		else
+		{
+			break;
+		}
+	}
 		if (m_bDirectionOut)
 		{
 			if (GetNextChunk (FALSE))

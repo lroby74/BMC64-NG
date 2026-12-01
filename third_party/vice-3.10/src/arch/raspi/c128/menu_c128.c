@@ -40,6 +40,12 @@
 #include "cartridge.h"
 #include "c64/cart/reu.h"
 
+
+extern int scpucart_rom_presente(void) __attribute__((weak));
+
+void menu_c128_funzioni_aggiorna(void);
+static struct menu_item *funzioni_item;
+
 // RASPI includes
 #include "emux_api.h"
 #include "menu.h"
@@ -102,8 +108,95 @@ static int cartuccia_attaccata(void) {
   return 0;
 }
 
+
+
+
+
+static const char *u36_tipi[4] = { "None", "ROM", "RAM", "RTC" };
+static void menu_value_changed(struct menu_item *item);
+
+static void u36_apri_la_tendina(void) {
+  int ora = 0;
+  struct menu_item *tendina;
+  resources_get_int("InternalFunctionROM", &ora);
+  if (ora < 0 || ora > 3) {
+    ora = 0;
+  }
+
+  tendina = ui_push_menu((int)strlen("None") + (int)strlen(" (*)") + 2, 4);
+  for (int i = 0; i < 4; i++) {
+    struct menu_item *v = ui_menu_add_button(MENU_C128_INTFUNC, tendina, u36_tipi[i]);
+    v->value = i;
+    v->on_value_changed = menu_value_changed;
+    if (i == ora) {
+      strcat(v->displayed_value, " (*)");
+    }
+  }
+  ui_set_cur_pos(ora);
+}
+
+static void u36_scegli(int tipo) {
+  int ora = 0;
+  resources_get_int("InternalFunctionROM", &ora);
+  if (tipo == ora) {
+    ui_pop_menu();
+    return;
+  }
+  if (resources_set_int("InternalFunctionROM", tipo) < 0) {
+    ui_pop_menu();
+    menu_c128_funzioni_aggiorna();
+    ui_error("Function ROM not loaded");
+    return;
+  }
+  menu_c128_funzioni_aggiorna();
+  emux_real_drive_molla();
+  emux_reset(0);
+  ui_pop_all_and_toggle();
+}
+
 static void menu_value_changed(struct menu_item *item) {
   switch (item->id) {
+
+
+
+
+    case MENU_SCPU64_CART: {
+      int ora = 0;
+      resources_get_int("SCPU64Cart", &ora);
+      if (item->value && (scpucart_rom_presente == NULL || !scpucart_rom_presente())) {
+        item->value = 0;
+        ui_error("No SuperCPU ROM in /SCPU64");
+        break;
+      }
+      if (item->value != ora) {
+        resources_set_int("SCPU64Cart", item->value);
+        emux_real_drive_molla();
+        emux_reset(0);
+        ui_pop_all_and_toggle();
+      }
+      break;
+    }
+    case MENU_SCPU64_JIFFY:
+      resources_set_int("JiffySwitch", item->value);
+      break;
+    case MENU_SCPU64_SPEED:
+      resources_set_int("SpeedSwitch", item->value);
+      break;
+
+
+
+
+
+
+
+
+    case MENU_C128_INTFUNC:
+      if (item == funzioni_item) {
+        u36_apri_la_tendina();
+      } else {
+        u36_scegli(item->value);
+      }
+      break;
     case MENU_REU:
       if (item->value && cartuccia_attaccata()) {
         emux_detach_cart(0);
@@ -120,6 +213,18 @@ static void menu_value_changed(struct menu_item *item) {
       break;
     default:
       break;
+  }
+}
+
+
+
+void menu_c128_funzioni_aggiorna(void) {
+  int t = 0;
+  resources_get_int("InternalFunctionROM", &t);
+  if (funzioni_item != NULL) {
+    funzioni_item->value = (t >= 0 && t < 4) ? t : 0;
+
+    strcpy(funzioni_item->displayed_value, u36_tipi[funzioni_item->value]);
   }
 }
 
@@ -399,6 +504,10 @@ void emux_add_machine_options(struct menu_item* parent) {
   ui_menu_add_button(MENU_C128_LOAD_CHARGEN, roms_parent, "Load C128 Chargen ROM...");
   ui_menu_add_button(MENU_C128_LOAD_64_KERNAL, roms_parent, "Load C64 Kernal ROM...");
   ui_menu_add_button(MENU_C128_LOAD_64_BASIC, roms_parent, "Load C64 Basic ROM...");
+
+
+
+
 }
 
 struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
@@ -407,6 +516,20 @@ struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
   ui_menu_add_button(MENU_C64_ATTACH_CART_8K, parent, "Attach 8k raw...");
   ui_menu_add_button(MENU_C64_ATTACH_CART_16K, parent, "Attach 16 raw...");
   ui_menu_add_button(MENU_C64_ATTACH_CART_ULTIMAX, parent, "Attach Ultimax raw...");
+
+
+
+
+  ui_menu_add_button(MENU_C128_ATTACH_CART_FROM, parent, "Attach External Function ROM raw...");
+
+
+
+
+
+
+
+  ui_menu_add_button(MENU_TEXT, parent, "U36 ROM (The Servant): not a cart,");
+  ui_menu_add_button(MENU_TEXT, parent, "see Internal Function ROM (U36).");
   ui_menu_add_button(MENU_DETACH_CART, parent, "Detach cartridge");
 
   ui_menu_add_button(MENU_TEXT, parent, "");
@@ -440,6 +563,28 @@ struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
                        "Auto-save Magic Desk Plus", scrivi);
   }
   ui_menu_add_button(MENU_CART_FREEZE, parent, "Cartridge Freeze");
+
+
+
+  {
+    int v = 0;
+
+
+    struct menu_item *scpu = ui_menu_add_folder(root, "SuperCPU 64 (C64 mode)");
+    struct menu_item *voce;
+    resources_get_int("SCPU64Cart", &v);
+    voce = ui_menu_add_toggle(MENU_SCPU64_CART, scpu, "SuperCPU 64", v);
+    voce->on_value_changed = menu_value_changed;
+    ui_menu_add_button(MENU_LOAD_SCPU_ROM, scpu, "Load SuperCPU ROM...");
+    v = 1;
+    resources_get_int("JiffySwitch", &v);
+    voce = ui_menu_add_toggle(MENU_SCPU64_JIFFY, scpu, "JiffyDOS Switch", v);
+    voce->on_value_changed = menu_value_changed;
+    v = 1;
+    resources_get_int("SpeedSwitch", &v);
+    voce = ui_menu_add_toggle(MENU_SCPU64_SPEED, scpu, "Turbo Switch (20 MHz)", v);
+    voce->on_value_changed = menu_value_changed;
+  }
 
 
 
@@ -503,6 +648,27 @@ struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
       MENU_REU_IMAGE_WRITE, reu_image_menu, "Auto-save image", scrivi);
   }
   update_reu_image_enabled(reu_item->value);
+
+
+
+
+
+
+
+
+
+
+  {
+    int tipo = 0;
+    struct menu_item *u36 = ui_menu_add_folder(root, "Internal Function ROM (U36)");
+    resources_get_int("InternalFunctionROM", &tipo);
+
+    funzioni_item = ui_menu_add_button(MENU_C128_INTFUNC, u36, "Internal function ROM type");
+    funzioni_item->value = (tipo >= 0 && tipo < 4) ? tipo : 0;
+    strcpy(funzioni_item->displayed_value, u36_tipi[funzioni_item->value]);
+    funzioni_item->on_value_changed = menu_value_changed;
+    ui_menu_add_button(MENU_C128_LOAD_INTFUNC, u36, "Internal function ROM file...");
+  }
 
   return parent;
 }

@@ -138,6 +138,24 @@ static uint8_t siddata[SOUND_SIDS_MAX][32];
 static int (*sid_read_func)(uint16_t addr, int chipno);
 static void (*sid_store_func)(uint16_t addr, uint8_t val, int chipno);
 static int (*sid_dump_func)(int chipno);
+#ifdef RASPI_COMPILE
+
+
+
+
+
+uint16_t sid_suono_offset = 0;
+
+static void sid_store_suono(uint16_t addr, uint8_t val, int chipno)
+{
+    sound_store((uint16_t)(sid_suono_offset | addr), val, chipno);
+}
+
+static int sid_read_suono(uint16_t addr, int chipno)
+{
+    return sound_read((uint16_t)(sid_suono_offset | addr), chipno);
+}
+#endif
 
 static int sid_enable, sid_engine_type = -1;
 
@@ -157,6 +175,10 @@ int fakesid_init(struct sound_s *psid, int speed, int cycles_per_sec, int factor
 void fakesid_close(struct sound_s *psid);
 uint8_t fakesid_read(struct sound_s *psid, uint16_t addr);
 void fakesid_store(struct sound_s *psid, uint16_t addr, uint8_t val);
+
+
+
+int sid_lettura_a_cicli = 0;
 void fakesid_reset(struct sound_s *psid, CLOCK cpu_clk);
 int fakesid_calculate_samples(struct sound_s *psid, short *pbuf, int nr,
                             int interleave, CLOCK *delta_t);
@@ -330,7 +352,8 @@ static uint8_t sid_read_chip(uint16_t addr, int chipno)
     } else {
 #endif
         if (machine_class == VICE_MACHINE_C64SC
-            || machine_class == VICE_MACHINE_SCPU64) {
+            || machine_class == VICE_MACHINE_SCPU64
+            || sid_lettura_a_cicli) {
             /* On x64sc, the read/write calls both happen before incrementing
                the clock, so don't mess with maincpu_clk here.  */
             val = sid_read_func(addr, chipno);
@@ -808,6 +831,579 @@ void sid_sound_machine_reset(sound_t *psid, CLOCK cpu_clk)
     #endif
 }
 
+#ifdef RASPI_COMPILE
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#define CODA_EVENTI 8192u
+#define CODA_CAMPIONI 16384u
+#define CODA_TRATTO_MAX 4096
+
+#define CODA_RITARDO_MAX 20000u
+
+#if defined(__aarch64__) || defined(__arm__)
+#define CODA_PAUSA() __asm__ volatile("yield" ::: "memory")
+#define CODA_SVEGLIA() __asm__ volatile("dsb ishst\n\tsev" ::: "memory")
+#else
+#include <sched.h>
+#define CODA_PAUSA() sched_yield()
+#define CODA_SVEGLIA() do { } while (0)
+#endif
+
+typedef struct {
+    CLOCK delta;
+    CLOCK clk;
+    int32_t nr;
+    int32_t n;
+    uint8_t scrittura;
+    uint8_t chip;
+    uint8_t addr;
+    uint8_t val;
+    uint8_t tetto;
+    uint8_t zero;
+
+} coda_evento_t;
+
+typedef struct {
+    uint32_t lucchetto;
+    uint32_t attivo;
+    uint32_t cursore;
+    uint32_t prodotti;
+    uint32_t consumati;
+    uint64_t cicli_fatti;
+    sound_t *psid;
+} __attribute__((aligned(64))) coda_chip_t;
+
+static coda_evento_t coda_ev[CODA_EVENTI];
+static int16_t coda_anello[SOUND_SIDS_MAX][CODA_CAMPIONI + CODA_TRATTO_MAX];
+static coda_chip_t coda_chip[SOUND_SIDS_MAX];
+static uint32_t coda_testa = 0;
+static uint32_t coda_aperta = 0;
+static uint32_t coda_minimo = 0;
+static uint64_t coda_cicli_spinti = 0;
+static int coda_chip_n = 0;
+static int coda_preleva = 0;
+static int coda_nativo_attivo = 0;
+static uint32_t coda_rigioco = 0;
+void sound_coda_rigioca_urgente(void);
+int sid_coda_accesa = 0;
+int sid_coda_permessa = 1;
+volatile unsigned long sid_coda_tratti[4];
+volatile unsigned long sid_coda_fermate = 0;
+volatile unsigned long sid_coda_core1 = 0;
+volatile unsigned long sid_coda_letture = 0;
+volatile unsigned long sid_coda_errori = 0;
+
+int sid_coda_aiuta(int core, int limite);
+int sid_coda_aperta_ora(void);
+void sid_coda_imposta(int si);
+int sid_coda_possibile(sound_t **psid, int scc);
+void sid_coda_avvia(sound_t **psid, int scc);
+void sid_coda_chiudi(void);
+void sid_coda_spegni(void);
+void sid_coda_tratto(CLOCK delta);
+void sid_coda_scrivi(int chip, uint8_t addr, uint8_t val);
+void sid_coda_in_pari(int chip);
+void sid_coda_lascia_chip(int chip);
+void sid_coda_controlla_ritardo(void);
+int sid_coda_mescola(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc);
+
+void sid_coda_modo_nativo(int si);
+void sid_coda_tratto2(CLOCK delta, int tetto, int nr, CLOCK clk, int zero);
+void sid_coda_nativo_scrivi(uint8_t addr, uint8_t val);
+void sid_coda_evento_pet(int tipo, int val, CLOCK clk);
+int sid_coda_rigioco_evento(int *tipo, CLOCK *delta, CLOCK *clk, int *nr, int *n, int *zero, uint8_t *addr, uint8_t *val);
+void sid_coda_rigioco_avanti(void);
+int sid_coda_rigioco_resta(void);
+void sid_coda_rigioco_core1(void);
+#ifndef SOUND_SYSTEM_FLOAT
+int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t);
+#endif
+
+static inline int coda_prendi(coda_chip_t *k)
+{
+    uint32_t zero = 0;
+    return __atomic_compare_exchange_n(&k->lucchetto, &zero, 1u, 0,
+                                       __ATOMIC_ACQUIRE, __ATOMIC_RELAXED);
+}
+
+static inline void coda_lascia(coda_chip_t *k)
+{
+    __atomic_store_n(&k->lucchetto, 0u, __ATOMIC_RELEASE);
+}
+
+static void coda_prendi_per_forza(coda_chip_t *k)
+{
+    while (!coda_prendi(k)) {
+        CODA_PAUSA();
+    }
+}
+
+
+static void coda_lavora(int c, uint32_t fino, int core)
+{
+    coda_chip_t *k = &coda_chip[c];
+    uint32_t cur = k->cursore;
+    unsigned long tratti = 0;
+
+    while (cur != fino) {
+        const coda_evento_t *e = &coda_ev[cur & (CODA_EVENTI - 1u)];
+        if (e->scrittura) {
+            if (e->scrittura == 1 && e->chip == (uint8_t)c) {
+                sid_sound_machine_store(k->psid, e->addr, e->val);
+            }
+        } else {
+            CLOCK dt = e->delta;
+            uint32_t p = k->prodotti;
+            uint32_t libero = CODA_CAMPIONI - (p - __atomic_load_n(&k->consumati, __ATOMIC_ACQUIRE));
+            uint32_t pos = p & (CODA_CAMPIONI - 1u);
+            int nr = libero < (uint32_t)CODA_TRATTO_MAX ? (int)libero : CODA_TRATTO_MAX;
+            int n;
+            if (e->tetto) {
+
+                if (e->nr > nr) {
+                    sid_coda_errori++;
+                } else {
+                    nr = e->nr;
+                }
+            }
+            if (e->tetto && e->zero) {
+                n = 0;
+            } else {
+                n = sid_engine.calculate_samples(k->psid, coda_anello[c] + pos, nr,
+                                                 SOUND_OUTPUT_MONO, &dt);
+            }
+            if (coda_nativo_attivo && c == 0) {
+                coda_ev[cur & (CODA_EVENTI - 1u)].n = n;
+            }
+            if (n > 0) {
+                if (pos + (uint32_t)n > CODA_CAMPIONI) {
+                    memcpy(coda_anello[c], coda_anello[c] + CODA_CAMPIONI,
+                           (size_t)(pos + (uint32_t)n - CODA_CAMPIONI) * sizeof(int16_t));
+                }
+                __atomic_store_n(&k->prodotti, p + (uint32_t)n, __ATOMIC_RELEASE);
+            }
+            __atomic_store_n(&k->cicli_fatti, k->cicli_fatti + e->delta, __ATOMIC_RELEASE);
+            tratti++;
+        }
+        cur++;
+        __atomic_store_n(&k->cursore, cur, __ATOMIC_RELEASE);
+    }
+
+
+    if (tratti && core >= 0 && core < 4) {
+        sid_coda_tratti[core] += tratti;
+    }
+}
+
+
+
+
+
+
+int sid_coda_aiuta(int core, int limite)
+{
+    int i, n, fatto = 0;
+
+    if (!__atomic_load_n(&coda_aperta, __ATOMIC_ACQUIRE)) {
+        return 0;
+    }
+    n = coda_chip_n;
+    for (i = 0; i < n; i++) {
+        int c = (i + core) % n;
+        coda_chip_t *k = &coda_chip[c];
+        uint32_t testa = __atomic_load_n(&coda_testa, __ATOMIC_ACQUIRE);
+        uint32_t fino;
+        if (__atomic_load_n(&k->cursore, __ATOMIC_ACQUIRE) == testa) {
+            continue;
+        }
+        if (!coda_prendi(k)) {
+            continue;
+        }
+        if (!__atomic_load_n(&coda_aperta, __ATOMIC_ACQUIRE) || !k->attivo) {
+            coda_lascia(k);
+            return fatto;
+        }
+        testa = __atomic_load_n(&coda_testa, __ATOMIC_ACQUIRE);
+        fino = testa;
+        if (limite > 0 && testa - k->cursore > (uint32_t)limite) {
+            fino = k->cursore + (uint32_t)limite;
+        }
+        coda_lavora(c, fino, core);
+        coda_lascia(k);
+        fatto = 1;
+        if (limite > 0) {
+            break;
+        }
+    }
+    return fatto;
+}
+
+int sid_coda_aperta_ora(void)
+{
+    return __atomic_load_n(&coda_aperta, __ATOMIC_ACQUIRE) != 0;
+}
+
+void sid_coda_imposta(int si)
+{
+    sid_coda_permessa = si ? 1 : 0;
+}
+
+
+static void coda_fai_chip_core1(int c)
+{
+    coda_chip_t *k = &coda_chip[c];
+    coda_prendi_per_forza(k);
+    coda_lavora(c, coda_testa, 1);
+    coda_lascia(k);
+}
+
+
+static uint32_t coda_cursore_minimo(void)
+{
+    uint32_t t = coda_testa, peggio = 0;
+    int c;
+    for (c = 0; c < coda_chip_n; c++) {
+        uint32_t d = t - __atomic_load_n(&coda_chip[c].cursore, __ATOMIC_ACQUIRE);
+        if (d > peggio) {
+            peggio = d;
+        }
+    }
+    if (coda_nativo_attivo && t - coda_rigioco > peggio) {
+        peggio = t - coda_rigioco;
+    }
+    return t - peggio;
+}
+
+static void coda_spingi(const coda_evento_t *ev)
+{
+    uint32_t t = coda_testa;
+    if (t - coda_minimo >= CODA_EVENTI) {
+        coda_minimo = coda_cursore_minimo();
+        while (t - coda_minimo >= CODA_EVENTI) {
+            int c;
+            sid_coda_core1++;
+            for (c = 0; c < coda_chip_n; c++) {
+                if (__atomic_load_n(&coda_chip[c].cursore, __ATOMIC_ACQUIRE) != t) {
+                    coda_fai_chip_core1(c);
+                }
+            }
+            if (coda_nativo_attivo && coda_rigioco != t) {
+                sound_coda_rigioca_urgente();
+            }
+            coda_minimo = coda_cursore_minimo();
+        }
+    }
+    coda_ev[t & (CODA_EVENTI - 1u)] = *ev;
+    __atomic_store_n(&coda_testa, t + 1u, __ATOMIC_RELEASE);
+}
+
+void sid_coda_tratto(CLOCK delta)
+{
+    coda_evento_t e;
+    memset(&e, 0, sizeof(e));
+    e.delta = delta;
+    e.scrittura = 0;
+    e.chip = 0;
+    e.addr = 0;
+    e.val = 0;
+    coda_spingi(&e);
+    coda_cicli_spinti += delta;
+    CODA_SVEGLIA();
+}
+
+void sid_coda_scrivi(int chip, uint8_t addr, uint8_t val)
+{
+    coda_evento_t e;
+    memset(&e, 0, sizeof(e));
+    e.delta = 0;
+    e.scrittura = 1;
+    e.chip = (uint8_t)chip;
+    e.addr = addr;
+    e.val = val;
+    coda_spingi(&e);
+}
+
+
+
+
+void sid_coda_modo_nativo(int si)
+{
+    coda_nativo_attivo = si ? 1 : 0;
+}
+
+void sid_coda_tratto2(CLOCK delta, int tetto, int nr, CLOCK clk, int zero)
+{
+    coda_evento_t e;
+    memset(&e, 0, sizeof(e));
+    e.delta = delta;
+    e.clk = clk;
+    e.tetto = (uint8_t)(tetto ? 1 : 0);
+    e.nr = nr;
+    e.zero = (uint8_t)(zero ? 1 : 0);
+    coda_spingi(&e);
+    coda_cicli_spinti += delta;
+    CODA_SVEGLIA();
+}
+
+void sid_coda_nativo_scrivi(uint8_t addr, uint8_t val)
+{
+    coda_evento_t e;
+    memset(&e, 0, sizeof(e));
+    e.scrittura = 2;
+    e.addr = addr;
+    e.val = val;
+    coda_spingi(&e);
+}
+
+void sid_coda_evento_pet(int tipo, int val, CLOCK clk)
+{
+    coda_evento_t e;
+    memset(&e, 0, sizeof(e));
+    e.scrittura = (uint8_t)tipo;
+    e.val = (uint8_t)val;
+    e.clk = clk;
+    coda_spingi(&e);
+}
+
+
+int sid_coda_rigioco_evento(int *tipo, CLOCK *delta, CLOCK *clk, int *nr, int *n, int *zero, uint8_t *addr, uint8_t *val)
+{
+    const coda_evento_t *e;
+
+    if (coda_rigioco == coda_testa) {
+        return -1;
+    }
+    e = &coda_ev[coda_rigioco & (CODA_EVENTI - 1u)];
+    *tipo = e->scrittura;
+    *delta = e->delta;
+    *clk = e->clk;
+    *nr = e->nr;
+    *zero = e->zero;
+    *addr = e->addr;
+    *val = e->val;
+    *n = 0;
+    if (e->scrittura == 0) {
+        uint32_t cur = __atomic_load_n(&coda_chip[0].cursore, __ATOMIC_ACQUIRE);
+        if ((int32_t)(cur - coda_rigioco) <= 0) {
+            return 0;
+        }
+        *n = e->n;
+    }
+    return 1;
+}
+
+void sid_coda_rigioco_avanti(void)
+{
+    coda_rigioco++;
+}
+
+int sid_coda_rigioco_resta(void)
+{
+    return coda_rigioco != coda_testa;
+}
+
+
+void sid_coda_rigioco_core1(void)
+{
+    sid_coda_core1++;
+    coda_fai_chip_core1(0);
+}
+
+
+
+
+void sid_coda_in_pari(int chip)
+{
+    coda_chip_t *k = &coda_chip[chip];
+    coda_prendi_per_forza(k);
+    coda_lavora(chip, coda_testa, 1);
+    sid_coda_letture++;
+}
+
+void sid_coda_lascia_chip(int chip)
+{
+    coda_lascia(&coda_chip[chip]);
+}
+
+
+void sid_coda_controlla_ritardo(void)
+{
+    int c;
+    for (c = 0; c < coda_chip_n; c++) {
+        uint64_t fatti = __atomic_load_n(&coda_chip[c].cicli_fatti, __ATOMIC_ACQUIRE);
+        if (coda_cicli_spinti - fatti > CODA_RITARDO_MAX) {
+            sid_coda_core1++;
+            coda_fai_chip_core1(c);
+        }
+    }
+}
+
+int sid_coda_possibile(sound_t **psid, int scc)
+{
+    int c;
+    if (!sid_coda_permessa || !sid_worker_factor_compatible) {
+        return 0;
+    }
+    if (scc < 1 || scc > SOUND_SIDS_MAX) {
+        return 0;
+    }
+    if (!bmx_sid_worker_available()) {
+        return 0;
+    }
+    for (c = 0; c < scc; c++) {
+        if (psid[c] == NULL) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+void sid_coda_avvia(sound_t **psid, int scc)
+{
+    int c;
+    for (c = 0; c < SOUND_SIDS_MAX; c++) {
+        coda_chip_t *k = &coda_chip[c];
+        coda_prendi_per_forza(k);
+        k->attivo = c < scc;
+        k->psid = c < scc ? psid[c] : NULL;
+        k->cursore = coda_testa;
+        k->consumati = k->prodotti;
+        k->cicli_fatti = coda_cicli_spinti;
+        coda_lascia(k);
+    }
+    coda_chip_n = scc;
+    coda_minimo = coda_testa;
+    coda_rigioco = coda_testa;
+    sid_coda_accesa = 1;
+    __atomic_store_n(&coda_aperta, 1u, __ATOMIC_RELEASE);
+    CODA_SVEGLIA();
+}
+
+
+
+void sid_coda_chiudi(void)
+{
+    int c;
+    if (!sid_coda_accesa) {
+        return;
+    }
+    __atomic_store_n(&coda_aperta, 0u, __ATOMIC_RELEASE);
+    for (c = 0; c < coda_chip_n; c++) {
+        coda_fai_chip_core1(c);
+    }
+    sid_coda_fermate++;
+}
+
+void sid_coda_spegni(void)
+{
+    int c;
+    for (c = 0; c < SOUND_SIDS_MAX; c++) {
+        coda_chip_t *k = &coda_chip[c];
+        coda_prendi_per_forza(k);
+        k->attivo = 0;
+        coda_lascia(k);
+    }
+    sid_coda_accesa = 0;
+}
+
+
+static uint32_t coda_pronti(void)
+{
+    uint32_t n = 0xffffffffu;
+    int c;
+    for (c = 0; c < coda_chip_n; c++) {
+        uint32_t a = __atomic_load_n(&coda_chip[c].prodotti, __ATOMIC_ACQUIRE) - coda_chip[c].consumati;
+        if (a < n) {
+            n = a;
+        }
+    }
+    return coda_chip_n > 0 ? n : 0;
+}
+
+
+int sid_coda_mescola(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc)
+{
+    uint32_t n = coda_pronti();
+    int r, salva;
+    CLOCK finto = 0;
+
+    if (scc != coda_chip_n) {
+        sid_coda_errori++;
+        return 0;
+    }
+    if (nr <= 0) {
+        return 0;
+    }
+    if (n > (uint32_t)nr) {
+        n = (uint32_t)nr;
+    }
+    if (n == 0) {
+        return 0;
+    }
+    salva = sid_worker_factor_compatible;
+    sid_worker_factor_compatible = 0;
+    coda_preleva = 1;
+    r = sid_sound_machine_calculate_samples(psid, pbuf, (int)n, soc, scc, &finto);
+    coda_preleva = 0;
+    sid_worker_factor_compatible = salva;
+    return r;
+}
+
+
+
+static int sid_calcola(sound_t *psid, int16_t *pbuf, int nr, int interleave, CLOCK *delta_t)
+{
+    if (coda_preleva) {
+        int c, i;
+        for (c = 0; c < coda_chip_n; c++) {
+            if (coda_chip[c].psid == psid) {
+                break;
+            }
+        }
+        if (c < coda_chip_n) {
+            coda_chip_t *k = &coda_chip[c];
+            uint32_t q = k->consumati;
+            for (i = 0; i < nr; i++) {
+                pbuf[i * interleave] = coda_anello[c][(q + (uint32_t)i) & (CODA_CAMPIONI - 1u)];
+            }
+            __atomic_store_n(&k->consumati, q + (uint32_t)nr, __ATOMIC_RELEASE);
+        } else {
+            for (i = 0; i < nr; i++) {
+                pbuf[i * interleave] = 0;
+            }
+            sid_coda_errori++;
+        }
+        *delta_t = 0;
+        return nr;
+    }
+    return sid_engine.calculate_samples(psid, pbuf, nr, interleave, delta_t);
+}
+
+#endif
+
 #ifdef SOUND_SYSTEM_FLOAT
 /* FIXME: the sound placement feature is not made yet, so placement is hard coded */
 int sid_sound_machine_calculate_samples(sound_t **psid, float *pbuf, int nr, int scc, CLOCK *delta_t)
@@ -829,7 +1425,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
     CLOCK tmp_delta_t = *delta_t;
 
     if (soc == SOUND_OUTPUT_MONO && scc == SOUND_1_DEVICE) {
-        return sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        return sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
     }
     if (soc == SOUND_OUTPUT_MONO && scc == SOUND_2_DEVICES) {
         tmp_buf1 = getbuf1(2 * nr);
@@ -847,7 +1443,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
             if (bmx_sid_worker_submit(sid_engine.calculate_samples, psid[1],
                                       pbuf, nr, SOUND_OUTPUT_MONO,
                                       worker_delta_t)) {
-                sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+                sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
                 bmx_sid_worker_wait(&worker_nr, &worker_delta_t, NULL);
                 for (i = 0; i < worker_nr; i++) {
                     pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
@@ -857,8 +1453,8 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
             }
         }
 #endif
-        tmp_nr = sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        tmp_nr = sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
         }
@@ -887,12 +1483,12 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
                                            tmp_buf2, nr, SOUND_OUTPUT_MONO,
                                            *delta_t);
 
-                sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+                sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
                 tmp_delta_t = *delta_t;
                 if (sul_core3) {
                     bmx_sid_worker3_wait(NULL, &tmp_delta_t, NULL);
                 } else {
-                    sid_engine.calculate_samples(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+                    sid_calcola(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
                 }
                 bmx_sid_worker_wait(&worker_nr, &worker_delta_t, NULL);
                 for (i = 0; i < worker_nr; i++) {
@@ -904,10 +1500,10 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
             }
         }
 #endif
-        tmp_nr = sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf2[i]);
@@ -918,12 +1514,12 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
         tmp_buf1 = getbuf1(2 * nr);
         tmp_buf2 = getbuf2(2 * nr);
         tmp_buf3 = getbuf3(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf2[i]);
@@ -936,14 +1532,14 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
         tmp_buf2 = getbuf2(2 * nr);
         tmp_buf3 = getbuf3(2 * nr);
         tmp_buf4 = getbuf4(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf2[i]);
@@ -958,16 +1554,16 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
         tmp_buf3 = getbuf3(2 * nr);
         tmp_buf4 = getbuf4(2 * nr);
         tmp_buf5 = getbuf5(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[5], tmp_buf5, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        tmp_nr = sid_calcola(psid[5], tmp_buf5, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf2[i]);
@@ -984,18 +1580,18 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
         tmp_buf4 = getbuf4(2 * nr);
         tmp_buf5 = getbuf5(2 * nr);
         tmp_buf6 = getbuf6(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[5], tmp_buf5, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[5], tmp_buf5, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[6], tmp_buf6, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        tmp_nr = sid_calcola(psid[6], tmp_buf6, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf2[i]);
@@ -1014,20 +1610,20 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
         tmp_buf5 = getbuf5(2 * nr);
         tmp_buf6 = getbuf6(2 * nr);
         tmp_buf7 = getbuf7(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[0], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf4, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[5], tmp_buf5, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[5], tmp_buf5, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[6], tmp_buf6, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[6], tmp_buf6, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[7], tmp_buf7, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
+        tmp_nr = sid_calcola(psid[7], tmp_buf7, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf, nr, SOUND_OUTPUT_MONO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf1[i]);
             pbuf[i] = sound_audio_mix(pbuf[i], tmp_buf2[i]);
@@ -1100,7 +1696,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
             if ((s == 1 && sul_core2) || (s == 2 && sul_core3)) {
                 continue;
             }
-            m = sid_engine.calculate_samples(psid[s], lb[s], nr, SOUND_OUTPUT_MONO, &d);
+            m = sid_calcola(psid[s], lb[s], nr, SOUND_OUTPUT_MONO, &d);
             if (m < n) {
                 n = m;
             }
@@ -1203,7 +1799,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
                                        lb[terzo], nr, SOUND_OUTPUT_MONO, d3)) {
                 terzo_sul_core3 = 1;
             }
-            m = sid_engine.calculate_samples(psid[s], lb[s], nr, SOUND_OUTPUT_MONO, &d);
+            m = sid_calcola(psid[s], lb[s], nr, SOUND_OUTPUT_MONO, &d);
             if (m < n) {
                 n = m;
             }
@@ -1217,7 +1813,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
                 m = 0;
                 bmx_sid_worker_wait(&m, &dp, NULL);
             } else {
-                m = sid_engine.calculate_samples(psid[pari], lb[pari], nr,
+                m = sid_calcola(psid[pari], lb[pari], nr,
                                                  SOUND_OUTPUT_MONO, &dp);
             }
             if (m < n) {
@@ -1233,7 +1829,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
                 m = 0;
                 bmx_sid_worker3_wait(&m, &d3, NULL);
             } else {
-                m = sid_engine.calculate_samples(psid[terzo], lb[terzo], nr,
+                m = sid_calcola(psid[terzo], lb[terzo], nr,
                                                  SOUND_OUTPUT_MONO, &d3);
             }
             if (m < n) {
@@ -1269,7 +1865,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
     }
 #endif
     if (soc == SOUND_OUTPUT_STEREO && scc == SOUND_1_DEVICE) {
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[(i * 2) + 1] = pbuf[i * 2];
         }
@@ -1291,7 +1887,7 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
             if (bmx_sid_worker_submit(sid_engine.calculate_samples, psid[1],
                                       tmp_buf1, nr, SOUND_OUTPUT_MONO,
                                       worker_delta_t)) {
-                sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+                sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
                 bmx_sid_worker_wait(&worker_nr, &worker_delta_t, NULL);
                 for (i = 0; i < worker_nr; i++) {
                     pbuf[(i * 2) + 1] = tmp_buf1[i];
@@ -1301,8 +1897,8 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
             }
         }
 #endif
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
         return tmp_nr;
     }
     if (soc == SOUND_OUTPUT_STEREO && scc == SOUND_3_DEVICES) {
@@ -1333,23 +1929,23 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
                 bmx_sid_worker3_submit(sid_engine.calculate_samples, psid[2],
                                        buf_sid3, nr, SOUND_OUTPUT_MONO, *delta_t);
 
-            tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+            tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
             if (sul_core3) {
                 bmx_sid_worker3_wait(&tmp_nr, delta_t, NULL);
                 for (i = 0; i < tmp_nr; i++) {
                     pbuf[(i * 2) + 1] = buf_sid3[i];
                 }
             } else {
-                tmp_nr = sid_engine.calculate_samples(psid[2], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+                tmp_nr = sid_calcola(psid[2], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
             }
             bmx_sid_worker_wait(&worker_nr, &worker_delta_t, NULL);
         } else
 #endif
         {
-        tmp_nr = sid_engine.calculate_samples(psid[1], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], tmp_buf1, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[2], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
         }
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf1[i]);
@@ -1358,12 +1954,12 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
     }
     if (soc == SOUND_OUTPUT_STEREO && scc == SOUND_4_DEVICES) {
         tmp_buf1 = getbuf1(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf1[i * 2]);
             pbuf[(i * 2) + 1] = sound_audio_mix(pbuf[(i * 2) + 1], tmp_buf1[(i * 2) + 1]);
@@ -1372,14 +1968,14 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
     if (soc == SOUND_OUTPUT_STEREO && scc == SOUND_5_DEVICES) {
         tmp_buf1 = getbuf1(2 * nr);
         tmp_buf2 = getbuf2(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf2, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf1[i * 2]);
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf2[i]);
@@ -1390,16 +1986,16 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
     if (soc == SOUND_OUTPUT_STEREO && scc == SOUND_6_DEVICES) {
         tmp_buf1 = getbuf1(2 * nr);
         tmp_buf2 = getbuf2(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf2, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf2, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[5], tmp_buf2 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[5], tmp_buf2 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf1[i * 2]);
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf2[i * 2]);
@@ -1411,18 +2007,18 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
         tmp_buf1 = getbuf1(2 * nr);
         tmp_buf2 = getbuf2(2 * nr);
         tmp_buf3 = getbuf3(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf2, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf2, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[5], tmp_buf2 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[5], tmp_buf2 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[6], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[6], tmp_buf3, nr, SOUND_OUTPUT_MONO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf1[i * 2]);
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf2[i * 2]);
@@ -1436,20 +2032,20 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
         tmp_buf1 = getbuf1(2 * nr);
         tmp_buf2 = getbuf2(2 * nr);
         tmp_buf3 = getbuf3(2 * nr);
-        tmp_nr = sid_engine.calculate_samples(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[2], tmp_buf1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[3], tmp_buf1 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[4], tmp_buf2, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[4], tmp_buf2, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[5], tmp_buf2 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[5], tmp_buf2 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[6], tmp_buf3, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[6], tmp_buf3, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[7], tmp_buf3 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[7], tmp_buf3 + 1, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
         tmp_delta_t = *delta_t;
-        tmp_nr = sid_engine.calculate_samples(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
-        tmp_nr = sid_engine.calculate_samples(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
+        tmp_nr = sid_calcola(psid[0], pbuf, nr, SOUND_OUTPUT_STEREO, &tmp_delta_t);
+        tmp_nr = sid_calcola(psid[1], pbuf + 1, nr, SOUND_OUTPUT_STEREO, delta_t);
         for (i = 0; i < tmp_nr; i++) {
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf1[i * 2]);
             pbuf[i * 2] = sound_audio_mix(pbuf[i * 2], tmp_buf2[i * 2]);
@@ -1517,21 +2113,36 @@ static void set_sound_func(void)
 {
     if (sid_enable) {
         if (sid_engine_type == SID_ENGINE_FASTSID) {
+#ifdef RASPI_COMPILE
+            sid_read_func = sid_read_suono;
+            sid_store_func = sid_store_suono;
+#else
             sid_read_func = sound_read;
             sid_store_func = sound_store;
+#endif
             sid_dump_func = sound_dump;
         }
 #ifdef HAVE_RESID
         if (sid_engine_type == SID_ENGINE_RESID) {
+#ifdef RASPI_COMPILE
+            sid_read_func = sid_read_suono;
+            sid_store_func = sid_store_suono;
+#else
             sid_read_func = sound_read;
             sid_store_func = sound_store;
+#endif
             sid_dump_func = sound_dump;
         }
 #endif
 #ifdef HAVE_RESIDFP
         if (sid_engine_type == SID_ENGINE_RESIDFP) {
+#ifdef RASPI_COMPILE
+            sid_read_func = sid_read_suono;
+            sid_store_func = sid_store_suono;
+#else
             sid_read_func = sound_read;
             sid_store_func = sound_store;
+#endif
             sid_dump_func = sound_dump;
         }
 #endif
@@ -1640,11 +2251,26 @@ int sid_engine_set(int engine)
 
 void sid_state_read(unsigned int channel, sid_snapshot_state_t *sid_state)
 {
+#ifdef RASPI_COMPILE
+
+
+
+    if (sid_coda_accesa && channel < (unsigned int)coda_chip_n) {
+        coda_chip_t *k = &coda_chip[channel];
+        coda_prendi_per_forza(k);
+        sid_engine.state_read(sound_get_psid(channel), sid_state);
+        coda_lascia(k);
+        return;
+    }
+#endif
     sid_engine.state_read(sound_get_psid(channel), sid_state);
 }
 
 void sid_state_write(unsigned int channel, sid_snapshot_state_t *sid_state)
 {
+#ifdef RASPI_COMPILE
+    sound_coda_ferma();
+#endif
     if (sid_engine.state_write == NULL) {
         fprintf(stderr, "%s:%d:%s(): sidengine.state_write is NULL\n",
                 __FILE__, __LINE__, __func__);

@@ -163,6 +163,8 @@ public:
 
   static void SetInterpolation(int enable);
 
+  static void SetPixelFilter(int mode);
+
   // One-shot capture of the fully composed visible display. The caller owns
   // the output buffer; no capture storage remains allocated afterwards.
   static bool CaptureDimensions(int *width, int *height);
@@ -181,6 +183,8 @@ public:
 
 
   void BlitIntoSecondScreen(void);
+
+  void PresentIntoSecondPort(void);
   int GetLogicalLayer(void) const { return logical_layer_; }
   const uint16_t *GetPalette565(void) const { return pal_565_; }
 

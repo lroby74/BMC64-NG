@@ -102,6 +102,10 @@ int emux_attach_cart(int menu_id, char* filename) {
      case MENU_C64_CART_ULTIMAX_FILE:
        cart_type = CARTRIDGE_ULTIMAX;
        break;
+     case MENU_C128_CART_FROM_FILE:
+
+       cart_type = CARTRIDGE_C128_MAKEID(CARTRIDGE_C128_GENERIC);
+       break;
      case MENU_VIC20_CART_DETECT_FILE:
        cart_type = CARTRIDGE_VIC20_DETECT;
        break;

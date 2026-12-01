@@ -27,7 +27,8 @@ AM_CPPFLAGS = \
 	-I$(top_srcdir)/src/vdrive \
 	-I$(top_srcdir)/src/fsdevice \
 	-I$(top_srcdir)/src/diag \
-	-I$(top_srcdir)/src/imagecontents
+	-I$(top_srcdir)/src/imagecontents \
+	-I$(top_srcdir)/src/scpu64
 
 AM_CFLAGS = @VICE_CFLAGS@
 
@@ -88,6 +89,13 @@ libc64stubs_a_SOURCES = \
 	c64-stubs.c
 
 libc64_a_SOURCES = \
+	scpucart.c \
+	scpucart.h \
+	scpucart_cpu_std.c \
+	scpucart_mem.c \
+	scpucart_meminit.c \
+	scpucart_rename.h \
+	scpucart_rom.c \
 	c64-cmdline-options.c \
 	c64-cmdline-options.h \
 	c64-memory-hacks.c \
@@ -151,6 +159,13 @@ libc64scstubs_a_SOURCES = \
 	c64sc-stubs.c
 
 libc64sc_a_SOURCES = \
+	scpucart.c \
+	scpucart.h \
+	scpucart_cpu.c \
+	scpucart_mem.c \
+	scpucart_meminit.c \
+	scpucart_rename.h \
+	scpucart_rom.c \
 	c64-cmdline-options.c \
 	c64-cmdline-options.h \
 	c64-memory-hacks.c \

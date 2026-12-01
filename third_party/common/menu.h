@@ -845,7 +845,35 @@ typedef enum {
    MENU_REALDRIVE_DIRECTORY,
 
    MENU_EASYFLASH_WRITE_CRT,
-   MENU_EASYFLASH_OPTIMIZE_CRT
+   MENU_EASYFLASH_OPTIMIZE_CRT,
+
+   MENU_FILE_RENAME_NAME,
+   MENU_FILE_RENAME_OK,
+   MENU_FILE_RENAME_CANCEL,
+   MENU_CONFIRM_FILE_DELETE,
+
+   MENU_PIXEL_FILTER,
+
+   MENU_FAVOURITES,
+   MENU_FAVOURITE_PICK,
+
+   MENU_COMPOSITO_50125,
+
+   MENU_SCPU64_CART,
+   MENU_LOAD_SCPU_ROM,
+   MENU_SCPU_ROM_FILE,
+   MENU_SCPU64_JIFFY,
+   MENU_SCPU64_SPEED,
+
+   MENU_C128_INTFUNC,
+   MENU_C128_LOAD_INTFUNC,
+   MENU_C128_INTFUNC_FILE,
+   MENU_C128_ATTACH_CART_FROM,
+   MENU_C128_CART_FROM_FILE,
+
+   MENU_SIDCART_CLOCK,
+
+   MENU_CAPS_LED
 } MenuID;
 
 typedef enum {
@@ -873,6 +901,7 @@ typedef enum {
    KEYBOARD_MAPPING_PETSCIIBOARD,
    KEYBOARD_MAPPING_CUSTOM,
    KEYBOARD_MAPPING_KEYRAH,
+   KEYBOARD_MAPPING_TYNEMOUTH,
 } MenuKeyboardMapping;
 
 
@@ -1105,6 +1134,10 @@ void menu_banco_timer_switch(int valore);
 void menu_banco_cartelle(void);
 void menu_banco_apri_autostart(void);
 void menu_banco_avviavoce(char *percorso);
+
+void menu_banco_preferito(char *percorso);
+void menu_banco_preferito_avvia(int n);
+void menu_banco_filtro_pixel(int modo);
 
 void menu_banco_sfoglia_altrove(void);
 void menu_banco_flush_condivisione(void);

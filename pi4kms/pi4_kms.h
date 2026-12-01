@@ -72,6 +72,14 @@ void LogCompositeState(const char *phase);
 bool CompositeArreso();
 void CompositeLascia();
 
+
+
+bool SecondaPortaPrendi(uint32_t *width, uint32_t *height);
+bool SecondaPortaPronta();
+bool SecondaPortaPresenta(const Plane *plane);
+void SecondaPortaLascia();
+bool SecondaPortaAttiva();
+
 }  // namespace pi4kms
 
 #endif  // PI4KMS_PI4_KMS_H

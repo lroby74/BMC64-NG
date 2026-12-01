@@ -28,6 +28,7 @@ extern "C" {
 }
 #include "v3dcrt/v3d_crt.h"
 #include "viceoptions.h"
+#include "bmc_pixfilter.h"
 
 #include <circle/timer.h>
 #include <circle/multicore.h>
@@ -75,6 +76,8 @@ bool g_kms_active = false;
 bool g_interpolation_enabled = false;
 
 bool g_interpolation_low = false;
+
+int g_bmc_pixfilter = 0;
 bool g_v3d_crt_enabled = true;
 bool g_v3d_crt_enabled_initialized = false;
 bool g_v3d_scanline_weight_override_enabled = false;
@@ -1425,6 +1428,308 @@ void bmc_misura_quadro_firmware(CBcmFrameBuffer *s) {
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#if (RASPPI == 3 || RASPPI == 4) && (defined(RASPI_C64) || defined(RASPI_C128))
+#include <circle/bcm2835.h>
+#include <circle/bcmpropertytags.h>
+#include <circle/memio.h>
+#define BMC_C50_CM (ARM_IO_BASE + 0x101000)
+#define BMC_C50_PAROLA 0x5A000000U
+extern "C" unsigned bmc_firmware_versione(void);
+#if RASPPI == 3
+#define BMC_C50_VEC (ARM_IO_BASE + 0x806000)
+#else
+#define BMC_C50_VEC (ARM_IO_BASE + 0xc13000)
+#endif
+
+static bool bmc_c50_vicino(double a, double b) {
+  if (b <= 0.0) {
+    return false;
+  }
+  const double d = a / b - 1.0;
+  return d < 20e-6 && d > -20e-6;
+}
+
+
+
+
+
+
+
+
+
+static CBcmFrameBuffer *s_bmc_c50_schermo = nullptr;
+
+static double bmc_c50_quadro_us(CBcmFrameBuffer *s, unsigned n) {
+  s->WaitForVerticalSync();
+  s->WaitForVerticalSync();
+  const u64 t0 = CTimer::GetClockTicks64();
+  for (unsigned i = 0; i < n; i++) {
+    s->WaitForVerticalSync();
+  }
+  return (double)(CTimer::GetClockTicks64() - t0) / (double)n;
+}
+
+static unsigned bmc_c50_cent(double us) {
+  return us > 0.0 ? (unsigned)(us * 100.0 + 0.5) : 0U;
+}
+
+static int bmc_c50_ppm(double a, double b) {
+  if (b <= 0.0) {
+    return 0;
+  }
+  const double d = (a / b - 1.0) * 1000000.0;
+  return (int)(d >= 0.0 ? d + 0.5 : d - 0.5);
+}
+
+#if RASPPI == 3
+
+static bool bmc_c50_pllh(u32 ctrl, u64 v, unsigned *attese) {
+  const u32 ndiv = (u32)(v >> 20) & 0x3ffU;
+  const u32 fdiv = (u32)(v & 0xfffffU);
+  write32(BMC_C50_CM + 0x1260, BMC_C50_PAROLA | fdiv);
+  write32(BMC_C50_CM + 0x1160, BMC_C50_PAROLA | ((ctrl & ~0x3ffU) | ndiv));
+  unsigned a = 0;
+  while ((read32(BMC_C50_CM + 0x114) & (1U << 12)) == 0U && a < 1000U) {
+    CTimer::SimpleusDelay(10);
+    a++;
+  }
+  *attese = a;
+  return (read32(BMC_C50_CM + 0x114) & (1U << 12)) != 0U;
+}
+#endif
+
+
+static u32 bmc_c50_vec_firmware(u32 hz) {
+  TPropertyTagSetClockRate s = {};
+  s.nClockId = 15U;
+  s.nRate = hz;
+  s.nSkipSettingTurbo = 0U;
+  CBcmPropertyTags t1;
+  t1.GetTag(PROPTAG_SET_CLOCK_RATE, &s, sizeof s, 12U);
+  TPropertyTagClockRate r = {};
+  r.nClockId = 15U;
+  CBcmPropertyTags t2;
+  return t2.GetTag(PROPTAG_GET_CLOCK_RATE, &r, sizeof r, sizeof r.nClockId) ? r.nRate : 0U;
+}
+
+static void bmc_composito_50125(const ViceOptions *options) {
+  if (options == nullptr ||
+      circle_get_machine_timing() != MACHINE_TIMING_PAL_COMPOSITE) {
+    return;
+  }
+
+
+
+
+
+
+
+
+  if (!options->Composito50125()) {
+    printf("boot: composito 50,1245: spento (di serie; composito_50125=1 in "
+           "cmdline.txt lo accende): il quadro resta quello del firmware\r\n");
+    return;
+  }
+
+  CBcmFrameBuffer *const schermo = s_bmc_c50_schermo;
+  if (schermo == nullptr) {
+    printf("boot: composito 50,1245: nessuno schermo del firmware da misurare: niente\r\n");
+    return;
+  }
+#if RASPPI == 4
+  if (!options->Composito()) {
+    return;
+  }
+#endif
+
+
+
+
+
+
+  if (bmc_firmware_versione() < 1000000000U) {
+    printf("boot: composito 50,1245: firmware %u, non e' quello del "
+           "Raspberry (QEMU?): il VEC non si tocca\r\n",
+           bmc_firmware_versione());
+    return;
+  }
+  const u32 vecctl = read32(BMC_C50_CM + 0x0f8);
+  const u32 vecdiv = read32(BMC_C50_CM + 0x0fc);
+  if ((vecctl & (1U << 4)) == 0U) {
+    printf("boot: composito 50,1245: CM_VECCTL 0x%x, l'orologio del VEC e' "
+           "spento: niente\r\n", vecctl);
+    return;
+  }
+  const u32 cfg = read32(BMC_C50_VEC + 0x208);
+  const u32 c0 = read32(BMC_C50_VEC + 0x104);
+  const u32 c1 = read32(BMC_C50_VEC + 0x188);
+  const u32 c2 = read32(BMC_C50_VEC + 0x18c);
+  printf("boot: composito 50,1245: VEC cfg 0x%x config0 0x%x config1 0x%x "
+         "config2 0x%x, CM_VECCTL 0x%x CM_VECDIV 0x%x\r\n",
+         cfg, c0, c1, c2, vecctl, vecdiv);
+  if ((cfg & (1U << 3)) == 0U || (c0 & 3U) != 1U || (c2 & (1U << 15)) == 0U) {
+    printf("boot: composito 50,1245: il VEC non e' acceso in PAL progressivo: "
+           "niente\r\n");
+    return;
+  }
+
+  const double tv = 19656.0 / 985248.0 * 1000000.0;
+  const double t0 = bmc_c50_quadro_us(schermo, 64U);
+  printf("boot: composito 50,1245: il quadro del firmware dura %u.%02u us (%d ppm dal "
+         "288p, 19968 us)\r\n", bmc_c50_cent(t0) / 100U, bmc_c50_cent(t0) % 100U,
+         bmc_c50_ppm(t0, 19968.0));
+  if (t0 < 19868.0 || t0 > 20068.0) {
+    printf("boot: composito 50,1245: non e' il quadro del 288p: niente\r\n");
+    return;
+  }
+
+  const double k = t0 / tv;
+  double t1 = 0.0;
+  double t2 = 0.0;
+  bool mosso = false;
+  u32 fw_prima = 0U;
+#if RASPPI == 3
+  u32 pllh_ctrl = 0U;
+  u64 pllh_prima = 0U;
+#endif
+#if RASPPI == 3
+  if ((vecctl & 0xfU) == 7U) {
+    const u32 ctrl = read32(BMC_C50_CM + 0x1160) & 0x00ffffffU;
+    const u32 ctrlr = read32(BMC_C50_CM + 0x1960) & 0x00ffffffU;
+    const u32 frac = read32(BMC_C50_CM + 0x1260) & 0xfffffU;
+    const u32 fracr = read32(BMC_C50_CM + 0x1a60) & 0xfffffU;
+    printf("boot: composito 50,1245: PLLH ctrl 0x%x (letto 0x%x) frac 0x%x "
+           "(letto 0x%x)\r\n", ctrl, ctrlr, frac, fracr);
+    if ((ctrl & 0x7fffU) == (ctrlr & 0x7fffU) && frac == fracr &&
+        (ctrl & 0x3ffU) != 0U) {
+      const u64 prima = ((u64)(ctrl & 0x3ffU) << 20) | frac;
+      pllh_ctrl = ctrl;
+      pllh_prima = prima;
+      const u64 dopo = (u64)((double)prima * k + 0.5);
+      unsigned a1 = 0;
+      const bool g1 = bmc_c50_pllh(ctrl, dopo, &a1);
+      t1 = bmc_c50_quadro_us(schermo, 64U);
+      const u64 dopo2 = (u64)((double)dopo * (t1 / tv) + 0.5);
+      unsigned a2 = 0;
+      bool g2 = g1;
+      if (dopo2 != dopo) {
+        g2 = bmc_c50_pllh(ctrl, dopo2, &a2);
+      }
+      t2 = bmc_c50_quadro_us(schermo, 64U);
+      printf("boot: composito 50,1245: PLLH ndiv.frac %u.0x%05x -> %u.0x%05x (%s "
+             "dopo %u attese) -> %u.0x%05x (%s dopo %u attese)\r\n",
+             (unsigned)(prima >> 20), (unsigned)(prima & 0xfffffU),
+             (unsigned)(dopo >> 20), (unsigned)(dopo & 0xfffffU),
+             g1 ? "agganciato" : "NON agganciato", a1,
+             (unsigned)(dopo2 >> 20), (unsigned)(dopo2 & 0xfffffU),
+             g2 ? "agganciato" : "NON agganciato", a2);
+      mosso = true;
+    } else {
+      printf("boot: composito 50,1245: i registri del PLLH non tornano: il "
+             "PLLH non si tocca\r\n");
+    }
+  }
+#endif
+  if (!mosso) {
+    TPropertyTagClockRate r = {};
+    r.nClockId = 15U;
+    CBcmPropertyTags tags;
+    if (!tags.GetTag(PROPTAG_GET_CLOCK_RATE, &r, sizeof r, sizeof r.nClockId) ||
+        r.nRate == 0U) {
+      printf("boot: composito 50,1245: nessun orologio del VEC da muovere "
+             "(CM_VECCTL sorgente %u, il firmware non da' l'id 15): resta "
+             "com'era\r\n", vecctl & 0xfU);
+      return;
+    }
+    const u32 prima = r.nRate;
+    fw_prima = prima;
+    const u32 voluto = (u32)((double)prima * k + 0.5);
+    const u32 dopo = bmc_c50_vec_firmware(voluto);
+    printf("boot: composito 50,1245: VEC dal firmware (id 15): %u Hz, chiesti "
+           "%u, dati %u\r\n", prima, voluto, dopo);
+    if (dopo == 0U || !bmc_c50_vicino((double)dopo, (double)voluto)) {
+      bmc_c50_vec_firmware(prima);
+      printf("boot: composito 50,1245: il firmware non da' quell'orologio: "
+             "rimesso a %u Hz, resta com'era\r\n", prima);
+      return;
+    }
+    t1 = bmc_c50_quadro_us(schermo, 64U);
+    const u32 voluto2 = (u32)((double)dopo * (t1 / tv) + 0.5);
+    u32 dopo2 = dopo;
+    if (voluto2 != dopo) {
+      dopo2 = bmc_c50_vec_firmware(voluto2);
+      if (dopo2 == 0U || !bmc_c50_vicino((double)dopo2, (double)voluto2)) {
+        bmc_c50_vec_firmware(dopo);
+        dopo2 = dopo;
+      }
+    }
+    printf("boot: composito 50,1245: VEC dal firmware, correzione: chiesti %u, "
+           "dati %u\r\n", voluto2, dopo2);
+    t2 = bmc_c50_quadro_us(schermo, 64U);
+  }
+
+
+  if (t2 < tv * 0.998 || t2 > tv * 1.002) {
+#if RASPPI == 3
+    if (pllh_prima != 0U) {
+      unsigned a = 0;
+      bmc_c50_pllh(pllh_ctrl, pllh_prima, &a);
+    }
+#endif
+    if (fw_prima != 0U) {
+      bmc_c50_vec_firmware(fw_prima);
+    }
+    printf("boot: composito 50,1245: il quadro dopo il passo dura %u.%02u us, non "
+           "e' il C64 PAL (19950.33): orologio rimesso com'era, portante non "
+           "toccata\r\n", bmc_c50_cent(t2) / 100U, bmc_c50_cent(t2) % 100U);
+    return;
+  }
+
+
+
+
+
+  const u32 f_firmware = (c1 & 1U) != 0U ? (((read32(BMC_C50_VEC + 0x180) & 0xffffU) << 16) |
+                                            (read32(BMC_C50_VEC + 0x184) & 0xffffU))
+                                         : 0x2a098acbU;
+  const u32 f = (u32)((double)f_firmware * (t2 / t0) + 0.5);
+  write32(BMC_C50_VEC + 0x180, (f >> 16) & 0xffffU);
+  write32(BMC_C50_VEC + 0x184, f & 0xffffU);
+  write32(BMC_C50_VEC + 0x188, c1 | 1U);
+  printf("boot: composito 50,1245: quadro t0 %u.%02u us, t1 %u.%02u, t2 %u.%02u "
+         "(il C64 PAL 19950.33: t1 %d ppm, t2 %d ppm); orologio del VEC +%d ppm "
+         "(t0/t2), portante 0x%08x -> 0x%08x (%s), config1 0x%x\r\n",
+         bmc_c50_cent(t0) / 100U, bmc_c50_cent(t0) % 100U,
+         bmc_c50_cent(t1) / 100U, bmc_c50_cent(t1) % 100U,
+         bmc_c50_cent(t2) / 100U, bmc_c50_cent(t2) % 100U,
+         bmc_c50_ppm(t1, tv), bmc_c50_ppm(t2, tv), bmc_c50_ppm(t0, t2), f_firmware, f,
+         (c1 & 1U) != 0U ? "quella del firmware" : "quella di serie del PAL",
+         read32(BMC_C50_VEC + 0x188));
+}
+#endif
+
+
 void bmc_attendi_quadro_firmware(CBcmFrameBuffer *s) {
   const unsigned long m = fbl_periodo_macchina_us;
   const unsigned long d = g_bmc_fw_quadro_us;
@@ -1870,6 +2175,31 @@ int s_d2h = -1;
 
 
 
+#if RASPPI >= 4
+bool s_kms2 = false;
+unsigned s_kms2_w = 0;
+unsigned s_kms2_h = 0;
+pi5kms::Framebuffer s_kms2_fb[2] = {};
+int s_kms2_mostrato = -1;
+uint64_t s_kms2_firma = 0;
+int s_kms2_forza = 1;
+int s_kms2_nero = 0;
+#endif
+
+bool bmc_kms2_attivo(void) {
+#if RASPPI >= 4
+  return s_kms2;
+#else
+  return false;
+#endif
+}
+
+
+
+
+
+
+
 
 
 
@@ -1902,7 +2232,7 @@ bool bmc_doppio_hdmi_chiesto(ViceOptions *options) {
 #if defined(RASPI_C128)
   if (options != nullptr && options->DoppioHdmi()) {
     g_bmc_doppio_avvio = true;
-    printf("boot: doppio_hdmi=1: le due HDMI del C128, lo schermo resta al "
+    printf("boot: doppio_hdmi=2: le due HDMI del C128, lo schermo resta al "
            "firmware (niente scalatore, niente shader)\r\n");
     return true;
   }
@@ -2006,6 +2336,15 @@ namespace {
 
 void secondo_chiudi(void) {
   bmc_v3d_aspetta();
+#if RASPPI >= 4
+  if (s_kms2) {
+    pi5kms::SecondaPortaLascia();
+    s_kms2 = false;
+    s_kms2_w = 0;
+    s_kms2_h = 0;
+    s_kms2_mostrato = -1;
+  }
+#endif
   if (s_fb2 != nullptr) {
     delete s_fb2;
     s_fb2 = nullptr;
@@ -2088,10 +2427,45 @@ int secondo_apri(int strato, int forza) {
   return 1;
 }
 
+#if RASPPI >= 4
+
+int secondo_apri_scalatore(int strato) {
+  bmc_v3d_aspetta();
+  if (s_kms2 && s_strato2 == strato) {
+    return 1;
+  }
+  secondo_chiudi();
+  u32 w = 0;
+  u32 h = 0;
+  if (!pi5kms::SecondaPortaPrendi(&w, &h)) {
+    return 0;
+  }
+  s_kms2 = true;
+  s_kms2_w = w;
+  s_kms2_h = h;
+  s_kms2_mostrato = -1;
+  s_kms2_forza = 1;
+  s_kms2_nero = 0;
+  s_strato2 = strato;
+  raspi_fb2_w = w;
+  raspi_fb2_h = h;
+  raspi_fb2_strato = strato;
+  printf("[VID] secondo schermo allo scalatore: l'altra HDMI, %ux%u, strato "
+         "%d\n", (unsigned)w, (unsigned)h, strato);
+  return 1;
+}
+#endif
+
 
 
 void secondo_tavolozza(const uint16_t *pal) {
   bmc_v3d_aspetta();
+#if RASPPI >= 4
+  if (s_kms2) {
+    s_kms2_forza = 1;
+    return;
+  }
+#endif
   if (s_fb2 == nullptr || pal == nullptr) {
     return;
   }
@@ -2106,7 +2480,7 @@ void secondo_tavolozza(const uint16_t *pal) {
 }
 
 FrameBufferLayer *secondo_strato(void) {
-  if (s_fb2 == nullptr || s_strato2 < 0) {
+  if ((s_fb2 == nullptr && !bmc_kms2_attivo()) || s_strato2 < 0) {
     return nullptr;
   }
   for (unsigned i = 0; i < FB_NUM_LAYERS; i++) {
@@ -2120,13 +2494,23 @@ FrameBufferLayer *secondo_strato(void) {
 
 
 bool bmc_sul_secondo(FrameBufferLayer *layer) {
-  return s_fb2 != nullptr && layer != nullptr &&
+  return (s_fb2 != nullptr || bmc_kms2_attivo()) && layer != nullptr &&
          layer->GetLogicalLayer() == s_strato2;
 }
 
 
 
 void bmc_secondo_disegna(void) {
+#if RASPPI >= 4
+
+  if (s_kms2) {
+    FrameBufferLayer *strato = g_kms_active ? secondo_strato() : nullptr;
+    if (strato != nullptr) {
+      strato->PresentIntoSecondPort();
+    }
+    return;
+  }
+#endif
   FrameBufferLayer *layer = secondo_strato();
   if (layer != nullptr) {
     layer->BlitIntoSecondScreen();
@@ -2155,6 +2539,13 @@ int circle_secondo_schermo(int strato, int forza) {
     return 0;
   }
   if (g_kms_active) {
+#if RASPPI >= 4
+
+    if (secondo_apri_scalatore(strato)) {
+      InvalidateSoftwareComposition();
+      return 1;
+    }
+#endif
     return -2;
   }
   if (!secondo_apri(strato, forza)) {
@@ -2172,18 +2563,23 @@ int circle_secondo_schermo(int strato, int forza) {
 }
 
 int circle_secondo_schermo_info(int *w, int *h, int *displays) {
+
   if (w != nullptr) {
-    *w = (int)s_fb2_w;
+    *w = bmc_kms2_attivo() ? (int)raspi_fb2_w : (int)s_fb2_w;
   }
   if (h != nullptr) {
-    *h = (int)s_fb2_h;
+    *h = bmc_kms2_attivo() ? (int)raspi_fb2_h : (int)s_fb2_h;
   }
   if (displays != nullptr) {
     *displays = g_kms_active ? (int)raspi_fb_displays
                              : (int)CBcmFrameBuffer::GetNumDisplays();
   }
-  return s_fb2 != nullptr ? s_strato2 : -1;
+  return (s_fb2 != nullptr || bmc_kms2_attivo()) ? s_strato2 : -1;
 }
+
+
+
+int circle_secondo_schermo_scalatore(void) { return bmc_kms2_attivo() ? 1 : 0; }
 
 
 
@@ -2366,6 +2762,148 @@ static bool bmc_ritaglia_piano(int src_x, int src_y, int src_w, int src_h,
 }
 
 
+#if RASPPI >= 4
+
+
+
+
+
+
+
+void FrameBufferLayer::PresentIntoSecondPort(void) {
+  if (!s_kms2 || !allocated_ || pixels_ == nullptr || pixelmode_ != 0 ||
+      src_w_ <= 0 || src_h_ <= 0 || !pi5kms::SecondaPortaPronta()) {
+    return;
+  }
+  const int W = (int)s_kms2_w;
+  const int H = (int)s_kms2_h;
+  if (!showing_) {
+    if (!s_kms2_nero && pi5kms::SecondaPortaPresenta(nullptr, 0)) {
+      s_kms2_nero = 1;
+      s_kms2_forza = 1;
+      s_kms2_mostrato = -1;
+    }
+    return;
+  }
+  s_kms2_nero = 0;
+
+  int d2x, d2y, d2w, d2h;
+  if (display_width_ > 0 && display_height_ > 0 && dst_w_ > 0 && dst_h_ > 0) {
+    d2x = (int)((int64_t)dst_x_ * W / display_width_);
+    d2y = (int)((int64_t)dst_y_ * H / display_height_);
+    d2w = (int)((int64_t)dst_w_ * W / display_width_);
+    d2h = (int)((int64_t)dst_h_ * H / display_height_);
+  } else {
+    d2x = 0;
+    d2y = 0;
+    d2w = W;
+    d2h = H;
+  }
+  BmcRitaglio r;
+  if (!bmc_ritaglia_piano(src_x_, src_y_, src_w_, src_h_, d2x, d2y, d2w, d2h,
+                          W, H, &r) ||
+      r.src_x < 0 || r.src_y < 0 || r.src_w > 4096 ||
+      r.src_x + r.src_w > fb_width_ || r.src_y + r.src_h > fb_height_) {
+    return;
+  }
+
+  uint64_t firma = firma_della_tela(pixels_, fb_pitch_, r.src_x, r.src_y,
+                                    r.src_w, r.src_h);
+  firma ^= ((uint64_t)(uint32_t)r.src_x << 48) ^
+           ((uint64_t)(uint32_t)r.src_y << 32) ^
+           ((uint64_t)(uint32_t)r.src_w << 16) ^
+            (uint64_t)(uint32_t)r.src_h;
+  firma ^= ((uint64_t)(uint32_t)r.dst_x << 40) ^
+           ((uint64_t)(uint32_t)r.dst_y << 24) ^
+           ((uint64_t)(uint32_t)r.dst_w << 8) ^
+            (uint64_t)(uint32_t)r.dst_h;
+  firma ^= (uint64_t)palette_signature_rgb565(pal_565_) *
+           0x9E3779B97F4A7C15ULL;
+  firma ^= ((uint64_t)(g_interpolation_enabled ? 1U : 0U) << 62) ^
+           ((uint64_t)(g_interpolation_low ? 1U : 0U) << 63);
+  if (!s_kms2_forza && firma == s_kms2_firma) {
+    return;
+  }
+
+  const u32 bw = (u32)r.src_w;
+#if RASPPI == 5
+  const u32 bh = (u32)r.dst_h;
+#else
+  const u32 bh = (u32)r.src_h;
+#endif
+  const int prossimo = s_kms2_mostrato == 0 ? 1 : 0;
+  pi5kms::Framebuffer &fb = s_kms2_fb[prossimo];
+  if (fb.pixels == nullptr ||
+      !pi5kms::CanReuseFramebuffer(fb.width, fb.height, fb.depth, bw, bh,
+                                   16U)) {
+    u32 aw = bw;
+    u32 ah = bh;
+    if (fb.pixels != nullptr && fb.depth == 16U) {
+
+      aw = pi5kms::ExpandedFramebufferDimension(fb.width, aw);
+      ah = pi5kms::ExpandedFramebufferDimension(fb.height, ah);
+    }
+    if (fb.pixels != nullptr) {
+      pi5kms::DestroyFramebuffer(&fb);
+    }
+    if (!pi5kms::CreateFramebuffer(aw, ah, 16U, &fb)) {
+      return;
+    }
+  }
+
+  const uint32_t y_step = ((uint32_t)r.src_h << 16) / bh;
+  const uint16_t *riga_fatta = nullptr;
+  int sy_fatta = -1;
+  for (u32 y = 0; y < bh; ++y) {
+    int sy = r.src_y + (int)(((uint32_t)y * y_step) >> 16);
+    if (sy >= fb_height_) {
+      sy = fb_height_ - 1;
+    }
+    uint16_t *dst = (uint16_t *)(fb.pixels + (size_t)y * fb.pitch);
+    if (sy == sy_fatta && riga_fatta != nullptr) {
+      memcpy(dst, riga_fatta, (size_t)bw * sizeof(uint16_t));
+    } else {
+      const uint8_t *srow = pixels_ + (size_t)sy * fb_pitch_ + r.src_x;
+      for (u32 x = 0; x < bw; ++x) {
+        dst[x] = pal_565_[srow[x]];
+      }
+      sy_fatta = sy;
+    }
+    riga_fatta = dst;
+  }
+  pi5kms::FlushFramebufferRows(fb, 0U, bh);
+
+  pi5kms::Plane plane = {
+    (u32)(uintptr)fb.pixels,
+    fb.pitch,
+    fb.width,
+    fb.height,
+    16U,
+    pi5kms::kPixelFormatRgb565,
+    g_interpolation_enabled
+        ? (g_interpolation_low ? pi5kms::kScaleFilterLow
+                               : pi5kms::kScaleFilterMitchell)
+        : pi5kms::kScaleFilterNearest,
+    {0, 0, bw, bh},
+    {r.dst_x, r.dst_y, (u32)r.dst_w, (u32)r.dst_h}
+  };
+  static unsigned rifiutate = 0U;
+  if (pi5kms::SecondaPortaPresenta(&plane, 1U)) {
+    s_kms2_mostrato = prossimo;
+    s_kms2_firma = firma;
+    s_kms2_forza = 0;
+    rifiutate = 0U;
+  } else if (++rifiutate >= 50U) {
+    printf("[VID] seconda HDMI: lo scalatore rifiuta il piano %ux%u -> "
+           "%d,%d %dx%d\n", (unsigned)bw, (unsigned)bh, r.dst_x, r.dst_y,
+           r.dst_w, r.dst_h);
+    s_kms2_firma = firma;
+    s_kms2_forza = 0;
+    rifiutate = 0U;
+  }
+}
+#endif
+
 
 
 
@@ -2413,6 +2951,45 @@ static void bmc_strada_conta(int strada, bool macchina) {
 
 
 
+
+
+
+
+
+static int s_bmc_pf_copiato[FB_NUM_LAYERS][kKmsBufferCount];
+static uint32_t s_bmc_pf_firma = 0U;
+static bool s_bmc_pf_pronto = false;
+
+static bool bmc_pf_largo_ok(int cw) {
+#if RASPPI == 5
+
+
+
+  return 2 * cw <= 768;
+#else
+  (void) cw;
+  return true;
+#endif
+}
+
+static void bmc_pf_conta(int modo, u32 us, int cw, int ch) {
+  static u32 quadri = 0U;
+  static u32 somma = 0U;
+  static u32 massimo = 0U;
+  quadri++;
+  somma += us;
+  if (us > massimo) {
+    massimo = us;
+  }
+  if (quadri >= 1000U) {
+    printf("boot: bmc64 v3d filtro %s quadri=%u media=%uus massimo=%uus ritaglio=%dx%d\r\n",
+           modo == BMC_PIXFILTER_HQ2X ? "hq2x" : "scale2x", quadri, somma / quadri, massimo, cw, ch);
+    quadri = 0U;
+    somma = 0U;
+    massimo = 0U;
+  }
+}
+
 bool FrameBufferLayer::CopyLayerSourceToHwscaleFramebuffer(FrameBufferLayer *layer,
                                                            unsigned buffer_index) {
   if (layer == nullptr || layer->layer_ < 0 ||
@@ -2436,8 +3013,14 @@ bool FrameBufferLayer::CopyLayerSourceToHwscaleFramebuffer(FrameBufferLayer *lay
   const int *copiato = s_bmc_copiato[slot][buffer_index];
   const bool pezzo_nuovo = copiato[0] != cx || copiato[1] != cy ||
                            copiato[2] != cw || copiato[3] != ch;
-  const u32 hw_width = (u32)cw;
-  const u32 hw_height = (u32)ch;
+
+  const int bmc_pf = (!layer->transparency_ && layer->pixelmode_ == 0 &&
+                      (layer->layer_ == FB_LAYER_VIC || layer->layer_ == FB_LAYER_VDC) &&
+                      !g_bmc_composito && bmc_pf_largo_ok(cw))
+                         ? g_bmc_pixfilter
+                         : 0;
+  const u32 hw_width = (u32)cw * (bmc_pf != 0 ? 2U : 1U);
+  const u32 hw_height = (u32)ch * (bmc_pf != 0 ? 2U : 1U);
   pi5kms::Framebuffer *fb = &g_kms_hwscale_framebuffers[slot][buffer_index];
   bool recreated = false;
   if (!ensure_hwscale_framebuffer(slot, buffer_index,
@@ -2446,6 +3029,7 @@ bool FrameBufferLayer::CopyLayerSourceToHwscaleFramebuffer(FrameBufferLayer *lay
     return false;
   }
   if (!recreated && !layer->dirty_ && !pezzo_nuovo &&
+      s_bmc_pf_copiato[slot][buffer_index] == bmc_pf &&
       g_kms_hwscale_framebuffer_valid[slot][buffer_index]) {
     return true;
   }
@@ -2489,7 +3073,26 @@ bool FrameBufferLayer::CopyLayerSourceToHwscaleFramebuffer(FrameBufferLayer *lay
     return true;
   }
 
-  for (int y = 0; y < ch; ++y) {
+  if (bmc_pf != 0) {
+    const uint32_t firma = palette_signature_rgb565(layer->pal_565_);
+    if (!s_bmc_pf_pronto || firma != s_bmc_pf_firma) {
+      bmc_pixfilter_prepara(layer->pal_565_, 256);
+      s_bmc_pf_firma = firma;
+      s_bmc_pf_pronto = true;
+    }
+    const u64 bmc_pf_inizio = CTimer::GetClockTicks64();
+    if (bmc_pf == BMC_PIXFILTER_HQ2X) {
+      bmc_pixfilter_hq2x(layer->pixels_, layer->fb_width_, layer->fb_height_,
+                         layer->fb_pitch_, cx, cy, cw, ch,
+                         (uint16_t *)fb->pixels, (int)(fb->pitch / 2U));
+    } else {
+      bmc_pixfilter_scale2x(layer->pixels_, layer->fb_width_, layer->fb_height_,
+                            layer->fb_pitch_, cx, cy, cw, ch,
+                            (uint16_t *)fb->pixels, (int)(fb->pitch / 2U));
+    }
+    bmc_pf_conta(bmc_pf, (u32)(CTimer::GetClockTicks64() - bmc_pf_inizio), cw, ch);
+  }
+  for (int y = 0; bmc_pf == 0 && y < ch; ++y) {
     const int src_y = cy + y;
 
     if (layer->pixelmode_ == 0) {
@@ -2511,6 +3114,7 @@ bool FrameBufferLayer::CopyLayerSourceToHwscaleFramebuffer(FrameBufferLayer *lay
 
   pi5kms::FlushFramebuffer(*fb);
   g_kms_hwscale_framebuffer_valid[slot][buffer_index] = true;
+  s_bmc_pf_copiato[slot][buffer_index] = bmc_pf;
   bmc_copiato_segna(slot, buffer_index, cx, cy, cw, ch);
   layer->dirty_ = false;
   return true;
@@ -2620,7 +3224,9 @@ bool FrameBufferLayer::BuildKmsLayerPlane(FrameBufferLayer *layer,
         ? (g_interpolation_low ? pi5kms::kScaleFilterLow
                                : pi5kms::kScaleFilterMitchell)
         : pi5kms::kScaleFilterNearest,
-    {0, 0, (u32)r.src_w, (u32)r.src_h},
+
+    {0, 0, (u32)r.src_w * (s_bmc_pf_copiato[slot][selected_buffer_index] != 0 ? 2U : 1U),
+     (u32)r.src_h * (s_bmc_pf_copiato[slot][selected_buffer_index] != 0 ? 2U : 1U)},
     {r.dst_x, r.dst_y, (u32)r.dst_w, (u32)r.dst_h}
   };
   return true;
@@ -3263,6 +3869,11 @@ bool FrameBufferLayer::TryV3dPostprocess(FrameBufferLayer **layers,
   if (s_bmc_bloccato) {
     return false;
   }
+
+
+  if (g_bmc_pixfilter != 0 && !g_bmc_composito) {
+    return false;
+  }
   if (!bmc_finta && !g_v3d_crt_enabled) {
     return false;
   }
@@ -3774,6 +4385,13 @@ bool FrameBufferLayer::Initialize() {
                                options->GetPi5KmsMode(),
                                &kms_mode);
     if (kms_mode_resolved) {
+
+
+      if (options->GetHdmiGroup() == 2U && options->GetHdmiMode() == 16U) {
+        printf("boot: bmc64 VGA 1024x768@60 (hdmi_group=2 hdmi_mode=16): il modo e' nella tabella dello scalatore, "
+               "%ux%u pixel clock %u\r\n", (unsigned) kms_mode.width,
+               (unsigned) kms_mode.height, (unsigned) kms_mode.pixel_clock);
+      }
       if (requested_width == 0) {
         requested_width = kms_mode.width;
       }
@@ -3892,6 +4510,12 @@ bool FrameBufferLayer::Initialize() {
       return false;
     }
 
+#if (RASPPI == 3 || RASPPI == 4) && (defined(RASPI_C64) || defined(RASPI_C128))
+    s_bmc_c50_schermo = screen_;
+#endif
+#if (RASPPI == 3 || RASPPI == 4) && (defined(RASPI_C64) || defined(RASPI_C128))
+    bmc_composito_50125(options);
+#endif
     bmc_misura_quadro_firmware(screen_);
     screen_pixels_ = (uint8_t *) (uintptr) screen_->GetBuffer();
     screen_pitch_bytes_ = screen_->GetPitch();
@@ -5199,6 +5823,23 @@ void FrameBufferLayer::SetInterpolation(int enable) {
 
   g_interpolation_enabled = new_value;
   g_interpolation_low = new_low;
+  if (initialized_) {
+    PresentLayerList(false, nullptr, 0);
+  }
+}
+
+
+void FrameBufferLayer::SetPixelFilter(int mode) {
+  if (mode < BMC_PIXFILTER_OFF || mode > BMC_PIXFILTER_HQ2X) {
+    mode = BMC_PIXFILTER_OFF;
+  }
+  if (g_bmc_pixfilter == mode) {
+    return;
+  }
+  g_bmc_pixfilter = mode;
+  printf("boot: bmc64 v3d filtro dei pixel: %s\r\n",
+         mode == BMC_PIXFILTER_HQ2X ? "HQ2X"
+                                    : mode == BMC_PIXFILTER_SCALE2X ? "Scale2x" : "spento");
   if (initialized_) {
     PresentLayerList(false, nullptr, 0);
   }

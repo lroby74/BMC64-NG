@@ -313,6 +313,14 @@ void ui_confirm_wrapped_labels(char *title, const char *txt, int ok_value,
                                int ok_id, const char *ok_label,
                                const char *cancel_label);
 
+void ui_confirm_wrapped_labels_cancel_default(char *title, const char *txt,
+                                              int ok_value, int ok_id,
+                                              const char *ok_label,
+                                              const char *cancel_label);
+
+
+extern int ui_tasto_f_mangiato;
+
 struct menu_item *ui_pop_menu(void);
 
 // Pass in -1,-1 for a full screen menu.

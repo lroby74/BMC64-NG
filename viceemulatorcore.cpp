@@ -28,6 +28,7 @@ extern "C" {
 
 extern void circle_kernel_core_init_complete(int core);
 void passo_nota(const char *cosa);
+int cmdline_cifra(const char *chiave);
 
 
 extern "C" {
@@ -38,6 +39,11 @@ extern "C" {
 }
 
 
+
+
+
+int sid_coda_aiuta(int core, int limite) __attribute__((weak));
+void sid_coda_imposta(int si) __attribute__((weak));
 
 static int core3_prendi(uint32_t *contatore) {
   uint32_t v = __atomic_load_n(contatore, __ATOMIC_ACQUIRE);
@@ -56,6 +62,8 @@ static int core3_prendi(uint32_t *contatore) {
 #include "third_party/vice-3.3/src/resid/sid.h"
 #include "third_party/vice-3.3/src/resid/filter.h"
 #include "sidworker.h"
+
+extern "C" int circle_board_type(void);
 
 ViceEmulatorCore::ViceEmulatorCore(CMemorySystem *pMemorySystem,
                                    int cyclesPerSecond) :
@@ -99,8 +107,13 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
 
 
 
-  unlink("/vice-prima.log");
-  link("/vice.log", "/vice-prima.log");
+
+
+
+
+  const bool vice_3a = circle_board_type() == 0x0e;
+  unlink(vice_3a ? "/vice-3A-prima.log" : "/vice-prima.log");
+  link(vice_3a ? "/vice-3A.log" : "/vice.log", vice_3a ? "/vice-3A-prima.log" : "/vice-prima.log");
 
 
 
@@ -135,7 +148,23 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
       (char *)"vice", timing_option_, (char *)"-sounddev", (char *)"raspi",
       // Unless we disable the video cache, vsync is messed up
       (char *)"+VICIIvcache",
+      nullptr, nullptr, nullptr,
   };
+
+
+
+
+
+
+  if (cmdline_cifra("lettore_sid") == 1) {
+    for (int k = argc - 1; k >= 1; --k) {
+      argv[k + 2] = argv[k];
+    }
+    argv[1] = (char *)"-config";
+    argv[2] = (char *)"/vicerc-sidplayer";
+    argc += 2;
+    printf("[SID] il lettore di SID ha il suo vicerc: /vicerc-sidplayer\n");
+  }
 #elif defined(RASPI_C128)
   int argc = 8;
   char *argv[] = {
@@ -173,6 +202,10 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
 #endif
   emu_machine_init(m_options->GetRasterSkip(), m_options->GetRasterSkip2());
   main_program(argc, argv);
+
+
+  passo_nota("il VICE e' tornato da main_program: Emulator failed to start");
+  fflush(NULL);
   emu_exit();
 }
 
@@ -231,6 +264,11 @@ void ViceEmulatorCore::Run(unsigned nCore) {
 
 
 
+
+
+     if (sid_coda_imposta != nullptr) {
+        sid_coda_imposta(m_options == NULL || m_options->SidCoda());
+     }
      if (m_options == NULL || m_options->SidCore2()) {
         bmx_sid_worker_run();
      } else {
@@ -253,6 +291,7 @@ void ViceEmulatorCore::Run(unsigned nCore) {
 
 
      bmx_sid_worker3_ready(m_options == NULL || m_options->SidCore3());
+     const bool aiuta_la_coda = m_options == NULL || m_options->SidCore3();
      while (true) {
         if (bmx_sid_worker3_serve()) {
            continue;
@@ -261,6 +300,11 @@ void ViceEmulatorCore::Run(unsigned nCore) {
            fbl_worker_run();
            sem_inc(&fbl_done);
            bmc_giri[3]++;
+           continue;
+        }
+
+
+        if (aiuta_la_coda && sid_coda_aiuta != nullptr && sid_coda_aiuta(3, 64)) {
            continue;
         }
         asm volatile("wfe" ::: "memory");

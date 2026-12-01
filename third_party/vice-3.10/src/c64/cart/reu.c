@@ -604,6 +604,20 @@ void reu_ba_register(reu_ba_check_callback_t *ba_check,
     reu_ba.enabled = 1;
 }
 
+
+
+
+
+
+
+void reu_ba_sospendi(int sospeso)
+{
+    reu_ba.enabled = (!sospeso && reu_ba.check != NULL) ? 1 : 0;
+    if (sospeso && reu_ba.cpu_ba != NULL) {
+        *(reu_ba.cpu_ba) &= ~reu_ba.cpu_ba_mask;
+    }
+}
+
 /*! \brief reset the REU */
 void reu_reset(void)
 {

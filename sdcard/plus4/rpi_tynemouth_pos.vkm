@@ -1,0 +1,141 @@
+# BMC64 NG - tastiera C128 con controller Tynemouth USB - macchina PLUS/4 (VICE)
+# Copiare come /PLUS4/rpi_pos.vkm e scegliere Keyboard Mapping = Positional
+#
+# Stessa logica delle mappe C128/C64/VIC-20:
+# la scheda Tynemouth manda i simboli come una tastiera PC inglese (UK)
+#   +  = Shift+=      -  = -         =  = =
+#   *  = Shift+8      sterlina = Shift+3
+#   :  = Shift+;      ;  = ;         @  = Shift+'
+#   flag 32 = riga usata quando lo SHIFT NON e' premuto
+#   flag 16 = riga usata con SHIFT (lo shift non arriva al Plus/4)
+#   flag 1  = riga usata con SHIFT, che arriva al Plus/4 come shift
+#
+# Il Plus/4 ha un solo SHIFT (riga 1 colonna 7), il tasto ESC vero,
+# quattro tasti cursore separati, F1/F2/F3/HELP e niente RESTORE.
+
+!CLEAR
+!LSHIFT 1 7
+!RSHIFT 1 7
+!VSHIFT RSHIFT
+
+Super_L        7 5 8    /* C= */
+Tab            7 2 8    /* TAB = secondo CTRL: TAB + numeri = colori. Sta PRIMA di Control_L: in BMC64-NG 1.6 cosi' TAB + Fx fa le scorciatoie "CTRL + Fx" */
+Control_L      7 2 8    /* CTRL */
+Alt_L          7 7 8    /* RUN/STOP */
+Escape         6 4 8    /* ESC del Plus/4 (anche il tasto freccia sinistra manda Escape) */
+
+# --- tasti funzione: f1 f3 f5 f7 del C128 = F1 F2 F3 HELP del Plus/4 ------
+F1             0 4 8    /* f1 -> F1 (GRAPHIC) */
+F3             0 5 8    /* f3 -> F2 (DLOAD") */
+F5             0 6 8    /* f5 -> F3 (DIRECTORY) */
+F7             0 3 8    /* f7 -> HELP */
+# con SHIFT la scheda manda F2/F4/F6/F8 senza Shift
+F2             0 4 1    /* SHIFT + f1 -> F4 (SCNCLR, pulisce lo schermo) */
+F4             0 5 1    /* SHIFT + f3 -> F5 (DSAVE") */
+F6             0 6 1    /* SHIFT + f5 -> F6 (RUN) */
+F8             0 3 1    /* SHIFT + f7 -> F7 (LIST) */
+
+# --- riga dei numeri ----------------------------------------------------------
+1              7 0 8    /* 1 ! */
+2              7 3 8    /* 2 " */
+3              1 0 32   /* 3 */
+3              0 2 16   /* sterlina (la scheda manda Shift+3) */
+Pound          1 0 1    /* # = SHIFT + 3: la scheda manda il tasto # UK (0x32, Pound) senza SHIFT */
+4              1 3 8    /* 4 $ */
+5              2 0 8    /* 5 % */
+6              2 3 8    /* 6 (freccia su del C128 = Shift+6 -> & sul Plus/4) */
+7              3 0 32   /* 7 */
+7              2 3 1    /* &  (SHIFT+6 del C128 arriva come Shift+7) */
+8              3 3 32   /* 8 */
+8              6 1 16   /* *  (la scheda manda Shift+8) */
+9              4 0 32   /* 9 */
+9              3 3 1    /* (  (SHIFT+8 del C128 arriva come Shift+9) */
+0              4 3 32   /* 0 */
+0              4 0 1    /* )  (SHIFT+9 del C128 arriva come Shift+0) */
+Dash           5 6 8    /* - */
+Equals         6 5 32   /* = */
+Equals         6 6 16   /* +  (la scheda manda Shift+=) */
+Home           7 1 8    /* CLEAR/HOME */
+BackSpace      0 0 8    /* INST/DEL */
+
+# --- lettere e punteggiatura -----------------------------------------------------
+q              7 6 8
+w              1 1 8
+e              1 6 8
+r              2 1 8
+t              2 6 8
+y              3 1 8
+u              3 6 8
+i              4 1 8
+o              4 6 8
+p              5 1 8
+SingleQuote    3 0 33   /* '  (SHIFT+7 del C128 arriva come ' ) */
+SingleQuote    0 7 16   /* @  (la scheda manda Shift+') */
+LeftBracket    5 5 1    /* [  (SHIFT+: del C128) */
+RightBracket   6 2 1    /* ]  (SHIFT+; del C128) */
+
+a              1 2 8
+s              1 5 8
+d              2 2 8
+f              2 5 8
+g              3 2 8
+h              3 5 8
+j              4 2 8
+k              4 5 8
+l              5 2 8
+SemiColon      6 2 32   /* ; */
+SemiColon      5 5 16   /* :  (la scheda manda Shift+;) */
+Return         0 1 8
+
+Shift_L        1 7 4    /* SHIFT sinistro e SHIFT LOCK (il Plus/4 ha un solo SHIFT: flag 4 come nella mappa di VICE) */
+z              1 4 8
+x              2 7 8
+c              2 4 8
+v              3 7 8
+b              3 4 8
+n              4 7 8
+m              4 4 8
+Comma          5 7 8    /* , < */
+Period         5 4 8    /* . > */
+Slash          6 7 8    /* / ? */
+Shift_R        1 7 4    /* SHIFT destro (il Plus/4 ne ha uno solo) */
+Space          7 4 8
+
+# --- cursori: il Plus/4 ha quattro tasti cursore separati ------------------------
+Up             5 3 8
+Down           5 0 8
+Left           6 0 8
+Right          6 3 8
+
+# --- tastierino del C128: scrive i tasti normali, con SHIFT i caratteri speciali --
+KP_0           4 3 8    /* 0 */
+KP_1           7 0 8    /* 1 */
+KP_2           7 3 32   /* 2 */
+KP_2           0 7 1    /* grafico di @ = SHIFT + 2 del tastierino */
+KP_3           1 0 32   /* 3 */
+KP_3           0 2 1    /* grafico della sterlina = SHIFT + 3 del tastierino */
+KP_4           1 3 8    /* 4 */
+KP_5           2 0 8    /* 5 */
+KP_6           2 3 8    /* 6 */
+KP_7           3 0 32   /* 7 */
+KP_7           7 1 1    /* CLEAR = SHIFT + 7 del tastierino (pulisce lo schermo) */
+KP_8           3 3 32   /* 8 */
+KP_8           6 1 1    /* grafico di * = SHIFT + 8 del tastierino */
+KP_9           4 0 8    /* 9 */
+KP_Enter       0 1 32   /* RETURN */
+KP_Enter       1 0 1    /* #  = SHIFT + ENTER del tastierino */
+KP_Decimal     5 4 8    /* . */
+KP_Add         6 6 32   /* + */
+KP_Add         6 6 1    /* grafico di + = SHIFT + + del tastierino */
+KP_Subtract    5 6 8    /* - */
+KP_Divide      5 6 1
+KP_Multiply    6 1 1
+PageDown       5 0 1
+NonUSBackSlash 6 0 1
+
+
+# Note:
+# - Il Plus/4 non ha RESTORE, TAB, ALT, LINE FEED, NO SCROLL, 40/80, CAPS LOCK:
+#   quei tasti qui non fanno nulla (TAB serve solo per i colori).
+# - HELP del C128 manda F1 come f1, quindi fa F1; l'HELP del Plus/4 e' f7.
+# - Pausa dei listati sul Plus/4: CTRL + S (o TAB + S).

@@ -1,6 +1,6 @@
 # BMC64-NG
 
-**A bare-metal Commodore emulator for the Raspberry Pi 4, 400, 5 and 500, built on VICE 3.10.**
+**A bare-metal Commodore emulator for the Raspberry Pi 3, 4, 400, 5 and 500, built on VICE 3.10.**
 
 There's no Linux underneath: the Pi boots straight into the Commodore.
 
@@ -12,7 +12,7 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
 
 - **Cycle-exact C64 by default.** It uses VICE's most accurate C64 (x64sc). The standard C64 is one menu away.
 - **C128 on two monitors.**
-  - The 40-column VIC-II screen goes on one HDMI port and the 80-column VDC screen on the other (Video > Active Display > Two HDMI).
+  - The 40-column VIC-II screen goes on one HDMI port and the 80-column VDC screen on the other (Video > Active Display > Dual HDMI), from the Pi 4 on.
   - Video > Main HDMI Output swaps which port is the main one.
 - **SID Player for .SID tunes, stereo, up to 8 SIDs.**
   - There's a VU bar for every voice: 12 bars with a four-SID tune, 24 narrower ones with eight SIDs.
@@ -21,22 +21,25 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
   - The arrow keys jump 10 seconds back and forward, and set the volume.
   - Made for anyone who enjoys SID music or works with it.
 - **reSIDfp**, the more accurate SID engine, next to reSID (Sound > SID Engine), and in the player the S key switches between the two while the tune plays.
-- **SIDs on more cores.** With two or more SIDs the Pi's other cores compute part of them, so reSIDfp keeps up with four-SID tunes even at the Pi 4's stock clock.
-- **Composite video on the Pi 4 B**, PAL and NTSC, scaled and composed in hardware by the GPU.
+- **SIDs on the other cores.** The emulator's own core no longer computes the SIDs: the Pi's other cores do it, with the same sound sample by sample, so reSIDfp keeps up with four-SID tunes even at the Pi 4's stock clock.
+- **Composite video on the Pi 3 and the Pi 4 B**, PAL and NTSC; on the Pi 4 B scaled and composed in hardware by the GPU.
 - **Main output on HDMI 0 or HDMI 1**, whichever you prefer.
-- **720p or 1080p**, one entry of the Video menu, and **CRT shaders** drawn by the Pi's GPU, with presets of your own.
-- **Audio everywhere.** HDMI works from the Pi 4 on and the 3.5 mm jack on the Pi 4. USB DACs work from the Pi 4 on too and can be plugged in while running.
+- **720p or 1080p**, one entry of the Video menu, and from the Pi 4 on **CRT shaders** drawn by the Pi's GPU, with presets of your own.
+- **Pixel Filter**: Scale2x and HQ2X round off the steps of diagonals and curves (Video > Pixel Filter, Off by default).
+- **Audio everywhere.** HDMI on the Pi 3, 4, 400, 5 and 500, the 3.5 mm jack on the Pi 3 and the Pi 4 B, and USB DACs, which can be plugged in while running (on the Pi 3 the USB DAC is experimental).
 - **A two-line status bar.** The second line shows temperature, CPU and GPU clocks and emulation speed (ALT + SHIFT + O).
 - **About 60 ALT shortcuts** for the things you do every day: the full list is in [Shortcut Keys](docs/Shortcut-Keys.md).
 - **4:3 / 16:9 with one key** (ALT + \\).
+- **The SuperCPU 64 as a cartridge** of the C64 and the C128, plugged in from the menu as the real one, with the free VICE ROM or the real CMD ROM.
+- **Favourites and file management.** F4 adds a file to the favourites and ALT + F opens them; F2 renames and F8 deletes files and folders, as on the Ultimate-II+.
 - **Network on every machine.** Wi-Fi chosen from the menu, a static address if you want one, the card opened to your PC under a name that tells the model, such as `\\BMC64-NG-400\sdcard`, your games from a NAS as on the MiSTer, and a modem for BBSes on the C64, C128, Plus/4 and VIC-20.
 
 ## Machines
 
 | Machine | Notes |
 |---|---|
-| Commodore 64 | cycle exact (default) or standard; models include C64C, SX-64 and C64 GS |
-| Commodore 64 with SuperCPU | the CMD accelerator at 20 MHz, at full speed on the Pi 4 too |
+| Commodore 64 | cycle exact (default) or standard (on the Pi 3 the standard one); models include C64C, SX-64 and C64 GS |
+| SuperCPU 64 | the CMD accelerator at 20 MHz, a cartridge of the C64 and of the C128 (in C64 mode) |
 | Commodore 128 | one or two monitors |
 | VIC-20 | |
 | Plus/4 | two emulators: VICE and Plus4Emu |
@@ -44,7 +47,7 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
 
 ## Hardware
 
-- **Raspberry Pi 4, 400, 5 and 500.**
+- **Raspberry Pi 3 (3 B, 3 B+ and 3 A+), 4, 400, 5 and 500.** The Pi 3 has the standard C64 (no cycle exact), reSID (no reSIDfp), Scanlines instead of the CRT shader and one HDMI output, so the C128 has no dual HDMI there; its 64-bit kernels, `kernel8-rpi3.img`, are on the same card as the others, and `config.txt` picks them.
 - **Keyboards.**
   - The built-in keyboards of the Pi 400 and Pi 500 work, and so do ordinary USB PC keyboards, Logitech keyboards with the Bolt receiver included.
   - Keyboard > Layout offers US, Italian, British and German (with Mapping set to Symbolic).
@@ -59,9 +62,9 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
 2. Format it as **FAT32** with a normal cluster (allocation unit) size: **32 KB**, as the SD Association's SD Card Formatter does, or the Windows default.
    - **Do not use 512-byte clusters.** The Raspberry Pi then reads its own start-up files and the kernel in tiny pieces: a Pi 4 or 400 waits 9-10 seconds before BMC64-NG even begins, and with a 32 GB card it took 45 seconds. With normal clusters, power-on to the BASIC prompt takes about 11 seconds. Changing machine restarts the Pi, so it gets the same benefit.
    - For cards bigger than 32 GB use a tool such as FAT32Format.
-3. Download the full archive of the latest release, such as `BMC64-NG V1.5.2.7z`, from the [Releases](https://github.com/lroby74/BMC64-NG/releases) page and copy its **whole content** onto the card.
+3. Download the full archive of the latest release, such as `BMC64-NG V1.6.7z`, from the [Releases](https://github.com/lroby74/BMC64-NG/releases) page and copy its **whole content** onto the card.
 4. Copy the Commodore ROMs into the machine folders of the card: see [ROM files](#rom-files) below.
-5. Put the card in the Pi and switch it on. It starts as a PAL Commodore 64 (cycle exact) on HDMI, 1080p at 50 Hz; Machine > Switch changes machine and video mode.
+5. Put the card in the Pi and switch it on. It starts as a PAL Commodore 64 (cycle exact; on the Pi 3 the standard one) on HDMI, 1080p at 50 Hz; Machine > Switch changes machine and video mode.
 
 **The safety timer.** After you change machine or resolution (Machine > Switch), press a key within 15 seconds to keep the new setting. If you don't, BMC64-NG goes back to the previous one by itself (switching to the SID Player has no timer). Leave *Safety timer (15s)* on until your screen and resolution setup is stable.
 
@@ -82,6 +85,7 @@ C128/
     chargen-390059-01.bin          character generator
     kernal64-901227-03.bin         KERNAL of the C64 mode
     basic64-901226-01.bin          BASIC of the C64 mode
+    (optional: a 16 or 32 KB function ROM for the U36 socket, such as The Servant)
 VIC20/
     kernal.901486-07.bin           KERNAL, PAL
     kernal.901486-06.bin           KERNAL, NTSC
@@ -102,6 +106,7 @@ PLUS4/
 SCPU64/
     scpu64                         the SuperCPU ROM that comes with VICE
     chargen-901225-01.bin          character generator
+    (optional: the CMD SuperCPU ROM, version 1.4 or 2.04, with Load SuperCPU ROM...)
 DRIVES/
     dos1541-325302-01+901229-05.bin  1541
     dos1541ii-251968-03.bin        1541-II
@@ -127,8 +132,8 @@ In any file list, type the first letters of a name: the list narrows as you type
 ## Updating
 
 Every release has two archives:
-- the full one, such as `BMC64-NG V1.5.2.7z`, for a new card;
-- the update, such as `BMC64-NG Update V1.5.2.7z`, with only the files that changed since the previous release. Copy its whole content onto your card and replace the files that are already there. If you skipped a release, apply its update first, or start again from the full archive.
+- the full one, such as `BMC64-NG V1.6.7z`, for a new card;
+- the update, such as `BMC64-NG Update V1.6.7z`, with only the files that changed since the previous release. Copy its whole content onto your card and replace the files that are already there. If you skipped a release, apply its update first, or start again from the full archive.
 
 The update never contains `config.txt`, `cmdline.txt`, `machines.txt`, `wpa_supplicant.conf` or the `settings*.txt` files: they hold your own settings. Replace one of them only when the release notes say so. Neither archive contains ROMs, and the ones already on your card stay where they are.
 
@@ -154,34 +159,38 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 
 ### Machines
 
-- **Cycle-exact or standard C64.** The cycle-exact C64 reproduces the VIC-II cycle by cycle, as demos and games that push the chip need, and keeps up even on a Pi 4 at stock frequency. In the Switch menu the two C64s are called X64SC (cycle exact) and Std (the standard VICE C64, lighter). The Engine line of About tells which one is running, VICE 3.10 x64sc or VICE 3.10 x64: it comes from the emulator inside the kernel that started, not from the menu.
+- **Cycle-exact or standard C64.** The cycle-exact C64 reproduces the VIC-II cycle by cycle, as demos and games that push the chip need, and keeps up even on a Pi 4 at stock frequency. In the Switch menu you choose C64 and then Cycle Exact or Standard (the standard VICE C64, lighter; the Pi 3 has this one only). The Engine line of About tells which one is running, VICE 3.10 x64sc or VICE 3.10 x64: it comes from the emulator inside the kernel that started, not from the menu.
 - **C64 GS console.** Pick the cartridge-only console in the C64 Model... menu. As on the real console, only the menu, reset, restart, shutdown, cartridge and status bar keys work, and the others say NOT ON C64 GS.
-- **C64 with SuperCPU.** It emulates the CMD accelerator at 20 MHz, with the free ROM that comes with VICE.
+- **The SuperCPU 64 as a cartridge.** In the main menu the SuperCPU 64 folder, right above Ram Expansion Unit (REU), plugs the CMD accelerator in or out, and the C64 restarts from power off, as with the real one; JiffyDOS Switch and Turbo Switch (20 MHz) are the two switches of the real cartridge. Its ROM is the free one that comes with VICE, or the CMD one (1.4 or 2.04) with Load SuperCPU ROM...; with the CMD ROM autostart puts programs straight into RAM, also from disk images. On the C128 the SuperCPU 64 (C64 mode) folder does the same in C64 mode, without 80 columns and CP/M as on the real machine. As with the real one, with it on many games and freezers do not work, and the tape and snapshots are not available: for normal games switch it off.
+- **The Switch menu as a tree.** You choose the computer, then Cycle Exact or Standard for the C64 and VICE or Plus4Emu for the Plus/4, then PAL 50 Hz or NTSC 60 Hz, then the resolution; a level with only one choice is skipped, and the Machine Switch OSD page has the same levels.
+- **The C128 function ROM socket (U36).** The Internal Function ROM (U36) folder, right after Ram Expansion Unit (REU), sets what is in the socket (None, ROM, RAM or RTC) and loads its file from the C128 folder, for example The Servant; the C128 restarts from power off, and the ROM stays when the REU or a cartridge is used.
+- **Autostart on the C128 in the program's own mode.** Autostart looks at the file and chooses C64 mode or C128 mode, and at the end the reset key goes back to the C128, as on the real machine.
 - **C128 with both screens.** It has the 40-column VIC-II screen and the 80-column VDC screen, on one monitor or two.
 - **Plus/4 with two engines.** Choose the VICE Plus/4 or Plus4Emu, which is considered more faithful.
 - **The right NTSC KERNAL.** The VIC-20 NTSC modes start the American KERNAL (901486-06), which centres the screen as on a real NTSC VIC-20, and the PAL modes start the European one (901486-07). The Plus/4 and the C16 in NTSC start the NTSC KERNAL (318005-05) too. If you choose a different ROM in the menu, it stays.
 - **The model you are running.** On the PET and the Plus/4 the model entry of the menu says what is running, for example Model: 8032 or Model: Plus/4 (PAL).
 - **The PetSpeed key.** In the PET Machine menu, PetSpeed dongle puts on the tape port the key that the PetSpeed compiler wants in order to start. As on the real thing the key takes the port: while it is there, the tape recorder is not.
 - **PET demos that reprogram the screen.** A `.prg` started with Autostart Prg... finds memory as after a real LOAD from the drive, so the *No Pets Allowed* demo on the 4032 runs to the end. If a program leaves the CRTC without vertical sync the machine does not stop: like the real monitor the screen keeps redrawing and the menu answers. If the frame gets shorter the picture keeps its size and the emulation its full speed, and if a program reprograms the CRTC the picture stays in the middle of the screen, also after a reset.
-- **The later VICE fixes.** Besides VICE 3.10, BMC64-NG has the fidelity fixes the VICE developers made after it, up to 9 November 2026: among them the CIA serial register, the VIA lines of the drives, the VIC-20 and the PET after Load Snapshot, the unused port pins of the 1571 that the Super Snapshot 5 and Action Replay 5 fast loaders look at, the C128 VDC and its custom C64 KERNAL, two TED registers, the VIC-20 joystick and keyboard, the PET's original 80-column editor, a drive ROM chosen from the menu that reaches the running drive at once, and, on the C64C models of the cycle-exact C64, the right dots on a sprite that changes from multicolor to high resolution in the middle of a line.
+- **The later VICE fixes.** Besides VICE 3.10, BMC64-NG has the fidelity fixes the VICE developers made after it, up to 28 November 2026: among them the snapshots of the drives, the datasette and the C128 2 MHz mode, the CIA serial register, the VIA lines of the drives, the VIC-20 and the PET after Load Snapshot, the unused port pins of the 1571 that the Super Snapshot 5 and Action Replay 5 fast loaders look at, the C128 VDC and its custom C64 KERNAL, two TED registers, the VIC-20 joystick and keyboard, the PET's original 80-column editor, a drive ROM chosen from the menu that reaches the running drive at once, and, on the C64C models of the cycle-exact C64, the right dots on a sprite that changes from multicolor to high resolution in the middle of a line.
 
 ### Video and screens
 
 - **Adjustable scanlines.** Set them from 0 to 100 for the look of a tube monitor; ALT + SHIFT + "+" and ALT + SHIFT + "−" change them on the fly.
 - **Aspect ratio on custom modes.** On the 768x545 and 768x525 modes, which run at the machine's exact frequency, BMC64-NG reads the TV's real shape at power-on and assumes 16:9 if the TV doesn't say. 16:9 then fills the screen and 4:3 comes out really 4:3, as at 720p.
 - **Picture adjustments.** Set brightness, contrast, colour and gamma, and the geometry: width, height and centring.
-- **Picture scaling on the Pi 4 and Pi 5.** Video > Scaling Interpolation chooses how the picture is enlarged: On (the default) softens it with a filter, Off keeps it sharp, and Low is in between: it blends the step from one pixel to the next over about half a pixel, so text and diagonals stay sharp and show fewer steps. **To use Low, turn the CRT shader off** (CRT Shader > Enable CRT Shader? = No): with the shader on, the shader draws the picture and Low works like On. The `scaling_kernel` option of `config.txt` is a firmware setting for the older Raspberry Pi models and is not used on the Pi 4 and Pi 5, where BMC64-NG draws the picture itself. Save settings keeps the choice.
+- **Picture scaling on the Pi 4 and Pi 5.** Video > Scaling Interpolation chooses how the picture is enlarged: On (the default) softens it with a filter, Off keeps it sharp, and Low is in between: it blends the step from one pixel to the next over about half a pixel, so text and diagonals stay sharp and show fewer steps. **To use Low, turn the CRT shader off** (CRT Shader > Enable CRT Shader? = No): with the shader on, the shader draws the picture and Low works like On. The `scaling_kernel` option of `config.txt` is a firmware setting for the older Raspberry Pi models and is not used on the Pi 4 and Pi 5, where BMC64-NG draws the picture itself. Save settings keeps the choice. On the Pi 3 there is only the soft filter: Low and On do the same thing, and Off keeps the pixels sharp.
+- **Pixel Filter.** Video > Pixel Filter (Off by default) doubles the picture before enlarging it and rounds off the steps of diagonals and curves, with Scale2x (no mixed colours) or HQ2X (as on the MiSTer). With it on the CRT shader does not work and Scaling Interpolation chooses how the result is enlarged; there is no filter with composite, and on the Pi 5 it works for the C64, the SuperCPU, the C128 in 40 columns and the Plus/4. The real Commodore does not do this: for fidelity leave it Off.
 - **720p or 1080p.** Video > HDMI Resolution chooses between the two for the running machine, PAL or NTSC as it is now, and the menu asks to restart. In the Switch menu every machine has both entries next to each other. A new card made with the full archive starts at 1080p.
 - **CRT shader presets.** The CRT Shader menu adjusts the shader, and Save as preset... keeps the adjustments in a `.crt` file of the `/crt` folder, with the name you type. If you choose another preset with changes not saved, the menu asks what to do with them. Save settings remembers the preset, or the adjustments changed by hand. The full archive comes with four presets: Default, All on, Faint scanlines (the scanlines almost invisible and the horizontal filter off) and No scanlines (no scanlines, no horizontal filter and no Bloom).
 - **No slowdown past the edges.** When H Center, V Center or a wider picture push the image a little past the screen edges, the part outside is simply cut and the emulation doesn't slow down.
 - **The CRT shader at full speed.** On the Pi 4 and 400 at 1080p the GPU draws a 720p frame and the scaler brings it to 1080p with a soft filter, so the shader effects no longer halve the speed. From the Pi 4 on, if the GPU cannot draw a frame in time (many effects on together), it draws a smaller one, just small enough to fit, and the machine stays at 100% with a slightly softer picture; on the Pi 5 and 500 that frame is only narrower.
 - **The CRT shader with the picture moved.** If H Center or V Center take part of the picture off the screen (on the VIC-20, to hide a border), the shader stays on and works on the part you see.
 - **C128 40/80 columns.** The VIC-II and VDC screens are two separate outputs, each with its own adjustments. ALT + PRTSCN switches between them like the little switch on the monitors, and ALT + SHIFT + PRTSCN or ALT + F7 is the 40/80 DISPLAY key of the real keyboard.
-- **C128 on two monitors.** Set Second Display Present to On before choosing Video > Active Display > Two HDMI; the first time, the menu asks to restart. Each screen then fills its own TV in 4:3 or 16:9, and ALT + SHIFT + \\ switches the shape of the other screen.
+- **C128 on two monitors.** Set Second Display Present to On before choosing Video > Active Display > Dual HDMI. From the Pi 4 on the scaler drives the second HDMI without restarting, with Scaling Interpolation on both screens, on the Pi 5 and 500 with Main HDMI Output on HDMI 1 too; if it cannot (for example without a monitor at power-on), DUAL HDMI: ENTER TO REBOOT appears and the menu asks to restart. Each screen then fills its own TV in 4:3 or 16:9, and ALT + SHIFT + \\ switches the shape of the other screen.
 - **Main HDMI Output.** The HDMI audio follows the main screen to the port you choose in Video > Main HDMI Output; the menu asks to restart, and the choice holds from then on. On the C128 with two monitors it swaps the two screens.
 - **VGA Monitor On.** Video > VGA Monitor On tells which port the VGA monitor and its adapter are on: None (the default), HDMI 0 or HDMI 1. From then on the Switch entries with VGA in their name send the picture to the VGA monitor and the others to the HDMI monitor, in one step and one restart, and C= + F7 held for 5 seconds goes back to the HDMI monitor. With None the Switch leaves the port alone. On the C128 with two monitors the Switch entry decides where the VIC-II goes, and the VDC goes on the other.
 - **Screenshots to the card.** SUPER + PRTSCN (the Windows or raspberry logo key, together with PRTSCN), or Take screenshot in Prefs > Screenshots, saves a picture in the `/screenshots` folder of the card. Capture point says which image is taken: Emulator, the Commodore screen as it is; Scaled, already enlarged; CRT, the default, with the CRT shader; Screen, what reaches the monitor. Size and Format (PNG or PPM) are in the same menu. The machine stops for the time it takes to write to the card, then it goes on from where it was.
-- **Composite video on the Pi 4 B.** Every machine's Switch menu also has PAL Composite 576p@50Hz and NTSC Composite 480p@60Hz: video and sound come out of the 3.5 mm jack (4-pole AV cable) with the real machine's signal, 50 or 60 Hz, and the GPU's scaler composes the picture in hardware, interpolation included. The status bars are drawn for the composite lines, and C= + F7 held for 5 seconds goes back to HDMI.
+- **Composite video on the Pi 3 and the Pi 4 B.** In the Switch menu every machine also has 576p Composite under PAL 50 Hz and 480p Composite under NTSC 60 Hz: video and sound come out of the 3.5 mm jack (4-pole AV cable) with the real machine's signal, 50 or 60 Hz, and on the Pi 4 B the GPU's scaler composes the picture in hardware, interpolation included. The status bars are drawn for the composite lines, and C= + F7 held for 5 seconds goes back to HDMI.
 
 ### Sound and SID
 
@@ -191,18 +200,19 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Optional background hiss.** reSIDfp Settings > Background Noise adds the faint hiss heard in recordings of real C64s, from OFF (the default) to 100% in steps of 10%. You hear it mostly when nothing is playing, for example at the BASIC prompt. Each SID has its own hiss, independent of the others, so with two, three or four SIDs they add up as they would with that many real chips.
 - **reSID filter settings.** Sound > reSID Filter Settings has Passband % (default 90), Gain % (default 97) and Filter Bias (mV) for the 6581 and for the 8580, applied to every SID of that model. Passband and Gain count only when SID Resampling is set to Resampling or Fast Resampling.
 - **SID resampling.** Sound > SID Resampling defaults to Resampling, the most faithful mode, without the noise the other modes add to high notes. Fast Resampling sounds the same but uses more memory and takes longer to get ready; Interpolation and Fast cost the Pi less and are less faithful.
-- **Plus/4 and PET SID Card.** These machines have no SID, and as back then you add one on a cartridge. Sound > SID Card (off by default) sets the model (6581 or 8580), the address (`$FD40` or `$FE80` on the Plus/4, `$8F00` or `$E900` on the PET), the filter and the SID Card Engine (ReSid or ReSIDfp).
+- **Plus/4, PET and VIC-20 SID Card.** These machines have no SID, and as back then you add one on a cartridge. Sound > SID Card (off by default) sets the model (6581 or 8580), the address (`$FD40` or `$FE80` on the Plus/4, `$8F00` or `$E900` on the PET, `$9800` or `$9C00` on the VIC-20), the filter and the SID Card Engine (ReSid or ReSIDfp); on the VIC-20 also SID Card Clock (VIC20 or C64). The cartridge is added to the machine's own sound, as on the real hardware. Channels (Mono by default, Stereo puts the machine on the left and the SID on the right), SID Card Resampling and the reSID Filter Settings are there too.
 - **8580 + Digi Boost.** SID Model, SID2 Model and SID Card Model also offer 8580 + Digi Boost: the 8580 with the modification that makes digitized samples audible, which on a plain 8580 can barely be heard. It works with reSID and reSIDfp.
 - **Stereo with multiple SIDs.** With two SIDs the first plays on the left and the second on the right; with three, the first plays left, the third right and the second in the centre. Sound > Channels switches between Stereo, the default, and Mono on the C64, C128 and SuperCPU.
-- **SIDs on more cores.** With two or three SIDs, and in the player up to eight, core 2 always helps the emulator's core, and core 3 does too whenever the screen leaves it free; with four SIDs core 2 computes the second and the fourth. The sound is identical, and reSIDfp, which needs more computing, has the headroom it needs.
+- **SIDs on the other cores.** With the C64, the SuperCPU and the C128 the emulator's own core no longer computes the SIDs, not even a single one: it queues the work and the other cores of the Pi do it, and the sound is identical, sample by sample. The same is done for the SID Card of the VIC-20, the Plus/4 and the PET. reSIDfp, which needs more computing, has the headroom it needs, and the diagnostic report says how much each core computed.
 - **USB DAC at any time.** With Sound > Audio out set to USB DAC, the sound moves to the DAC as soon as you plug it in and back to HDMI when you unplug it, and DACs that only work at 48 kHz work too, on every machine including Plus4Emu. If a DAC drops out for a moment, as some cheap ones do, the sound waits three seconds before going back to HDMI and carries on if the DAC returns.
+- **Audio out where it is.** Sound > Audio out has the Jack choice only on the Pi 3 and the Pi 4 B, which have the headphone jack; on the Pi 3 the USB DAC is experimental.
 - **DACs and headphones with more channels.** Mono sound comes out of the two front channels on devices with 4, 6 or 8 channels too, like 7.1 headphones.
 - **Volume without distortion.** ALT + + and ALT + − set the volume and ALT + M mutes, with + and − on the number row or the keypad. 100% is the sound as it is, with no amplification, and at the limits the status bar says VOLUME 100% MAX or MUTE.
 
 ### SID player
 
 - **Built-in .SID player.** Copy your .SID files into the `/sids` folder on the card, then press ALT + S to browse and play them, including tunes for two and three SIDs. ALT + SHIFT + S stops the tune and resets.
-- **The SID player as a machine of its own.** In the Switch menu the SID Player folder restarts the Raspberry as the SID player, and it stays so at the next power-ons. At start the list of the `/sids` folder opens by itself, and BASIC never shows up.
+- **The SID player as a machine of its own.** In the Switch menu the SID Player folder restarts the Raspberry as the SID player, and it stays so at the next power-ons. At start the list of the `/sids` folder opens by itself, and BASIC never shows up. The player has its own settings, kept apart from the C64's, and a simpler menu, without Model..., Tape, Cartridge, Drives and Scaling Interpolation. When changing tune, file or SID settings takes time, it says so (WAIT UP TO 20S) before the music stops.
 - **Four-SID tunes.** The player also plays 4-SID files (PSID v4E, the SID-Wizard ones) with 12 VU bars. Under each group it shows the SID number, model and side, for example "1 8580 L".
 - **Eight-SID tunes.** Files with up to eight SIDs play too, such as The Tuneful Eight, four 2-SID tunes written to play together on eight SIDs: 24 VU bars half as wide, with the SID number, side and model under each group, odd SIDs on the left and even ones on the right at the start. F1 to F8 change the side of each SID and ALT + 1 to ALT + 8 turn whole SIDs off and on; single voices can't be muted. These tunes start on reSID, in Fast mode on the Pi 4 and 400, with the SIDs split among the cores; S switches them to reSIDfp, which with eight SIDs on the Pi 4 needs CPU Clock at +20% (at the stock clock stay on reSID). Leaving the player brings back the engine you chose.
 - **The model of each SID.** With tunes for more SIDs each SID plays with the model written in the file, up to the eighth; if the file does not say, with the model of the first SID.
@@ -263,13 +273,16 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 ### Keyboard and controls
 
 - **Keyboard maps.** There are positional and symbolic keyboard maps, and US, IT, UK and DE layouts.
-- **Keyrah V3.** In Keyboard, Mapping has a Keyrah V3 choice (after Custom) on the C64, the normal C64 and the SuperCPU: the map made for the Keyrah V3, which sends Page Down, End and Backslash for the C64 keys =, £ and up arrow. Save settings keeps it. It needs a Keyrah V3 with firmware 260918 or later: with older firmware (up to 241121-1) no program based on Circle, this one included, sees any key. The firmware is free on the Individual Computers wiki (https://wiki.icomp.de/wiki/Keyrah_V3). In USB-LOG.TXT the old firmware shows the Keyrah V3 with six int3-0-0 interfaces and no keyboard, and the new one shows two int3-1-1 and the keyboards ukbd1 and ukbd2. With the firmware updated as the wiki says, the Keyrah V3 works perfectly on a Raspberry Pi 5: thanks to Dario for the test.
+- **Keyrah V3.** In Keyboard, Mapping has a Keyrah V3 choice (after Custom) on the C64, cycle exact and standard, also with the SuperCPU: the map made for the Keyrah V3, which sends Page Down, End and Backslash for the C64 keys =, £ and up arrow. Save settings keeps it. It needs a Keyrah V3 with firmware 260918 or later: with older firmware (up to 241121-1) no program based on Circle, this one included, sees any key. The firmware is free on the Individual Computers wiki (https://wiki.icomp.de/wiki/Keyrah_V3). In USB-LOG.TXT the old firmware shows the Keyrah V3 with six int3-0-0 interfaces and no keyboard, and the new one shows two int3-1-1 and the keyboards ukbd1 and ukbd2. With the firmware updated as the wiki says, the Keyrah V3 works perfectly on a Raspberry Pi 5: thanks to Dario for the test.
+- **The C128 keyboard on a Tynemouth adapter.** In Keyboard, Mapping has a Tynemouth choice (after Keyrah V3) on the C64, the C128, the VIC-20 and the Plus/4, with Andrea's maps for the C128 keyboard on the Tynemouth in normal mode. With `tynemouth=1` in `cmdline.txt` the SHIFT symbols (`SHIFT + @`, `*`, `+` and `£`), RUN/STOP + RESTORE and SHIFT + CLR HOME work with the real keys too. CTRL + a key works with adapters like this one, which release CTRL in the same USB report as the key.
+- **Caps Lock LED.** Keyboard > Caps Lock LED chooses what the LED of USB keyboards does: Shift Lock (the default: it follows the machine's SHIFT LOCK), Always On or Off, for the boards that turn a real Commodore keyboard into a USB keyboard.
+- **The joystick port from the file name.** A file with (J1) or (J2) in its name moves the joystick to port 1 or port 2 when it starts, as ALT + J does (the Batocera convention); a file without the tag puts the ports back. Not on the VIC-20 and the PET, which have one port.
 - **Your own keyboard map.** In Keyboard, set Mapping to Custom and open Mapping Editor...: one row for every key of the machine (C64, C128, VIC-20, SuperCPU, PET and Plus/4 with VICE), and ENTER and then the PC key to give it. Save & Apply saves it and uses it at once, and Restore Defaults... goes back to the Positional one.
 - **Caps Lock.** The Caps Lock of a USB keyboard is SHIFT LOCK on every machine and with every mapping, as in VICE, also together with a real C64 keyboard on a Keyrah. On the C128 the CAPS LOCK key stays on ALT + F4.
 - **The C128's extra keys.** ESC, TAB, ALT, CAPS LOCK, HELP, LINE FEED, 40/80 DISPLAY and NO SCROLL are on ALT + F1 to ALT + F8, in the order of the real machine. Seven also have a key of their own: F9 ESC, F10 TAB, F11 40/80 DISPLAY, End HELP, Page Down LINE FEED, Scroll Lock NO SCROLL, Pause CAPS LOCK.
 - **RESTORE key.** The RESTORE key is there, the one that triggers the non-maskable interrupt on the real C64.
 - **Keyboard as joystick.** Keyset turns keys you choose into a joystick. PotX and PotY are the second and third button, for the games that use them, as on USB gamepads.
-- **Restart and shutdown from the real C64 keyboard.** In the Keyboard menu, the C= + F1…F12 and CTRL + F1…F12 hotkeys can be Reboot BMC64 or Power Off BMC64, for the C64 keyboard on a Keyrah, which has neither ALT nor a power key. The hotkey asks REBOOT? or POWER OFF? at the bottom: the same hotkey again within five seconds confirms, ESC (RUN/STOP on the C64 keyboard) cancels.
+- **Restart and shutdown from the real C64 keyboard.** In the Keyboard menu, the C= + F1…F12 and CTRL + F1…F12 hotkeys can be Reboot BMC64-NG or Power Off BMC64-NG, for the C64 keyboard on a Keyrah, which has neither ALT nor a power key. The hotkey asks REBOOT? or POWER OFF? at the bottom: the same hotkey again within five seconds confirms, ESC (RUN/STOP on the C64 keyboard) cancels.
 - **More hotkey choices.** The same hotkeys can also be Attach Tape, Attach Cart, Attach Drive 8, 9, 10 or 11 (the file list while the machine runs), Screenshot, SID OSD (a box with the SID entries of the Sound menu, changed with the arrow keys while the music plays), SD Card Sharing, Machine Switch OSD (the machine folders of the Switch menu) or SID Player OSD (the list of the .SID files, like ALT + S, also from a real C64 keyboard). The same functions can be put on the gamepad buttons, in Assignments by Button... and Assignments by Function...
 
 ### Menu and usability
@@ -279,6 +292,8 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Quick Access.** SPACE on a switch, a choice, a button or a number of the main menu puts it in one of the ten slots of Quick Access..., at the top of the menu, and ENTER on a slot takes you to its entry, opening the folders. ESC in the main menu goes to Quick Access..., and a second ESC closes the menu.
 - **Mouse in the menu.** Inside the menu the pointer picks the row, the left button is ENTER and the right one goes back; the wheel scrolls the list and changes the numbers. With the menu closed the mouse belongs to the Commodore. Prefs > Mouse in Menu turns it off.
 - **Menu size.** Prefs > Menu Scale % sets the size of the menu, from 75 to 115%, and Row Gap px the space between the rows.
+- **Favourites.** In the file lists F4 (SHIFT + F3 on the C64 keyboard) adds the file under the cursor to the favourites or removes it, and a favourite shows a star. Favourites..., under Autostart in the main menu, lists them, and ALT + F opens them directly: ENTER starts the chosen one, F4, F8 or Del remove it. There is room for 200, on the card and on USB sticks.
+- **Rename and delete.** In the file lists F2 renames and F8 or Del deletes files and folders (SHIFT + F1 and SHIFT + F7 on the C64 keyboard), on the card, on the NAS and on USB sticks. Delete asks first, with the cursor on Cancel; a file in use and the files the Pi needs to start are not touched.
 - **Inside images and text files.** In a file list, ← goes to the folder above and → enters the one under the cursor; → on a disk image shows its programs, and ENTER starts one. ENTER on a text file shows it, up to 8 KB.
 - **Long names scroll.** A name too long for its line scrolls while the cursor is on it, in the menus and in the file lists.
 - **Shortcut list in the menu.** The Shortcut Keys entry shows the list of shortcuts, always up to date.
@@ -291,19 +306,19 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Warp speed.** ALT + W runs the machine as fast as the Pi allows, to skip long loading times.
 - **Machine snapshots.** Save the exact state of the machine and pick it up later.
 - **Hard and soft reset.** ALT + R is a hard reset that clears memory, the one that restarts a game; ALT + SHIFT + R is a soft reset that keeps memory, handy for changing or studying code in memory.
-- **Pi restart and shutdown.** ALT + ESC restarts the Pi and ALT + SHIFT + ESC shuts it down, each after a second press to confirm; ESC alone cancels. On the Pi 500 and 500+ the power button works too, and on the Pi 400 Fn + F10. They also work with the menu open, and in the SID player.
-- **Overclock and underclock.** CPU Clock... sets the CPU from -20% to +20% of the stock frequency of that Raspberry, and GPU Clock... raises the GPU by 10% or 20%, with frequencies that have already been tested. The choice belongs to the Pi it was made on: the same card in another Pi starts at that Pi's frequencies.
-- **Overclocking...** For those who want to go beyond CPU Clock and GPU Clock, this item of the main menu has Voltage Offset, Temperature Limit, Core Clock and V3D Clock. Apply & Reboot writes them to config.txt and restarts, and Restore Defaults sets Auto again. `force_turbo` is never written from here.
+- **Pi restart and shutdown.** ALT + ESC restarts the Pi and ALT + SHIFT + ESC shuts it down, each after a second press to confirm; ESC alone cancels. On the Pi 500 and 500+ the power button works too, and on the Pi 400 Fn + F10. They also work with the menu open, and in the SID player. In the menu, Reboot BMC64-NG and Power Off BMC64-NG are in the System options folder, right below Reset.
+- **Overclock and underclock.** CPU Clock... sets the CPU from -20% to +20% of the stock frequency of that Raspberry (on the Pi 3 up to +10%), and GPU Clock... raises the GPU by 10% or 20%, with frequencies that have already been tested. The choice belongs to the Pi it was made on: the same card in another Pi starts at that Pi's frequencies.
+- **Overclocking...** For those who want to go beyond CPU Clock and GPU Clock, this item of the main menu (from the Pi 4 on) has Voltage Offset, Temperature Limit, Core Clock and V3D Clock. Apply & Reboot writes them to config.txt and restarts, and Restore Defaults sets Auto again. `force_turbo` is never written from here.
 - **The warranty bit.** The firmware sets it for good when it finds `force_turbo=1` together with a raised voltage, and BMC64-NG never writes the two together.
 - **The fan.** A fan on the Pi 5 connector, or on pin 8 (GPIO 14) of the Pi 4, is set with the Fan item of the main menu: Auto, the default, works like Raspberry Pi OS, or by hand from 0% to 100%. With `gpiofanpin=` in cmdline.txt, a fan on another pin switches on and off by itself with the temperature.
 - **The version.** The first line of About tells which version is on the card.
 
 ### Network
 
-- **Every machine, from the Pi 4 on.** Cable or Wi-Fi on all machines, on the Pi 4, 400, 5 and 500 (Network > Network Device). On the Pi 5 and 500 the Wi-Fi uses the three `brcmfmac43455-sdio.raspberrypi,5-model-b` files in `/firmware`, already on the card. The Pi 400 has a different Wi-Fi chip and uses the three `brcmfmac43456-sdio` files, also in `/firmware`; if the chip cannot start, the WiFi SSID window says why and the machine keeps running.
+- **Network on every machine.** Cable or Wi-Fi on all machines, on the Pi 3, 4, 400, 5 and 500 (Network > Network Device; the 3 A+ has no Ethernet port). The Pi 3 B uses the three `brcmfmac43430-sdio` files in `/firmware`, already on the card. On the Pi 5 and 500 the Wi-Fi uses the three `brcmfmac43455-sdio.raspberrypi,5-model-b` files in `/firmware`, already on the card. The Pi 400 has a different Wi-Fi chip and uses the three `brcmfmac43456-sdio` files, also in `/firmware`; if the chip cannot start, the WiFi SSID window says why and the machine keeps running.
 - **Wired network on the Pi 5 of revision 1.7.** These boards have a different Ethernet chip (MaxLinear MXL86110 instead of the Broadcom BCM54213PE): BMC64-NG sets up each one in its own way, and the PHY ID line of NET-LOG.TXT tells which chip is there.
 - **Wi-Fi from the menu.** Network > WiFi Settings > WiFi SSID scans without restarting and lists the networks with band (MHz), channel (CH) and signal (RSSI). Set WiFi Country Code to your country (IT for Italy), then Enter Password & Reboot: Save & Reboot saves, switches to Wi-Fi and restarts.
-- **DHCP or a static address.** IP Address Mode (reboot) is DHCP by default, and the Static IP, Netmask, Gateway and DNS fields show what the router gave; set it to Static to type your own. The Pi shows up on the router with a name that tells the model: BMC64-NG-4, BMC64-NG-400, BMC64-NG-5, BMC64-NG-500, BMC64-NG-500P (Pi 500+), BMC64-NG-CM4 or BMC64-NG-CM5, so two of them on the same network each have their own.
+- **DHCP or a static address.** IP Address Mode (reboot) is DHCP by default, and the Static IP, Netmask, Gateway and DNS fields show what the router gave; set it to Static to type your own. The Pi shows up on the router with a name that tells the model: BMC64-NG-3, BMC64-NG-3P (Pi 3 B+), BMC64-NG-3A (Pi 3 A+), BMC64-NG-4, BMC64-NG-400, BMC64-NG-5, BMC64-NG-500, BMC64-NG-500P (Pi 500+), BMC64-NG-CM4 or BMC64-NG-CM5, so two of them on the same network each have their own.
 - **Daylight saving time.** Daylight Saving (reboot), under Timezone (reboot), is Off, On or Auto (EU), which follows the European rules by itself.
 - **The card from your PC.** SD Card Sharing... in the main menu opens the microSD to your home PC without taking it out of the Pi. In Windows File Explorer type `\\BMC64-NG-400\sdcard`, with the name of your Pi, or `\\` and the address shown in the box; the user is bmc64 and the password bmc64 (Network > Sharing Password changes it). The emulation pauses while the card is shared, attached disks are saved first, and the files the machine is using can't be deleted or overwritten. While sharing is on, the Pi also shows up with its name in the Network folder of File Explorer. If a read or a write from the PC fails, the exact reason goes into SMB-LOG.TXT on the card. If a transfer from the card stops half-way, the card reader puts itself back in order and does it again, as Linux does, and SMB-LOG.TXT says so. Stop Sharing ends it.
 - **A modem like the Ultimate II+.** On the C64 and C128, Network > Modem (SwiftLink), off by default because it takes `$DE00` (leave it off with an EasyFlash), is a SwiftLink at `DE00`, where CCGMS expects it. Dial a BBS with `ATDT` and the address with its port, for example `ATDT bbs.retrocampus.com:6510`; without a port, port 80 is called. Incoming calls arrive on port 3000: the modem rings every 3 seconds, up to 10 times, ATA answers, and ATS0=1 answers by itself. Commands, responses and registers are those of the Ultimate II+, and so is the line: DSR is on while a call is connected, and DCD is always on.
@@ -316,6 +331,7 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 
 - **15-second safety timer.** After you change machine, resolution or refresh rate in the Switch menu, press any key within 15 seconds to keep it, or the previous one comes back by itself (switching to the SID Player has no timer). Safety timer (15s), at the bottom of the Switch menu, turns this off after a confirmation, but then a mode your monitor can't show leaves the screen black until you fix `config.txt` on a PC.
 - **HDMI fallback at power-on.** If the port chosen in Video > Main HDMI Output has no monitor or doesn't respond at power-on, the picture goes to the other port.
+- **The signal always comes out.** On the Pi 3 the firmware chooses HDMI or composite at every power-on; on the Pi 4 B, without an HDMI TV at power-on the composite turns on, and an HDMI TV brings HDMI back.
 - **NOT SAVED warning.** If the .REU file can't be written, for example because it's read-only, the Pi stays on at power-off and shows NOT SAVED; asking again powers it off anyway.
 - **NO XUM FOUND warning.** Without the XUM1541 adapter, ALT + 7 shows NO XUM FOUND and the drive stays as it was.
 - **PASSI.TXT.** In this version the watchdog is off. PASSI.TXT on the card keeps the last things the machine started and finished (the start-up, the menu entries, the hotkeys). If the Raspberry freezes, after the restart that run is called PASSI-PRIMA.TXT: open an issue on [GitHub](https://github.com/lroby74/BMC64-NG/issues) and attach it with BMC64-DIAG.TXT.
@@ -339,15 +355,17 @@ BMC64-NG builds on the work of:
 - **[Claude Code](https://claude.com/claude-code) (Max plan), used inside VS Code**, which wrote the code of BMC64-NG.
 
 Thanks also to the people who report bugs and test on real hardware, which we cannot always do ourselves:
-- retro8bits, for the reports on the picture scaling and the CRT shader presets, the EasyFlash saving and the SID Player menu;
+- retro8bits, for the reports on the picture scaling and the CRT shader presets, the EasyFlash saving and the SID Player menu, and for the issues on the Pixel Filter, the favourites, the C128 autostart and the CMD ROM of the SuperCPU;
 - Dario, for testing the Keyrah V3 on a Raspberry Pi 5;
-- Andrea, for the tests with a real 1541 and an XUM1541 on an Arduino Pro Micro.
+- Andrea, for the tests with a real 1541 and an XUM1541 on an Arduino Pro Micro, and for the data, the patch and the maps of his Tynemouth keyboard adapter;
+- firefly555, for the reports on building from the public sources;
+- Papaxx, one of the BMC64-NG testers.
 
 ### On the use of AI
 
 The code of BMC64-NG was written with Claude Code, and it could not have been done without it. That is stated here first, so that nobody has to go looking for it.
 
-What matters is not who typed it, but what was checked. Every change was tested before it reached a release: the real kernels running in QEMU, the emulator code built and run on a PC, Windows as the real client of SD Card Sharing, and then real Raspberry Pi 4, 400, 5 and 500 hardware with real monitors, drives and joysticks. Ideas that looked right on paper were measured and dropped: the GPU underclock was removed after it halved the speed, so GPU Clock now only goes up; and where the hardware sets a limit, the guides say so, such as reSIDfp with eight SIDs on a Pi 4 at the stock clock.
+What matters is not who typed it, but what was checked. Every change was tested before it reached a release: the real kernels running in QEMU, the emulator code built and run on a PC, Windows as the real client of SD Card Sharing, and then real Raspberry Pi 3, 4, 400, 5 and 500 hardware with real monitors, drives and joysticks. Ideas that looked right on paper were measured and dropped: the GPU underclock was removed after it halved the speed, so GPU Clock now only goes up; and where the hardware sets a limit, the guides say so, such as reSIDfp with eight SIDs on a Pi 4 at the stock clock.
 
 The two objections this kind of note usually gets deserve an answer.
 

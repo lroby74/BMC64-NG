@@ -245,6 +245,61 @@ int traps_ready(void)
     return trapsready;
 }
 
+
+
+
+int traps_non_installate(void)
+{
+    traplist_t *p;
+    int n = 0;
+
+    if (!traps_enabled) {
+        return 0;
+    }
+    for (p = traplist; p != NULL; p = p->next) {
+        const trap_t *t = p->trap;
+
+        if ((t->readfunc)(t->address) == TRAP_OPCODE) {
+            continue;
+        }
+
+
+        if ((t->readfunc)(t->address) == t->check[0]
+            && (t->readfunc)((uint16_t)(t->address + 1)) == t->check[1]
+            && (t->readfunc)((uint16_t)(t->address + 2)) == t->check[2]) {
+            continue;
+        }
+        n++;
+    }
+    return n;
+}
+
+
+
+
+
+int traps_kernal_diverso(void);
+int traps_kernal_diverso(void)
+{
+    traplist_t *p;
+    int n = 0;
+
+    for (p = traplist; p != NULL; p = p->next) {
+        const trap_t *t = p->trap;
+
+        if ((t->readfunc)(t->address) == TRAP_OPCODE) {
+            continue;
+        }
+        if ((t->readfunc)(t->address) == t->check[0]
+            && (t->readfunc)((uint16_t)(t->address + 1)) == t->check[1]
+            && (t->readfunc)((uint16_t)(t->address + 2)) == t->check[2]) {
+            continue;
+        }
+        n++;
+    }
+    return n;
+}
+
 void traps_shutdown(void)
 {
     traplist_t *list, *list_next;

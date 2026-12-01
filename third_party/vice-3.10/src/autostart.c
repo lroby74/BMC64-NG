@@ -951,6 +951,8 @@ int autostart_init(int default_seconds, int handle_drive_true_emulation)
     return 0;
 }
 
+extern void bmc_autostart_finito(void) __attribute__((weak));
+
 void autostart_disable(void)
 {
     if (!autostart_enabled) {
@@ -963,6 +965,9 @@ void autostart_disable(void)
     trigger_monitor = 0;
     deallocate_program_name();
     log_error(autostart_log, "Turned off.");
+    if (bmc_autostart_finito != NULL) {
+        bmc_autostart_finito();
+    }
 }
 
 /* Control if the monitor will be triggered after an autostart */
@@ -994,6 +999,10 @@ static void autostart_finish(void)
     }
 }
 
+
+
+extern void bmc_autostart_finito(void) __attribute__((weak));
+
 /* This is called if all steps of an autostart operation were passed successfully */
 static void autostart_done(void)
 {
@@ -1002,6 +1011,10 @@ static void autostart_done(void)
     restore_drive_emulation_state(autostart_disk_unit, autostart_disk_drive);
 
     autostartmode = AUTOSTART_DONE;
+
+    if (bmc_autostart_finito != NULL) {
+        bmc_autostart_finito();
+    }
 
     log_message(autostart_log, "Done.");
 }

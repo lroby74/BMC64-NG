@@ -138,6 +138,21 @@ static void check_and_run_alternate_cpu(void)
 
 #define CHECK_AND_RUN_ALTERNATE_CPU check_and_run_alternate_cpu();
 
+
+
+
+
+#include "scpucart.h"
+#define DMA_ON_RESET scpucart_run_on_reset()
+
+
+#define SCPUCART_REGISTRI
+#define MAINCPU_RESYNC_LIMITS_EXTRA       \
+    if (scpucart_running) {               \
+        scpucart_maincpu_resync_limits(); \
+        return;                           \
+    }
+
 #define HAVE_Z80_REGS
 
 #include "../maincpu.c"

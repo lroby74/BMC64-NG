@@ -133,6 +133,7 @@ public:
   void circle_usb_spegni_per_riavvio();
   int circle_usb_spegni_ms();
   void circle_usb_spegni_imposta(int ms);
+  int circle_composito_50125();
   void circle_lock_acquire();
   void circle_lock_release();
   void circle_boot_complete();

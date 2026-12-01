@@ -37,6 +37,7 @@
 #include "c128memrom.h"
 #include "c128mmu.h"
 #include "c64cart.h"
+#include "scpucart.h"
 #include "c128cart.h"
 #include "cmdline.h"
 #include "functionrom.h"
@@ -702,4 +703,26 @@ void mmu_reset(void)
     force_c64_mode = force_c64_mode_res;
     /* tell carts we are in c128 mode, or c64 if forced */
     c128cartridge_switch_mode(force_c64_mode);
+
+
+    if (scpucart_active) {
+        mmu_scpucart_go64();
+    }
+}
+
+
+
+
+void mmu_scpucart_go64(void)
+{
+    if (mmu_is_c64config() && (mmu[5] & 1)) {
+        return;
+    }
+    mmu[5] = (0xf7 & 0x7f) | 0x30;
+    monitor_cpu_type_set_value(CPU_6502);
+    c128cartridge_switch_mode(1);
+    force_c64_mode = 0;
+    c128fastiec_fast_cpu_direction(mmu[5] & 8);
+    mmu_update_page01_pointers();
+    mmu_update_config();
 }

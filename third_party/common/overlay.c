@@ -1132,6 +1132,13 @@ void overlay_warp_changed(int warp) {
   draw_warp(warp);
 }
 
+
+
+
+
+
+
+
 static void draw_joyswap(int swap) {
   if (joyswap_x < 0) {
     return;
@@ -1158,6 +1165,21 @@ void overlay_joyswap_changed(int swap) {
 
 // Checks whether a showing overlay due to activity should no longer be showing
 void overlay_check(void) {
+
+
+
+
+
+
+  if (warp_state) {
+    int warp_vero = 1;
+
+    emux_get_int(Setting_WarpMode, &warp_vero);
+    if (!warp_vero) {
+      overlay_warp_changed(0);
+    }
+  }
+
   // Rollover safe way of checking duration
   if (statusbar_enabled && circle_get_ticks() - statusbar_start >= statusbar_delay
       && !qualcosa_sta_lavorando()) {

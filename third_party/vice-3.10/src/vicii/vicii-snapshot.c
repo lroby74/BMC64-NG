@@ -322,6 +322,12 @@ int vicii_snapshot_read_module(snapshot_t *s)
         }
     }
 
+
+
+    if (vicii.viciie) {
+        vicii.fastmode = vicii.regs[0x30] & 1;
+    }
+
     if (0
         /* SbCollMask */
         || SMR_B(m, &vicii.sprite_background_collisions) < 0

@@ -2,17 +2,17 @@
 
 ### Le differenze, una per una
 
-Aggiornata all'11 novembre 2026, sul codice pubblicato dei tre: BMC64-NG V1.4 (11 novembre 2026), il BMC64 5.5.1 di Randy Rossi (10 novembre 2026) e BMX 2026.10.09.1, l'ultima pubblicata.
+Aggiornata al 26 novembre 2026: BMC64-NG V1.6, il BMC64 5.5.3 di Randy Rossi (22 novembre 2026) e BMX 2026.10.09.1.
 
 ---
 
 ## I tre sistemi
 
 - **BMC64** è il progetto di Randy Rossi: un emulatore Commodore che gira da solo sul Raspberry, senza sistema operativo (Circle), con il VICE 3.3. Funziona su Raspberry Pi Zero, Zero 2 W, 2 e 3 e, dalla versione 5.4.0 (21 ottobre 2026, ancora in beta), anche su Pi 4, 400, 5, 500 e 500+.
-- **BMC64-NG** parte da BMC64, ma usa il VICE 3.10 e gira su Raspberry Pi 4, 400, 5, 500 e 500+. I Raspberry più vecchi non ci sono più.
+- **BMC64-NG** parte da BMC64, ma usa il VICE 3.10 e gira su Raspberry Pi 4, 400, 5, 500 e 500+ e, dalla V1.6, sul Pi 3 (3 B, 3 B+ e 3 A+), coi suoi limiti: il C64 solo nella versione Std, il SID solo col reSID, niente shader CRT e una HDMI sola. Lo Zero, lo Zero 2 W e il Pi 2 non ci sono.
 - **BMX** è un altro fork di BMC64, anche lui con il VICE 3.10, per Raspberry Pi 4 e 5 (e le loro varianti). Ha tolto i Raspberry fino al 3.
 
-Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, le immagini REU salvate e caricate dal menu, la scrittura dei dischi sulla scheda (Prefs > Flush disk writes), i nomi dei file fino a 255 caratteri, la rete su tutte le macchine col WiFi dal menu e, dalla 5.4.0 del BMC64 (in beta), i Raspberry Pi 4, 400, 5, 500 e 500+, con il C64 cycle exact (X64SC) e il Plus4Emu. Con BMX ha in comune due cose sole: il VICE 3.10 e lo shader CRT.
+Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, le immagini REU salvate e caricate dal menu, la scrittura dei dischi sulla scheda (Prefs > Flush disk writes), i nomi dei file fino a 255 caratteri, la rete su tutte le macchine col WiFi dal menu e, dalla 5.4.0 del BMC64 (in beta), i Raspberry Pi 4, 400, 5, 500 e 500+, con il C64 cycle exact (X64SC) e il Plus4Emu; dalla V1.6 di BMC64-NG anche il Pi 3 e, dalla V1.5, la mappa della Keyrah V3. Con BMX ha in comune due cose sole: il VICE 3.10 e lo shader CRT.
 
 ---
 
@@ -20,51 +20,57 @@ Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, 
 
 **Macchine e Raspberry**
 
-- **Raspberry**: BMC64-NG gira su Pi 4, 400, 5, 500 e 500+. Il BMC64 su Pi Zero, Zero 2 W, 2 e 3 e, dalla 5.4.0, anche su Pi 4, 400, 5, 500 e 500+, in beta e con dei limiti (solo HDMI, a 720p o 1080p).
+- **Raspberry**: BMC64-NG gira su Pi 4, 400, 5, 500 e 500+ e, dalla V1.6, sul Pi 3 (tutti, anche il 3 A+, coi kernel a 64 bit). Il BMC64 su Pi Zero, Zero 2 W, 2 e 3 e, dalla 5.4.0, anche su Pi 4, 400, 5, 500 e 500+, in beta e con dei limiti (solo HDMI, a 720p o 1080p).
 - **Emulatore**: BMC64-NG ha il VICE 3.10, il BMC64 il VICE 3.3 del 2018.
-- **C64 cycle exact**: in BMC64-NG il C64 è cycle exact (X64SC), con la versione Std più leggera a scelta nel menu Machine > Switch. Il BMC64 sul Pi 4 e sul Pi 5 ha solo l'X64SC, e sui Raspberry fino al 3 solo il C64 normale.
-- **SuperCPU**: BMC64-NG ha il C64 con SuperCPU a 20 MHz. Il BMC64 no.
+- **C64 cycle exact**: in BMC64-NG il C64 è cycle exact (X64SC), con la versione Std più leggera a scelta nel menu Machine > Switch; sul Pi 3 c'è solo la Std. Il BMC64 sul Pi 4 e sul Pi 5 ha solo l'X64SC, e sui Raspberry fino al 3 solo il C64 normale.
+- **SuperCPU**: BMC64-NG ha la SuperCPU 64 a 20 MHz come cartuccia del C64 (una cartella del menu principale, subito sopra la REU, anche sul Pi 3) e nel C128, che con lei lavora nel modo C64 come sul ferro, con la ROM libera del VICE o quella della CMD (Load SuperCPU ROM..., che fa da sola un reset duro). Il BMC64 no.
 - **Modelli del C64**: dal menu Model... il C64 può essere un C64C, un C64 old, un SX-64 o un C64 GS (la console a sole cartucce). Il BMC64 no: il suo VICE li conosce, ma il menu non li offre.
+- **La ROM delle funzioni del C128 (U36)**: la cartella Internal Function ROM (U36), nella radice del menu accanto alla REU, coi nomi del VICE 3.10: Internal function ROM type sceglie cosa c'è nello zoccolo (None, ROM, RAM o RTC) da una tendina come il modello dei drive, e Internal function ROM file... carica la ROM, per esempio The Servant; quella esterna è una cartuccia (Cartridge > Attach External Function ROM raw...). Il BMC64 no: fra le ROM del C128 ha solo i KERNAL, i BASIC e il generatore di caratteri.
+- **L'autostart del C128 nel modo del programma**: un `.prg` che si carica a `$0801` parte in modo C64, uno a `$1C01` o a `$4001` in modo C128, e un dischetto col settore di avvio del C128 in modo C128. Il BMC64 no.
 
 **Riavvio, spegnimento, tasti**
 
-- **Spegnimento**: tutti e due si spengono e si riavviano dal menu, con conferma: BMC64-NG dal menu Reset, il BMC64 dal menu **Power** (**Reboot BMC64**, **Shut down**) e dalla Web UI. BMC64-NG risponde a **Fn + F10** sul Pi 400 e al tasto di accensione del Pi 500 e 500+; il BMC64 a **Fn + F10** del Pi 400, al pulsante del Pi 5 e al tasto del Pi 500. BMC64-NG si spegne e si riavvia anche dalla tastiera (**ALT + ESC**, **ALT + SHIFT + ESC**, con conferma) e dai tasti rapidi a scelta; il BMC64 dalla tastiera ha solo i reset della macchina.
-- **Scorciatoie**: BMC64-NG ha una trentina di scorciatoie con ALT (dischi, nastro, cartucce, REU, modello del drive, volume, lettore SID, scanline, warp, barra di stato). Il BMC64 ha le combinazioni C= e CTRL con F1, F3, F5, F7 e i pulsanti a cui si assegna una funzione, che BMC64-NG ha mantenuto.
+- **Spegnimento**: tutti e due si spengono e si riavviano dal menu, con conferma: BMC64-NG dal menu **System options** (**Reboot BMC64-NG**, **Power Off BMC64-NG**), il BMC64 dal menu **Power** (**Reboot BMC64**, **Shut down**) e dalla Web UI. BMC64-NG risponde a **Fn + F10** sul Pi 400 e al tasto di accensione del Pi 500 e 500+; il BMC64 a **Fn + F10** del Pi 400, al pulsante del Pi 5 e al tasto del Pi 500. BMC64-NG si spegne e si riavvia anche dalla tastiera (**ALT + ESC**, **ALT + SHIFT + ESC**, con conferma) e dai tasti rapidi a scelta; il BMC64 dalla tastiera ha solo i reset della macchina.
+- **Scorciatoie**: BMC64-NG ha una trentina di scorciatoie con ALT (dischi, nastro, cartucce, REU, modello del drive, volume, lettore SID, scanline, warp, barra di stato). Il BMC64 ha le combinazioni C= e CTRL con F1, F3, F5, F7 e i pulsanti a cui si assegna una funzione; BMC64-NG le ha mantenute e, dalla V1.5, portate da F1 a F12, con le scelte in più (riavvio e spegnimento, i monta dei drive, SID OSD, Screenshot, SD Card Sharing, Machine Switch OSD, SID Player OSD), le stesse anche sui pulsanti del gamepad.
 - **Tastiere**: BMC64-NG ha le disposizioni americana, italiana, inglese e tedesca (menu Keyboard > Layout), anche per scrivere nei campi del menu. Il BMC64 (menu **Keyboard** > **Keyboard Layout**, anche lui per i campi del menu) ha sul C64 l'americana, l'inglese, la tedesca, la francese, la norvegese e la latinoamericana; sul C128, VIC-20, Plus/4 e PET l'americana, e il C128 anche la tedesca. L'italiana no.
 - **RESTORE su due tasti**: nelle mappature Positional di C64, C128, VIC-20 e SuperCPU RESTORE è **PrtScn** (le tastiere dei Pi 400 e 500) e anche **Page Up** (la tastiera vera del C64 sulla Keyrah V2). Il BMC64 ha solo Page Up.
 
 **Video**
 
 - **Schermo principale**: Video > Main HDMI Output sceglie su quale HDMI va l'immagine e con lei l'audio. Il BMC64 no: ha un solo schermo.
-- **C128 su due monitor**: Video > Active Display su Two HDMI manda il VIC-II su un monitor e il VDC sull'altro. Il BMC64 no: VIC-II e VDC vanno su una sola uscita, con Active Display e PIP.
-- **Uscita composita**: BMC64-NG ha **PAL Composite 576p@50Hz** e **NTSC Composite 480p@60Hz** nel menu Switch di ogni macchina, solo sul Pi 4 B (jack da 3,5 mm, cavo AV a 4 poli), coi bordi tenuti a parte da quelli della HDMI. Il BMC64 ha gli stessi due modi compositi solo sui Raspberry fino al 3: sul Pi 4 e sul Pi 5 ha solo la HDMI.
+- **C128 su due monitor**: Video > Active Display su Dual HDMI manda il VIC-II su un monitor e il VDC sull'altro (sul Pi 4 e sul Pi 5 allo scalatore, senza riavviare). Il BMC64 no: VIC-II e VDC vanno su una sola uscita, con Active Display e PIP.
+- **Uscita composita**: BMC64-NG ha **576p Composite** (nella cartella **PAL 50 Hz**) e **480p Composite** (in **NTSC 60 Hz**) nel menu Switch di ogni macchina, sul Pi 4 B e, dalla V1.6, sul Pi 3 (jack da 3,5 mm, cavo AV a 4 poli), coi bordi tenuti a parte da quelli della HDMI. Il BMC64 ha gli stessi due modi compositi solo sui Raspberry fino al 3: sul Pi 4 e sul Pi 5 ha solo la HDMI.
 - **Risoluzione**: tutti e due hanno 720p e 1080p per ogni macchina nel menu Switch. BMC64-NG la cambia anche da Video > HDMI Resolution; il BMC64 sul Pi 4 e sul Pi 5 la sceglie solo con la voce dello Switch.
 - **VGA**: BMC64-NG ha i modi VGA 1024x768 a 50 e 60 Hz per ogni macchina (HDMI con adattatore VGA). Il BMC64 ha un'altra strada: il DPI con VGA666 (solo sui Raspberry fino al 3) o 1920x1080 con `raster_skip`.
 - **Monitor VGA e HDMI insieme**: Video > VGA Monitor On dice su quale HDMI sta il monitor VGA, e lo Switch manda lo schermo sul VGA con le voci VGA e sull'altro monitor con le altre, con un solo riavvio. Il BMC64 no: ha un solo schermo.
-- **Shader CRT**: BMC64-NG ha lo shader di BMX, con geometria, scanline, maschera dei fosfori, bagliore, riflessi e i preset `.crt`. Il BMC64 ha lo shader CRT di davej: sul Pi 4 e sul Pi 5 (crt-pi, disegnato dalla GPU) solo con **Enable**, **Curvature** e **Reset**; scanline, maschera, bagliore e gamma si regolano solo sui Raspberry fino al 3.
+- **Shader CRT**: BMC64-NG ha lo shader di BMX, con geometria, scanline, maschera dei fosfori, bagliore, riflessi e i preset `.crt`, dal Pi 4 in poi: sul Pi 3 lo shader non c'è, e al suo posto c'è **Scanlines** nel menu Video. Il BMC64 ha lo shader CRT di davej: sul Pi 4 e sul Pi 5 (crt-pi, disegnato dalla GPU) solo con **Enable**, **Curvature** e **Reset**; scanline, maschera, bagliore e gamma si regolano solo sui Raspberry fino al 3.
 - **Il bagliore con le scanline spente, sul Pi 4 e sul 400**: in BMC64-NG, senza scanline il **Bloom** resta un alone stretto attorno ai pixel chiari, come con le scanline accese; in BMX, con le scanline spente o a peso 0, ripete il testo in ombra a tre pixel dell'immagine del C64 (una decina di pixel di schermo).
-- **Scaling Interpolation a tre livelli**: in BMC64-NG la voce **Video > Scaling Interpolation** ha **Off**, **Low** e **On**; **Low** è un terzo kernel dello scalatore della scheda video, fra il netto di **Off** e il morbido di **On**. BMX ha solo **Off** e **On**. Per usare **Low** lo shader va disattivato (**CRT Shader > Enable CRT Shader?** su **No**): con lo shader acceso **Low** vale come **On**.
+- **Scaling Interpolation a tre livelli**: in BMC64-NG la voce **Video > Scaling Interpolation** ha **Off**, **Low** e **On**; **Low** è un terzo kernel dello scalatore della scheda video, fra il netto di **Off** e il morbido di **On**. BMX ha solo **Off** e **On**. Per usare **Low** lo shader va disattivato (**CRT Shader > Enable CRT Shader?** su **No**): con lo shader acceso **Low** vale come **On**. Sul Pi 3 c'è solo il filtro morbido: **Low** e **On** fanno la stessa cosa.
+- **Rinominare e cancellare dal menu**: in BMC64-NG, nelle liste dei file, **F2** rinomina e **F8** o **Canc** cancella file e cartelle, sulla microSD, sulle chiavette USB e sul NAS, come sulla Ultimate-II+. BMX e il BMC64 di Randy non lo hanno: per cambiare un nome o togliere un file serve un PC.
+- **I preferiti**: nelle liste dei file **F4** mette un file fra i preferiti (o lo toglie), e **Favourites...** nel menu principale o **ALT + F** li elencano: INVIO fa partire quello scelto. Stanno in `favourites.txt`, fino a 200. BMX e il BMC64 di Randy non li hanno.
+- **La porta del joystick dal nome del file**: con **(J1)** o **(J2)** nel nome del file che parte (la convenzione di Batocera) il joystick va da solo su quella porta. BMX e il BMC64 di Randy no.
+- **Il filtro dei pixel**: Video > Pixel Filter, **Scale2x** o **HQ2X** (lo stesso del MiSTer), che arrotondano i gradini delle diagonali e delle curve; c'è anche sul Pi 3. BMX e il BMC64 di Randy no.
 - **Conferma del modo video**: dopo un cambio di macchina o di modo ci sono 15 secondi per confermare con un tasto, altrimenti torna com'era (Safety timer (15s) in fondo al menu Switch). Il BMC64 no: chiede solo se riavviare, e per tornare indietro ha il CTRL + F7 tenuto 5 secondi dopo l'avvio.
 - **Fotografie dello schermo**: Prefs > Screenshots e **SUPER + PRTSCN**, in PNG o PPM, nella cartella `/screenshots`. Il BMC64 no.
 
 **Suono**
 
-- **Motori del SID**: oltre a ReSid c'è **ReSIDfp** (Sound > SID Engine), con le sue regolazioni, i profili del 6581 per compositore (Composer Profile) e il fruscio di fondo (Background Noise). Il BMC64 no: il suo SID Engine ha solo Fast e ReSid.
+- **Motori del SID**: oltre a ReSid c'è **ReSIDfp** (Sound > SID Engine; dal Pi 4 in poi, non sul Pi 3), con le sue regolazioni, i profili del 6581 per compositore (Composer Profile) e il fruscio di fondo (Background Noise). Il BMC64 no: il suo SID Engine ha solo Fast e ReSid.
 - **Filtri del reSID**: nel menu Sound la cartella reSID Filter Settings (Passband %, Gain %, Filter Bias) per il 6581 e per l'8580. Nella guida del BMC64 Passband e Gain devono restare quelli di fabbrica.
 - **Stereo o mono** (Sound > Channels) con più SID. Il BMC64 no: con due SID esce sempre in stereo.
 - **8580 + Digi Boost** (Sound > SID Model, SID2 Model e SID Card Model): l'8580 con la modifica che fa sentire i campioni digitalizzati. Il BMC64 no: ha solo 6581 e 8580.
-- **SID Card su PET e Plus/4**, spenta di fabbrica. Il BMC64 no: il secondo SID c'è solo sul C64 e sul C128.
+- **SID Card su PET, Plus/4 e VIC-20** (sul VIC-20 dalla V1.6, a `$9800` o `$9C00`, col clock C64 o VIC20 come il VICE), spenta di fabbrica; anche in stereo (la macchina a sinistra, il SID a destra) e col suo ricampionamento. Il BMC64 no: il secondo SID c'è solo sul C64 e sul C128.
 - **Autostart sul PET**, solo coi `.prg`. Il BMC64 no: sul PET l'Autostart non c'è.
 - **Chiave PetSpeed del PET**: Machine > PetSpeed dongle, sulla porta del nastro. Il BMC64 no.
-- **Lettore di file .SID**: ALT + S apre la cartella `/sids`; suona anche i file a due, tre, quattro e fino a otto SID (PSID v4E; coi brani a otto SID, come The Tuneful Eight, 24 barre e il reSID per partire; S passa fra reSID e reSIDfp dal vivo), con VU meter, tempo del brano, salti di 10 secondi (all'indietro subito, da una fotografia della macchina in memoria), voci una per una e il lato di ogni SID (F1-F4, F1-F8 coi brani a otto SID). Nel BMC64 non c'è.
-- **I SID su più core**: con 2 o 3 SID, e nel lettore fino a 8, quelli oltre il primo li calcolano il core 2 e, quando lo schermo lo lascia libero, il core 3. Il BMC64 ha al massimo due SID: il secondo lo calcola il core 2, e il core 3 calcola solo le tabelle dei filtri all'avvio, poi resta fermo.
+- **Lettore di file .SID**: ALT + S apre la cartella `/sids`; suona anche i file a due, tre, quattro e fino a otto SID (PSID v4E; coi brani a otto SID, come The Tuneful Eight, 24 barre e il reSID per partire; S passa fra reSID e reSIDfp dal vivo), con VU meter, tempo del brano, salti di 10 secondi (all'indietro subito, da una fotografia della macchina in memoria), voci una per una e il lato di ogni SID (F1-F4, F1-F8 coi brani a otto SID). Dalla V1.5 è anche una macchina a sé (Switch > **SID Player**), che parte con l'elenco dei brani e dalla V1.6 ha le sue impostazioni (`settings-sidplayer.txt`). Nel BMC64 non c'è.
+- **I SID su più core**: dalla V1.6 il core dell'emulatore non calcola più i SID, nemmeno con uno solo: li mette in coda e li calcolano i core 2, 0 e 3, il primo libero, col suono identico campione per campione, sul C64, il C128 e la SuperCPU e, con la SID cartridge, anche su PET, Plus/4 e VIC-20. Il BMC64 ha al massimo due SID: il secondo lo calcola il core 2, e il core 3 calcola solo le tabelle dei filtri all'avvio, poi resta fermo.
 - **DAC USB**: Sound > Audio out sceglie fra Auto, Jack, HDMI e USB DAC dal menu. Il DAC si può collegare e scollegare a macchina accesa, e vanno anche i DAC a 48 kHz. Il BMC64 no: l'uscita audio (HDMI, jack o automatica) si sceglie solo nei file, con `audio_out` in `cmdline.txt` o in `machines.txt`, senza DAC USB.
 - **Volume**: la barra a schermo, **ALT + "+"**, **ALT + "−"**, **ALT + M**. Il BMC64 ha solo la voce **Volume** nel menu Sound.
 
 **Clock**
 
-- **Clock della CPU e della GPU dal menu** (CPU Clock e GPU Clock): la CPU -20%, -10%, di serie, +10%, +20%, la GPU di serie, +10%, +20%, su ogni Raspberry dal Pi 4 in poi; i MHz della GPU in cima al menu e nella barra di stato, accanto a quelli della CPU. Nel BMC64 il clock si cambia a mano in `config.txt` (le righe `arm_freq` e `over_voltage`, in commento nel file di esempio).
-- **Overclocking...** (menu principale): tensione, limite di temperatura, Core Clock e V3D Clock, e mai `force_turbo` da lì. Il BMC64 no.
+- **Clock della CPU e della GPU dal menu** (CPU Clock e GPU Clock): la CPU -20%, -10%, di serie, +10%, +20%, la GPU di serie, +10%, +20%, su ogni Raspberry dal Pi 4 in poi (sul Pi 3 la CPU fino a +10%); i MHz della GPU in cima al menu e nella barra di stato, accanto a quelli della CPU. Nel BMC64 il clock si cambia a mano in `config.txt` (le righe `arm_freq` e `over_voltage`, in commento nel file di esempio).
+- **Overclocking...** (menu principale, Pi 4 e Pi 5): tensione, limite di temperatura, Core Clock e V3D Clock, e mai `force_turbo` da lì. Il BMC64 no.
 
 **Dischi, nastri, file**
 
@@ -76,7 +82,7 @@ Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, 
 - **Ricerca nell'elenco dei file**: si scrivono le prime lettere e la lista si stringe già mentre si scrive, con i jolly (il punto interrogativo e l'asterisco), e se non trova cerca dentro il nome. Il BMC64 salta solo alla prima lettera scritta.
 - **Nomi lunghi nel menu**: un nome che non sta nella riga scorre quando ci passa sopra il cursore, così si legge tutto (fermo un attimo, poi scorre, poi ricomincia). Il BMC64 lo taglia.
 - **Immagini .REU**: **ALT + 0** carica un file dalla cartella `/REU`, **ALT + SHIFT + 0** lo stacca.
-- **Le cartucce EasyFlash salvano** (Cartridge > Save EasyFlash Now, e da sole quando si stacca la cartuccia). Il BMC64 ha Save EasyFlash Now, ma non salva da solo quando si stacca la cartuccia.
+- **Le cartucce EasyFlash salvano** (Cartridge > Save EasyFlash Now, e da sole quando si stacca la cartuccia, solo se il gioco ha scritto nella flash; dalla V1.5 **EasyFlash Write CRT** e **EasyFlash Optimize CRT** scelgono cosa si scrive). Il BMC64 ha Save EasyFlash Now, ma non salva da solo quando si stacca la cartuccia.
 - **Magic Desk Plus**: la cartuccia con SRAM ed EEPROM, che salva in due file accanto al `.crt` (`.srm` e `.eep`). Il BMC64 no.
 - **Drive senza dischetto in Plus4Emu**: ALT + 2 e ALT + 3 mettono il 1541 o il 1551 e aprono l'elenco dei `.D64`.
 - **Immagini .NIB** (le copie a basso livello di nibtools, anche dei dischi protetti): si montano e si avviano come gli altri dischetti, convertite in `.g64` col codice del nibconv di nibtools. Il BMC64 no.
@@ -97,11 +103,12 @@ Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, 
 
 - **L'adattatore dei joystick sulla porta utente**: in BMC64-NG lo Starbyte si sceglie (nel BMC64 è nell'elenco ma il menu non ci arriva) e dopo un'istantanea il menu ritrova il tipo giusto (il BMC64 guarda solo il primo).
 - **Spinner come paddle** (Joyports > USB Spinner (Paddle), con Spinner Sensitivity) su C64, C128 e VIC-20. Il BMC64 no: come paddle usa solo gli assi analogici dei gamepad.
-- **I pulsanti del gamepad**: Mapping Mode, Assignments by Button, Assignments by Function e Clear a Button. Il BMC64 ha solo le scelte per pulsante.
+- **I pulsanti del gamepad**: Mapping Mode, Assignments by Button, Assignments by Function e Clear a Button; dalla V1.5 ai pulsanti vanno anche le funzioni dei tasti rapidi. Il BMC64 ha solo le scelte per pulsante.
 - **Mouse 1350 e adattatore V8**: Mouse > Type **1350 (Joystick)** e Userport Joystick Adapter > **V8**, con le porte dalla 5 alla 10. Il BMC64 no.
 - **Autofire**: il menu Autofire, subito sotto Joyports, con Port 1 e Port 2 (sul VIC-20 una porta) su Off, Slow o Fast. Il BMC64 no.
 - **Il menu a blocchi con ALT**: nel menu **ALT** + **↑** e **↓** saltano su e giú a blocchi come **PgUp** e **PgDn** (tenuti premuti, continuano), con ogni tastiera: anche sul 500+, dove FN non arriva al computer. Il BMC64 salta a blocchi con **PgUp** e **PgDn** o con **F3** e **F5**; **ALT** con le frecce non fa niente.
 - **Il mouse nel menu**: la freccia sceglie la riga, il tasto sinistro fa INVIO e il destro torna indietro, la rotella scorre la lista o cambia i numeri della voce sotto la freccia; si spegne in **Prefs** (Mouse in Menu). Il BMC64 nel menu il mouse non lo usa.
+- **Quick Access**: SPAZIO su una voce del menu principale la mette in uno dei dieci posti di **Quick Access...**, in cima al menu. Il BMC64 no.
 - **Il nastro senza nastro**: senza un nastro montato i comandi del registratore non fanno niente e in basso compare **NO TAPE**.
 - **Barra di stato**: le spie vere di ogni modello di drive, la traccia (anche le mezze tracce), il contanastro, e temperatura e frequenza sulla seconda riga (**ALT + SHIFT + O**).
 
@@ -116,18 +123,24 @@ Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, 
 
 **Raspberry e macchine**
 
-- **Raspberry**: BMC64-NG è provato su Pi 4, 400, 5, 500 e 500+. BMX prepara la scheda anche per il CM4 e, sul Pi 4, può costruire una sua versione vecchia a 32 bit.
+- **Raspberry**: BMC64-NG è provato su Pi 4, 400, 5, 500 e 500+ e, dalla V1.6, gira anche sul Pi 3 (3 B, 3 B+ e 3 A+), che BMX ha tolto. BMX prepara la scheda anche per il CM4 e, sul Pi 4, può costruire una sua versione vecchia a 32 bit.
 - **Plus/4**: BMC64-NG ha due motori, il VICE e Plus4Emu. BMX solo il VICE.
+- **SuperCPU**: in BMC64-NG la SuperCPU 64 è una cartuccia del C64 (la sua cartella sta nel menu principale, subito sopra la REU) e va anche nel C128, nel modo C64; in BMX è una macchina a sé, segnata come sperimentale, col suo kernel.
+- **La ROM delle funzioni del C128 (U36)** (Internal Function ROM (U36), una voce a sé accanto alla REU): BMC64-NG. BMX no: le sue ROM del C128 sono solo i KERNAL, i BASIC e il generatore di caratteri.
+- **L'autostart del C128 nel modo del programma** (C64 o C128, dal file): BMC64-NG. BMX no.
 - **Cambio di macchina**: BMC64-NG dal menu Machine > Switch coi profili di `machines.txt`, con 15 secondi per confermare; BMX dal menu Machine con Apply & Reboot, coi profili di `machines.ini` (non legge `machines.txt`), senza conferma a tempo.
 
 **Riavvio, spegnimento, tasti**
 
 - **Riavvio e spegnimento**: BMC64-NG anche dalla tastiera (**ALT + ESC**, **ALT + SHIFT + ESC**, **Fn + F10** sul Pi 400, il tasto di accensione sul Pi 500 e 500+). BMX solo dal menu System.
-- **Riavvio e spegnimento dai tasti rapidi a scelta**: in BMC64-NG fra le scelte di **C= + F1…F7** e **CTRL + F1…F7** ci sono anche **Reboot BMC64** e **Power Off BMC64**, per la tastiera vera del C64 sulla Keyrah, che non ha ALT. In BMX fra quelle scelte non ci sono.
+- **Riavvio e spegnimento dai tasti rapidi a scelta**: in BMC64-NG fra le scelte di **C= + F1…F12** e **CTRL + F1…F12** ci sono anche **Reboot BMC64-NG** e **Power Off BMC64-NG**, per la tastiera vera del C64 sulla Keyrah, che non ha ALT. In BMX fra quelle scelte non ci sono.
+- **I tasti rapidi da F1 a F12**: BMC64-NG ne ha ventiquattro (**C= + F1…F12 Hotkey** e **CTRL + F1…F12 Hotkey**), BMX otto, con F1, F3, F5 e F7.
 - **Scorciatoie**: tutte quelle con ALT sono di BMC64-NG. Col tasto Super BMX lancia una funzione insieme a un altro tasto (W warp, S barra di stato, T nastro, C cartuccia, R reset e altre); in BMC64-NG il tasto Super da solo apre e chiude il menu, come F12, e **SUPER + PRTSCN** fa la fotografia dello schermo.
 - **Tastiere**: BMC64-NG americana, italiana, inglese e tedesca; BMX americana e tedesca.
 - **RESTORE su due tasti**: BMC64-NG **PrtScn** (Pi 400 e 500) e **Page Up** (Keyrah V2); BMX **Page Up**, e **F12** se si spegne F12 opens menu.
+- **La tastiera vera del C64 sulla Keyrah V3**: BMC64-NG ha la mappa **Keyrah V3** (Keyboard > Mapping, col firmware 260918 o più recente della Keyrah). In BMX la scelta Keyrah del menu dice *not available yet*.
 - **Il menu riaperto**: BMC64-NG torna sull'ultima voce toccata anche quando si esce con **ESC**; BMX dopo **ESC** si riapre su **Quick Access...**.
+- **Quick Access**: in BMC64-NG dieci posti (da **Slot 0** a **Slot 9**), in BMX cinque.
 
 **Clock**
 
@@ -147,10 +160,10 @@ Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, 
 - **Il PET col quadro che si accorcia**: in BMC64-NG, quando il CRTC riprogrammato accorcia il quadro, lo strato del PET resta alto quanto la sua tela fissa e lo schermo resta al chip video, a piena velocità; in BMX lo strato segue il quadro del VICE e lo stesso controllo dello schermo passa ogni quadro al processore (letto nel codice, non provato).
 - **Il PET col quadro al suo posto**: in BMC64-NG la tela del PET resta alta 272 righe qualunque cosa chieda il CRTC e il quadro resta centrato nello schermo che si vede; BMX ha il CRTC del VICE 3.10 com'è, che allunga la tela e centra il quadro lì dentro, mentre lo schermo mostra sempre le stesse righe (letto nel codice, non provato); il BMC64 ha il VICE 3.3, che la tela non la tocca.
 - **La microSD che si riprende**: in BMC64-NG il lettore della scheda, se un trasferimento si ferma a metà, rimette a posto le linee, ferma o reinizializza la scheda e rifà il comando, come fa Linux; BMX e il BMC64 hanno il lettore di Circle com'è, che riprova senza rimettere a posto niente e poi dà errore (letto nel codice, non provato).
-- **C128 su due monitor**: BMC64-NG sì (Two HDMI, con scambio). BMX mostra i due schermi su un monitor solo.
+- **C128 su due monitor**: BMC64-NG sì (Dual HDMI, con scambio). BMX mostra i due schermi su un monitor solo.
 - **VGA**: BMC64-NG ha i profili 1024x768 a 50 e 60 Hz. BMX no.
 - **Monitor VGA e HDMI insieme**: in BMC64-NG Video > VGA Monitor On fa passare lo schermo dal monitor HDMI a quello VGA, sull'altra porta, con la sola voce dello Switch. BMX no: non ha i modi VGA, e la porta la dice `hdmi_output` in `cmdline.txt`.
-- **Uscita composita**: BMC64-NG ha **PAL Composite 576p@50Hz** e **NTSC Composite 480p@60Hz** nel menu Switch del Pi 4 B, coi bordi tenuti a parte da quelli della HDMI, e si torna alla HDMI con una voce HDMI dello Switch o con C= + F7 tenuti 5 secondi. BMX ha due modi compositi (576p e 480p) segnati come sperimentali.
+- **Uscita composita**: BMC64-NG ha **576p Composite** e **480p Composite** nel menu Switch del Pi 4 B e del Pi 3, coi bordi tenuti a parte da quelli della HDMI, e si torna alla HDMI con una voce HDMI dello Switch o con C= + F7 tenuti 5 secondi. BMX ha due modi compositi (576p e 480p) segnati come sperimentali.
 - **Conferma del modo video**: 15 secondi per confermare, poi torna com'era (Safety timer (15s) la toglie). BMX non ce l'ha.
 - **Modi video**: BMC64-NG ha 720p e 1080p a 50 e 60 Hz per ogni macchina (Video > HDMI Resolution, o lo Switch) e VGA 1024x768, e una scheda nuova parte a 1080p. BMX ha 480p e 576p in HDMI, 720p, 1080p e i suoi modi a frequenza esatta, e di fabbrica parte a 720p (il PET a 1080p).
 - **La risoluzione in cima al menu**: in BMC64-NG la prima riga del menu principale finisce con la risoluzione che esce, per esempio *C64 PAL 50Hz HDMI 1080p*. In BMX la riga dice solo la macchina e il video (*C64 PAL 50Hz HDMI*).
@@ -160,11 +173,11 @@ Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, 
 **Suono**
 
 - **Uscite**: BMC64-NG HDMI, DAC USB e jack da 3,5 mm del Pi 4. BMX HDMI e DAC USB.
-- **SID Card su PET e Plus/4**: solo BMC64-NG ($8F00 o $E900 sul PET, $FD40 o $FE80 sul Plus/4).
-- **Lettore di file .SID** (ALT + S) fino a otto SID: solo BMC64-NG. BMX non apre i `.SID`.
+- **SID Card su PET, Plus/4 e VIC-20**: solo BMC64-NG ($8F00 o $E900 sul PET, $FD40 o $FE80 sul Plus/4, $9800 o $9C00 sul VIC-20).
+- **Lettore di file .SID** (ALT + S, e dalla V1.5 anche come macchina a sé, Switch > **SID Player**) fino a otto SID: solo BMC64-NG. BMX non apre i `.SID`.
 - **ReSIDfp** come terzo motore del SID (Sound > SID Engine), con Background Noise e i profili del 6581 per compositore: BMC64-NG. BMX no: nel suo menu il motore ha solo FastSID e reSID.
 - **Filtri del reSID**: in BMC64-NG la cartella reSID Filter Settings del menu Sound vale per tutti i SID. In BMX ce n'è una per il primo SID e una per il secondo, regolati ognuno per conto suo.
-- **I SID su più core**: BMC64-NG col core 2 e, quando lo schermo lo lascia libero, col core 3, con 2 o 3 SID e nel lettore fino a 8; BMX solo il secondo SID sul core 2, con due SID.
+- **I SID su più core**: in BMC64-NG, dalla V1.6, tutti i SID, anche uno solo, sui core 2, 0 e 3 (i SID in coda); BMX solo il secondo SID sul core 2, con due SID.
 - **Stereo o mono** (Sound > Channels): BMC64-NG. In BMX lo stereo va col secondo SID.
 
 **File, dischi e cartucce**
@@ -228,8 +241,9 @@ Con il BMC64 BMC64-NG ha in comune il menu, il formato del file `machines.txt`, 
 
 **BMC64 di Randy**
 
-- **Raspberry Pi Zero, Zero 2 W, 2 e 3**: BMC64-NG non gira su nessuno di questi.
+- **Raspberry Pi Zero, Zero 2 W e 2**: BMC64-NG non gira su questi; sul Pi 3 gira dalla V1.6, ma lì il BMC64 ha lo shader CRT di davej con le sue regolazioni (scanline, maschera, bagliore, gamma), e BMC64-NG solo **Scanlines**.
+- **Il PET in bianco e nero**: nel menu del PET il BMC64 ha **Color Palette** con **Green**, **Amber** e **Black/White**; BMC64-NG, dalla V1.6, **Green** e **Amber**.
 - **Web UI e aggiornamento** (BMC64 5.2, su tutte le macchine dalla 5.3): un'interfaccia web sulla rete locale, spenta di fabbrica (Network > Web UI Settings), con un browser dei file della scheda, un editor dei programmi BASIC e dei file di configurazione, la pagina dei profili e un aggiornatore con `bmc64-update.zip`. BMC64-NG non li ha: il proprietario ha escluso la Web UI.
 - **Uscita DPI** (VGA666, RGB sul pettine) con i suoi modi in `machines.txt`: il BMC64 la ha solo sui Raspberry fino al 3, non sul Pi 4 e sul Pi 5. In BMC64-NG il codice c'è, ma i modi in `machines.txt` no.
 - **Scelta della partizione della scheda** (`disk_partition=` in `cmdline.txt`): c'è anche in BMC64-NG, ma senza la correzione del BMC64 5.2.0 (#369).
-- **Le novità del BMC64 fino al 5.5.1** (10 novembre 2026): i profili (con **Profile Summary**), **Prefs** > **Boot Options** (**Warp after boot**, **Delay autostart for time sync**), **Auto-attach current disks at boot**, l'indirizzo IP a schermo quando la rete si collega (**Show IP Address on Connect**), il GPIO machine signal (`enable_gpio_machine_signal`), la mappa **Pimmodore** per una tastiera vera del C64 con la Keymmodore-64, e le tastiere francese, norvegese e latinoamericana.
+- **Le novità del BMC64 fino al 5.5.3** (22 novembre 2026): i profili (con **Profile Summary**), **Prefs** > **Boot Options** (**Warp after boot**, **Delay autostart for time sync**), **Auto-attach current disks at boot**, l'indirizzo IP a schermo quando la rete si collega (**Show IP Address on Connect**), il GPIO machine signal (`enable_gpio_machine_signal`), la mappa **Pimmodore** per una tastiera vera del C64 con la Keymmodore-64, e le tastiere francese, norvegese e latinoamericana; nella 5.5.2 la Web UI legge anche le chiavette USB, nella 5.5.3 l'aggiornatore ripete le frecce tenute premute.

@@ -49,6 +49,8 @@ typedef struct trap_s {
 
 void traps_init(void);
 int traps_ready(void);
+
+int traps_non_installate(void);
 void traps_shutdown(void);
 int traps_resources_init(void);
 int traps_cmdline_options_init(void);

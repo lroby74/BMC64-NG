@@ -156,6 +156,7 @@
 #include "waasoft_dongle.h"
 #include "z80.h"
 #include "z80mem.h"
+#include "scpucart.h"
 
 #ifdef HAVE_MOUSE
 #include "lightpen.h"
@@ -740,6 +741,11 @@ int machine_resources_init(void)
         init_resource_fail("c128");
         return -1;
     }
+
+    if (scpucart_resources_init() < 0) {
+        init_resource_fail("scpucart");
+        return -1;
+    }
     if (export_resources_init() < 0) {
         init_resource_fail("c128export");
         return -1;
@@ -875,6 +881,7 @@ void machine_resources_shutdown(void)
 {
     serial_shutdown();
     c128_resources_shutdown();
+    scpucart_resources_shutdown();
     rs232drv_resources_shutdown();
     printer_resources_shutdown();
     drive_resources_shutdown();
@@ -900,6 +907,10 @@ int machine_cmdline_options_init(void)
     }
     if (c128_cmdline_options_init() < 0) {
         init_cmdline_options_fail("c128");
+        return -1;
+    }
+    if (scpucart_cmdline_options_init() < 0) {
+        init_cmdline_options_fail("scpucart");
         return -1;
     }
     if (vicii_cmdline_options_init() < 0) {
@@ -1194,6 +1205,9 @@ int machine_specific_init(void)
 
     cartridge_init();
 
+
+    scpucart_init();
+
     mmu_init();
 
     machine_drive_stub();
@@ -1228,11 +1242,16 @@ void machine_specific_reset(void)
     z80mem_initialize();
     z80_reset();
 
+
+    scpucart_reset();
+
     sampler_reset();
 }
 
 void machine_specific_powerup(void)
 {
+
+    scpucart_powerup();
     cartridge_powerup();
     userport_powerup();
     tapeport_powerup();
@@ -1251,6 +1270,7 @@ void machine_specific_shutdown(void)
     ciacore_shutdown(machine_context.cia2);
 
     cartridge_shutdown();
+    scpucart_shutdown();
 
 #ifdef HAVE_MOUSE
     mouse_shutdown();
@@ -1463,6 +1483,17 @@ uint8_t machine_tape_behaviour(void)
 int machine_addr_in_ram(unsigned int addr)
 {
     uint8_t mmucfg = mmu_peek(0);
+
+
+
+    if (scpucart_active) {
+        if (addr < 0x100) {
+            return 0;
+        }
+        return (addr < 0xe000 && !(addr >= 0xa000 && addr < 0xc000))
+               && (cart_getid_slotmain() == CARTRIDGE_NONE
+                   || (!(addr >= 0x8000 && addr < 0xa000) && !(addr >= 0xde00 && addr < 0xe000)));
+    }
 
     if (mmu_is_c64config()) {
         /* c64 mode */

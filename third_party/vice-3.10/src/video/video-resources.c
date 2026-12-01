@@ -358,7 +358,15 @@ static int set_palette_is_external(int external, void *canvas)
 {
     video_canvas_t *cv = canvas;
 
+#ifdef RASPI_COMPILE
+
+
+
+    (void)external;
+    cv->videoconfig->external_palette = 1;
+#else
     cv->videoconfig->external_palette = external ? 1 : 0;
+#endif
     cv->videoconfig->color_tables.updated = 0;
     return 0;
 }

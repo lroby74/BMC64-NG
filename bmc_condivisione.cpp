@@ -60,6 +60,8 @@ extern const char *volatile bmc_smb_fase;
 
 static struct smb2_server server_smb;
 static volatile int compito_vivo;
+static volatile int ultimo_err_smb;
+static int ascolto_detto;
 static char utente_smb[32];
 static char password_smb[64];
 static unsigned char ip_nostro[4];
@@ -101,6 +103,7 @@ static void servi_nomi(struct smb2_server *server, fd_set *rfds,
 
 
 extern "C" const char *circle_nome_in_rete(void);
+extern "C" void netlog_circle(const char *motivo);
 
 #ifndef SMBLOG_FILE
 #define SMBLOG_FILE "/SMB-LOG.TXT"
@@ -432,6 +435,7 @@ public:
     bmc_wsd_apri(ip_nostro, mac_nostro, circle_nome_in_rete(), scrivi_log);
     bmc_smb_fase = "il server in ascolto (445)";
     int err = smb2_serve_port(&server_smb, 4, bmc_smb_new_client, NULL);
+    ultimo_err_smb = err;
     bmc_smb_fase = "il server si chiude";
     bmc_wsd_chiudi();
     bmc_nomi_chiudi();
@@ -495,11 +499,18 @@ extern "C" int circle_smb_start(const char *user, const char *password) {
   server_smb.extra_fdset = aggiungi_nomi;
   server_smb.extra_service = servi_nomi;
   smblog_inizio();
+  ultimo_err_smb = 0;
+  ascolto_detto = 0;
   compito_vivo = 1;
   new CCondivisione;
   bmc_condivisione_attiva = 1;
   CLogger::Get()->Write("smb", LogNotice, "server avviato, utente %s",
                         utente_smb);
+
+
+  CLogger::Get()->Write("smb", LogNotice, "condivisione su \\\\%u.%u.%u.%u\\sdcard (%s)",
+                        a, b, c, d, circle_nome_in_rete());
+  netlog_circle("la condivisione parte");
   return 1;
 }
 
@@ -515,6 +526,7 @@ extern "C" void circle_smb_stop(void) {
   }
   smblog_lettore();
   smblog_scrivi(1);
+  netlog_circle("la condivisione si chiude");
 }
 
 const char *volatile bmc_smb_fase = nullptr;
@@ -522,6 +534,36 @@ const char *volatile bmc_smb_fase = nullptr;
 extern "C" const char *circle_smb_fase(void) {
   const char *f = bmc_smb_fase;
   return f != nullptr ? f : "spento";
+}
+
+
+
+
+
+extern "C" int circle_smb_pronto(void) {
+  if (!compito_vivo) {
+    return -1;
+  }
+  return server_smb.listener_ready ? 1 : 0;
+}
+
+
+extern "C" const char *circle_smb_perche(void) {
+  static char perche[40];
+  const char *f = circle_smb_fase();
+  if (!compito_vivo) {
+    snprintf(perche, sizeof(perche), "port 445 error %d", ultimo_err_smb);
+  } else if (strstr(f, "nomi") != nullptr) {
+    snprintf(perche, sizeof(perche), "network names");
+  } else if (strstr(f, "WS-Discovery") != nullptr) {
+    snprintf(perche, sizeof(perche), "WS-Discovery");
+  } else {
+    snprintf(perche, sizeof(perche), "port 445 not open");
+  }
+  CLogger::Get()->Write("smb", LogWarning, "la porta 445 non si apre: %s (il server e' a: %s, esito %d)", perche, f,
+                        ultimo_err_smb);
+  netlog_circle("la condivisione non parte");
+  return perche;
 }
 
 extern "C" int circle_smb_active(void) {
@@ -542,6 +584,22 @@ extern "C" void circle_smb_giro(unsigned microsecondi) {
   smblog_lettore();
   if (smblog_da_scrivere()) {
     smblog_scrivi(0);
+  }
+
+
+
+  if (server_smb.listener_ready && !ascolto_detto) {
+    ascolto_detto = 1;
+    CLogger::Get()->Write("smb", LogNotice, "in ascolto sulla porta 445");
+  }
+  static unsigned netlog_ultimo = 0;
+  const unsigned adesso = CTimer::GetClockTicks();
+  if (adesso - netlog_ultimo >= 10000000) {
+    netlog_ultimo = adesso;
+    if (!server_smb.listener_ready) {
+      CLogger::Get()->Write("smb", LogNotice, "porta 445 non aperta, il server e' a: %s", circle_smb_fase());
+    }
+    netlog_circle("la condivisione");
   }
 }
 

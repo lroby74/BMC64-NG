@@ -127,6 +127,11 @@ static int riga_usb(const char *r, unsigned n) {
                        strncmp(r + i, "xhci", 4) == 0)) {
       return 1;
     }
+
+
+    if (i + 5 <= n && strncmp(r + i, "umsd", 4) == 0) {
+      return 1;
+    }
   }
   return 0;
 }
@@ -213,6 +218,10 @@ extern "C" void usblog_circle(const char *motivo) {
   fclose(fp);
 }
 
+
+extern "C" unsigned bmc_alimentazione_chiedi(void);
+extern "C" const char *bmc_alimentazione_it(unsigned v);
+
 extern "C" void usblog_avvio(void) {
   FILE *fp = apri_in_coda();
   if (fp == NULL) {
@@ -226,6 +235,13 @@ extern "C" void usblog_avvio(void) {
   if (info != 0) {
     fprintf(fp, "scheda            %s\n", info->GetMachineName());
     fprintf(fp, "revisione         %06x\n", (unsigned)info->GetRevisionRaw());
+  }
+
+
+
+  {
+    const unsigned alim = bmc_alimentazione_chiedi();
+    fprintf(fp, "alimentazione     %s (0x%08x)\n", bmc_alimentazione_it(alim), alim);
   }
 #if RASPPI == 4
 
@@ -385,12 +401,31 @@ static int contiene(const char *r, unsigned n, const char *s) {
 static int riga_rete(const char *r, unsigned n) {
   return ha_sorgente(r, n, "genet") || ha_sorgente(r, n, "macb") ||
          ha_sorgente(r, n, "dhcp") || ha_sorgente(r, n, "wlan") ||
+         ha_sorgente(r, n, "nas") ||
+         ha_sorgente(r, n, "smb") ||
          contiene(r, n, "Ethernet") || contiene(r, n, "Wi-Fi") ||
          contiene(r, n, "WLAN") || contiene(r, n, "WPA ") ||
          contiene(r, n, "static IP");
 }
 
+
+
+
+
+
+
+
+extern "C" void bmc_log_rete(const char *sorgente, const char *testo) {
+  CLogger *log = CLogger::Get();
+  if (log != 0 && sorgente != NULL && testo != NULL) {
+    log->Write(sorgente, LogNotice, "%s", testo);
+  }
+}
+
+extern "C" void bmc_wlan_contatori_nel_registro(void);
+
 extern "C" void netlog_circle(const char *motivo) {
+  bmc_wlan_contatori_nel_registro();
   if (copia_righe(NULL, "", riga_rete, s_ultima_rete, sizeof(s_ultima_rete),
                   "") == 0) {
     return;

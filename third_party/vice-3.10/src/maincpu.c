@@ -518,6 +518,10 @@ static int bank_limit = 0;
 
 void maincpu_resync_limits(void)
 {
+#ifdef MAINCPU_RESYNC_LIMITS_EXTRA
+
+    MAINCPU_RESYNC_LIMITS_EXTRA
+#endif
     if (bank_base_ready) {
         mem_mmu_translate(reg_pc, &bank_base, &bank_start, &bank_limit);
     }
@@ -654,6 +658,9 @@ void maincpu_mainloop(void)
 /* ------------------------------------------------------------------------- */
 
 void maincpu_set_pc(int pc) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_pc(pc); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_PC(&maincpu_regs, pc);
 #else
@@ -662,6 +669,9 @@ void maincpu_set_pc(int pc) {
 }
 
 void maincpu_set_a(int a) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_a(a); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_A(&maincpu_regs, a);
 #else
@@ -670,6 +680,9 @@ void maincpu_set_a(int a) {
 }
 
 void maincpu_set_x(int x) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_x(x); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_X(&maincpu_regs, x);
 #else
@@ -678,6 +691,9 @@ void maincpu_set_x(int x) {
 }
 
 void maincpu_set_y(int y) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_y(y); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_Y(&maincpu_regs, y);
 #else
@@ -686,6 +702,9 @@ void maincpu_set_y(int y) {
 }
 
 void maincpu_set_sign(int n) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_sign(n); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_SIGN(&maincpu_regs, n);
 #else
@@ -694,6 +713,9 @@ void maincpu_set_sign(int n) {
 }
 
 void maincpu_set_zero(int z) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_zero(z); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_ZERO(&maincpu_regs, z);
 #else
@@ -702,6 +724,9 @@ void maincpu_set_zero(int z) {
 }
 
 void maincpu_set_carry(int c) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_carry(c); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_CARRY(&maincpu_regs, c);
 #else
@@ -710,6 +735,9 @@ void maincpu_set_carry(int c) {
 }
 
 void maincpu_set_interrupt(int i) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { scpucart_maincpu_set_interrupt(i); return; }
+#endif
 #ifdef C64DTV
     MOS6510DTV_REGS_SET_INTERRUPT(&maincpu_regs, i);
 #else
@@ -718,6 +746,9 @@ void maincpu_set_interrupt(int i) {
 }
 
 unsigned int maincpu_get_pc(void) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { return scpucart_maincpu_get_pc(); }
+#endif
 #ifdef C64DTV
     return MOS6510DTV_REGS_GET_PC(&maincpu_regs);
 #else
@@ -726,6 +757,9 @@ unsigned int maincpu_get_pc(void) {
 }
 
 unsigned int maincpu_get_a(void) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { return scpucart_maincpu_get_a(); }
+#endif
 #ifdef C64DTV
     return MOS6510DTV_REGS_GET_A(&maincpu_regs);
 #else
@@ -734,6 +768,9 @@ unsigned int maincpu_get_a(void) {
 }
 
 unsigned int maincpu_get_x(void) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { return scpucart_maincpu_get_x(); }
+#endif
 #ifdef C64DTV
     return MOS6510DTV_REGS_GET_X(&maincpu_regs);
 #else
@@ -742,6 +779,9 @@ unsigned int maincpu_get_x(void) {
 }
 
 unsigned int maincpu_get_y(void) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { return scpucart_maincpu_get_y(); }
+#endif
 #ifdef C64DTV
     return MOS6510DTV_REGS_GET_Y(&maincpu_regs);
 #else
@@ -750,6 +790,9 @@ unsigned int maincpu_get_y(void) {
 }
 
 unsigned int maincpu_get_sp(void) {
+#ifdef SCPUCART_REGISTRI
+    if (scpucart_running) { return scpucart_maincpu_get_sp(); }
+#endif
 #ifdef C64DTV
     return MOS6510DTV_REGS_GET_SP(&maincpu_regs);
 #else

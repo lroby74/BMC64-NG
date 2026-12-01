@@ -40,6 +40,8 @@ uint8_t z80_c128_mmu_read(uint16_t addr);
 void z80_c128_mmu_store(uint16_t address, uint8_t value);
 
 void mmu_reset(void);
+
+void mmu_scpucart_go64(void);
 void mmu_set_config64(int config);
 int mmu_is_c64config(void);
 

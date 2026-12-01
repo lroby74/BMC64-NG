@@ -46,6 +46,9 @@
 #include "cartridge.h"
 #include "c64/cart/reu.h"
 
+
+extern int scpucart_rom_presente(void) __attribute__((weak));
+
 // RASPI includes
 #include "emux_api.h"
 #include "menu.h"
@@ -126,6 +129,31 @@ static int cartuccia_attaccata(void) {
 
 static void menu_value_changed(struct menu_item *item) {
    switch (item->id) {
+
+
+
+      case MENU_SCPU64_CART: {
+        int ora = 0;
+        resources_get_int("SCPU64Cart", &ora);
+        if (item->value && (scpucart_rom_presente == NULL || !scpucart_rom_presente())) {
+          item->value = 0;
+          ui_error("No SuperCPU ROM in /SCPU64");
+          break;
+        }
+        if (item->value != ora) {
+          resources_set_int("SCPU64Cart", item->value);
+          emux_real_drive_molla();
+          emux_reset(0);
+          ui_pop_all_and_toggle();
+        }
+        break;
+      }
+      case MENU_SCPU64_JIFFY:
+        resources_set_int("JiffySwitch", item->value);
+        break;
+      case MENU_SCPU64_SPEED:
+        resources_set_int("SpeedSwitch", item->value);
+        break;
       case MENU_REU:
         if (item->value && cartuccia_attaccata()) {
           emux_detach_cart(0);
@@ -441,12 +469,23 @@ static void c64_add_model_option(struct menu_item *parent) {
 void emux_add_machine_options(struct menu_item* parent) {
 
 
-  if (emux_machine_class != BMC64_MACHINE_CLASS_SCPU64) {
+
+
+  extern int menu_lettore_sid_attivo(void);
+  if (emux_machine_class != BMC64_MACHINE_CLASS_SCPU64 && !menu_lettore_sid_attivo()) {
     c64_add_model_option(parent);
   }
   struct menu_item* roms_parent = ui_menu_add_folder(parent, "ROMs...");
-  ui_menu_add_button(MENU_LOAD_KERNAL, roms_parent, "Load Kernal ROM...");
-  ui_menu_add_button(MENU_LOAD_BASIC, roms_parent, "Load Basic ROM...");
+
+
+
+
+  if (emux_machine_class == BMC64_MACHINE_CLASS_SCPU64) {
+    ui_menu_add_button(MENU_LOAD_KERNAL, roms_parent, "Load SuperCPU ROM...");
+  } else {
+    ui_menu_add_button(MENU_LOAD_KERNAL, roms_parent, "Load Kernal ROM...");
+    ui_menu_add_button(MENU_LOAD_BASIC, roms_parent, "Load Basic ROM...");
+  }
   ui_menu_add_button(MENU_LOAD_CHARGEN, roms_parent, "Load Chargen ROM...");
 }
 
@@ -489,6 +528,31 @@ struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
                        "Auto-save Magic Desk Plus", scrivi);
   }
   ui_menu_add_button(MENU_CART_FREEZE, parent, "Cartridge Freeze");
+
+
+
+
+
+
+
+
+  if (emux_machine_class == BMC64_MACHINE_CLASS_C64) {
+    int v = 0;
+    struct menu_item *scpu = ui_menu_add_folder(root, "SuperCPU 64");
+    struct menu_item *voce;
+    resources_get_int("SCPU64Cart", &v);
+    voce = ui_menu_add_toggle(MENU_SCPU64_CART, scpu, "SuperCPU 64", v);
+    voce->on_value_changed = menu_value_changed;
+    ui_menu_add_button(MENU_LOAD_SCPU_ROM, scpu, "Load SuperCPU ROM...");
+    v = 1;
+    resources_get_int("JiffySwitch", &v);
+    voce = ui_menu_add_toggle(MENU_SCPU64_JIFFY, scpu, "JiffyDOS Switch", v);
+    voce->on_value_changed = menu_value_changed;
+    v = 1;
+    resources_get_int("SpeedSwitch", &v);
+    voce = ui_menu_add_toggle(MENU_SCPU64_SPEED, scpu, "Turbo Switch (20 MHz)", v);
+    voce->on_value_changed = menu_value_changed;
+  }
 
 
 
@@ -1758,6 +1822,9 @@ int emux_sid_voci_mute(void) {
 void emux_sid_voci_imposta(int mute) {
   int motore = 0;
   int s;
+
+
+  sound_coda_ferma();
 
 
 

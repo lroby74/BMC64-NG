@@ -320,6 +320,85 @@ static void malloc_sound_buffers(int size)
     a quick bandaid the memset was added below. This should be really cleaned
     up someday.
 */
+#ifdef RASPI_COMPILE
+
+
+
+
+
+extern int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t);
+static int16_t *sound_sid_buf = NULL;
+static int sound_sid_buf_n = 0;
+
+static int16_t *sound_sid_spazio(int n)
+{
+    if (n < 1) {
+        n = 1;
+    }
+    if (n > sound_sid_buf_n) {
+        lib_free(sound_sid_buf);
+        sound_sid_buf = lib_malloc((size_t)n * sizeof(int16_t));
+        sound_sid_buf_n = n;
+    }
+    return sound_sid_buf;
+}
+
+
+
+
+
+int sound_chip_separati = 0;
+static int16_t *sound_destra_buf = NULL;
+static int sound_destra_n = 0;
+
+
+
+static void sound_chip_a_sinistra(sound_chip_t *chip, sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t)
+{
+    int k;
+
+    if (nr > sound_destra_n) {
+        lib_free(sound_destra_buf);
+        sound_destra_buf = lib_malloc((size_t)nr * sizeof(int16_t));
+        sound_destra_n = nr;
+    }
+    for (k = 0; k < nr; k++) {
+        sound_destra_buf[k] = pbuf[k * 2 + 1];
+        pbuf[k * 2] = 0;
+    }
+    chip->calculate_samples(psid, pbuf, nr, soc, scc, delta_t);
+    for (k = 0; k < nr; k++) {
+        pbuf[k * 2 + 1] = sound_destra_buf[k];
+    }
+}
+
+static int sound_sid_mescolato(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t)
+{
+    int16_t *t = sound_sid_spazio(nr * soc);
+    int n = sid_sound_machine_calculate_samples(psid, t, nr, soc, scc, delta_t);
+    int i;
+
+    if (sound_chip_separati && soc == 2) {
+
+
+
+
+        for (i = 0; i < nr; i++) {
+            pbuf[i * 2 + 1] = 0;
+        }
+        for (i = 0; i < n; i++) {
+            pbuf[i * 2 + 1] = t[i * 2 + 1];
+        }
+        return n;
+    }
+    for (i = 0; i < n * soc; i++) {
+        pbuf[i] = sound_audio_mix(pbuf[i], t[i]);
+    }
+    return n;
+}
+
+#endif
+
 static int sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t)
 {
 /* FIXME: fix mono stream to stereo mixing next */
@@ -488,6 +567,21 @@ static int sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr
     for (i = 1; i < (offset >> 5); i++) {
         if (sound_calls[i]->chip_enabled) {
             delta_t_for_other_chips = initial_delta_t;
+#ifdef RASPI_COMPILE
+            if (sound_calls[i]->calculate_samples == sid_sound_machine_calculate_samples) {
+
+                sound_sid_mescolato(psid, pbuf, temp, soc, scc, &delta_t_for_other_chips);
+                continue;
+            }
+#endif
+#ifdef RASPI_COMPILE
+            if (sound_chip_separati && soc == 2 && i == 1
+                && sound_calls[0]->calculate_samples == sid_sound_machine_calculate_samples) {
+
+                sound_chip_a_sinistra(sound_calls[i], psid, pbuf, temp, soc, scc, &delta_t_for_other_chips);
+                continue;
+            }
+#endif
             sound_calls[i]->calculate_samples(psid, pbuf, temp, soc, scc, &delta_t_for_other_chips);
         }
     }
@@ -1363,6 +1457,9 @@ static void sounddev_close(const sound_device_t **dev)
 /* close sid */
 void sound_close(void)
 {
+#ifdef RASPI_COMPILE
+    sound_coda_ferma();
+#endif
     sounddev_close(&snddata.playdev);
     sounddev_close(&snddata.recdev);
     sid_close();
@@ -1391,6 +1488,439 @@ void sound_close(void)
 }
 
 /* run sid */
+#ifdef RASPI_COMPILE
+
+
+
+
+
+
+
+
+
+extern int sid_coda_accesa;
+extern int sid_coda_possibile(sound_t **psid, int scc);
+extern void sid_coda_avvia(sound_t **psid, int scc);
+extern void sid_coda_chiudi(void);
+extern void sid_coda_spegni(void);
+extern void sid_coda_tratto(CLOCK delta);
+extern void sid_coda_scrivi(int chip, uint8_t addr, uint8_t val);
+extern void sid_coda_in_pari(int chip);
+extern void sid_coda_lascia_chip(int chip);
+extern void sid_coda_controlla_ritardo(void);
+extern int sid_coda_mescola(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+extern void sid_coda_modo_nativo(int si);
+extern void sid_coda_tratto2(CLOCK delta, int tetto, int nr, CLOCK clk, int zero);
+extern void sid_coda_nativo_scrivi(uint8_t addr, uint8_t val);
+extern int sid_coda_rigioco_evento(int *tipo, CLOCK *delta, CLOCK *clk, int *nr, int *n, int *zero, uint8_t *addr, uint8_t *val);
+extern void sid_coda_rigioco_avanti(void);
+extern int sid_coda_rigioco_resta(void);
+extern void sid_coda_rigioco_core1(void);
+extern volatile unsigned long sid_coda_errori;
+
+static int coda_sid_indice = 0;
+static int coda_nativo = -1;
+static int coda_modo_sid = 0, coda_modo_nativo = -1;
+static int coda_tratto_fatti = 0;
+int sound_coda_differita = 0;
+int sound_coda_rigioco = 0;
+CLOCK sound_coda_orologio = 0;
+void (*sound_coda_pet)(int tipo, int val, CLOCK clk) = NULL;
+const char *sound_coda_chip = "";
+volatile unsigned long sound_coda_rigiocati = 0;
+
+static int16_t *coda_vic = NULL;
+static int16_t *coda_vic_lavoro = NULL;
+static int coda_vic_cap = 0, coda_vic_soc = 0;
+static int coda_vic_leggi = 0, coda_vic_attesa = 0;
+static int16_t *coda_scarto = NULL;
+static int coda_scarto_n = 0;
+
+
+static int sound_coda_trova_modo(int *sid, int *nativo)
+{
+    int n = (int)(offset >> 5), i, s = 0, k = -1;
+
+    if (n < 1 || sound_calls[0] == NULL) {
+        return 0;
+    }
+    if (machine_class == VICE_MACHINE_PLUS4 || machine_class == VICE_MACHINE_PET) {
+        s = 0;
+        k = 1;
+    } else if (machine_class == VICE_MACHINE_VIC20) {
+        s = 1;
+        k = 0;
+    }
+    if (k < 0) {
+
+        if (!sound_calls[0]->chip_enabled) {
+            return 0;
+        }
+        for (i = 1; i < n; i++) {
+            if (sound_calls[i] != NULL && sound_calls[i]->chip_enabled) {
+                return 0;
+            }
+        }
+        *sid = 0;
+        *nativo = -1;
+        return 1;
+    }
+    if (n < 2 || snddata.sound_chip_channels != 1 || sound_calls[s] == NULL || sound_calls[k] == NULL) {
+        return 0;
+    }
+    if (sound_calls[s]->calculate_samples != sid_sound_machine_calculate_samples
+        || !sound_calls[s]->cycle_based() || !sound_calls[k]->chip_enabled) {
+        return 0;
+    }
+    if (k == 0 && (!sound_calls[s]->chip_enabled || !sound_calls[0]->cycle_based())) {
+        return 0;
+    }
+    if (k == 1 && sound_calls[k]->cycle_based()) {
+        return 0;
+    }
+    for (i = 0; i < n; i++) {
+        if (i != s && i != k && sound_calls[i] != NULL && sound_calls[i]->chip_enabled) {
+            return 0;
+        }
+    }
+    *sid = s;
+    *nativo = k;
+    return 1;
+}
+
+
+static int sound_coda_vic_pronto(void)
+{
+    int soc = snddata.sound_output_channels, cap = snddata.bufsize;
+
+    if (cap <= 0 || soc <= 0) {
+        return 0;
+    }
+    if (coda_vic != NULL && coda_vic_cap == cap && coda_vic_soc == soc) {
+        return 1;
+    }
+    if (sid_coda_accesa) {
+        return 0;
+    }
+    lib_free(coda_vic);
+    lib_free(coda_vic_lavoro);
+    coda_vic = lib_malloc((size_t)cap * soc * sizeof(int16_t));
+    coda_vic_lavoro = lib_malloc((size_t)cap * soc * sizeof(int16_t));
+    coda_vic_cap = cap;
+    coda_vic_soc = soc;
+    return 1;
+}
+
+
+static void sound_coda_tratto_nativo(CLOCK delta_t)
+{
+    if (coda_nativo == 0) {
+
+        int soc = snddata.sound_output_channels, scc = snddata.sound_chip_channels;
+        int spazio = snddata.bufsize - snddata.bufptr - coda_vic_attesa;
+        int libero = coda_vic_cap - coda_vic_attesa;
+        int temp, scrivi, k;
+        CLOCK d = delta_t;
+
+        if (spazio > libero) {
+            spazio = libero;
+            sid_coda_errori++;
+        }
+        if (spazio < 0) {
+            spazio = 0;
+        }
+        temp = sound_calls[0]->calculate_samples(snddata.psid, coda_vic_lavoro, spazio, soc, scc, &d);
+        scrivi = (coda_vic_leggi + coda_vic_attesa) % coda_vic_cap;
+        for (k = 0; k < temp; k++) {
+            memcpy(coda_vic + (size_t)((scrivi + k) % coda_vic_cap) * soc,
+                   coda_vic_lavoro + (size_t)k * soc, (size_t)soc * sizeof(int16_t));
+        }
+        coda_vic_attesa += temp;
+
+        sid_coda_tratto2(delta_t, 1, temp, maincpu_clk, !sound_calls[coda_sid_indice]->chip_enabled);
+        return;
+    }
+
+    sid_coda_tratto2(delta_t, 0, 0, maincpu_clk, !sound_calls[coda_sid_indice]->chip_enabled);
+}
+
+
+
+static int sound_coda_rigioca(int16_t *dove, int cap, int forza)
+{
+    int soc = snddata.sound_output_channels, scc = snddata.sound_chip_channels;
+    int scritti = 0;
+
+    for (;;) {
+        int tipo = 0, nr = 0, n = 0, zero = 0, pronto;
+        CLOCK delta = 0, clk = 0;
+        uint8_t addr = 0, val = 0;
+
+        pronto = sid_coda_rigioco_evento(&tipo, &delta, &clk, &nr, &n, &zero, &addr, &val);
+        if (pronto < 0) {
+            break;
+        }
+        if (tipo == 0) {
+            int totale, m, i;
+            int16_t *p;
+
+            if (!pronto) {
+                if (!forza) {
+                    break;
+                }
+                sid_coda_rigioco_core1();
+                continue;
+            }
+            totale = coda_nativo == 0 ? nr : n;
+            m = totale - coda_tratto_fatti;
+            if (m > cap - scritti) {
+                m = cap - scritti;
+            }
+            if (m < 0) {
+                m = 0;
+            }
+            p = dove + (size_t)scritti * soc;
+            if (coda_nativo == 1 && m == 0) {
+
+
+
+                CLOCK d = delta;
+                sound_coda_orologio = clk;
+                sound_coda_rigioco = 1;
+                sound_calls[coda_nativo]->calculate_samples(snddata.psid, p, 0, soc, scc, &d);
+                sound_coda_rigioco = 0;
+            }
+            if (m > 0) {
+                if (coda_nativo == 0) {
+
+                    int s = n - coda_tratto_fatti;
+                    for (i = 0; i < m; i++) {
+                        memcpy(p + (size_t)i * soc, coda_vic + (size_t)((coda_vic_leggi + i) % coda_vic_cap) * soc,
+                               (size_t)soc * sizeof(int16_t));
+                    }
+                    coda_vic_leggi = (coda_vic_leggi + m) % coda_vic_cap;
+                    coda_vic_attesa -= m;
+                    if (sound_chip_separati && soc == 2) {
+
+
+                        for (i = 0; i < m; i++) {
+                            p[i * 2 + 1] = 0;
+                        }
+                    }
+                    if (s > m) {
+                        s = m;
+                    }
+                    if (s > 0) {
+                        int16_t *t = sound_sid_spazio(s * soc);
+                        int r = sid_coda_mescola(snddata.psid, t, s, soc, scc);
+                        if (r != s) {
+                            sid_coda_errori++;
+                        }
+                        if (sound_chip_separati && soc == 2) {
+
+                            for (i = 0; i < r; i++) {
+                                p[i * 2 + 1] = t[i * 2 + 1];
+                            }
+                        } else {
+                        for (i = 0; i < r * soc; i++) {
+                            p[i] = sound_audio_mix(p[i], t[i]);
+                        }
+                        }
+                    }
+                } else {
+
+                    CLOCK d = delta;
+                    if (sid_coda_mescola(snddata.psid, p, m, soc, scc) != m) {
+                        sid_coda_errori++;
+                    }
+                    if (zero) {
+                        memset(p, 0, (size_t)m * soc * sizeof(int16_t));
+                    }
+                    sound_coda_orologio = clk;
+                    sound_coda_rigioco = 1;
+                    if (sound_chip_separati && soc == 2) {
+
+                        sound_chip_a_sinistra(sound_calls[coda_nativo], snddata.psid, p, m, soc, scc, &d);
+                    } else {
+                    sound_calls[coda_nativo]->calculate_samples(snddata.psid, p, m, soc, scc, &d);
+                    }
+                    sound_coda_rigioco = 0;
+                }
+                if (amp < 4096) {
+                    if (amp) {
+                        for (i = 0; i < m * soc; i++) {
+                            p[i] = p[i] * amp / 4096;
+                        }
+                    } else {
+                        memset(p, 0, (size_t)m * soc * sizeof(int16_t));
+                    }
+                }
+                scritti += m;
+                coda_tratto_fatti += m;
+            }
+            if (coda_tratto_fatti >= totale) {
+                coda_tratto_fatti = 0;
+                sound_coda_rigiocati++;
+                sid_coda_rigioco_avanti();
+                continue;
+            }
+            break;
+        }
+        if (tipo == 2) {
+            sound_machine_store(snddata.psid[0], (uint16_t)(((unsigned int)coda_nativo << 5) | addr), val);
+        } else if (tipo == 3 || tipo == 4) {
+            if (sound_coda_pet != NULL) {
+                sound_coda_pet(tipo, val, clk);
+            }
+        }
+        sid_coda_rigioco_avanti();
+    }
+    return scritti;
+}
+
+
+static void sound_coda_rigioca_buffer(int forza)
+{
+    if (snddata.buffer != NULL && snddata.bufptr < snddata.bufsize) {
+        snddata.bufptr += sound_coda_rigioca(snddata.buffer + snddata.bufptr * snddata.sound_output_channels,
+                                             snddata.bufsize - snddata.bufptr, forza);
+    }
+}
+
+
+
+static void sound_coda_a_perdere(void)
+{
+    int cap = snddata.bufsize > 0 ? snddata.bufsize : 4096;
+    int soc = snddata.sound_output_channels > 0 ? snddata.sound_output_channels : 2;
+
+    if (!sid_coda_rigioco_resta()) {
+        return;
+    }
+    if (coda_scarto == NULL || coda_scarto_n < cap * soc) {
+        lib_free(coda_scarto);
+        coda_scarto = lib_malloc((size_t)cap * soc * sizeof(int16_t));
+        coda_scarto_n = cap * soc;
+    }
+    while (sid_coda_rigioco_resta()) {
+        sid_coda_errori++;
+        sound_coda_rigioca(coda_scarto, cap, 1);
+    }
+}
+
+
+void sound_coda_rigioca_urgente(void);
+void sound_coda_rigioca_urgente(void)
+{
+    sound_coda_rigioca_buffer(1);
+    sound_coda_a_perdere();
+}
+
+
+static void sound_coda_avvia(void)
+{
+    coda_sid_indice = coda_modo_sid;
+    coda_nativo = coda_modo_nativo;
+    coda_tratto_fatti = 0;
+    coda_vic_leggi = 0;
+    coda_vic_attesa = 0;
+    if (coda_nativo >= 0) {
+        sound_coda_chip = machine_class == VICE_MACHINE_PET ? "PET"
+                          : machine_class == VICE_MACHINE_PLUS4 ? "TED" : "VIC";
+    }
+    sid_coda_modo_nativo(coda_nativo >= 0);
+    sid_coda_avvia(snddata.psid, snddata.sound_chip_channels);
+    sound_coda_differita = coda_nativo == 1;
+}
+
+
+
+
+static int sound_coda_si_puo(void)
+{
+    if (!cycle_based || !snddata.playdev || !snddata.buffer) {
+        return 0;
+    }
+    if (warp_mode_enabled) {
+        return 0;
+    }
+
+    if (!sound_coda_trova_modo(&coda_modo_sid, &coda_modo_nativo)) {
+        return 0;
+    }
+    if (sid_coda_accesa && (coda_modo_sid != coda_sid_indice || coda_modo_nativo != coda_nativo)) {
+        return 0;
+    }
+    if (coda_modo_nativo == 0 && !sound_coda_vic_pronto()) {
+        return 0;
+    }
+    return sid_coda_possibile(snddata.psid, snddata.sound_chip_channels);
+}
+
+
+static void sound_coda_raccogli(void)
+{
+    int i, nr;
+    int16_t *bufferptr;
+
+    if (coda_nativo >= 0) {
+        sound_coda_rigioca_buffer(0);
+        return;
+    }
+    if (snddata.bufptr >= snddata.bufsize) {
+        return;
+    }
+    bufferptr = snddata.buffer + snddata.bufptr * snddata.sound_output_channels;
+    nr = sid_coda_mescola(snddata.psid, bufferptr, snddata.bufsize - snddata.bufptr,
+                          snddata.sound_output_channels, snddata.sound_chip_channels);
+    if (nr <= 0) {
+        return;
+    }
+    if (amp < 4096) {
+        if (amp) {
+            for (i = 0; i < (nr * snddata.sound_output_channels); i++) {
+                bufferptr[i] = bufferptr[i] * amp / 4096;
+            }
+        } else {
+            memset(bufferptr, 0, nr * snddata.sound_output_channels * sizeof(int16_t));
+        }
+    }
+    snddata.bufptr += nr;
+}
+
+void sound_coda_ferma(void)
+{
+    if (!sid_coda_accesa) {
+        return;
+    }
+    sound_coda_differita = 0;
+    sid_coda_chiudi();
+    if (snddata.buffer != NULL) {
+        sound_coda_raccogli();
+    }
+    if (coda_nativo >= 0) {
+        sound_coda_a_perdere();
+    }
+    sid_coda_spegni();
+}
+
+#endif
+
 static int sound_run_sound(void)
 {
 #if 1
@@ -1422,6 +1952,27 @@ static int sound_run_sound(void)
     /* Handling of cycle based sound engines. */
     if (cycle_based) {
         delta_t = maincpu_clk - snddata.lastclk;
+#ifdef RASPI_COMPILE
+        if (sid_coda_accesa) {
+
+
+            if (delta_t <= (CLOCK)0x7fffffff) {
+                if (coda_nativo >= 0) {
+                    sound_coda_tratto_nativo(delta_t);
+                } else {
+                    sid_coda_tratto(delta_t);
+                }
+                snddata.lastclk = maincpu_clk;
+                return 0;
+            }
+
+
+
+
+
+            sound_coda_ferma();
+        }
+#endif
         bufferptr = snddata.buffer + snddata.bufptr * snddata.sound_output_channels;
         nr = sound_machine_calculate_samples(snddata.psid,
                                              bufferptr,
@@ -1486,6 +2037,9 @@ void sound_reset(void)
 {
     int c;
 
+#ifdef RASPI_COMPILE
+    sound_coda_ferma();
+#endif
     snddata.fclk = SOUNDCLK_CONSTANT(maincpu_clk);
     snddata.wclk = maincpu_clk;
     snddata.lastclk = maincpu_clk;
@@ -1545,6 +2099,19 @@ bool sound_flush(void)
         goto done;
     }
 
+#ifdef RASPI_COMPILE
+
+
+    if (sid_coda_accesa) {
+        if (sid_state_changed || !sound_coda_si_puo()) {
+            sound_coda_ferma();
+        } else {
+            sid_coda_controlla_ritardo();
+            sound_coda_raccogli();
+        }
+    }
+#endif
+
     if (sid_state_changed) {
         if (sid_init() != 0) {
             goto done;
@@ -1556,6 +2123,11 @@ bool sound_flush(void)
         snddata.bufptr = 0;
         goto done;
     }
+#ifdef RASPI_COMPILE
+    if (!sid_coda_accesa && sound_coda_si_puo()) {
+        sound_coda_avvia();
+    }
+#endif
     sound_resume();
 
 #if 0
@@ -1831,6 +2403,9 @@ long sound_sample_position(void)
 int sound_dump(int chipno)
 {
     DBG(("sound_dump chipno:%d", chipno));
+#ifdef RASPI_COMPILE
+    sound_coda_ferma();
+#endif
     if (chipno >= snddata.sound_chip_channels) {
         return -1;
     }
@@ -1848,6 +2423,24 @@ int sound_read(uint16_t addr, int chipno)
         return -1;
     }
 
+#ifdef RASPI_COMPILE
+    if (sid_coda_accesa) {
+        if (coda_nativo == 0 && (addr >> 5) == 0) {
+
+            return sound_machine_read(snddata.psid[chipno], addr);
+        }
+        if ((int)(addr >> 5) == coda_sid_indice) {
+
+            int letto;
+            sid_coda_in_pari(chipno);
+            letto = sound_machine_read(snddata.psid[chipno], addr);
+            sid_coda_lascia_chip(chipno);
+            return letto;
+        }
+        sound_coda_ferma();
+    }
+#endif
+
     return sound_machine_read(snddata.psid[chipno], addr);
 }
 
@@ -1863,8 +2456,30 @@ void sound_store(uint16_t addr, uint8_t val, int chipno)
         return;
     }
 
+#ifdef RASPI_COMPILE
+    if (sid_coda_accesa) {
+        if ((int)(addr >> 5) == coda_sid_indice) {
+
+            sid_coda_scrivi(chipno, (uint8_t)(addr & 0x1f), val);
+            goto scritto;
+        }
+        if ((int)(addr >> 5) == coda_nativo) {
+            if (coda_nativo == 0) {
+                goto diretta;
+            }
+
+            sid_coda_nativo_scrivi((uint8_t)(addr & 0x1f), val);
+            goto scritto;
+        }
+        sound_coda_ferma();
+    }
+diretta:
+#endif
     /* perform the actual write to the sound chip */
     sound_machine_store(snddata.psid[chipno], addr, val);
+#ifdef RASPI_COMPILE
+scritto:
+#endif
 
     /* now check if we have a "dump" method (which dumps the details of the
        write access to a file), and if so, call it */
@@ -1915,6 +2530,9 @@ void sound_set_warp_mode(int value)
 
 void sound_snapshot_prepare(void)
 {
+#ifdef RASPI_COMPILE
+    sound_coda_ferma();
+#endif
     /* Update lastclk.  */
     sound_run_sound();
 }

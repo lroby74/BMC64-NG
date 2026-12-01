@@ -68,6 +68,12 @@ bool CompositeArreso();
 void CompositeLascia();
 void SondaHdmi1();
 
+bool SecondaPortaPrendi(u32 *width, u32 *height);
+bool SecondaPortaPronta();
+bool SecondaPortaPresenta(const Plane *planes, unsigned plane_count);
+void SecondaPortaLascia();
+bool SecondaPortaAttiva();
+
 }  // namespace pi4nativekms
 
 #endif  // PI4KMS_PI4_NATIVE_KMS_H

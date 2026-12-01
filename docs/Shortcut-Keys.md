@@ -16,6 +16,7 @@ All the combinations use the **ALT** key. SHIFT, where present, activates the se
 | **↑** and **↓** on a text field | leaving it, what you typed counts as with **ENTER** (not in the search and in the names of files to save) |
 | **Reboot?** and **Power Off?** | the questions start on **CANCEL**: to restart or shut down you go up to **OK** |
 | **Super** key (Windows logo, raspberry) | on its own opens and closes the menu, like **F12**. With the **Maxi Positional** mapping it stays the Commodore key |
+| the **C=**, **CTRL** and **RESTORE** keys of the shortcuts | are those of the chosen mapping, as in Randy's BMC64: by default left **CTRL** acts as **C=**, **TAB** as **CTRL** and **PrtScn** as **RESTORE**; with **Maxi Positional** the **C=** is **Super**, with a real keyboard (the Keyrah, the USB interface for the C128 keyboard) its own **C=** key. On the Plus/4 the joystick RESTORE is **CLR/HOME**. The `vice.log` says which ones (line *tasti del menu dalla mappa*) |
 | **AltGr** | in a text field, with the **Symbolic** mapping and an Italian or German keyboard: **[ ] { } @ # ~** as on the PC |
 | **SPACE** on an entry | in the main menu (a switch, a choice, a button, a number) puts it in one of the ten slots of **Quick Access...**, from **Slot 0** to **Slot 9**, at the top of the menu: choose the slot and **ENTER**. **ENTER** on a slot takes you to its entry, opening the folders |
 | **ESC** in the main menu | goes to **Quick Access...**; a second **ESC** closes the menu. The slots are kept with **Save settings** |
@@ -54,6 +55,7 @@ Without a tape attached the recorder controls do nothing, neither with the keys 
 | **ALT + C** | inserts a cartridge |
 | **ALT + SHIFT + C** | removes the cartridge |
 | **ALT + A** | autostart: choose a PRG or Disk file and it starts by itself |
+| **ALT + F** | favourites: opens the **Favourites...** list directly (ENTER starts, ESC back to playing) |
 | **ALT + 0** | loads a .REU file from the /REU folder |
 | **ALT + SHIFT + 0** | detaches the .REU file (the REU stays on) |
 

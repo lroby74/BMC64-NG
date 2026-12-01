@@ -647,6 +647,10 @@ int emux_apply_wic64(const bmx_wic64_config *config) {
 
 
 
+
+
+extern int sound_chip_separati;
+
 static void check_sid_options() {
   int value;
   resources_get_int("SidResidSampling", &value);
@@ -698,8 +702,20 @@ static void check_sid_options() {
 
 
 
+     if (machine_class == VICE_MACHINE_VIC20 || machine_class == VICE_MACHINE_PLUS4 ||
+         machine_class == VICE_MACHINE_PET) {
+
+
+
+
+        int carta = 0;
+        resources_get_int("SidCart", &carta);
+        sound_chip_separati = (sid_mono_item != NULL && !uscita_mono && carta) ? 1 : 0;
+        set_int_if_changed("SoundOutput", sound_chip_separati ? 2 : 0);
+     } else {
      set_int_if_changed("SoundOutput",
                         uscita_mono ? 1 : (sid_lettore_stereo ? 2 : 0));
+     }
   } else {
      // Always mono for < Pi2
       set_int_if_changed("SidStereo", 0);
@@ -928,7 +944,16 @@ void emux_alza_la_tastiera(void) {
   keyboard_key_clear();
 }
 
+
+extern int scpucart_active __attribute__((weak));
+
 int emux_save_state(char *filename) {
+
+
+  if (machine_class != VICE_MACHINE_SCPU64 && &scpucart_active != NULL && scpucart_active) {
+    log_error(LOG_DEFAULT, "Snapshot: non con la SuperCPU come cartuccia accesa (il 65816 non entra nell'istantanea)");
+    return -1;
+  }
   int status = machine_write_snapshot(filename, 1, 1, 0);
   if (status < 0) {
     const char *module = snapshot_get_current_module();
@@ -941,6 +966,12 @@ int emux_save_state(char *filename) {
 }
 
 int emux_load_state(char *filename) {
+
+
+  if (machine_class != VICE_MACHINE_SCPU64 && &scpucart_active != NULL && scpucart_active) {
+    log_error(LOG_DEFAULT, "Snapshot: non con la SuperCPU come cartuccia accesa (il 65816 non entra nell'istantanea)");
+    return -1;
+  }
   int status = machine_read_snapshot(filename, 0);
   // Somehow, this gets turned off. Vice bug?
 
@@ -1096,13 +1127,42 @@ static int emux_tape_control_interno(int cmd) {
 
 static int autostart_prg_dal_menu = BMX_AUTOSTART_PRG_DISK;
 
+extern int traps_non_installate(void);
+extern int traps_kernal_diverso(void);
+
+
+extern int scpucart_active __attribute__((weak));
+static int scpu_qui(void)
+{
+   return machine_class == VICE_MACHINE_SCPU64 || (&scpucart_active != NULL && scpucart_active);
+}
+
 static void autostart_scegli_la_strada(void)
 {
    int tipo = DRIVE_TYPE_NONE;
    const char *dischetto = NULL;
    int modo;
+   int trappe_mancanti;
 
    resources_get_int_sprintf("Drive%iType", &tipo, 8);
+
+
+
+
+
+
+   trappe_mancanti = scpu_qui() ? traps_kernal_diverso() : traps_non_installate();
+   if (trappe_mancanti > 0) {
+      int tde = 1;
+
+      resources_get_int_sprintf("Drive%iTrueEmulation", &tde, 8);
+      if (tipo != DRIVE_TYPE_NONE && !tde) {
+         resources_set_int_sprintf("Drive%iTrueEmulation", 1, 8);
+      }
+      log_message(LOG_DEFAULT, "autostart: %d trappole del KERNAL non installate (ROM non originale, JiffyDOS?): "
+                  "programmi dritti in RAM%s", trappe_mancanti,
+                  (tipo != DRIVE_TYPE_NONE && !tde) ? ", unita 8 con l'emulazione vera" : "");
+   }
 
 
 
@@ -1113,6 +1173,7 @@ static void autostart_scegli_la_strada(void)
    resources_get_string("AutostartPrgDiskImage", &dischetto);
 
    modo = (autostart_prg_dal_menu == BMX_AUTOSTART_PRG_RAM ||
+           trappe_mancanti > 0 ||
            tipo == DRIVE_TYPE_NONE ||
            dischetto == NULL || dischetto[0] == '\0')
               ? AUTOSTART_PRG_MODE_INJECT
@@ -1177,6 +1238,322 @@ int emux_tasto_nella_mappa(long key) {
    return 0;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+extern int mmu_is_c64config(void) __attribute__((weak));
+
+static int go64_da_rimettere = 0;
+static int go64_prima = 0;
+
+static int c128_modo_da_indirizzo(unsigned int a)
+{
+   if (a == 0x0801 || a < 0x0400) {
+      return 64;
+   }
+   if (a == 0x1c01 || a == 0x4001) {
+      return 128;
+   }
+   return 0;
+}
+
+
+static long c128_settore(int tipo, int t, int s)
+{
+   long blocchi = 0;
+   int i;
+
+   if (tipo == 81) {
+      return (t >= 1 && t <= 80 && s >= 0 && s < 40) ? ((long)(t - 1) * 40 + s) * 256L : -1;
+   }
+   if (tipo == 71 && t > 35) {
+      long lato = c128_settore(64, t - 35, s);
+      return (t <= 70 && lato >= 0) ? 174848L + lato : -1;
+   }
+   if (t < 1 || t > 40) {
+      return -1;
+   }
+   for (i = 1; i < t; i++) {
+      blocchi += (i <= 17) ? 21 : (i <= 24) ? 19 : (i <= 30) ? 18 : 17;
+   }
+   return (blocchi + s) * 256L;
+}
+
+static int c128_leggi(FILE *f, long dove, unsigned char *b, size_t n)
+{
+   if (dove < 0 || fseek(f, dove, SEEK_SET) != 0) {
+      return -1;
+   }
+   return fread(b, 1, n, f) == n ? 0 : -1;
+}
+
+static int c128_modo_del_disco(FILE *f, int tipo, char *perche, size_t np)
+{
+   unsigned char b[256];
+   unsigned char d[4];
+   int t = (tipo == 81) ? 40 : 18;
+   int s = (tipo == 81) ? 3 : 1;
+   int giri, e;
+
+   if (c128_leggi(f, c128_settore(tipo, 1, 0), b, 3) == 0 && b[0] == 'C' && b[1] == 'B' && b[2] == 'M') {
+      snprintf(perche, np, "settore di avvio del C128");
+      return 128;
+   }
+   for (giri = 0; giri < 40 && t != 0; giri++) {
+      if (c128_leggi(f, c128_settore(tipo, t, s), b, 256) < 0) {
+         break;
+      }
+      for (e = 0; e < 8; e++) {
+         unsigned char *voce = b + e * 32;
+         if ((voce[2] & 0x07) == 2 && (voce[2] & 0x80)) {
+            unsigned int a;
+            if (c128_leggi(f, c128_settore(tipo, voce[3], voce[4]), d, 4) < 0) {
+               return 0;
+            }
+            a = d[2] | (d[3] << 8);
+            snprintf(perche, np, "primo programma del disco a $%04X", a);
+            return c128_modo_da_indirizzo(a);
+         }
+      }
+      t = b[0];
+      s = b[1];
+   }
+   snprintf(perche, np, "nessun programma nella directory");
+   return 0;
+}
+
+static int c128_modo_del_file(const char *nome, char *perche, size_t np)
+{
+   const char *punto = strrchr(nome, '.');
+   unsigned char b[28];
+   FILE *f;
+   int esito = 0;
+
+   snprintf(perche, np, "tipo di file sconosciuto");
+   if (punto == NULL) {
+      return 0;
+   }
+   punto++;
+   if (!strcasecmp(punto, "t64") || !strcasecmp(punto, "tap")) {
+      snprintf(perche, np, "nastro");
+      return 64;
+   }
+   f = fopen(nome, "rb");
+   if (f == NULL) {
+      snprintf(perche, np, "file non leggibile");
+      return 0;
+   }
+   if (!strcasecmp(punto, "prg")) {
+      if (c128_leggi(f, 0, b, 2) == 0) {
+         unsigned int a = b[0] | (b[1] << 8);
+         snprintf(perche, np, "caricamento a $%04X", a);
+         esito = c128_modo_da_indirizzo(a);
+      }
+   } else if ((punto[0] == 'p' || punto[0] == 'P') && isdigit((unsigned char)punto[1]) && isdigit((unsigned char)punto[2]) && punto[3] == '\0') {
+      if (c128_leggi(f, 0, b, 28) == 0 && !memcmp(b, "C64File", 7)) {
+         unsigned int a = b[26] | (b[27] << 8);
+         snprintf(perche, np, "caricamento a $%04X", a);
+         esito = c128_modo_da_indirizzo(a);
+      }
+   } else if (!strcasecmp(punto, "d64")) {
+      esito = c128_modo_del_disco(f, 64, perche, np);
+   } else if (!strcasecmp(punto, "d71")) {
+      esito = c128_modo_del_disco(f, 71, perche, np);
+   } else if (!strcasecmp(punto, "d81")) {
+      esito = c128_modo_del_disco(f, 81, perche, np);
+   }
+   fclose(f);
+   return esito;
+}
+
+static void c128_autostart_scegli_il_modo(const char *filename)
+{
+   char perche[64];
+   int adesso, voluto;
+
+   if (machine_class != VICE_MACHINE_C128 || filename == NULL) {
+      return;
+   }
+   adesso = (mmu_is_c64config != NULL && mmu_is_c64config()) ? 64 : 128;
+   voluto = c128_modo_del_file(filename, perche, sizeof perche);
+   if (voluto == 0) {
+      voluto = adesso;
+      strncat(perche, ": resta il modo di adesso", sizeof perche - strlen(perche) - 1);
+   }
+   if (!go64_da_rimettere) {
+      go64_prima = 0;
+      resources_get_int("Go64Mode", &go64_prima);
+   }
+   resources_set_int("Go64Mode", voluto == 64 ? 1 : 0);
+   go64_da_rimettere = 1;
+   log_message(LOG_DEFAULT, "autostart C128: %s -> modo C%d (%s)", filename, voluto, perche);
+}
+
+
+void bmc_autostart_finito(void)
+{
+   if (go64_da_rimettere) {
+      resources_set_int("Go64Mode", go64_prima);
+      go64_da_rimettere = 0;
+      log_message(LOG_DEFAULT, "autostart C128: Go64Mode di nuovo a %d (il reset torna %s)", go64_prima,
+                  go64_prima ? "al C64" : "al C128");
+   }
+}
+
+
+
+
+
+
+
+
+
+
+static int scpu_disco_tipo(const char *nome)
+{
+   const char *punto = strrchr(nome, '.');
+
+   if (punto == NULL) {
+      return 0;
+   }
+   if (!strcasecmp(punto, ".d64")) {
+      return 64;
+   }
+   if (!strcasecmp(punto, ".d71")) {
+      return 71;
+   }
+   if (!strcasecmp(punto, ".d81")) {
+      return 81;
+   }
+   return 0;
+}
+
+
+
+static long scpu_disco_estrai(const char *immagine, int tipo, unsigned int numero, const char *uscita, char *nome, size_t nn)
+{
+   unsigned char b[256];
+   unsigned char voce[32];
+   FILE *f, *o;
+   int t = (tipo == 81) ? 40 : 18;
+   int s = (tipo == 81) ? 3 : 1;
+   int giri, e, i, trovata = 0;
+   unsigned int contate = 0;
+   long scritti = 0;
+
+   f = fopen(immagine, "rb");
+   if (f == NULL) {
+      return -1;
+   }
+   for (giri = 0; giri < 40 && t != 0 && !trovata; giri++) {
+      if (c128_leggi(f, c128_settore(tipo, t, s), b, 256) < 0) {
+         break;
+      }
+      for (e = 0; e < 8 && !trovata; e++) {
+         unsigned char *v = b + e * 32;
+
+         if (v[2] == 0) {
+            continue;
+         }
+         contate++;
+         if (numero == 0 ? ((v[2] & 0x07) == 2 && (v[2] & 0x80)) : (contate == numero)) {
+            memcpy(voce, v, 32);
+            trovata = 1;
+         }
+      }
+      t = b[0];
+      s = b[1];
+   }
+   if (!trovata || (voce[2] & 0x07) != 2) {
+      fclose(f);
+      return -1;
+   }
+   for (i = 0; i < 16 && voce[5 + i] != 0xa0 && (size_t)(i + 1) < nn; i++) {
+      nome[i] = (char)(voce[5 + i] & 0x7f);
+   }
+   nome[i] = '\0';
+   o = fopen(uscita, "wb");
+   if (o == NULL) {
+      fclose(f);
+      return -1;
+   }
+   t = voce[3];
+   s = voce[4];
+   for (giri = 0; giri < 4000 && t != 0; giri++) {
+      size_t n;
+
+      if (c128_leggi(f, c128_settore(tipo, t, s), b, 256) < 0) {
+         scritti = -1;
+         break;
+      }
+      n = (b[0] == 0) ? (b[1] >= 2 ? (size_t)b[1] - 1 : 0) : 254;
+      if (n > 0 && fwrite(b + 2, 1, n, o) != n) {
+         scritti = -1;
+         break;
+      }
+      scritti += (long)n;
+      t = b[0];
+      s = b[1];
+   }
+   if (t != 0) {
+      scritti = -1;
+   }
+   fclose(o);
+   fclose(f);
+   return scritti >= 2 ? scritti : -1;
+}
+
+
+extern int scpucart_active __attribute__((weak));
+static int scpucart_accesa(void)
+{
+   return &scpucart_active != NULL && scpucart_active;
+}
+
+
+static int scpu_disco_in_ram(const char *filename, unsigned int numero, unsigned int modo, int *esito)
+{
+   static char uscita[64];
+   char nome[20];
+   int tipo, unita = DRIVE_TYPE_NONE;
+   long n;
+
+   if ((machine_class != VICE_MACHINE_SCPU64 && !scpucart_accesa()) || traps_kernal_diverso() == 0) {
+      return 0;
+   }
+   tipo = scpu_disco_tipo(filename);
+   resources_get_int_sprintf("Drive%iType", &unita, 8);
+   if (tipo == 0 || unita == DRIVE_TYPE_NONE) {
+      return 0;
+   }
+   snprintf(uscita, sizeof uscita, "/autostart-%s.prg", machine_name);
+   n = scpu_disco_estrai(filename, tipo, numero, uscita, nome, sizeof nome);
+   if (n < 0) {
+      log_message(LOG_DEFAULT, "autostart SCPU64: nel dischetto '%s' il programma %u non c'e' o non e' un PRG: strada normale",
+                  filename, numero);
+      return 0;
+   }
+   if (file_system_attach_disk(8, 0, filename) < 0) {
+      log_message(LOG_DEFAULT, "autostart SCPU64: il dischetto '%s' non si attacca all'unita 8: strada normale", filename);
+      return 0;
+   }
+   log_message(LOG_DEFAULT, "autostart SCPU64: KERNAL senza le trappole, \"%s\" (%ld byte) dal dischetto dritto in RAM; "
+               "il dischetto resta sull'unita 8", nome, n);
+   *esito = autostart_prg(uscita, modo);
+   return 1;
+}
+
 int emux_autostart_file(char* filename) {
    static char g64[256];
    int esito;
@@ -1186,6 +1563,10 @@ int emux_autostart_file(char* filename) {
       return -1;
    }
    autostart_scegli_la_strada();
+   c128_autostart_scegli_il_modo(filename);
+   if (scpu_disco_in_ram(filename, 0, AUTOSTART_MODE_RUN, &esito)) {
+      return esito;
+   }
    esito = autostart_autodetect(filename, NULL, 0, AUTOSTART_MODE_RUN);
    if (esito < 0) {
       esito = autostart_riprova_iniettando(filename, AUTOSTART_MODE_RUN);
@@ -1255,6 +1636,14 @@ int emux_autostart_file_n(char* filename, unsigned int program_number) {
       return -1;
    }
    autostart_scegli_la_strada();
+   c128_autostart_scegli_il_modo(filename);
+   {
+      int esito;
+
+      if (scpu_disco_in_ram(filename, program_number, AUTOSTART_MODE_RUN, &esito)) {
+         return esito;
+      }
+   }
    return autostart_autodetect(filename, NULL, program_number,
                                AUTOSTART_MODE_RUN);
 }
@@ -1268,6 +1657,7 @@ int emux_load_prg_file(char* filename) {
       return -1;
    }
    autostart_scegli_la_strada();
+   c128_autostart_scegli_il_modo(filename);
    esito = autostart_autodetect(filename, NULL, 0, AUTOSTART_MODE_LOAD);
    if (esito < 0) {
       esito = autostart_riprova_iniettando(filename, AUTOSTART_MODE_LOAD);
@@ -1502,6 +1892,13 @@ void emux_drive_change_model(int unit) {
 int emux_get_shiftlock(void) {
   return keyboard_get_shiftlock();
 }
+
+
+
+
+
+
+
 
 
 
@@ -3290,6 +3687,11 @@ void emux_add_tape_options(struct menu_item* parent) {
 #define BMC_INDICE_KEYRAH (KBD_INDEX_USERPOS + 101)
 #define BMC_FILE_KEYRAH "rpi_keyrah_v3_pos.vkm"
 
+
+
+#define BMC_INDICE_TYNEMOUTH (KBD_INDEX_USERPOS + 102)
+#define BMC_FILE_TYNEMOUTH "rpi_tynemouth_pos.vkm"
+
 static int layout_conta_per_indice(int idx) {
   return idx == KBD_INDEX_SYM || idx == KBD_INDEX_POS;
 }
@@ -3339,6 +3741,7 @@ static int mappatura_per_il_menu(int idx) {
   case KBD_INDEX_USERPOS: return KEYBOARD_MAPPING_MAXI;
   case BMC_INDICE_CUSTOM:  return KEYBOARD_MAPPING_CUSTOM;
   case BMC_INDICE_KEYRAH:  return KEYBOARD_MAPPING_KEYRAH;
+  case BMC_INDICE_TYNEMOUTH: return KEYBOARD_MAPPING_TYNEMOUTH;
   default:                return KEYBOARD_MAPPING_SYM;
   }
 }
@@ -3433,7 +3836,8 @@ static int user_pos_keymap_is(const char *expected) {
 }
 
 static int indice_vice(int scelta) {
-   return (scelta == BMC_INDICE_CUSTOM || scelta == BMC_INDICE_KEYRAH) ? KBD_INDEX_USERPOS : scelta;
+   return (scelta == BMC_INDICE_CUSTOM || scelta == BMC_INDICE_KEYRAH ||
+           scelta == BMC_INDICE_TYNEMOUTH) ? KBD_INDEX_USERPOS : scelta;
 }
 
 static int emux_active_keyboard_matrix(BmxKeyboardMatrix *matrix) {
@@ -3875,6 +4279,12 @@ void emux_add_keyboard_options(struct menu_item* parent) {
     strcpy(keyboard_mapping_item->choices[n_map], "Keyrah V3");
     keyboard_mapping_item->choice_ints[n_map++] = BMC_INDICE_KEYRAH;
   }
+
+
+  if (keymap_esiste(BMC_FILE_TYNEMOUTH)) {
+    strcpy(keyboard_mapping_item->choices[n_map], "Tynemouth");
+    keyboard_mapping_item->choice_ints[n_map++] = BMC_INDICE_TYNEMOUTH;
+  }
   keyboard_mapping_item->num_choices = n_map;
 
   int tmp_value;
@@ -3885,6 +4295,8 @@ void emux_add_keyboard_options(struct menu_item* parent) {
     scelta_salvata = BMC_INDICE_CUSTOM;
   } else if (tmp_value == KBD_INDEX_USERPOS && user_pos_keymap_is(BMC_FILE_KEYRAH)) {
     scelta_salvata = BMC_INDICE_KEYRAH;
+  } else if (tmp_value == KBD_INDEX_USERPOS && user_pos_keymap_is(BMC_FILE_TYNEMOUTH)) {
+    scelta_salvata = BMC_INDICE_TYNEMOUTH;
   }
   keyboard_mapping_item->value = 0;
   for (i = 0; i < n_map; i++) {
@@ -4179,239 +4591,21 @@ static void residfp_regolazioni(struct menu_item *parent) {
 
 
 
-static void sid_card_motore(struct menu_item *parent) {
-  struct menu_item *child;
-  int v = SID_ENGINE_RESID;
 
-  resources_get_int("SidEngine", &v);
-#ifdef HAVE_RESIDFP
-  if (v != SID_ENGINE_RESIDFP) {
-    v = SID_ENGINE_RESID;
-  }
-#else
-  v = SID_ENGINE_RESID;
-#endif
-  set_int_if_changed("SidEngine", v);
-  child = sid_engine_item =
-      ui_menu_add_multiple_choice(MENU_SID_ENGINE, parent, "SID Card Engine");
-  child->num_choices = 1;
-  strcpy(child->choices[0], "ReSid");
-  child->choice_ints[0] = SID_ENGINE_RESID;
-  child->value = 0;
-#ifdef HAVE_RESIDFP
-  child->num_choices = 2;
-  strcpy(child->choices[1], "ReSIDfp");
-  child->choice_ints[1] = SID_ENGINE_RESIDFP;
-  child->value = v == SID_ENGINE_RESIDFP ? 1 : 0;
-  residfp_regolazioni(parent);
-#endif
+
+
+
+
+
+static void sid_card_canali(struct menu_item *parent) {
+  uscita_mono = 1;
+  sid_mono_item = ui_menu_add_toggle_labels(MENU_SOUND_MONO, parent,
+     "Channels", uscita_mono, "Stereo", "Mono");
 }
 
 
 
-
-
-
-
-
-static void plus4_la_cartuccia_sid(struct menu_item* parent) {
-  struct menu_item* child;
-  int v;
-
-  v = 0;
-  resources_get_int("SidCart", &v);
-  bmc_sidcard_item =
-      ui_menu_add_toggle(MENU_SIDCART_ENABLE, parent, "SID Card", v);
-
-  v = SID_MODEL_6581;
-  resources_get_int("SidModel", &v);
-  child = sid_model_item[0] =
-      ui_menu_add_multiple_choice(MENU_SID_MODEL, parent, "SID Card Model");
-  sid_scelte_modello(child);
-  child->value = viceSidModelToBmcChoice(v);
-
-  v = 0xfd40;
-  resources_get_int("SidAddress", &v);
-  child = bmc_sidcard_address_item =
-      ui_menu_add_multiple_choice(MENU_SIDCART_ADDRESS, parent,
-                                  "SID Card Address");
-  child->num_choices = 2;
-  strcpy(child->choices[0], "$FD40");
-  strcpy(child->choices[1], "$FE80");
-  child->choice_ints[0] = 0xfd40;
-  child->choice_ints[1] = 0xfe80;
-  child->value = v == 0xfe80 ? 1 : 0;
-
-  v = 1;
-  resources_get_int("SidFilters", &v);
-  sid_filter_item = ui_menu_add_toggle(MENU_SID_FILTER, parent,
-                                       "SID Card Filter", v);
-
-
-
-
-  sid_card_motore(parent);
-}
-
-
-
-
-
-
-static void pet_la_cartuccia_sid(struct menu_item* parent) {
-  struct menu_item* child;
-  int v;
-
-  v = 0;
-  resources_get_int("SidCart", &v);
-  bmc_sidcard_item =
-      ui_menu_add_toggle(MENU_SIDCART_ENABLE, parent, "SID Card", v);
-
-  v = SID_MODEL_6581;
-  resources_get_int("SidModel", &v);
-  child = sid_model_item[0] =
-      ui_menu_add_multiple_choice(MENU_SID_MODEL, parent, "SID Card Model");
-  sid_scelte_modello(child);
-  child->value = viceSidModelToBmcChoice(v);
-
-  v = 0x8f00;
-  resources_get_int("SidAddress", &v);
-  child = bmc_sidcard_address_item =
-      ui_menu_add_multiple_choice(MENU_SIDCART_ADDRESS, parent,
-                                  "SID Card Address");
-  child->num_choices = 2;
-  strcpy(child->choices[0], "$8F00");
-  strcpy(child->choices[1], "$E900");
-  child->choice_ints[0] = 0x8f00;
-  child->choice_ints[1] = 0xe900;
-  child->value = v == 0xe900 ? 1 : 0;
-
-  v = 1;
-  resources_get_int("SidFilters", &v);
-  sid_filter_item = ui_menu_add_toggle(MENU_SID_FILTER, parent,
-                                       "SID Card Filter", v);
-
-
-
-
-  sid_card_motore(parent);
-}
-
-// NOTES: 0xd400 is normally not an option in VICE for the 2nd SID but
-// we added mirroring support for BMC64. Also, each sid can be configured
-// to have different models unlike upstream VICE.
-void emux_add_sound_options(struct menu_item* parent) {
-
-  static int addresses[] = {
-      0xd400, 0xd420, 0xd440, 0xd460, 0xd480, 0xd4a0, 0xd4c0, 0xd4d0,
-      0xd500, 0xd520, 0xd540, 0xd560, 0xd580, 0xd5a0, 0xd5c0, 0xd5d0,
-      0xd600, 0xd620, 0xd640, 0xd660, 0xd680, 0xd6a0, 0xd6c0, 0xd6d0,
-      0xd700, 0xd720, 0xd740, 0xd760, 0xd780, 0xd7a0, 0xd7c0, 0xd7d0,
-      0xde00, 0xde20, 0xde40, 0xde60, 0xde80, 0xdea0, 0xdec0, 0xded0,
-      0xdf00, 0xdf20, 0xdf40, 0xdf60, 0xdf80, 0xdfa0, 0xdfc0, 0xdfd0,
-  };
-
-  check_sid_options();
-
-  // The pet has terrible lag when using ReSid, use FAST since it only
-  // ever makes simple beeps anyway.
-  if (machine_class == VICE_MACHINE_PET) {
-
-
-
-
-
-
-
-
-
-
-     pet_la_cartuccia_sid(parent);
-     return;
-  }
-
-
-
-
-
-
-
-  if (machine_class == VICE_MACHINE_VIC20) {
-     set_int_if_changed("SidCart", 0);
-     return;
-  }
-
-  if (machine_class == VICE_MACHINE_PLUS4) {
-     plus4_la_cartuccia_sid(parent);
-     return;
-  }
-
-  int supports_dual_sid = (machine_class == VICE_MACHINE_C64 || machine_class == VICE_MACHINE_C64SC ||
-                           machine_class == VICE_MACHINE_SCPU64 || machine_class == VICE_MACHINE_C128) &&
-                           circle_get_model() >= 2;
-
-
-
-
-
-  if (supports_dual_sid) {
-     sid_mono_item = ui_menu_add_toggle_labels(MENU_SOUND_MONO, parent,
-        "Channels", uscita_mono, "Stereo", "Mono");
-  }
-
-  // Resid by default
-  struct menu_item* child = sid_engine_item =
-      ui_menu_add_multiple_choice(MENU_SID_ENGINE, parent, "SID Engine");
-  child->num_choices = 2;
-  child->value = MENU_SID_ENGINE_RESID;
-  strcpy(child->choices[MENU_SID_ENGINE_FAST], "Fast");
-  strcpy(child->choices[MENU_SID_ENGINE_RESID], "ReSid");
-  child->choice_ints[MENU_SID_ENGINE_FAST] = SID_ENGINE_FASTSID;
-  child->choice_ints[MENU_SID_ENGINE_RESID] = SID_ENGINE_RESID;
-#ifdef HAVE_RESIDFP
-
-
-
-  if (machine_class != VICE_MACHINE_C64DTV) {
-    child->num_choices = 3;
-    strcpy(child->choices[MENU_SID_ENGINE_RESIDFP], "ReSIDfp");
-    child->choice_ints[MENU_SID_ENGINE_RESIDFP] = SID_ENGINE_RESIDFP;
-  }
-#endif
-
-  // 6581 by default
-  child = sid_model_item[0] =
-    ui_menu_add_multiple_choice(MENU_SID_MODEL, parent, "SID Model");
-  sid_scelte_modello(child);
-  child->value = MENU_SID_MODEL_6581;
-
-  // Filter on by default
-  sid_filter_item =
-      ui_menu_add_toggle(MENU_SID_FILTER, parent, "SID Filter", 0);
-
-  if (circle_get_model() >= 3) {
-     child = sid_resampling_item =
-         ui_menu_add_multiple_choice(MENU_SID_SAMPLING,
-             parent, "SID Resampling");
-     child->num_choices = 4;
-     strcpy(child->choices[MENU_SID_SAMPLING_FAST], "Fast");
-     strcpy(child->choices[MENU_SID_SAMPLING_INTERPOLATION], "Interpolation");
-     strcpy(child->choices[MENU_SID_SAMPLING_RESAMPLING], "Resampling");
-     strcpy(child->choices[MENU_SID_SAMPLING_FAST_RESAMPLING], "Fast Resampling");
-     child->choice_ints[MENU_SID_SAMPLING_FAST] =
-         SID_RESID_SAMPLING_FAST;
-     child->choice_ints[MENU_SID_SAMPLING_INTERPOLATION] =
-         SID_RESID_SAMPLING_INTERPOLATION;
-     child->choice_ints[MENU_SID_SAMPLING_RESAMPLING] =
-         SID_RESID_SAMPLING_RESAMPLING;
-     child->choice_ints[MENU_SID_SAMPLING_FAST_RESAMPLING] =
-         SID_RESID_SAMPLING_FAST_RESAMPLING;
-
-     if (circle_get_model() < 4) {
-        child->choice_disabled[MENU_SID_SAMPLING_RESAMPLING] = 1;
-     }
-  }
-
+static void resid_filtri_cartella(struct menu_item *parent) {
 
 
 
@@ -4459,6 +4653,342 @@ void emux_add_sound_options(struct menu_item* parent) {
         RESID_8580_FILTER_BIAS_MAX, 100, v);
      resid_filtri_item[5]->ministep = 10;
   }
+}
+
+
+
+
+
+static void sid_card_campionamento(struct menu_item *parent) {
+  struct menu_item *child;
+  int v = SID_RESID_SAMPLING_FAST;
+
+  if (circle_get_model() < 3) {
+    return;
+  }
+  resources_get_int("SidResidSampling", &v);
+  child = sid_resampling_item =
+      ui_menu_add_multiple_choice(MENU_SID_SAMPLING, parent, "SID Card Resampling");
+  child->num_choices = 4;
+  strcpy(child->choices[MENU_SID_SAMPLING_FAST], "Fast");
+  strcpy(child->choices[MENU_SID_SAMPLING_INTERPOLATION], "Interpolation");
+  strcpy(child->choices[MENU_SID_SAMPLING_RESAMPLING], "Resampling");
+  strcpy(child->choices[MENU_SID_SAMPLING_FAST_RESAMPLING], "Fast Resampling");
+  child->choice_ints[MENU_SID_SAMPLING_FAST] = SID_RESID_SAMPLING_FAST;
+  child->choice_ints[MENU_SID_SAMPLING_INTERPOLATION] = SID_RESID_SAMPLING_INTERPOLATION;
+  child->choice_ints[MENU_SID_SAMPLING_RESAMPLING] = SID_RESID_SAMPLING_RESAMPLING;
+  child->choice_ints[MENU_SID_SAMPLING_FAST_RESAMPLING] = SID_RESID_SAMPLING_FAST_RESAMPLING;
+  if (circle_get_model() < 4) {
+    child->choice_disabled[MENU_SID_SAMPLING_RESAMPLING] = 1;
+  }
+  child->value = viceSidResamplingToBmcChoice(v);
+  resid_filtri_cartella(parent);
+}
+
+static void sid_card_motore(struct menu_item *parent) {
+  struct menu_item *child;
+  int v = SID_ENGINE_RESID;
+
+  resources_get_int("SidEngine", &v);
+#ifdef HAVE_RESIDFP
+  if (v != SID_ENGINE_RESIDFP) {
+    v = SID_ENGINE_RESID;
+  }
+#else
+  v = SID_ENGINE_RESID;
+#endif
+  set_int_if_changed("SidEngine", v);
+  child = sid_engine_item =
+      ui_menu_add_multiple_choice(MENU_SID_ENGINE, parent, "SID Card Engine");
+  child->num_choices = 1;
+  strcpy(child->choices[0], "ReSid");
+  child->choice_ints[0] = SID_ENGINE_RESID;
+  child->value = 0;
+#ifdef HAVE_RESIDFP
+  child->num_choices = 2;
+  strcpy(child->choices[1], "ReSIDfp");
+  child->choice_ints[1] = SID_ENGINE_RESIDFP;
+  child->value = v == SID_ENGINE_RESIDFP ? 1 : 0;
+  residfp_regolazioni(parent);
+#endif
+}
+
+
+
+
+
+
+
+
+static void plus4_la_cartuccia_sid(struct menu_item* parent) {
+  struct menu_item* child;
+  int v;
+
+  v = 0;
+  resources_get_int("SidCart", &v);
+  sid_card_canali(parent);
+  bmc_sidcard_item =
+      ui_menu_add_toggle(MENU_SIDCART_ENABLE, parent, "SID Card", v);
+
+  v = SID_MODEL_6581;
+  resources_get_int("SidModel", &v);
+  child = sid_model_item[0] =
+      ui_menu_add_multiple_choice(MENU_SID_MODEL, parent, "SID Card Model");
+  sid_scelte_modello(child);
+  child->value = viceSidModelToBmcChoice(v);
+
+  v = 0xfd40;
+  resources_get_int("SidAddress", &v);
+  child = bmc_sidcard_address_item =
+      ui_menu_add_multiple_choice(MENU_SIDCART_ADDRESS, parent,
+                                  "SID Card Address");
+  child->num_choices = 2;
+  strcpy(child->choices[0], "$FD40");
+  strcpy(child->choices[1], "$FE80");
+  child->choice_ints[0] = 0xfd40;
+  child->choice_ints[1] = 0xfe80;
+  child->value = v == 0xfe80 ? 1 : 0;
+
+  v = 1;
+  resources_get_int("SidFilters", &v);
+  sid_filter_item = ui_menu_add_toggle(MENU_SID_FILTER, parent,
+                                       "SID Card Filter", v);
+
+
+
+
+  sid_card_motore(parent);
+  sid_card_campionamento(parent);
+}
+
+
+
+
+
+
+static void pet_la_cartuccia_sid(struct menu_item* parent) {
+  struct menu_item* child;
+  int v;
+
+  v = 0;
+  resources_get_int("SidCart", &v);
+  sid_card_canali(parent);
+  bmc_sidcard_item =
+      ui_menu_add_toggle(MENU_SIDCART_ENABLE, parent, "SID Card", v);
+
+  v = SID_MODEL_6581;
+  resources_get_int("SidModel", &v);
+  child = sid_model_item[0] =
+      ui_menu_add_multiple_choice(MENU_SID_MODEL, parent, "SID Card Model");
+  sid_scelte_modello(child);
+  child->value = viceSidModelToBmcChoice(v);
+
+  v = 0x8f00;
+  resources_get_int("SidAddress", &v);
+  child = bmc_sidcard_address_item =
+      ui_menu_add_multiple_choice(MENU_SIDCART_ADDRESS, parent,
+                                  "SID Card Address");
+  child->num_choices = 2;
+  strcpy(child->choices[0], "$8F00");
+  strcpy(child->choices[1], "$E900");
+  child->choice_ints[0] = 0x8f00;
+  child->choice_ints[1] = 0xe900;
+  child->value = v == 0xe900 ? 1 : 0;
+
+  v = 1;
+  resources_get_int("SidFilters", &v);
+  sid_filter_item = ui_menu_add_toggle(MENU_SID_FILTER, parent,
+                                       "SID Card Filter", v);
+
+
+
+
+  sid_card_motore(parent);
+  sid_card_campionamento(parent);
+}
+
+
+
+
+
+
+
+
+static void vic20_la_cartuccia_sid(struct menu_item* parent) {
+  struct menu_item* child;
+  int v;
+
+  v = 0;
+  resources_get_int("SidCart", &v);
+  sid_card_canali(parent);
+  bmc_sidcard_item =
+      ui_menu_add_toggle(MENU_SIDCART_ENABLE, parent, "SID Card", v);
+
+  v = SID_MODEL_6581;
+  resources_get_int("SidModel", &v);
+  child = sid_model_item[0] =
+      ui_menu_add_multiple_choice(MENU_SID_MODEL, parent, "SID Card Model");
+  sid_scelte_modello(child);
+  child->value = viceSidModelToBmcChoice(v);
+
+  v = 0x9800;
+  resources_get_int("SidAddress", &v);
+  child = bmc_sidcard_address_item =
+      ui_menu_add_multiple_choice(MENU_SIDCART_ADDRESS, parent,
+                                  "SID Card Address");
+  child->num_choices = 2;
+  strcpy(child->choices[0], "$9800");
+  strcpy(child->choices[1], "$9C00");
+  child->choice_ints[0] = 0x9800;
+  child->choice_ints[1] = 0x9c00;
+  child->value = v == 0x9c00 ? 1 : 0;
+
+
+
+
+
+  v = 1;
+  resources_get_int("SidClock", &v);
+  child = ui_menu_add_multiple_choice(MENU_SIDCART_CLOCK, parent, "SID Card Clock");
+  child->num_choices = 2;
+  strcpy(child->choices[0], "C64");
+  strcpy(child->choices[1], "VIC20");
+  child->choice_ints[0] = 0;
+  child->choice_ints[1] = 1;
+  child->value = v == 0 ? 0 : 1;
+
+  v = 1;
+  resources_get_int("SidFilters", &v);
+  sid_filter_item = ui_menu_add_toggle(MENU_SID_FILTER, parent,
+                                       "SID Card Filter", v);
+
+  sid_card_motore(parent);
+  sid_card_campionamento(parent);
+}
+
+// NOTES: 0xd400 is normally not an option in VICE for the 2nd SID but
+// we added mirroring support for BMC64. Also, each sid can be configured
+// to have different models unlike upstream VICE.
+void emux_add_sound_options(struct menu_item* parent) {
+
+  static int addresses[] = {
+      0xd400, 0xd420, 0xd440, 0xd460, 0xd480, 0xd4a0, 0xd4c0, 0xd4d0,
+      0xd500, 0xd520, 0xd540, 0xd560, 0xd580, 0xd5a0, 0xd5c0, 0xd5d0,
+      0xd600, 0xd620, 0xd640, 0xd660, 0xd680, 0xd6a0, 0xd6c0, 0xd6d0,
+      0xd700, 0xd720, 0xd740, 0xd760, 0xd780, 0xd7a0, 0xd7c0, 0xd7d0,
+      0xde00, 0xde20, 0xde40, 0xde60, 0xde80, 0xdea0, 0xdec0, 0xded0,
+      0xdf00, 0xdf20, 0xdf40, 0xdf60, 0xdf80, 0xdfa0, 0xdfc0, 0xdfd0,
+  };
+
+  check_sid_options();
+
+  // The pet has terrible lag when using ReSid, use FAST since it only
+  // ever makes simple beeps anyway.
+  if (machine_class == VICE_MACHINE_PET) {
+
+
+
+
+
+
+
+
+
+
+     pet_la_cartuccia_sid(parent);
+     return;
+  }
+
+
+
+
+
+
+  if (machine_class == VICE_MACHINE_VIC20) {
+     vic20_la_cartuccia_sid(parent);
+     return;
+  }
+
+  if (machine_class == VICE_MACHINE_PLUS4) {
+     plus4_la_cartuccia_sid(parent);
+     return;
+  }
+
+  int supports_dual_sid = (machine_class == VICE_MACHINE_C64 || machine_class == VICE_MACHINE_C64SC ||
+                           machine_class == VICE_MACHINE_SCPU64 || machine_class == VICE_MACHINE_C128) &&
+                           circle_get_model() >= 2;
+
+
+
+
+
+  if (supports_dual_sid) {
+     sid_mono_item = ui_menu_add_toggle_labels(MENU_SOUND_MONO, parent,
+        "Channels", uscita_mono, "Stereo", "Mono");
+  }
+
+  // Resid by default
+  struct menu_item* child = sid_engine_item =
+      ui_menu_add_multiple_choice(MENU_SID_ENGINE, parent, "SID Engine");
+
+
+
+  child->num_choices = 1;
+  child->value = 0;
+  strcpy(child->choices[0], "ReSid");
+  child->choice_ints[0] = SID_ENGINE_RESID;
+#ifdef HAVE_RESIDFP
+
+
+
+  if (machine_class != VICE_MACHINE_C64DTV) {
+    child->num_choices = 3;
+    strcpy(child->choices[MENU_SID_ENGINE_RESIDFP], "ReSIDfp");
+    child->choice_ints[MENU_SID_ENGINE_RESIDFP] = SID_ENGINE_RESIDFP;
+  }
+#endif
+
+
+  if (child->num_choices == 3) {
+    strcpy(child->choices[1], child->choices[2]);
+    child->choice_ints[1] = child->choice_ints[2];
+    child->num_choices = 2;
+  }
+
+  // 6581 by default
+  child = sid_model_item[0] =
+    ui_menu_add_multiple_choice(MENU_SID_MODEL, parent, "SID Model");
+  sid_scelte_modello(child);
+  child->value = MENU_SID_MODEL_6581;
+
+  // Filter on by default
+  sid_filter_item =
+      ui_menu_add_toggle(MENU_SID_FILTER, parent, "SID Filter", 0);
+
+  if (circle_get_model() >= 3) {
+     child = sid_resampling_item =
+         ui_menu_add_multiple_choice(MENU_SID_SAMPLING,
+             parent, "SID Resampling");
+     child->num_choices = 4;
+     strcpy(child->choices[MENU_SID_SAMPLING_FAST], "Fast");
+     strcpy(child->choices[MENU_SID_SAMPLING_INTERPOLATION], "Interpolation");
+     strcpy(child->choices[MENU_SID_SAMPLING_RESAMPLING], "Resampling");
+     strcpy(child->choices[MENU_SID_SAMPLING_FAST_RESAMPLING], "Fast Resampling");
+     child->choice_ints[MENU_SID_SAMPLING_FAST] =
+         SID_RESID_SAMPLING_FAST;
+     child->choice_ints[MENU_SID_SAMPLING_INTERPOLATION] =
+         SID_RESID_SAMPLING_INTERPOLATION;
+     child->choice_ints[MENU_SID_SAMPLING_RESAMPLING] =
+         SID_RESID_SAMPLING_RESAMPLING;
+     child->choice_ints[MENU_SID_SAMPLING_FAST_RESAMPLING] =
+         SID_RESID_SAMPLING_FAST_RESAMPLING;
+
+     if (circle_get_model() < 4) {
+        child->choice_disabled[MENU_SID_SAMPLING_RESAMPLING] = 1;
+     }
+  }
+
+  resid_filtri_cartella(parent);
 
 #ifdef HAVE_RESIDFP
 
@@ -4507,6 +5037,16 @@ void emux_add_sound_options(struct menu_item* parent) {
 
   resources_get_int("SidEngine", &tmp_value);
   sid_engine_item->value = viceSidEngineToBmcChoice(tmp_value);
+
+  {
+    int k98;
+    sid_engine_item->value = 0;
+    for (k98 = 0; k98 < sid_engine_item->num_choices; k98++) {
+      if (sid_engine_item->choice_ints[k98] == tmp_value) {
+        sid_engine_item->value = k98;
+      }
+    }
+  }
 
   resources_get_int("SidModel", &tmp_value);
   sid_model_item[0]->value = viceSidModelToBmcChoice(tmp_value);
@@ -4626,6 +5166,37 @@ static int metti_rom(const char *risorsa, struct menu_item *item,
   return -1;
 }
 
+
+
+
+
+extern void menu_c128_funzioni_aggiorna(void) __attribute__((weak));
+static int metti_rom_funzioni(struct menu_item *item, fullpath_func f_fullpath) {
+  int tipo_prima = 0;
+  const char *n = NULL;
+  char nome_prima[512];
+
+  resources_get_int("InternalFunctionROM", &tipo_prima);
+  nome_prima[0] = '\0';
+  if (resources_get_string("InternalFunctionName", &n) >= 0 && n != NULL) {
+    strncpy(nome_prima, n, sizeof(nome_prima) - 1);
+    nome_prima[sizeof(nome_prima) - 1] = '\0';
+  }
+  resources_set_string("InternalFunctionName", "");
+  resources_set_int("InternalFunctionROM", 1);
+  if (metti_rom("InternalFunctionName", item, f_fullpath) == 0) {
+    if (menu_c128_funzioni_aggiorna != NULL) {
+      menu_c128_funzioni_aggiorna();
+    }
+    emux_real_drive_molla();
+    emux_reset(0);
+    return 0;
+  }
+  resources_set_int("InternalFunctionROM", tipo_prima);
+  resources_set_string("InternalFunctionName", nome_prima);
+  return -1;
+}
+
 int emux_handle_rom_change(struct menu_item* item, fullpath_func f_fullpath) {
   int esito = 0;
 
@@ -4666,8 +5237,13 @@ int emux_handle_rom_change(struct menu_item* item, fullpath_func f_fullpath) {
      case MENU_DRIVE_ROM_FILE_1001:
        esito = metti_rom("DosName1001", item, f_fullpath);
        break;
+     case MENU_SCPU_ROM_FILE:
+
+       esito = metti_rom("SCPU64Name", item, f_fullpath);
+       break;
      case MENU_KERNAL_FILE:
-       esito = metti_rom("KernalName", item, f_fullpath);
+
+       esito = metti_rom(machine_class == VICE_MACHINE_SCPU64 ? "SCPU64Name" : "KernalName", item, f_fullpath);
        break;
      case MENU_BASIC_FILE:
        esito = metti_rom("BasicName", item, f_fullpath);
@@ -4692,6 +5268,10 @@ int emux_handle_rom_change(struct menu_item* item, fullpath_func f_fullpath) {
        break;
      case MENU_C128_LOAD_64_BASIC_FILE:
        esito = metti_rom("Basic64Name", item, f_fullpath);
+       break;
+     case MENU_C128_INTFUNC_FILE:
+
+       esito = metti_rom_funzioni(item, f_fullpath);
        break;
      default:
        assert(0);
@@ -5130,7 +5710,14 @@ void emux_dischetti_prima_di_uscire(void) {
   }
 }
 
+extern int menu_attesa_rimanda(struct menu_item *item);
 int emux_handle_menu_change(struct menu_item* item) {
+
+
+  if ((item->id == MENU_SID_SAMPLING || item->id == MENU_SID_ENGINE || item->id == MENU_SID_MODEL) &&
+      menu_attesa_rimanda(item)) {
+    return 1;
+  }
   switch (item->id) {
     case MENU_SID2_ADDRESS:
       resources_set_int("Sid2AddressStart", item->choice_ints[item->value]);
@@ -5177,6 +5764,8 @@ int emux_handle_menu_change(struct menu_item* item) {
       return 1;
     case MENU_SID_SAMPLING:
       resources_set_int("SidResidSampling", item->value);
+
+      overlay_avviso("SID: WAIT UP TO 15S");
       return 1;
 
 
@@ -5250,6 +5839,10 @@ int emux_handle_menu_change(struct menu_item* item) {
       return 1;
     case MENU_SIDCART_ADDRESS:
       resources_set_int("SidAddress", item->choice_ints[item->value]);
+      return 1;
+
+    case MENU_SIDCART_CLOCK:
+      resources_set_int("SidClock", item->choice_ints[item->value]);
       return 1;
     case MENU_SAVE_EASYFLASH:
       if (cartridge_flush_image(CARTRIDGE_EASYFLASH) < 0) {
@@ -5358,6 +5951,9 @@ int emux_handle_menu_change(struct menu_item* item) {
       } else if (idx_nuovo == BMC_INDICE_KEYRAH) {
 
          resources_set_string("KeymapUserPosFile", BMC_FILE_KEYRAH);
+      } else if (idx_nuovo == BMC_INDICE_TYNEMOUTH) {
+
+         resources_set_string("KeymapUserPosFile", BMC_FILE_TYNEMOUTH);
       } else if (idx_nuovo == KBD_INDEX_USERPOS) {
          resources_set_string("KeymapUserPosFile", "rpi_maxi_pos.vkm");
       }

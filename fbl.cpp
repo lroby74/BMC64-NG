@@ -3162,6 +3162,11 @@ void FrameBufferLayer::GetDimensions(int *display_w, int *display_h,
   *dst_h = dst_h_;
 }
 
+
+void FrameBufferLayer::SetPixelFilter(int mode) {
+  (void) mode;
+}
+
 void FrameBufferLayer::SetInterpolation(int enable) {
 #if RASPPI == 4
   const bool interpolation_enabled = enable != 0;

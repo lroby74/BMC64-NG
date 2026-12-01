@@ -75,6 +75,7 @@ REQUIRED_FILES=(
     "C64/rpi_petsciiboard_sym.vkm"
     "C64/rpi_pos.vkm"
     "C64/rpi_sym.vkm"
+    "C64/rpi_tynemouth_pos.vkm"
 
     # C128 files
     "C128/PUT_ROMS_HERE"
@@ -82,6 +83,7 @@ REQUIRED_FILES=(
     "C128/rpi_maxi_pos.vkm"
     "C128/rpi_pos.vkm"
     "C128/rpi_sym.vkm"
+    "C128/rpi_tynemouth_pos.vkm"
 
     # VIC20 files
     "VIC20/PUT_ROMS_HERE"
@@ -89,6 +91,7 @@ REQUIRED_FILES=(
     "VIC20/rpi_maxi_pos.vkm"
     "VIC20/rpi_pos.vkm"
     "VIC20/rpi_sym.vkm"
+    "VIC20/rpi_tynemouth_pos.vkm"
 
     # Plus/4 files
     "PLUS4/PUT_ROMS_HERE"
@@ -96,6 +99,7 @@ REQUIRED_FILES=(
     "PLUS4/rpi_maxi_pos.vkm"
     "PLUS4/rpi_pos.vkm"
     "PLUS4/rpi_sym.vkm"
+    "PLUS4/rpi_tynemouth_pos.vkm"
 
     # Plus/4 emulator files
     "PLUS4EMU/PUT_ROMS_HERE"

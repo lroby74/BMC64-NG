@@ -263,6 +263,8 @@ void circle_smb_giro(unsigned microsecondi);
 
 void circle_usb_nota_menu(void);
 const char *circle_smb_fase(void);
+int circle_smb_pronto(void);
+const char *circle_smb_perche(void);
 
 
 #define CIRCLE_WIFI_SCAN_NO_FIRMWARE (-1)
@@ -540,6 +542,9 @@ extern volatile unsigned long bmc_scheda_da;
 #define BTN_ASSIGN_SID_MACCHINA    1018
 
 
+#define BTN_ASSIGN_PREFERITI       1019
+
+
 
 extern int kbd_pad_tasto_rapido(int b);
 extern int kbd_pad_ammesso(int b);
@@ -767,6 +772,8 @@ extern void circle_diag_schermo(const char *quando);
 
 extern int circle_uscita_audio(void);
 
+extern int circle_ha_il_jack(void);
+
 
 
 extern void circle_sound_banco_blocca(int millisecondi);
@@ -787,6 +794,12 @@ extern void circle_usb_spegni_per_riavvio(void);
 extern int circle_usb_spegni_ms(void);
 extern void circle_usb_spegni_imposta(int ms);
 
+
+extern int circle_composito_50125(void);
+
+extern void circle_caps_led_modo(int modo);
+extern void circle_caps_led_diag(char *riga, unsigned n);
+
 extern uint8_t circle_get_userport_ddr(void);
 extern uint8_t circle_get_userport(void);
 extern void circle_set_userport(uint8_t value);
@@ -800,6 +813,7 @@ extern void circle_get_scaling_params(int display,
                                       int *fbw, int *fbh,
                                       int *sx, int *sy);
 extern void circle_set_interpolation(int enable);
+extern void circle_set_pixel_filter(int mode);
 extern void circle_set_use_shader(int enable);
 extern void circle_set_shader_params(const struct bmx_crt_effect_params *params);
 
@@ -1022,6 +1036,9 @@ extern int raspi_fb2_strato;
 
 extern int circle_secondo_schermo(int strato, int forza);
 extern int circle_secondo_schermo_info(int *w, int *h, int *displays);
+
+
+extern int circle_secondo_schermo_scalatore(void);
 
 extern int circle_doppio_hdmi_all_avvio(void);
 

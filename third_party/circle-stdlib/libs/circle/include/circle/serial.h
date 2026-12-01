@@ -156,7 +156,10 @@ public:
 	/// \param pParam User parameter
 	typedef void TCharReceivedHandler (u8 uchChar, int nStatus, void *pParam);
 	/// \param pHandler Handler which is called, when a character has been received
+
 	/// \param pParam User parameter, which is handed over to the handler
+
+
 	/// \note Read() does not work, when this handler is registered.
 	/// \note Does only work with interrupt driver.
 	void RegisterCharReceivedHandler (TCharReceivedHandler *pHandler, void *pParam);

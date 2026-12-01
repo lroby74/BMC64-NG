@@ -384,4 +384,40 @@ void CompositeLascia() {
 void SondaHdmi1() {
 }
 
+
+bool SecondaPortaPrendi(u32 *width, u32 *height) {
+  uint32_t w = 0U;
+  uint32_t h = 0U;
+  if (width == nullptr || height == nullptr ||
+      !pi4kms::SecondaPortaPrendi(&w, &h)) {
+    return false;
+  }
+  *width = w;
+  *height = h;
+  return true;
+}
+
+bool SecondaPortaPronta() {
+  return pi4kms::SecondaPortaPronta();
+}
+
+bool SecondaPortaPresenta(const Plane *planes, unsigned plane_count) {
+  if (planes == nullptr || plane_count == 0U) {
+    return pi4kms::SecondaPortaPresenta(nullptr);
+  }
+  pi4kms::Plane translated = {};
+  if (plane_count != 1U || !TranslatePlane(planes[0], &translated)) {
+    return false;
+  }
+  return pi4kms::SecondaPortaPresenta(&translated);
+}
+
+void SecondaPortaLascia() {
+  pi4kms::SecondaPortaLascia();
+}
+
+bool SecondaPortaAttiva() {
+  return pi4kms::SecondaPortaAttiva();
+}
+
 }  // namespace pi4nativekms

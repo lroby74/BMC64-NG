@@ -187,6 +187,39 @@ static void check_and_run_alternate_cpu(void)
 
 #define CHECK_AND_RUN_ALTERNATE_CPU check_and_run_alternate_cpu();
 
+
+
+
+
+#include "scpucart.h"
+#define DMA_ON_RESET scpucart_run_on_reset()
+
+
+#define SCPUCART_REGISTRI
+#define MAINCPU_RESYNC_LIMITS_EXTRA       \
+    if (scpucart_running) {               \
+        scpucart_maincpu_resync_limits(); \
+        return;                           \
+    }
+
 #define HAVE_Z80_REGS
+
+
+
+
+
+#undef DMA_ON_RESET
+#define DMA_ON_RESET                                           \
+    do {                                                       \
+        if (scpucart_active) {                                 \
+            scpucart_run_on_reset();                           \
+            addr = LOAD(0xfffc);                               \
+            addr |= (LOAD(0xfffd) << 8);                       \
+            bank_start = bank_limit = 0; \
+            LOCAL_SET_INTERRUPT(1);                            \
+            CPU_IS_JAMMED = 0;                                 \
+            JUMP(addr);                                        \
+        }                                                      \
+    } while (0)
 
 #include "../mainc64cpu.c"

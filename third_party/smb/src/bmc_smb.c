@@ -1146,6 +1146,7 @@ static int tree_connect_handler(struct smb2_server *srvr, struct smb2_context *s
 	if (i == MAX_TREES) {
 		return reply_status(smb2, SMB2_TREE_CONNECT, BS_INSUFFICIENT_RESOURCES);
 	}
+	bs_log("tree: '%s' ok (slot %d)", share, i);
 	memset(rep, 0, sizeof(*rep));
 	rep->share_type = ipc ? SMB2_SHARE_TYPE_PIPE : SMB2_SHARE_TYPE_DISK;
 	rep->share_flags = SMB2_SHAREFLAG_MANUAL_CACHING;

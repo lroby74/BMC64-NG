@@ -73,6 +73,17 @@ typedef int64_t big_sample_diff_t; /* Only needs 33 bits, really */
 static int pet_sound_machine_init(sound_t *psid, int speed, int cycles_per_sec);
 static void pet_sound_reset(sound_t *psid, CLOCK cpu_clk);
 static void create_intermediate_samples(CLOCK rclk);
+#ifdef RASPI_COMPILE
+
+
+
+extern int sound_coda_differita;
+extern int sound_coda_rigioco;
+extern CLOCK sound_coda_orologio;
+extern void (*sound_coda_pet)(int tipo, int val, CLOCK clk);
+extern void sid_coda_evento_pet(int tipo, int val, CLOCK clk);
+static void petsound_rigioca(int tipo, int val, CLOCK clk);
+#endif
 
 #ifdef SOUND_SYSTEM_FLOAT
 static int pet_sound_machine_calculate_samples(sound_t **psid, float *pbuf, int nr, int sound_chip_channels, CLOCK *delta_t);
@@ -122,6 +133,9 @@ static uint16_t pet_sound_chip_offset = 0;
 void pet_sound_chip_init(void)
 {
     pet_sound_chip_offset = sound_chip_register(&pet_sound_chip);
+#ifdef RASPI_COMPILE
+    sound_coda_pet = petsound_rigioca;
+#endif
 }
 
 /* ------------------------------------------------------------------------- */
@@ -299,10 +313,14 @@ static float pet_makesample(void)
         snd.first_sample_index %= NSAMPLES;
 
 #if HIGHPASS
-        /* The highpass value is scaled with the same factor
-         * as the sample. */
-        snd.highpass_prev += (snd.highpass_alpha * (sample - snd.highpass_prev))
-                             / ALPHA_SCALE;
+
+
+
+
+
+        snd.highpass_prev += (int)(((big_sample_diff_t)snd.highpass_alpha
+                                    * (sample - snd.highpass_prev))
+                                   / ALPHA_SCALE);
         /* Subtract highpass value here, so it gets scaled with the
          * already low-passed sample.
          * A high-pass filter is like taking the signal and subtracting lower
@@ -341,10 +359,14 @@ static sample_t pet_makesample(void)
         snd.first_sample_index %= NSAMPLES;
 
 #if HIGHPASS
-        /* The highpass value is scaled with the same factor
-         * as the sample. */
-        snd.highpass_prev += (snd.highpass_alpha * (sample - snd.highpass_prev))
-                             / ALPHA_SCALE;
+
+
+
+
+
+        snd.highpass_prev += (int)(((big_sample_diff_t)snd.highpass_alpha
+                                    * (sample - snd.highpass_prev))
+                                   / ALPHA_SCALE);
         /* Subtract highpass value here, so it gets scaled with the
          * already low-passed sample.
          * A high-pass filter is like taking the signal and subtracting lower
@@ -395,7 +417,12 @@ static int pet_sound_machine_calculate_samples(sound_t **psid, sample_t *pbuf, i
     int i;
     sample_t v = 0;
 
+#ifdef RASPI_COMPILE
+
+    create_intermediate_samples(sound_coda_rigioco ? sound_coda_orologio : maincpu_clk);
+#else
     create_intermediate_samples(maincpu_clk);
+#endif
 
     for (i = 0; i < nr; i++) {
         v = pet_makesample();
@@ -420,16 +447,27 @@ static int pet_sound_machine_calculate_samples(sound_t **psid, sample_t *pbuf, i
  * we would get annoying background noise. Even the low-pass filter
  * doesn't get rid of it, so we do it by simply disabling the sound.
  */
-void petsound_store_onoff(bool value)
+static void petsound_store_onoff_vero(bool value, CLOCK clk)
 {
     if (snd.initialized) {
-        create_intermediate_samples(maincpu_clk);
+        create_intermediate_samples(clk);
     }
 
     snd.on = value;
     if (!snd.on) {
         snd.manual = false;
     }
+}
+
+void petsound_store_onoff(bool value)
+{
+#ifdef RASPI_COMPILE
+    if (sound_coda_differita) {
+        sid_coda_evento_pet(4, value ? 1 : 0, maincpu_clk);
+        return;
+    }
+#endif
+    petsound_store_onoff_vero(value, maincpu_clk);
 }
 
 static void create_intermediate_samples(CLOCK rclk)
@@ -459,7 +497,7 @@ static void create_intermediate_samples(CLOCK rclk)
 }
 
 /* For manual control of CB2 sound using $E84C */
-void petsound_store_manual(bool value, CLOCK rclk)
+static void petsound_store_manual_vero(bool value, CLOCK rclk)
 {
     /* DBG("%c", value ? ':' : '.'); */
     /* Only do something when the signal changes */
@@ -485,6 +523,29 @@ void petsound_store_manual(bool value, CLOCK rclk)
     snd.latest_bit_time = rclk;
     snd.manual = value;
 }
+
+void petsound_store_manual(bool value, CLOCK rclk)
+{
+#ifdef RASPI_COMPILE
+    if (sound_coda_differita) {
+        sid_coda_evento_pet(3, value ? 1 : 0, rclk);
+        return;
+    }
+#endif
+    petsound_store_manual_vero(value, rclk);
+}
+
+#ifdef RASPI_COMPILE
+
+static void petsound_rigioca(int tipo, int val, CLOCK clk)
+{
+    if (tipo == 3) {
+        petsound_store_manual_vero(val != 0, clk);
+    } else {
+        petsound_store_onoff_vero(val != 0, clk);
+    }
+}
+#endif
 
 /*
  * Calculate the alpha parameter for the low-pass filter.
