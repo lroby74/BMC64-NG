@@ -4,7 +4,7 @@
 
 There's no Linux underneath: the Pi boots straight into the Commodore.
 
-**Community:** BMC64-NG has its own section on the [BMC64 Discord server](https://discord.gg/hKvxqMj9J6), for discussion and help.
+**Community:** [BMC64-NG & BMC64 Italia (Bare Metal Commodore Raspberry PI)](https://www.facebook.com/groups/254366965503854), the Facebook group for BMC64-NG and the original BMC64, for discussion and help.
 
 > **Learn the shortcut keys: they make a huge difference.** About 60 ALT key combinations handle tapes, disks, cartridges, resets, video, sound and the SID player without opening the menu. **[Read them all here](docs/Shortcut-Keys.md)** ([in italiano](docs/Tasti-rapidi.md)).
 
@@ -149,7 +149,7 @@ The kernels can be built on Linux (Debian, Ubuntu, or Ubuntu under WSL) for the 
 
 ## Community
 
-BMC64-NG has its own section on the BMC64 Discord server, for discussion and help: [join it here](https://discord.gg/hKvxqMj9J6).
+For discussion and help there is the Facebook group for BMC64-NG and the original BMC64: [BMC64-NG & BMC64 Italia (Bare Metal Commodore Raspberry PI)](https://www.facebook.com/groups/254366965503854).
 
 Report bugs and request features on the [issues page](https://github.com/lroby74/BMC64-NG/issues) of this repository, not on the tracker of the original BMC64.
 
