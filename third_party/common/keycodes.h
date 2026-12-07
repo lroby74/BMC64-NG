@@ -106,6 +106,8 @@ extern int ctrl_key_sym_set;
 #define KEYCODE_F10 0x43
 #define KEYCODE_F11 0x44
 #define KEYCODE_F12 0x45
+#define KEYCODE_F13 0x68
+
 
 
 

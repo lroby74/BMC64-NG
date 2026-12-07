@@ -50,6 +50,12 @@ CReassemblyQueue::~CReassemblyQueue (void)
 	m_pRxQueue = nullptr;
 }
 
+
+volatile unsigned bmc_tcp_raq_accodati = 0;
+volatile unsigned bmc_tcp_raq_rimessi = 0;
+volatile unsigned bmc_tcp_raq_piena = 0;
+volatile unsigned bmc_tcp_raq_vecchi = 0;
+
 boolean CReassemblyQueue::Enqueue (u32 nSEG_SEQ, CNetBuffer *pPacket)
 {
 	if (!m_bEnabled)
@@ -59,66 +65,65 @@ boolean CReassemblyQueue::Enqueue (u32 nSEG_SEQ, CNetBuffer *pPacket)
 
 	assert (pPacket);
 	assert (m_ulCurrentBytes <= m_ulMaxBytes);
+
 	size_t ulLength = pPacket->GetLength ();
-	if (m_ulCurrentBytes + ulLength > m_ulMaxBytes)
+	if (ulLength == 0)
 	{
 		return FALSE;
 	}
 
-	pPacket->SetPrivateData (&nSEG_SEQ, sizeof nSEG_SEQ);
+	if (m_ulCurrentBytes + ulLength > m_ulMaxBytes)
+	{
+		bmc_tcp_raq_piena++;
+
+		return FALSE;
+	}
+
+
+
+
 
 	TPtrListElement *pLastElem = nullptr;
+	TPtrListElement *pNextElem = nullptr;
 	for (TPtrListElement *pElem = m_List.GetFirst (); pElem; pElem = m_List.GetNext (pElem))
 	{
 		CNetBuffer *pNetBuffer = static_cast<CNetBuffer *> (CPtrList::GetPtr (pElem));
 		assert (pNetBuffer);
+
 		const u32 *pSequenceNumber =
 			static_cast<const u32 *> (pNetBuffer->GetPrivateData ());
 		assert (pSequenceNumber);
-		u32 nSequenceNumber= *pSequenceNumber;
+		u32 nSequenceNumber = *pSequenceNumber;
 
-		if (nSEG_SEQ == nSequenceNumber)	// segment already queued
+		if (   nSEG_SEQ == nSequenceNumber
+		    && ulLength <= pNetBuffer->GetLength ())	// segment already queued
 		{
-			// disable queue, if length differs from previously received segment
-			if (ulLength != pNetBuffer->GetLength ())
-			{
-				m_bEnabled = FALSE;
-
-				Flush ();
-
-				LOGWARN ("TCP reassembly queue disabled (%u)", 1);
-			}
-
 			return FALSE;
 		}
 
 		if (lt (nSEG_SEQ, nSequenceNumber))
 		{
-			// disable queue, if segment overlaps with the following segment
-			if (!le (nSEG_SEQ + ulLength, nSequenceNumber))
-			{
-				m_bEnabled = FALSE;
+			pNextElem = pElem;
 
-				Flush ();
-
-				LOGWARN ("TCP reassembly queue disabled (%u)", 2);
-
-				return FALSE;
-			}
-
-			m_List.InsertBefore (pElem, pPacket);
-
-			m_ulCurrentBytes += ulLength;
-
-			return TRUE;
+			break;
 		}
 
 		pLastElem = pElem;
 	}
 
-	m_List.InsertAfter (pLastElem, pPacket);
+	pPacket->SetPrivateData (&nSEG_SEQ, sizeof nSEG_SEQ);
+
+	if (pNextElem != nullptr)
+	{
+		m_List.InsertBefore (pNextElem, pPacket);
+	}
+	else
+	{
+		m_List.InsertAfter (pLastElem, pPacket);
+	}
 
 	m_ulCurrentBytes += ulLength;
+	bmc_tcp_raq_accodati++;
 
 	return TRUE;
 }
@@ -137,22 +142,49 @@ u32 CReassemblyQueue::Dequeue (u32 nRCV_NXT)
 	{
 		CNetBuffer *pNetBuffer = static_cast<CNetBuffer *> (CPtrList::GetPtr (pElem));
 		assert (pNetBuffer);
+
 		const u32 *pSequenceNumber =
 			static_cast<const u32 *> (pNetBuffer->GetPrivateData ());
 		assert (pSequenceNumber);
+		u32 nSequenceNumber = *pSequenceNumber;
+		size_t ulLength = pNetBuffer->GetLength ();
 
-		if (nRCV_NXT != *pSequenceNumber)
+
+
+
+		if (le (static_cast<u32> (nSequenceNumber + ulLength), nRCV_NXT))
+		{
+			m_ulCurrentBytes -= ulLength;
+			m_List.Remove (pElem);
+			delete pNetBuffer;
+			bmc_tcp_raq_vecchi++;
+
+			continue;
+		}
+
+		if (lt (nSequenceNumber, nRCV_NXT))
+		{
+			u32 nOld = nRCV_NXT - nSequenceNumber;
+			pNetBuffer->RemoveHeader (nOld);
+			m_ulCurrentBytes -= nOld;
+			ulLength -= nOld;
+			nSequenceNumber = nRCV_NXT;
+			pNetBuffer->SetPrivateData (&nSequenceNumber, sizeof nSequenceNumber);
+			bmc_tcp_raq_vecchi++;
+		}
+
+		if (nRCV_NXT != nSequenceNumber)
 		{
 			break;
 		}
 
-		size_t ulLength = pNetBuffer->GetLength ();
 		nRCV_NXT += ulLength;
 		m_ulCurrentBytes -= ulLength;
 
 		m_List.Remove (pElem);
 
 		m_pRxQueue->Enqueue (pNetBuffer);
+		bmc_tcp_raq_rimessi++;
 	}
 
 	return nRCV_NXT;

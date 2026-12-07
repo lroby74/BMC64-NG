@@ -245,6 +245,12 @@ smb2_pdu_add_signature(struct smb2_context *smb2,
         if (smb2->session_id == 0) {
                 return 0;
         }
+
+
+
+        if (smb2_is_server(smb2) && pdu->header.session_id == 0) {
+                return 0;
+        }
         if (smb2->session_key_size == 0) {
                 return -1;
         }

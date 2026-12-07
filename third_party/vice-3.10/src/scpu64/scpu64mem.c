@@ -113,10 +113,25 @@ static uint8_t **_mem_read_base_tab_ptr;
 static uint32_t *mem_read_limit_tab_ptr;
 
 /* Memory read and write tables.  */
-static store_func_ptr_t mem_write_tab[NUM_MIRRORS][NUM_CONFIGS][0x101];
-static read_func_ptr_t mem_read_tab[NUM_CONFIGS][0x101];
-static uint8_t *mem_read_base_tab[NUM_CONFIGS][0x101];
-static uint32_t mem_read_limit_tab[NUM_CONFIGS][0x101];
+
+
+
+
+static store_func_ptr_t (*mem_write_tab)[NUM_CONFIGS][0x101] = NULL;
+static read_func_ptr_t (*mem_read_tab)[0x101] = NULL;
+static uint8_t *(*mem_read_base_tab)[0x101] = NULL;
+static uint32_t (*mem_read_limit_tab)[0x101] = NULL;
+
+void scpu64mem_tavole_alloca(void);
+void scpu64mem_tavole_alloca(void)
+{
+    if (mem_write_tab == NULL) {
+        mem_write_tab = lib_calloc(NUM_MIRRORS, sizeof(*mem_write_tab));
+        mem_read_tab = lib_calloc(NUM_CONFIGS, sizeof(*mem_read_tab));
+        mem_read_base_tab = lib_calloc(NUM_CONFIGS, sizeof(*mem_read_base_tab));
+        mem_read_limit_tab = lib_calloc(NUM_CONFIGS, sizeof(*mem_read_limit_tab));
+    }
+}
 
 static store_func_ptr_t mem_write_tab_watch[0x101];
 static read_func_ptr_t mem_read_tab_watch[0x101];

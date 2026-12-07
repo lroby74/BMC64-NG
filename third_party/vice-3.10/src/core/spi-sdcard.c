@@ -108,20 +108,31 @@ static uint8_t mmc_card_reset_count;
 
 static uint32_t mmc_block_size;
 
+
+#define MMC_MAX_BLOCK_SIZE  512
+
+
+#define MMC_R1_PARAMETER_ERROR  0x40
+
+
+static uint8_t mmc_r1_status = 0;
+
 /* Gets set when dummy byte is read */
 static unsigned int mmc_read_firstbyte;
 
 /* MMC SPI data write port buffering */
 
 /* Command buffer */
-static unsigned char mmc_cmd_buffer[9];
+#define MMC_CMD_BUFFER_SIZE 10
+
+static unsigned char mmc_cmd_buffer[MMC_CMD_BUFFER_SIZE];
 static unsigned int mmc_cmd_buffer_pointer;
 
 static void mmc_clear_cmd_buffer(void)
 {
     int i;
 
-    for (i = 0; i < 9; i++) {
+    for (i = 0; i < MMC_CMD_BUFFER_SIZE; i++) {
         mmc_cmd_buffer[i] = 0;
     }
     mmc_cmd_buffer_pointer = 0;
@@ -144,6 +155,22 @@ static void mmc_read_buffer_set(uint8_t * data, int size)
         mmc_read_buffer_writeptr++;
         mmc_read_buffer_writeptr &= 0xfff;
         /*FIXME*/ size--;
+    }
+}
+
+
+
+#define MMC_RESPONSE_BLOCK_SIZE 0x200
+
+static void mmc_read_buffer_set_response(uint8_t *data, int size)
+{
+    int i;
+
+    mmc_read_buffer_set(data, size);
+    for (i = size; i < MMC_RESPONSE_BLOCK_SIZE; i++) {
+        mmc_read_buffer[mmc_read_buffer_writeptr] = 0;
+        mmc_read_buffer_writeptr++;
+        mmc_read_buffer_writeptr &= 0xfff;
     }
 }
 
@@ -284,6 +311,11 @@ uint8_t spi_mmc_data_read(void)
 #endif
 
     switch (mmc_card_state) {
+        case MMC_CARD_IDLE:
+#ifdef DEBUG_SPI
+            LOG(("%s R1 %02x", logstr, mmc_r1_status));
+#endif
+            return mmc_r1_status;
         case MMC_CARD_RETURN_WRITE:
             mmc_card_state = MMC_CARD_IDLE;
 #ifdef DEBUG_SPI
@@ -531,6 +563,8 @@ static void mmc_execute_cmd(void)
                mmc_cmd_buffer[6], mmc_cmd_buffer[7],
                mmc_cmd_buffer[8]);
 #endif
+    mmc_r1_status = 0;
+
     switch (mmc_cmd_buffer[1]) {
         case 0xff:
 #ifdef DEBUG_MMC
@@ -560,13 +594,13 @@ static void mmc_execute_cmd(void)
                 uint8_t cmdresp[0x10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             } else {
                 /* SD v2 */
                 uint8_t cmdresp[0x10] = { 1, 2, 3, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 1;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
         case 0x49:             /* CMD9 send CSD */
@@ -577,7 +611,7 @@ static void mmc_execute_cmd(void)
                 uint8_t csdresp[0x10] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(csdresp, 0x200);
+                mmc_read_buffer_set_response(csdresp, (int)sizeof(csdresp));
             } else {
                 mmc_card_state = MMC_CARD_DUMMY_READ;
                 mmc_read_firstbyte = 0;
@@ -610,15 +644,26 @@ static void mmc_execute_cmd(void)
             mmc_card_state = MMC_CARD_IDLE;
             break;
         case 0x50:             /* CMD16 Set Block Size */
+            {
+                uint32_t len;
 #ifdef DEBUG_MMC
-            log_debug(LOG_DEFAULT, "CMD16-AAAA Set Block Size received");
+                log_debug(LOG_DEFAULT, "CMD16-AAAA Set Block Size received");
 #endif
-            mmc_card_state = MMC_CARD_IDLE;
-            mmc_block_size =
-                mmc_cmd_buffer[5] +
-                (mmc_cmd_buffer[4] * 0x100) +
-                (mmc_cmd_buffer[3] * 0x10000) +
-                (mmc_cmd_buffer[2] * 0x1000000);
+                mmc_card_state = MMC_CARD_IDLE;
+                len = mmc_cmd_buffer[5] +
+                      (mmc_cmd_buffer[4] * 0x100U) +
+                      (mmc_cmd_buffer[3] * 0x10000U) +
+                      (mmc_cmd_buffer[2] * 0x1000000U);
+
+                if (mmc_card_type == CARD_TYPE_SDHC) {
+
+                } else if (len == 0 || len > MMC_MAX_BLOCK_SIZE) {
+
+                    mmc_r1_status = MMC_R1_PARAMETER_ERROR;
+                } else {
+                    mmc_block_size = len;
+                }
+            }
             break;
         case 0x51:
 #ifdef DEBUG_MMC
@@ -696,7 +741,7 @@ static void mmc_execute_cmd(void)
 #endif
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
         case 0x77:             /* CMD77 ? */
@@ -708,7 +753,7 @@ static void mmc_execute_cmd(void)
                 uint8_t cmdresp[0x10] = { 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
         case 0x7a:             /* CMD58 ? */
@@ -720,13 +765,13 @@ static void mmc_execute_cmd(void)
                 uint8_t cmdresp[0x10] = { 0, 0xc0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             } else {
                 /* SD */
                 uint8_t cmdresp[0x10] = { 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
                 mmc_card_state = MMC_CARD_READ;
                 mmc_read_firstbyte = 0;
-                mmc_read_buffer_set(cmdresp, 0x200);
+                mmc_read_buffer_set_response(cmdresp, (int)sizeof(cmdresp));
             }
             break;
     }
@@ -777,7 +822,7 @@ static void mmc_write_to_cmd_buffer(unsigned char mmcreplay_cmd_char)
 #endif
 
     /* If the buffer is full, execute the buffer and clear it */
-    if ((mmc_cmd_buffer_pointer > 9) ||
+    if ((mmc_cmd_buffer_pointer >= MMC_CMD_BUFFER_SIZE) ||
 /*    if ((mmc_cmd_buffer_pointer > 8) || */
         (mmc_cmd_buffer_pointer > 7 && mmc_cmd_buffer[1] == 0x40) ||  /* cmd0 */
         (mmc_cmd_buffer_pointer > 8 && mmc_cmd_buffer[1] == 0x48) ||  /* cmd8 */

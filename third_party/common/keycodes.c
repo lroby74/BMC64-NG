@@ -176,6 +176,8 @@ const char* keycode_to_string(long keycode) {
        return "F11";
     case KEYCODE_F12:
        return "F12";
+    case KEYCODE_F13:
+       return "F13";
     case KEYCODE_ScrollLock:
        return "ScrollLock";
     case KEYCODE_Pause:
@@ -392,6 +394,7 @@ int keycode_format_vkm_token(long keycode, char *buffer, size_t buffer_size) {
     case KEYCODE_F10: token = "F10"; break;
     case KEYCODE_F11: token = "F11"; break;
     case KEYCODE_F12: token = "F12"; break;
+    case KEYCODE_F13: token = "F13"; break;
     case KEYCODE_PrintScreen: token = "PrtScn"; break;
     case KEYCODE_ScrollLock: token = "ScrollLock"; break;
     case KEYCODE_Pause: token = "Pause"; break;

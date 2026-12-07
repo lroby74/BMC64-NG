@@ -55,7 +55,7 @@ make clean
 find . \( -path ./third_party -o -path ./.git \) -prune -o -type f \( -name '*.o' -o -name '*.d' \) -exec rm -f {} +
 
 rm -f kernel*img.*
-rm -rf build/logs
+rm -rf build/logs build/pi3-64
 
 # A "make clean" can delete generated files that the repository tracks. Put
 # back those files, and only those (a reset would throw away local changes).

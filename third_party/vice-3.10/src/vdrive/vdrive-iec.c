@@ -139,6 +139,13 @@ static int iec_open_read_sequential(vdrive_t *vdrive, unsigned int secondary, un
 
     if (status != 0) {
         vdrive_iec_close(vdrive, secondary);
+
+
+
+        if (status < 0) {
+            status = CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
+        }
+        vdrive_command_set_error(vdrive, status, track, sector);
         return SERIAL_ERROR;
     }
     return SERIAL_OK;

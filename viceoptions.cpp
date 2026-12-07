@@ -89,6 +89,10 @@ ViceOptions::ViceOptions(void)
   m_disk_partition = 0; // this tells fatfs 'auto'
   strcpy(m_disk_volume, "SD");
 
+
+  int audio_sid = -1;
+  bool vchiq_sid = false;
+  bool lettore = false;
   char *pOption;
   while ((pOption = GetToken()) != 0) {
     char *pValue = GetOptionValue(pOption);
@@ -158,6 +162,25 @@ ViceOptions::ViceOptions(void)
 
         m_audioOut = VCHIQSoundDestinationUSB;
       }
+    } else if (strcmp(pOption, "audio_out_sid") == 0) {
+
+
+
+
+      if (strcmp(pValue, "hdmi") == 0 || strcmp(pValue, "ntsc-hdmi") == 0) {
+        audio_sid = VCHIQSoundDestinationHDMI;
+      } else if (strcmp(pValue, "analog") == 0) {
+        audio_sid = VCHIQSoundDestinationHeadphones;
+      } else if (strcmp(pValue, "auto") == 0) {
+        audio_sid = VCHIQSoundDestinationAuto;
+      } else if (strcmp(pValue, "vchiq") == 0) {
+        audio_sid = VCHIQSoundDestinationAuto;
+        vchiq_sid = true;
+      } else if (strcmp(pValue, "usb") == 0) {
+        audio_sid = VCHIQSoundDestinationUSB;
+      }
+    } else if (strcmp(pOption, "lettore_sid") == 0) {
+      lettore = strcmp(pValue, "1") == 0;
     } else if (strcmp(pOption, "audio_vchiq") == 0) {
 
 
@@ -413,6 +436,13 @@ ViceOptions::ViceOptions(void)
   m_bComposito50125 = false;
 #endif
 
+
+  if (lettore && audio_sid >= 0) {
+    m_audioOut = (TVCHIQSoundDestination)audio_sid;
+    if (vchiq_sid) {
+      m_bForceVCHIQ = true;
+    }
+  }
   if (m_bDPIEnabled) {
      m_bSerialEnabled = false;
   }

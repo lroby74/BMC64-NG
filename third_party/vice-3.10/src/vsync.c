@@ -368,6 +368,11 @@ void vsync_suspend_speed_eval(void)
        in vsync_do_vsync() */
     network_suspend();
     sync_reset = true;
+
+    {
+        extern volatile int bmc_misura_sospesa;
+        bmc_misura_sospesa = 1;
+    }
 }
 
 void vsync_reset_hook(void)
@@ -506,6 +511,7 @@ void vsync_do_end_of_line(void)
     CLOCK main_cpu_clock = maincpu_clk;
     CLOCK sync_clk_delta;
     double sync_emulated_ticks;
+    tick_t sync_emulated_whole_ticks;
 
     /* used to preserve the fractional ticks betwen calls */
     static double sync_emulated_ticks_offset;
@@ -597,11 +603,18 @@ void vsync_do_end_of_line(void)
             /* combine with leftover offset from last sync */
             sync_emulated_ticks += sync_emulated_ticks_offset;
 
-            /* calculate the ideal host tick representing the emulated tick */
-            sync_target_tick += sync_emulated_ticks;
+
+
+
+
+
+
+
+            sync_emulated_whole_ticks = (tick_t)sync_emulated_ticks;
+            sync_target_tick += sync_emulated_whole_ticks;
 
             /* Preserve the fractional component for next time */
-            sync_emulated_ticks_offset = sync_emulated_ticks - (tick_t)sync_emulated_ticks;
+            sync_emulated_ticks_offset = sync_emulated_ticks - sync_emulated_whole_ticks;
 
             /*
              * How many host ticks to catch up with emulator?

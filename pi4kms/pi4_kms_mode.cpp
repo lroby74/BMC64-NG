@@ -309,6 +309,10 @@ bool ResolveKnownModeTiming(const ModeTimingSignature &signature,
     {1U, 19U, nullptr, "1280x720@50"},
     {1U, 16U, nullptr, "1920x1080@60"},
     {1U, 31U, nullptr, "1920x1080@50"},
+
+
+
+    {2U, 16U, nullptr, "1024x768@60"},
     {0U, 0U, "1280x800@60", "1280x800@60"},
     {0U, 0U, "1280x800@50", "1280x800@50"},
     {0U, 0U, "1920x1200@60", "1920x1200@60"},
@@ -341,6 +345,39 @@ bool ResolveKnownModeTiming(const ModeTimingSignature &signature,
     }
     *plan = candidate_plan;
     *mode_name = candidates[i].name;
+    return true;
+  }
+
+
+
+
+
+
+
+
+  static const Mode modi_4k[] = {
+    {3840U, 2160U, 297000000U, 1276U, 88U, 296U, 8U, 10U, 72U, true, true},
+    {3840U, 2160U, 297000000U, 1056U, 88U, 296U, 8U, 10U, 72U, true, true},
+    {3840U, 2160U, 297000000U, 176U, 88U, 296U, 8U, 10U, 72U, true, true},
+  };
+  static const char *const nomi_4k[] = {"3840x2160@24", "3840x2160@25", "3840x2160@30"};
+  for (unsigned i = 0U; i < sizeof modi_4k / sizeof modi_4k[0]; ++i) {
+    ModeRegisterPlan candidate_plan = {};
+    if (!BuildModeRegisterPlan(modi_4k[i], &candidate_plan)) {
+      continue;
+    }
+    if (signature.hdmi_horizontal_a != candidate_plan.hdmi_horizontal_a ||
+        signature.hdmi_horizontal_b != candidate_plan.hdmi_horizontal_b ||
+        signature.hdmi_vertical_a != candidate_plan.hdmi_vertical_a ||
+        signature.hdmi_vertical_b != candidate_plan.hdmi_vertical_b_even ||
+        signature.pixel_valve_horizontal_a != candidate_plan.pixel_valve_horizontal_a ||
+        signature.pixel_valve_horizontal_b != candidate_plan.pixel_valve_horizontal_b ||
+        signature.pixel_valve_vertical_a != candidate_plan.pixel_valve_vertical_a ||
+        signature.pixel_valve_vertical_b != candidate_plan.pixel_valve_vertical_b) {
+      continue;
+    }
+    *plan = candidate_plan;
+    *mode_name = nomi_4k[i];
     return true;
   }
   return false;

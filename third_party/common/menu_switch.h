@@ -67,6 +67,7 @@ int cmdline_cifra(const char *chiave);
 
 int risoluzione_hdmi_leggi(void);
 int switch_voce_risoluzione(int voglio_1080);
+int switch_voce_attuale(void);
 #define KEY_LEN 32
 #define VALUE_LEN 96
 #define DESC_LEN 64

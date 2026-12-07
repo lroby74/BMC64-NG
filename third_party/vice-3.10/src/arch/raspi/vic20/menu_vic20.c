@@ -162,6 +162,9 @@ void emux_add_machine_options(struct menu_item* parent) {
                                          "8kb ($6000)", blocks & VIC20_BLOCK_3 ? 1 : 0);
   ui_menu_add_toggle(MENU_VIC20_MEMORY_8K_A000, mem_parent,
                                          "8kb ($A000)", blocks & VIC20_BLOCK_5 ? 1 : 0);
+
+
+  ui_menu_add_toggle(MENU_VIC20_MEMORY_FROM_NAME, mem_parent, "Set from file name", 1);
 }
 
 struct menu_item* emux_add_cartridge_options(struct menu_item* root) {

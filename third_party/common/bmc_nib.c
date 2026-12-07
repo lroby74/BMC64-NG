@@ -21,11 +21,11 @@
 #include "prot.h"
 #include "bmc_nib.h"
 
-#ifndef BMC_NIB_PC
+
 
 
 extern void bmc_nib_cartella(void);
-#endif
+
 
 
 BYTE track_density[MAX_HALFTRACKS_1541 + 2];
@@ -249,9 +249,9 @@ int bmc_nib_prepara(const char *nib_path, char *out, unsigned int out_len) {
   if (n <= 4 || strlen(BMC_NIB_DIR) + 1 + (n - 4) + 4 + 1 > out_len) {
     return -1;
   }
-#ifndef BMC_NIB_PC
+
   bmc_nib_cartella();
-#endif
+
   snprintf(out, out_len, "%s/%.*s.g64", BMC_NIB_DIR, (int)(n - 4), nome);
   printf("bmc_nib: %s -> %s\n", nib_path, out);
   return bmc_nib_in_g64(nib_path, out) ? 0 : -1;

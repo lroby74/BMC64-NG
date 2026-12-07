@@ -42,6 +42,7 @@ extern "C" {
 #include "bmc_nomi.h"
 #include "bmc_wsd.h"
 #include "bmc_nas.h"
+#include "bmc_ftp.h"
 int circle_get_network_ip_address(char *address, unsigned int address_size);
 int bmc_file_in_uso(const char *path, int is_dir);
 }
@@ -77,6 +78,7 @@ static void aggiungi_nomi(struct smb2_server *server, fd_set *rfds,
   (void)wfds;
   bmc_nomi_fdset(rfds, maxfd);
   bmc_wsd_fdset(rfds, maxfd);
+  bmc_ftp_fdset(rfds, wfds, maxfd);
 }
 
 static void servi_nomi(struct smb2_server *server, fd_set *rfds,
@@ -85,6 +87,7 @@ static void servi_nomi(struct smb2_server *server, fd_set *rfds,
   (void)wfds;
   bmc_nomi_servi(rfds);
   bmc_wsd_servi(rfds);
+  bmc_ftp_servi(rfds, wfds);
 }
 
 
@@ -433,10 +436,17 @@ public:
     bmc_nomi_apri(ip_nostro, circle_nome_in_rete(), scrivi_log);
     bmc_smb_fase = "WS-Discovery (3702, 5357)";
     bmc_wsd_apri(ip_nostro, mac_nostro, circle_nome_in_rete(), scrivi_log);
+
+
+
+
+    bmc_smb_fase = "l'FTP (21)";
+    bmc_ftp_apri(ip_nostro, 21, "SD:", utente_smb, password_smb, scrivi_log, bmc_file_in_uso);
     bmc_smb_fase = "il server in ascolto (445)";
     int err = smb2_serve_port(&server_smb, 4, bmc_smb_new_client, NULL);
     ultimo_err_smb = err;
     bmc_smb_fase = "il server si chiude";
+    bmc_ftp_chiudi();
     bmc_wsd_chiudi();
     bmc_nomi_chiudi();
     bmc_smb_close_all();
@@ -568,6 +578,11 @@ extern "C" const char *circle_smb_perche(void) {
 
 extern "C" int circle_smb_active(void) {
   return compito_vivo;
+}
+
+
+extern "C" int circle_ftp_in_ascolto(void) {
+  return compito_vivo && bmc_ftp_in_ascolto();
 }
 
 extern "C" int circle_smb_open_files(void) {

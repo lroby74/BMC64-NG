@@ -511,6 +511,20 @@ static unsigned meter_late = 0;
 
 
 
+
+
+
+volatile int bmc_misura_sospesa = 0;
+
+static CLOCK meter_clk_prima = 0;
+
+
+
+
+
+
+
+
 static void meter_frame_done(unsigned long emu_us, unsigned long frame_us) {
 
 
@@ -549,16 +563,16 @@ static void meter_frame_done(unsigned long emu_us, unsigned long frame_us) {
 
 
     {
-      static CLOCK clk_prima = 0;
+
       const CLOCK clk_ora = maincpu_clk;
       const long cps = machine_get_cycles_per_second();
-      if (clk_prima != 0 && clk_ora > clk_prima && cps > 0 &&
+      if (meter_clk_prima != 0 && clk_ora > meter_clk_prima && cps > 0 &&
           meter_frame_sum > 0) {
         raspi_meter_speed_pct =
-            (unsigned)(((double)(clk_ora - clk_prima) * 100000000.0) /
+            (unsigned)(((double)(clk_ora - meter_clk_prima) * 100000000.0) /
                        ((double)cps * (double)meter_frame_sum));
       }
-      clk_prima = clk_ora;
+      meter_clk_prima = clk_ora;
     }
     raspi_meter_fps_x10 = raspi_meter_frame_avg_us
                               ? (unsigned)(10000000UL /
@@ -571,6 +585,21 @@ static void meter_frame_done(unsigned long emu_us, unsigned long frame_us) {
     meter_late = 0;
     meter_frames = 0;
   }
+}
+
+
+
+static void meter_sospeso(void) {
+  meter_emu_sum = 0;
+  meter_frame_sum = 0;
+  meter_emu_max = 0;
+  meter_late = 0;
+  meter_frames = 0;
+  meter_clk_prima = maincpu_clk;
+  raspi_meter_speed_pct = 100;
+  raspi_meter_speed_periodo_pct = 100;
+  raspi_meter_late_pct = 0;
+  raspi_meter_fps_x10 = pace_period_us ? (unsigned)(10000000UL / pace_period_us) : 500;
 }
 
 void vsyncarch_init(void) {
@@ -606,6 +635,10 @@ static int valore_digitale(int v) {
   return d;
 }
 
+
+void vic20_sys_dal_nome_tick(void);
+void kbd_tyn215_battito(void);
+
 void vsyncarch_presync(void) {
   bmc_giri[1]++;
   bmc_dove = DOVE_SINCRONIA;
@@ -616,6 +649,8 @@ void vsyncarch_presync(void) {
     passo_nota("ripartito: BLOCCO.TXT era un'attesa lunga");
   }
   kbdbuf_flush();
+  vic20_sys_dal_nome_tick();
+  kbd_tyn215_battito();
 
 
   emux_real_drive_tick();
@@ -765,6 +800,118 @@ static void dischetti_sulla_scheda(void) {
   }
 }
 
+
+
+
+
+
+
+
+
+
+
+
+static unsigned long bmc_pet_quadro_us = 0;
+static unsigned long bmc_pet_credito_us = 0;
+static unsigned long bmc_pet_saltati = 0;
+static uint32_t bmc_maschera_rimandata = 0;
+
+static unsigned long bmc_periodo_modo_us(void) {
+  unsigned long period = 20000UL;
+  if (vic_canvas != NULL && vic_canvas->refreshrate > 1.0) {
+    period = (unsigned long)(1000000.0 / vic_canvas->refreshrate + 0.5);
+  }
+  return period;
+}
+
+
+
+
+
+
+extern int bmc_pet_righe_testo(void) __attribute__((weak));
+extern int bmc_pet_righe_usate;
+extern void emux_pet_rifai_ritaglio(void);
+
+static void bmc_pet_guarda_righe(void) {
+  static int chiesto = -1;
+  int righe;
+  if (machine_class != VICE_MACHINE_PET || bmc_pet_righe_testo == NULL) {
+    return;
+  }
+  righe = bmc_pet_righe_testo();
+  if (righe <= 200 || righe > 256) {
+    righe = 200;
+  }
+  if (righe == bmc_pet_righe_usate) {
+    chiesto = -1;
+  } else if (righe != chiesto) {
+    chiesto = righe;
+    emux_pet_rifai_ritaglio();
+  }
+}
+
+static void bmc_pet_misura_quadro(void) {
+  static CLOCK clk_prima = 0;
+  const CLOCK clk_ora = maincpu_clk;
+  const unsigned long modo = bmc_periodo_modo_us();
+  unsigned long quadro = 0;
+
+  if (machine_class != VICE_MACHINE_PET) {
+    clk_prima = 0;
+    bmc_pet_quadro_us = 0;
+    return;
+  }
+
+  if (clk_prima != 0 && clk_ora > clk_prima) {
+    const long cps = machine_get_cycles_per_second();
+    if (cps > 0) {
+      const double us = (double)(clk_ora - clk_prima) * 1000000.0 / (double)cps;
+      if (us >= (double)modo / 2.0 && us <= (double)modo * 2.0) {
+        quadro = (unsigned long)(us + 0.5);
+      }
+    }
+  }
+  clk_prima = clk_ora;
+  bmc_pet_quadro_us = quadro;
+}
+
+
+static int bmc_pet_salta_presentazione(int warp) {
+  const unsigned long modo = bmc_periodo_modo_us();
+  const unsigned long quadro = bmc_pet_quadro_us;
+
+  {
+
+    static int stato_prima = -1;
+    static int dette = 0;
+    if (quadro != 0 && !warp && !raspi_boot_warp) {
+      const int veloce = quadro * 100UL < modo * 99UL;
+      if (veloce != stato_prima && dette < 16) {
+        dette++;
+        printf("boot: pet ritmo quadro=%lu us modo=%lu us: %s\r\n", quadro, modo,
+               veloce ? "il PET va piu' veloce dello schermo, una presentazione ogni tanto si salta"
+                      : "ogni quadro a schermo");
+      }
+      stato_prima = veloce;
+    }
+  }
+  if (warp || raspi_boot_warp || quadro == 0 || quadro * 100UL >= modo * 99UL) {
+    bmc_pet_credito_us = modo;
+    return 0;
+  }
+  bmc_pet_credito_us += quadro;
+  if (bmc_pet_credito_us >= modo) {
+    bmc_pet_credito_us -= modo;
+    if (bmc_pet_credito_us >= modo) {
+      bmc_pet_credito_us = 0;
+    }
+    return 0;
+  }
+  bmc_pet_saltati++;
+  return 1;
+}
+
 void vsyncarch_postsync(void) {
 
 
@@ -863,6 +1010,17 @@ void vsyncarch_postsync(void) {
     }
 
 
+
+
+    bmc_pet_guarda_righe();
+    bmc_pet_misura_quadro();
+    if (bmc_pet_salta_presentazione(raspi_warp)) {
+      bmc_maschera_rimandata |= ready_mask;
+      ready_mask = 0;
+    } else if (bmc_maschera_rimandata != 0) {
+      ready_mask |= bmc_maschera_rimandata;
+      bmc_maschera_rimandata = 0;
+    }
     if (ready_mask != 0) {
       int sync = !raspi_boot_warp && !raspi_warp;
       if (ready_mask & (FB_LAYER_MASK(FB_LAYER_UI) |
@@ -904,12 +1062,40 @@ void vsyncarch_postsync(void) {
     }
 
 
-    pace_period_us = period;
+
+
+    pace_period_us = bmc_pet_quadro_us != 0 ? bmc_pet_quadro_us : period;
 
 
     fbl_periodo_macchina_us = period;
+
+
+
+
+
+
+
+
+
+
   }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+  if (bmc_misura_sospesa) {
+    pace_next_us = 0;
+  }
   if (!raspi_boot_warp && !raspi_warp) {
     unsigned long period = pace_period_us;
 
@@ -941,7 +1127,11 @@ void vsyncarch_postsync(void) {
 
 
 
-    if (meter_emu_start != 0 && !raspi_boot_warp) {
+
+    if (bmc_misura_sospesa) {
+      bmc_misura_sospesa = 0;
+      meter_sospeso();
+    } else if (meter_emu_start != 0 && !raspi_boot_warp) {
       meter_frame_done(meter_emu_end - meter_emu_start, now - meter_frame_start);
     }
     meter_emu_start = now;
@@ -966,9 +1156,11 @@ void vsyncarch_postsync(void) {
     if (pending_emu_key.pressed[i]) {
 
 
-      keyboard_key_pressed(pending_emu_key.key[i], 0);
+
+
+      keyboard_key_pressed(pending_emu_key.key[i], pending_emu_key.riga_shift[i] ? KBD_MOD_LSHIFT : 0);
     } else {
-      keyboard_key_released(pending_emu_key.key[i], 0);
+      keyboard_key_released(pending_emu_key.key[i], pending_emu_key.riga_shift[i] ? KBD_MOD_LSHIFT : 0);
     }
     pending_emu_key.head++;
   }
@@ -1025,6 +1217,15 @@ void vsyncarch_postsync(void) {
   while (pending_emu_joy.head != pending_emu_joy.tail) {
     int i = pending_emu_joy.head & 0x7f;
     reset_demo = 1;
+
+
+    {
+      extern int ui_lettore_sid_joy(int porta, int tipo, int valore);
+      if (!vkbd_enabled && ui_lettore_sid_joy(pending_emu_joy.port[i], pending_emu_joy.type[i], pending_emu_joy.value[i])) {
+        pending_emu_joy.head++;
+        continue;
+      }
+    }
     if (vkbd_enabled) {
       int value = pending_emu_joy.value[i];
       int devd = pending_emu_joy.device[i];

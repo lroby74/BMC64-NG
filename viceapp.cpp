@@ -40,6 +40,7 @@ extern "C" int fbl_stato_scalatore(void);
 extern "C" int fbl_stato_v3d(void);
 extern "C" void circle_diag_schermo(const char *quando);
 extern "C" void circle_diag_audio(const char *quando);
+extern "C" void radio_sid_diag(FILE *fp);
 extern "C" void bmc_righe_boot_scrivi(FILE *fp);
 extern "C" int circle_fb_display_chiesto(void);
 extern "C" int cmdline_cifra(const char *chiave);
@@ -735,6 +736,9 @@ extern "C" void circle_diag_audio(const char *quando) {
           raspi_snd_restarts, raspi_snd_restart);
   fprintf(fp, "   cambi d'uscita    %u  (DAC sparito %u volte)\n",
           raspi_snd_cambi, raspi_snd_assenze);
+
+
+  radio_sid_diag(fp);
   fclose(fp);
 }
 
@@ -1090,6 +1094,13 @@ void ViceStdioApp::LoadNetworkDevice() {
 
 
 
+extern "C" {
+unsigned bmc_finestra_tcp = 0;
+int bmc_rete_wlan = 0;
+}
+
+
+
 
 
 CNetSubSystem *ViceStdioApp::NuovaRete(TNetDeviceType tipo) {
@@ -1127,6 +1138,8 @@ CNetSubSystem *ViceStdioApp::NuovaRete(TNetDeviceType tipo) {
   const unsigned finestra_tcp = 44;
 #endif
   CTCPConnection::SetReceiveWindow(finestra_tcp);
+  bmc_finestra_tcp = finestra_tcp;
+  bmc_rete_wlan = tipo == NetDeviceTypeWLAN ? 1 : 0;
   mLogger.Write(GetKernelName(), LogNotice,
                 "TCP receive window: %u segments (%s)", finestra_tcp,
                 tipo == NetDeviceTypeWLAN ? "Wi-Fi" : "Ethernet");
@@ -1732,7 +1745,29 @@ void ViceStdioApp::circle_find_floppy(int (*flp)[2]) {
 
 
 
+
+extern volatile unsigned bmc_tcp_raq_accodati, bmc_tcp_raq_rimessi, bmc_tcp_raq_piena, bmc_tcp_raq_vecchi;
+extern volatile unsigned bmc_tcp_tagliati, bmc_tcp_ritrasmessi, bmc_tcp_scadute;
+extern volatile unsigned bmc_tcp_rinvii_parziali;
+
 void ViceStdioApp::RegistraContatoriWlan(void) {
+
+
+
+  {
+
+    static unsigned tcp_prima[8] = {~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u, ~0u};
+    const unsigned tcp_ora[8] = {bmc_tcp_raq_accodati, bmc_tcp_raq_rimessi, bmc_tcp_raq_piena, bmc_tcp_raq_vecchi,
+                                 bmc_tcp_tagliati,    bmc_tcp_ritrasmessi, bmc_tcp_scadute,    bmc_tcp_rinvii_parziali};
+    if (memcmp(tcp_ora, tcp_prima, sizeof(tcp_ora)) != 0) {
+      memcpy(tcp_prima, tcp_ora, sizeof(tcp_ora));
+      mLogger.Write("tcp", LogNotice,
+                    "contatori: fuori ordine in coda %u, rimessi in fila %u, buttati a coda piena %u, pezzi gia' "
+                    "ricevuti tolti %u, segmenti tagliati %u; ritrasmessi %u, connessioni scadute %u, "
+                    "rimandati alla conferma %u",
+                    tcp_ora[0], tcp_ora[1], tcp_ora[2], tcp_ora[3], tcp_ora[4], tcp_ora[5], tcp_ora[6], tcp_ora[7]);
+    }
+  }
   static unsigned long rx_prima = ~0UL;
   static unsigned long tx_prima = ~0UL;
   if (mWLAN == nullptr) {

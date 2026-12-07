@@ -469,6 +469,13 @@ static int c128_current_model(void) {
   return (drive == DRIVE_TYPE_1571CR) ? 2 : 1;
 }
 
+
+
+const char *emux_nome_modello(void);
+const char *emux_nome_modello(void) {
+  return c128_model_names[c128_current_model()];
+}
+
 static void c128_model_picked(struct menu_item *item) {
   c128_apply_model(item->value);
   ui_pop_all_and_toggle();

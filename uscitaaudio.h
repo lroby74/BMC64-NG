@@ -3,9 +3,9 @@
 #define _vice_uscita_audio_h
 
 #include "soundtypes.h"
-#ifndef USCITA_AUDIO_BANCO
+
 #include <circle/machineinfo.h>
-#endif
+
 
 
 

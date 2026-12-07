@@ -98,6 +98,10 @@ struct menu_item {
 
   int textfield_code;
 
+
+
+  const char *textfield_suggerimento;
+
   // For MULTIPLE_CHOICE
   int num_choices;
   char choices[MAX_CHOICES][MAX_MENU_STR];

@@ -302,6 +302,12 @@ static int new_section(struct machine_entry** new_section, char* line) {
      entry->class = BMC64_MACHINE_CLASS_C64;
      entry->variante = 2;
   }
+  else if (strcasecmp(video_nam,"radiosid") == 0) {
+
+
+     entry->class = BMC64_MACHINE_CLASS_C64;
+     entry->variante = 3;
+  }
 
   if (strcasecmp(video_std,"ntsc") == 0)
      entry->video_standard = BMC64_VIDEO_STANDARD_NTSC;
@@ -920,6 +926,46 @@ static void aggiungi_lettore(struct machine_entry *primo) {
 
 
 
+static void aggiungi_radio(struct machine_entry *primo) {
+  struct machine_entry *p;
+  struct machine_entry *fine;
+  struct machine_entry *ultima;
+  int n = 0;
+  if (primo == NULL) {
+    return;
+  }
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 3) {
+      return;
+    }
+  }
+  for (fine = primo; fine->next != NULL; fine = fine->next) {
+  }
+  ultima = fine;
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 2) {
+      struct machine_entry *c = clona_voce_lettore(p);
+      if (c == NULL) {
+        break;
+      }
+      c->variante = 3;
+      ultima->next = c;
+      ultima = c;
+      n++;
+    }
+    if (p == fine) {
+      break;
+    }
+  }
+  if (n > 0) {
+    printf("[SWI] voci della Radio SID (come il SID Player): %d\n", n);
+  }
+}
+
+
+
+
+
 
 #include "machines_ng.h"
 FILE *fmemopen(void *buf, size_t size, const char *mode);
@@ -988,6 +1034,7 @@ int load_machines(struct machine_entry** head) {
   current_section = aggiungi_risoluzioni(first_section, current_section);
   aggiungi_compositi(first_section, current_section);
   aggiungi_lettore(first_section);
+  aggiungi_radio(first_section);
   *head = first_section;
   return 0;
 }
@@ -1867,6 +1914,82 @@ static int is_kernel_line(const char *line) {
 // Reads config.txt and creates config.txt.new, overwriting
 // any config.txt related items from the machine_entry. If
 // kernel param is absent, it will be added.
+
+
+
+
+
+
+
+
+#define USER_BEGIN "# BMC64-USER-BEGIN"
+#define USER_END   "# BMC64-USER-END"
+static int sezione_utente(const char *p, const char *nome) {
+  size_t n = strlen(nome);
+  if (p[0] != '[' || strlen(p) != n + 2 || p[n + 1] != ']') {
+    return 0;
+  }
+  for (size_t i = 0; i < n; i++) {
+    char c = p[1 + i];
+    if (c >= 'a' && c <= 'z') {
+      c = c - 'a' + 'A';
+    }
+    if (c != nome[i]) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static void scrivi_righe_utente(FILE *fp2, struct machine_entry *head) {
+  if (strcmp(head->desc, "Safe") == 0) {
+    printf("[UTENTE] Safe: user_config.txt non si applica\n");
+    return;
+  }
+  FILE *u = fopen("/user_config.txt", "r");
+  if (u == NULL) {
+    return;
+  }
+  struct machine_option *t = find_option("machine_timing", head->options);
+  const int pal = t != NULL && strncmp(t->value, "pal", 3) == 0;
+  const int ntsc = t != NULL && strncmp(t->value, "ntsc", 4) == 0;
+  int vale = 1;
+  int scritte = 0;
+  char riga[CONFIG_TXT_LINE_LEN];
+  while (fgets(riga, sizeof(riga), u)) {
+    char *p = trim(riga);
+    if (p[0] == '\0' || p[0] == '#') {
+      continue;
+    }
+    if (p[0] == '[') {
+      if (sezione_utente(p, "PAL")) {
+        vale = pal;
+      } else if (sezione_utente(p, "NTSC")) {
+        vale = ntsc;
+      } else if (sezione_utente(p, "ALL")) {
+        vale = 1;
+      } else {
+        vale = 0;
+        printf("[UTENTE] la sezione %s di user_config.txt non e' [ALL], [PAL] o [NTSC]: saltata\n", p);
+      }
+      continue;
+    }
+    if (!vale || strchr(p, '=') == NULL) {
+      continue;
+    }
+    if (scritte == 0) {
+      fprintf(fp2, "%s (user_config.txt)\n[all]\n", USER_BEGIN);
+    }
+    fprintf(fp2, "%s\n", p);
+    scritte++;
+  }
+  fclose(u);
+  if (scritte > 0) {
+    fprintf(fp2, "[all]\n%s\n", USER_END);
+  }
+  printf("[UTENTE] user_config.txt: %d righe in config.txt (%s)\n", scritte, pal ? "PAL" : (ntsc ? "NTSC" : "ne' PAL ne' NTSC"));
+}
+
 static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_flags *cfg_flags) {
   char kernel_name[VALUE_LEN];
   const char *suffisso = "";
@@ -1983,7 +2106,18 @@ static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_f
   const int per_famiglia = 0;
 #endif
   int nel_blocco = 0;
+  int nel_utente = 0;
   while (fgets(line, CONFIG_TXT_LINE_LEN - 1, fp)) {
+    if (strncmp(ltrim(line), USER_BEGIN, strlen(USER_BEGIN)) == 0) {
+      nel_utente = 1;
+      continue;
+    }
+    if (nel_utente) {
+      if (strncmp(ltrim(line), USER_END, strlen(USER_END)) == 0) {
+        nel_utente = 0;
+      }
+      continue;
+    }
     if (per_famiglia) {
       if (strncmp(ltrim(line), KERNEL_BEGIN, strlen(KERNEL_BEGIN)) == 0) {
         nel_blocco = 1;
@@ -2082,6 +2216,9 @@ static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_f
         fprintf(fp2,"dpi_output_format=%s\n", found->value);
      }
   }
+
+
+  scrivi_righe_utente(fp2, head);
 
   fclose(fp);
   fclose(fp2);
@@ -3383,6 +3520,10 @@ static int variante_adesso(void) {
     return 0;
   }
 
+  if (cmdline_cifra("lettore_sid") == 1 && cmdline_cifra("radio_sid") == 1) {
+    return 3;
+  }
+
 
 
   if (cmdline_cifra("lettore_sid") == 1) {
@@ -3428,10 +3569,156 @@ int switch_voce_risoluzione(int voglio_1080) {
   return id;
 }
 
+
+
+
+
+
+
+static int cmdline_parola(const char *chiave, char *out, size_t n) {
+  char riga[CMDLINE_LINE_LEN];
+  char prefisso[48];
+  size_t lpref;
+  int trovata = 0;
+  FILE *fp;
+  if (chiave == NULL || out == NULL || n == 0) {
+    return 0;
+  }
+  snprintf(prefisso, sizeof(prefisso), "%s=", chiave);
+  lpref = strlen(prefisso);
+  fp = fopen("/cmdline.txt", "r");
+  if (fp == NULL) {
+    return 0;
+  }
+  if (fgets(riga, CMDLINE_LINE_LEN, fp)) {
+    char *p = riga;
+    while (*p) {
+      char *fine;
+      while (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n') p++;
+      if (!*p) break;
+      fine = p;
+      while (*fine && *fine != ' ' && *fine != '\t' && *fine != '\r' && *fine != '\n') fine++;
+      if ((size_t)(fine - p) >= lpref && strncmp(p, prefisso, lpref) == 0) {
+        size_t l = (size_t)(fine - p) - lpref;
+        if (l >= n) {
+          l = n - 1;
+        }
+        memcpy(out, p + lpref, l);
+        out[l] = '\0';
+        trovata = 1;
+      }
+      p = fine;
+    }
+  }
+  fclose(fp);
+  return trovata;
+}
+
+
+extern int bmc_pi3_schermo_vero(unsigned *w, unsigned *h) __attribute__((weak));
+
+int switch_voce_attuale(void) {
+  struct machine_entry *head = NULL;
+  struct machine_entry *p;
+  char mt[32], hg[8], hm[8];
+  const int ha_mt = cmdline_parola("machine_timing", mt, sizeof(mt));
+  const int ha_hg = cmdline_parola("hdmi_group", hg, sizeof(hg));
+  const int ha_hm = cmdline_parola("hdmi_mode", hm, sizeof(hm));
+  const int composito = ha_mt && strstr(mt, "composite") != NULL;
+  const int t = circle_get_machine_timing();
+  const int standard = (t == MACHINE_TIMING_NTSC_HDMI ||
+                        t == MACHINE_TIMING_NTSC_COMPOSITE ||
+                        t == MACHINE_TIMING_NTSC_CUSTOM_HDMI ||
+                        t == MACHINE_TIMING_NTSC_DPI ||
+                        t == MACHINE_TIMING_NTSC_CUSTOM_DPI)
+                           ? BMC64_VIDEO_STANDARD_NTSC
+                           : BMC64_VIDEO_STANDARD_PAL;
+  const int variante = variante_adesso();
+  unsigned sw = raspi_disp_w, sh = raspi_disp_h;
+  const char *parola_alto;
+  int id = -1;
+  int id_hdmi = -1;
+  int id_comp = -1;
+  int id_alto = -1;
+  int id_720 = -1;
+  int id_primo = -1;
+  if (bmc_pi3_schermo_vero != NULL) {
+    unsigned vw = 0, vh = 0;
+    if (bmc_pi3_schermo_vero(&vw, &vh) && vh > 0) {
+      sw = vw;
+      sh = vh;
+    }
+  }
+  (void)sw;
+  parola_alto = sh == 1080 ? "1080p" : sh == 720 ? "720p" : NULL;
+  if (load_machines(&head) != 0) {
+    return -1;
+  }
+  for (p = head; p != NULL; p = p->next) {
+    struct machine_option *o;
+    int tutte = 1;
+    int modo = 0;
+    int modi = 0;
+    if (p->custom || (p->video_out == BMC64_VIDEO_OUT_COMPOSITE && circle_board_type() != 0x11)) {
+      continue;
+    }
+    if (p->class != emux_machine_class || p->variante != variante || p->video_standard != standard) {
+      continue;
+    }
+    for (o = p->options; o != NULL; o = o->next) {
+      if (strcmp(o->key, "machine_timing") == 0) {
+        if (!ha_mt || strcasecmp(o->value, mt) != 0) {
+          tutte = 0;
+        }
+      } else if (strcmp(o->key, "hdmi_group") == 0 || strcmp(o->key, "hdmi_mode") == 0) {
+        const char *v = strcmp(o->key, "hdmi_group") == 0 ? (ha_hg ? hg : NULL) : (ha_hm ? hm : NULL);
+        modi++;
+        if (v != NULL && strcmp(o->value, v) == 0) {
+          modo++;
+        } else {
+          tutte = 0;
+        }
+      }
+    }
+    if (tutte) {
+      id = p->id;
+      break;
+    }
+    if (id_primo < 0) {
+      id_primo = p->id;
+    }
+    if (p->video_out == BMC64_VIDEO_OUT_HDMI) {
+      if (id_hdmi < 0 && modi == 2 && modo == 2) {
+        id_hdmi = p->id;
+      }
+      if (id_alto < 0 && parola_alto != NULL && strstr(p->desc, parola_alto) != NULL) {
+        id_alto = p->id;
+      }
+      if (id_720 < 0 && strstr(p->desc, "720p") != NULL) {
+        id_720 = p->id;
+      }
+    } else if (p->video_out == BMC64_VIDEO_OUT_COMPOSITE && composito && id_comp < 0) {
+      id_comp = p->id;
+    }
+  }
+  free_machines(head);
+  printf("[SWI] la voce di adesso: esatta %d, modo HDMI %d, composito %d, schermo %u righe %d, 720p %d, prima %d\n",
+         id, id_hdmi, id_comp, sh, id_alto, id_720, id_primo);
+  return id >= 0 ? id : id_hdmi >= 0 ? id_hdmi : id_comp >= 0 ? id_comp : id_alto >= 0 ? id_alto : id_720 >= 0 ? id_720
+                                                                                                             : id_primo;
+}
+
 int switch_apply_files(struct machine_entry* head) {
   struct s_cfg_flags cfg_flags;
   memset(&cfg_flags, 0, sizeof(struct s_cfg_flags));
 
+
+
+
+  const int e_radio = head->class == BMC64_MACHINE_CLASS_C64 && head->variante == 3;
+  if (e_radio) {
+    head->variante = 2;
+  }
 
 
 
@@ -3481,6 +3768,8 @@ int switch_apply_files(struct machine_entry* head) {
                                     head->variante == 2
                                 ? "1"
                                 : NULL);
+
+  status |= cmdline_opzione("radio_sid", e_radio ? "1" : NULL);
   if (composito) {
     status |= tvout_applica(1);
   } else {
@@ -3497,6 +3786,9 @@ int switch_apply_files(struct machine_entry* head) {
     printf("[VID] Switch: monitor VGA sulla HDMI %d, voce %s: schermo "
            "principale sulla HDMI %d\n", porta_vga,
            voce_vga(head) ? "VGA" : "HDMI", porta);
+  }
+  if (e_radio) {
+    head->variante = 3;
   }
   printf("[VID] Switch: %s\n", composito ? "composito del Pi 4 B" : "HDMI");
   return status;

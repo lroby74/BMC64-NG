@@ -90,4 +90,5 @@ Del 0 0 8            /*       Delete -> DEL          */
 Left 0 2 1           /*         Left -> Left         */
 Right 0 2 8          /*         Right -> Right       */
 PrintScreen -3 0
+PageUp -3 1
 BackSlash     1 0 1   /* #           (tasto non assegnato) */

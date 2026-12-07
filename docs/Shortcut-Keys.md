@@ -109,7 +109,7 @@ With 8-SID tunes also **ALT + 5**, **ALT + 6**, **ALT + 7** and **ALT + 8**: fro
 | **ALT + SHIFT + PRTSCN** | C128: the **40/80 DISPLAY** key of the real keyboard |
 | **ALT + F7** | C128: as above, the 40/80 key |
 | **ALT + O** | removes the status bar, and pressing it again puts it back as it was |
-| **ALT + SHIFT + O** | turns the second line of the status bar on and off (temperature, frequency, speed) |
+| **ALT + SHIFT + O** | turns the second line of the status bar on and off (temperature, frequency, speed, clock) |
 | **SUPER + PRTSCN** | takes a screenshot, into the `/screenshots` folder of the card (**Prefs** > **Screenshots**) |
 
 ## Sound
@@ -124,7 +124,9 @@ With 8-SID tunes also **ALT + 5**, **ALT + 6**, **ALT + 7** and **ALT + 8**: fro
 | **ALT + ,** | SID player: previous tune |
 | **ALT + .** | SID player: next tune |
 | **ALT + P** | SID player: pause, and pressing it again resumes |
-| **← →** without ALT | SID player: 10 seconds back or forward in the tune |
+| **← →** without ALT | SID player: the previous and next file, like left and right on the joystick (on the C64 keyboard CRSR and SHIFT + CRSR) |
+| **, .** without ALT | SID player: 10 seconds back or forward in the tune |
+| **ALT + ← →** | SID player: the previous and next tune in the same file, like Fire + left and right on the joystick (on the C64 keyboard C= + CRSR) |
 | **↑ ↓** without ALT | SID player: volume up and down |
 | **1 … 9** without ALT | SID player: turns one voice off and on (1-3 first SID, 4-6 second, 7-9 third) |
 | **0, −, +** without ALT | SID player: turns one voice of the fourth SID off and on (10, 11, 12) |
@@ -132,10 +134,14 @@ With 8-SID tunes also **ALT + 5**, **ALT + 6**, **ALT + 7** and **ALT + 8**: fro
 | **F1, F2, F3, F4** | SID player: the side of the first, the second, the third or the fourth SID: L, C, R and back to L |
 | **ALT + 5, 6, 7, 8** | SID player, with 8-SID tunes: turns the fifth, the sixth, the seventh or the eighth SID off and on |
 | **F5, F6, F7, F8** | SID player, with 8-SID tunes: the side of the fifth, the sixth, the seventh or the eighth SID: L, C, R and back to L |
-| **V, T, N** without ALT | SID player: VU meters, time, lines with the tune name |
-| **, . P M** without ALT | SID player: tunes, pause and mute, as with ALT (the volume with ↑ ↓, or with ALT + + and ALT + −) |
+| **V, T, N, R** without ALT | SID player: VU meters, time, lines with the tune name; R (V1.7) a random file, in Radio SID a random station |
+| **P M** without ALT | SID player: pause and mute, as with ALT (the volume with ↑ ↓, or with ALT + + and ALT + −) |
 | **"\"** without ALT | SID player: switches between 4:3 and 16:9, as ALT + "\" |
 | **S** without ALT | SID player: switches between reSID and reSIDfp (the name for a second in the volume line) |
+| **← →** in the Radio SID | the previous and the next station, like left and right of the joystick |
+| **P** in the Radio SID | pause, like Fire of the joystick, and pressing it again restarts |
+| **ALT + S** in the Radio SID | the window of the stations: RETURN turns on the chosen one |
+| **ALT + C** in the Radio SID | the list of the capitals for the temperature |
 
 The `+` and the `−` work both on the number row and on the numeric
 keypad, on the Italian keyboard as well as on the American one.

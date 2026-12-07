@@ -1,13 +1,15 @@
 #!/bin/bash
 #
 # Links the BMC64-NG kernels for one 64-bit board: the VICE machines (C64SC,
-# C64, SCPU64, C128, VIC20, Plus4, PET) and the Plus4Emu one.
+# C64, C128, VIC20, Plus4, PET; the Pi 3 has no C64SC) and the Plus4Emu one.
 #
+#   ./make_machines.sh pi3-64     Raspberry Pi 3 (3 B, 3 B+ and 3 A+)
 #   ./make_machines.sh pi4-64     Raspberry Pi 4 and 400
 #   ./make_machines.sh pi5        Raspberry Pi 5 and 500
 #
 # Run ./make_all.sh <board> first. The kernels are left in the repository root
-# as kernel8-rpi4.img.<machine> (pi4-64) or kernel_2712.img.<machine> (pi5);
+# as kernel8-rpi3.img.<machine> (pi3-64, built in build/pi3-64/tree),
+# kernel8-rpi4.img.<machine> (pi4-64) or kernel_2712.img.<machine> (pi5);
 # BUILDING.md has the names they get on the microSD card.
 
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -16,24 +18,51 @@ cd "$SRC_DIR" || exit 1
 BOARD=$1
 
 case "$BOARD" in
+pi3-64)
+   KERNEL=kernel8.img
+   OUT=kernel8-rpi3.img
+   RASPBERRYPI=3
+   MACHINES="C64:c64 C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
+   ;;
 pi4-64)
    KERNEL=kernel8-rpi4.img
+   OUT=$KERNEL
    RASPBERRYPI=4
+   MACHINES="C64SC:c64sc C64:c64 C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
    ;;
 pi5)
    KERNEL=kernel_2712.img
+   OUT=$KERNEL
    RASPBERRYPI=5
+   MACHINES="C64SC:c64sc C64:c64 C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
    ;;
 pi0|pi2|pi3|pi4)
    echo "$BOARD is a 32-bit target of the original BMC64: it cannot be built from this" >&2
-   echo "repository. BMC64-NG builds only pi4-64 (Pi 4, 400) and pi5 (Pi 5, 500)." >&2
+   echo "repository. BMC64-NG builds pi3-64 (Pi 3), pi4-64 (Pi 4, 400) and pi5 (Pi 5, 500)." >&2
    exit 1
    ;;
 *)
-   echo "Need arg [pi4-64|pi5]" >&2
+   echo "Need arg [pi3-64|pi4-64|pi5]" >&2
    exit 1
    ;;
 esac
+
+# The Pi 3 kernels are linked in the tree that make_all.sh pi3-64 prepared, and
+# copied back here.
+if [ "$BOARD" = "pi3-64" ] && [ ! -f "$SRC_DIR/.pi3-tree" ]
+then
+   if [ ! -f "$SRC_DIR/build/pi3-64/tree/.pi3-tree" ]
+   then
+      echo "Run ./make_all.sh pi3-64 first: build/pi3-64/tree is missing." >&2
+      exit 1
+   fi
+   "$SRC_DIR/build/pi3-64/tree/make_machines.sh" pi3-64 || exit 1
+   cp "$SRC_DIR/build/pi3-64/tree/"kernel8-rpi3.img.* "$SRC_DIR/" || exit 1
+   echo
+   echo "Kernels built for pi3-64, copied to the repository root:"
+   ls -l "$SRC_DIR/"kernel8-rpi3.img.*
+   exit 0
+fi
 
 if ! source "$SRC_DIR/get_gnu_toolchain64.sh"
 then
@@ -64,13 +93,11 @@ then
 fi
 cd ../..
 
-MACHINES="C64SC:c64sc C64:c64 SCPU64:scpu64 C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
-
 for m in $MACHINES
 do
    P1=`echo $m | sed 's/:.*$//'`
    P2=`echo $m | sed 's/^.*://'`
-   echo "Building $P1 -> ${KERNEL}.$P2"
+   echo "Building $P1 -> ${OUT}.$P2"
    if ! make clean
    then
       echo "make clean failed" >&2
@@ -78,7 +105,13 @@ do
    fi
 
    rm -f "$KERNEL"
-   if ! BOARD=$BOARD make -f Makefile-$P1
+   if [ "$BOARD" = "pi3-64" ]
+   then
+      BOARD_MAKE=
+   else
+      BOARD_MAKE=$BOARD
+   fi
+   if ! BOARD=$BOARD_MAKE make -f Makefile-$P1
    then
       echo "Build failed for $P1" >&2
       exit 1
@@ -90,13 +123,13 @@ do
       exit 1
    fi
 
-   if ! cp "$KERNEL" "${KERNEL}.$P2"
+   if ! cp "$KERNEL" "${OUT}.$P2"
    then
-      echo "Copy failed for ${KERNEL}.$P2" >&2
+      echo "Copy failed for ${OUT}.$P2" >&2
       exit 1
    fi
 done
 
 echo
 echo "Kernels built for $BOARD:"
-ls -l "$KERNEL".*
+ls -l "$OUT".*

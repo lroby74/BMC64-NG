@@ -112,6 +112,8 @@ public:
   void circle_update_palette_fbl(int layer);
   void circle_set_stretch_fbl(int layer, double hstretch, double vstretch, int hintstr, int vintstr, int use_hintstr, int use_vintstr);
   void circle_set_scale_fbl(int layer, int percent);
+  void circle_set_larghezza_fbl(int layer, int x1000);
+  void circle_set_altezza_fbl(int layer, int x1000);
   void circle_set_center_offset(int layer, int cx, int cy);
   void circle_set_src_rect_fbl(int layer, int x, int y, int w, int h);
   void circle_set_valign_fbl(int layer, int align, int padding);

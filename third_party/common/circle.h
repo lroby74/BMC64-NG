@@ -387,6 +387,11 @@ const char *circle_missing_wifi_firmware(void);
 
 
 
+#define BTN_ASSIGN_COLONNE_80      1022
+#define BTN_ASSIGN_COLONNE_40      1023
+
+
+
 
 #define BTN_ASSIGN_ASPETTO_ALTRO   961
 
@@ -545,6 +550,12 @@ extern volatile unsigned long bmc_scheda_da;
 #define BTN_ASSIGN_PREFERITI       1019
 
 
+#define BTN_ASSIGN_SID_FILE_PREV   1020
+#define BTN_ASSIGN_SID_FILE_NEXT   1021
+#define BTN_ASSIGN_FAV_MACCHINE    1024
+#define BTN_ASSIGN_SID_CASO        1025
+
+
 
 extern int kbd_pad_tasto_rapido(int b);
 extern int kbd_pad_ammesso(int b);
@@ -663,6 +674,10 @@ extern void circle_set_stretch_fbl(int layer, double hstretch, double vstretch, 
 
 
 extern void circle_set_scale_fbl(int layer, int percent);
+
+extern void circle_set_larghezza_fbl(int layer, int x1000);
+
+extern void circle_set_altezza_fbl(int layer, int x1000);
 extern void circle_set_src_rect_fbl(int layer, int x, int y, int w, int h);
 extern void circle_set_center_offset(int layer, int cx, int cy);
 extern void circle_set_valign_fbl(int layer, int align, int padding);

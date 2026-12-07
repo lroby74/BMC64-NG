@@ -316,6 +316,15 @@ struct Ctlr {
 	uvlong	stat_txwindowstallmaxticks;
 	ulong	stat_txwindowstallstart;
 	int	stat_txwindowblocked;
+
+	ulong	txwindowupdticks;
+	int	txwindowknown;
+	uvlong	stat_txwindowbad;
+	uvlong	stat_txwindowkicks;
+	uvlong	stat_txctlnocredit;
+	int	cmdwantcredit;
+	void	*rprocup;
+	Rendez	credr;
 	uvlong	stat_txflowstalls;
 	uvlong	stat_txflowstallticks;
 	uvlong	stat_txflowstallmaxticks;
@@ -331,7 +340,7 @@ struct Ctlr {
 	uvlong	stat_txpktlockyieldcalls;
 	uvlong	stat_txpktlockyieldus;
 	uvlong	stat_txpktlockyieldmaxus;
-#if RASPPI >= 5
+#if RASPPI >= 3
 	int	txyieldbatch;
 #endif
 	uvlong	stat_rxtimingsamples;
@@ -2415,7 +2424,7 @@ wlreadpkt(Ctlr *ctl)
 	int len, lenck;
 	uvlong pktlockstart, pktlockwaitus, sdious, sdiostart;
 	uvlong unlockus;
-#if RASPPI <= 4
+#if RASPPI <= 2
 	uvlong unlockstart;
 #endif
 
@@ -2483,7 +2492,7 @@ wlreadpkt(Ctlr *ctl)
 		b->wp += len;
 		break;
 	}
-#if RASPPI >= 5
+#if RASPPI >= 3
 	qunlock_no_yield(&ctl->pktlock);
 	unlockus = 0;
 #else
@@ -2499,7 +2508,7 @@ wlreadpkt(Ctlr *ctl)
 	ctl->stat_rxsdious += sdious;
 	if(sdious > ctl->stat_rxsdiomaxus)
 		ctl->stat_rxsdiomaxus = sdious;
-#if RASPPI <= 4
+#if RASPPI <= 2
 	ctl->stat_rxpktlockyieldcalls++;
 #endif
 	ctl->stat_rxpktlockyieldus += unlockus;
@@ -2637,6 +2646,117 @@ ether4330rxhandoff(Ether *edev, uvlong elapsedus)
 	unlock(&ctl->statlock);
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+enum {
+	WlTxCtlCredits = 2,
+	WlTxWindowSane = 0x40,
+	WlTxCtlWaitMs = 2500,
+	WlTxWindowKickMs = 1000,
+	WlTxWindowLogFirst = 20,
+	WlTxWindowLogEvery = 100,
+};
+
+static int
+wlcreditsok(Ctlr *ctl, int rsv)
+{
+	uchar c;
+
+	c = (uchar)(ctl->txwindow - ctl->txseq - rsv);
+	return c != 0 && (c & 0x80) == 0;
+}
+
+static int
+wlwindowsane(Ctlr *ctl, uchar window)
+{
+	return (uchar)(window - ctl->txseq) <= WlTxWindowSane;
+}
+
+static int
+wlcredok(void *a)
+{
+	Ctlr *ctl;
+
+	ctl = a;
+	return wlcreditsok(ctl, 0) || ctl->resetting;
+}
+
+static void
+wlcmdcredit(Ctlr *ctl)
+{
+	int ok, txseq, txwindow;
+	uvlong n;
+
+	if(!ctl->txwindowknown || up == ctl->rprocup)
+		return;
+	lock(&ctl->txwinlock);
+	ok = wlcreditsok(ctl, 0);
+	if(!ok)
+		ctl->cmdwantcredit = 1;
+	unlock(&ctl->txwinlock);
+	if(ok)
+		return;
+	tsleep(&ctl->credr, wlcredok, ctl, WlTxCtlWaitMs);
+	lock(&ctl->txwinlock);
+	ok = wlcreditsok(ctl, 0);
+	ctl->cmdwantcredit = 0;
+	txseq = ctl->txseq;
+	txwindow = ctl->txwindow;
+	unlock(&ctl->txwinlock);
+	if(ok)
+		return;
+	lock(&ctl->statlock);
+	n = ++ctl->stat_txctlnocredit;
+	unlock(&ctl->statlock);
+	if(n <= WlTxWindowLogFirst || n % WlTxWindowLogEvery == 0)
+		print("ether4330: un comando ha aspettato %d ms senza crediti (txseq %d txwindow %d): parte lo stesso, %lu volte\n",
+			WlTxCtlWaitMs, txseq, txwindow, (ulong)n);
+}
+
+static int
+wlwindowferma(Ether *edev, Ctlr *ctl)
+{
+	ulong now, chiusa;
+	int ferma, txseq, txwindow;
+	uvlong n;
+
+	if(qlen(edev->oq) == 0 || !ctl->txwindowknown)
+		return 0;
+	now = m->ticks;
+	lock(&ctl->statlock);
+	chiusa = ctl->stat_txwindowblocked ? now - ctl->stat_txwindowstallstart : 0;
+	unlock(&ctl->statlock);
+	lock(&ctl->txwinlock);
+	txseq = ctl->txseq;
+	txwindow = ctl->txwindow;
+	ferma = !wlcreditsok(ctl, 0) && wlstattoms(chiusa) >= WlTxWindowKickMs
+		&& wlstattoms(now - ctl->txwindowupdticks) >= WlTxWindowKickMs;
+	unlock(&ctl->txwinlock);
+	if(!ferma)
+		return 0;
+	lock(&ctl->statlock);
+	n = ++ctl->stat_txwindowkicks;
+	unlock(&ctl->statlock);
+	if(n <= WlTxWindowLogFirst || n % WlTxWindowLogEvery == 0)
+		print("ether4330: finestra ferma da %lu ms coi dati in coda (txseq %d txwindow %d): un comando al chip, %lu volte\n",
+			(ulong)wlstattoms(chiusa), txseq, txwindow, (ulong)n);
+	return 1;
+}
+
 static void
 txstart(Ether *edev)
 {
@@ -2659,7 +2779,7 @@ txstart(Ether *edev)
 	}
 	for(;;){
 		lock(&ctl->txwinlock);
-		if(ctl->txseq == ctl->txwindow){
+		if(!wlcreditsok(ctl, ctl->cmdwantcredit ? WlTxCtlCredits : 0)){
 #ifdef BMC64_WLAN_TRACE
 			int txseq = ctl->txseq;
 			int txwindow = ctl->txwindow;
@@ -2710,13 +2830,15 @@ txstart(Ether *edev)
 		put2(p->len, len);
 		put2(p->lenck, ~len);
 		p->chanflg = 2;
-		p->seq = ctl->txseq;
 		p->doffset = off;
 		put4(b->rp + off, 0x20);	/* BDC header */
 		if(iodebug) dump("send", b->rp, len);
 		pktlockstart = p9microseconds();
 		qlock(&ctl->pktlock);
 		pktlockwaitus = p9microseconds() - pktlockstart;
+
+
+		p->seq = ctl->txseq;
 		wldhcptrace("wl tx-sdio", b->rp + off + 4, len - off - 4, ctl);
 		wleapoltrace("wl tx-sdio", b->rp + off + 4, len - off - 4, ctl);
 		wleapollowtrace(BMX_EAPOL_STAGE_WL_TX_SDIO, b->rp + off + 4, len - off - 4, ctl);
@@ -2750,7 +2872,7 @@ txstart(Ether *edev)
 		poperror();
 		unlockstart = p9microseconds();
 		yieldcall = 0;
-#if RASPPI >= 5
+#if RASPPI >= 3
 		qunlock_no_yield(&ctl->pktlock);
 		if(++ctl->txyieldbatch >= WlPi5PktYieldBatch){
 			ctl->txyieldbatch = 0;
@@ -2788,7 +2910,7 @@ txstart(Ether *edev)
 	qunlock_no_yield(&ctl->tlock);
 }
 
-#if RASPPI >= 5
+#if RASPPI >= 3
 static void
 wlrxyield(Ctlr *ctl)
 {
@@ -2815,7 +2937,7 @@ rproc(void *a)
 	Sdpcm *p;
 	Cmd *q;
 	int flowstart;
-#if RASPPI >= 5
+#if RASPPI >= 3
 	int rxyieldbatch;
 #endif
 	int bdc;
@@ -2825,18 +2947,19 @@ rproc(void *a)
 	edev = a;
 	ctl = edev->ctlr;
 	flowstart = 0;
-#if RASPPI >= 5
+	ctl->rprocup = up;
+#if RASPPI >= 3
 	rxyieldbatch = 0;
 #endif
 	for(;;){
 		if(ctl->resetting){
-#if RASPPI >= 5
+#if RASPPI >= 3
 			rxyieldbatch = 0;
 #endif
 			tsleep(&up->sleep, return0, 0, 10);
 			continue;
 		}
-#if RASPPI >= 5
+#if RASPPI >= 3
 		if(rxyieldbatch >= WlPi5PktYieldBatch){
 			rxyieldbatch = 0;
 			wlrxyield(ctl);
@@ -2854,27 +2977,38 @@ rproc(void *a)
 				continue;
 			}
 			if(b == nil){
-#if RASPPI >= 5
+#if RASPPI >= 3
 				rxyieldbatch = 0;
 #endif
 				intwait(ctl, 1);
 				continue;
 			}
-#if RASPPI >= 5
+#if RASPPI >= 3
 		rxyieldbatch++;
 #endif
 		p = (Sdpcm*)b->rp;
-		if(p->window != ctl->txwindow || p->fcmask != ctl->fcmask){
+		ctl->txwindowknown = 1;
+		if(p->window != ctl->txwindow || p->fcmask != ctl->fcmask || !wlwindowsane(ctl, p->window)){
 			int windowchanged = 0;
 			int flowchanged = 0;
 			int windowopen;
 			int flowopen;
+			int windowbad = 0;
+			uchar window;
+			uvlong nbad;
 			lock(&ctl->txwinlock);
-			if(p->window != ctl->txwindow){
+
+			window = p->window;
+			if(!wlwindowsane(ctl, window)){
+				window = ctl->txseq + 2;
+				windowbad = 1;
+			}
+			if(window != ctl->txwindow){
 				windowchanged = 1;
-				if(ctl->txseq == ctl->txwindow)
+				if(!wlcreditsok(ctl, ctl->cmdwantcredit ? WlTxCtlCredits : 0))
 					flowstart = 1;
-				ctl->txwindow = p->window;
+				ctl->txwindow = window;
+				ctl->txwindowupdticks = m->ticks;
 			}
 			if(p->fcmask != ctl->fcmask){
 				flowchanged = 1;
@@ -2882,13 +3016,20 @@ rproc(void *a)
 					flowstart = 1;
 				ctl->fcmask = p->fcmask;
 			}
-			windowopen = ctl->txseq != ctl->txwindow;
+			windowopen = wlcreditsok(ctl, 0);
 			flowopen = (ctl->fcmask & 1<<2) == 0;
 			unlock(&ctl->txwinlock);
 			lock(&ctl->statlock);
 			ctl->stat_txwindowupdates += windowchanged;
 			ctl->stat_txflowupdates += flowchanged;
+			ctl->stat_txwindowbad += windowbad;
+			nbad = ctl->stat_txwindowbad;
 			unlock(&ctl->statlock);
+			if(windowbad && (nbad <= WlTxWindowLogFirst || nbad % WlTxWindowLogEvery == 0))
+				print("ether4330: finestra %d lontana da txseq %d: diventa txseq + 2 come brcmf_sdio_hdparse, %lu volte\n",
+					p->window, (int)ctl->txseq, (ulong)nbad);
+			if(windowopen && ctl->cmdwantcredit)
+				wakeup(&ctl->credr);
 			if(windowopen)
 				wlstatunblock(ctl, 1);
 			if(flowopen)
@@ -3594,6 +3735,7 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
 		ctl->rsp = nil;
 	}
 	memset(b->wp, 0, len);
+	wlcmdcredit(ctl);
 	qlock(&ctl->pktlock);
 	p = (Sdpcm*)b->wp;
 	put2(p->len, len);
@@ -4271,6 +4413,15 @@ lproc(void *a)
 			secs = 0;
 			continue;
 		}
+
+
+		if(wlwindowferma(edev, ctlr)){
+			uchar kea[Eaddrlen];
+			if(!waserror()){
+				wlgetvar(ctlr, "cur_etheraddr", kea, Eaddrlen);
+				poperror();
+			}
+		}
 		if(ctlr->scansecs){
 			if(secs == 0){
 				if(waserror())
@@ -4492,6 +4643,13 @@ resetctlstate(Ctlr *ctlr)
 	ctlr->stat_txwindowstallmaxticks = 0;
 	ctlr->stat_txwindowstallstart = 0;
 	ctlr->stat_txwindowblocked = 0;
+	ctlr->txwindowupdticks = 0;
+	ctlr->txwindowknown = 0;
+	ctlr->stat_txwindowbad = 0;
+	ctlr->stat_txwindowkicks = 0;
+	ctlr->stat_txctlnocredit = 0;
+	ctlr->cmdwantcredit = 0;
+	memset(&ctlr->credr, 0, sizeof ctlr->credr);
 	ctlr->stat_txflowstalls = 0;
 	ctlr->stat_txflowstallticks = 0;
 	ctlr->stat_txflowstallmaxticks = 0;
@@ -4507,7 +4665,7 @@ resetctlstate(Ctlr *ctlr)
 	ctlr->stat_txpktlockyieldcalls = 0;
 	ctlr->stat_txpktlockyieldus = 0;
 	ctlr->stat_txpktlockyieldmaxus = 0;
-#if RASPPI >= 5
+#if RASPPI >= 3
 	ctlr->txyieldbatch = 0;
 #endif
 	ctlr->stat_rxtimingsamples = 0;
@@ -5305,3 +5463,12 @@ ether4330link(void)
 {
 	addethercard("4330", etherbcmpnp);
 }
+
+
+
+
+
+
+
+
+

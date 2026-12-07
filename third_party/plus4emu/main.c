@@ -74,6 +74,8 @@ static Plus4VideoDecoder  *videoDecoder = NULL;
 #define MAX_KEY_SYM 0x108
 #define P4_SHIFT 15
 
+#define P4_CBM 61
+
 
 
 
@@ -86,8 +88,12 @@ static Plus4VideoDecoder  *videoDecoder = NULL;
 #define TF_SHIFT_TOLTO  16
 #define TF_ALTRA_RIGA   32
 #define TF_SHIFT_FERMO  64
+
+
+
+#define TF_CBM_MIO     2048
 #define TF_TENUTE (TF_SHIFT_MIO | TF_SHIFT_LIBERO | TF_SHIFT_TOLTO | \
-                   TF_ALTRA_RIGA | TF_SHIFT_FERMO)
+                   TF_ALTRA_RIGA | TF_SHIFT_FERMO | TF_CBM_MIO)
 
 
 
@@ -192,7 +198,9 @@ static int mappa_riga(char *line) {
     printf("WARNING: Ignoring keysym %s\n", sym_name);
     return 0;
   }
-  if (p4code < 0 || p4code >= 128) {
+
+
+  if (p4code < -1 || p4code >= 128) {
     printf("WARNING: keysym %s, codice %d fuori dalla matrice\n",
            sym_name, p4code);
     return 0;
@@ -241,6 +249,22 @@ static void rifai_lo_shift(void) {
   }
   manda_tasto(P4_SHIFT,
               (!tolto && (shift_fisico || mio)) || shift_fermo);
+}
+
+
+
+
+static void rifai_il_cbm(void) {
+  int giu = 0;
+  int i;
+
+  for (i = 0; i < MAX_KEY_SYM; i++) {
+    if (p4_dato[i] == P4_CBM ||
+        (p4_dato[i] >= 0 && (bandiere_date[i] & TF_CBM_MIO))) {
+      giu = 1;
+    }
+  }
+  manda_tasto(P4_CBM, giu);
 }
 
 
@@ -311,12 +335,19 @@ static void tasto_evento(int keysym, int premuto) {
 
 
     rifai_lo_shift();
-    manda_tasto(p4code, 1);
+
+    rifai_il_cbm();
+    if (p4code != P4_CBM) {
+      manda_tasto(p4code, 1);
+    }
   } else {
 
 
-    manda_tasto(p4code, 0);
+    if (p4code != P4_CBM) {
+      manda_tasto(p4code, 0);
+    }
     rifai_lo_shift();
+    rifai_il_cbm();
   }
 }
 
@@ -1652,7 +1683,10 @@ static void machine_kbd_init(void) {
   // Discover these keys from the keymap.
   commodore_key_sym = KEYCODE_LeftControl;
   ctrl_key_sym = KEYCODE_Tab;
-  restore_key_sym = KEYCODE_Home;
+
+
+
+  restore_key_sym = KEYCODE_PrintScreen;
   commodore_key_sym_set = 0;
   ctrl_key_sym_set = 0;
   restore_key_sym_set = 0;
@@ -1664,9 +1698,6 @@ static void machine_kbd_init(void) {
      } else if (keysymToP4Code[i] == 58 && !ctrl_key_sym_set) {
         ctrl_key_sym = i;
         ctrl_key_sym_set = 1;
-     } else if (keysymToP4Code[i] == 57 && !restore_key_sym_set) {
-        restore_key_sym = i;
-        restore_key_sym_set = 1;
      }
   }
 }
@@ -1918,6 +1949,15 @@ static void applica_modello_drive(int unita, int modello) {
   }
 }
 
+
+static char disco_p4[4][MAX_STR_VAL_LEN];
+const char *emux_disk_image_name(int unit) {
+  if (unit < 8 || unit > 11 || disco_p4[unit - 8][0] == '\0') {
+    return NULL;
+  }
+  return disco_p4[unit - 8];
+}
+
 int emux_attach_disk_image(int unit, char *filename) {
 
 
@@ -1951,6 +1991,7 @@ int emux_attach_disk_image(int unit, char *filename) {
     strncpy(disco_nella_nove, filename, MAX_STR_VAL_LEN - 1);
     disco_nella_nove[MAX_STR_VAL_LEN - 1] = '\0';
   }
+  snprintf(disco_p4[unit - 8], MAX_STR_VAL_LEN, "%s", filename);
 
 
 
@@ -1961,6 +2002,7 @@ void emux_detach_disk(int unit) {
   if (unit < 8 || unit > 11) {
     return;
   }
+  disco_p4[unit - 8][0] = '\0';
   if (unit == 8) {
     disco_nell_otto[0] = '\0';
   } else if (unit == 9) {
@@ -3410,6 +3452,22 @@ void emux_load_settings_done(void) {
 
   applica_modello_drive(8, drive_model_8);
   applica_modello_drive(9, drive_model_9);
+
+
+  for (int unit = 8; unit <= 11; unit++) {
+    const char *path = menu_disco_tenuto(unit);
+    if (path == NULL || !menu_disco_tenuto_volume(unit)) {
+      continue;
+    }
+    FILE *f = fopen(path, "rb");
+    if (f == NULL) {
+      printf("Keep disk: '%s' sull'unita %d non c'e'\n", path, unit);
+      continue;
+    }
+    fclose(f);
+    printf("Keep disk: '%s' sull'unita %d\n", path, unit);
+    emux_attach_disk_image(unit, (char *)path);
+  }
 }
 
 static void init_video(void) {

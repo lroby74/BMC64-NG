@@ -424,6 +424,17 @@ static int c64_current_model(void) {
   }
 }
 
+
+
+const char *emux_nome_modello(void);
+const char *emux_nome_modello(void) {
+  extern int menu_lettore_sid_attivo(void);
+  if (emux_machine_class == BMC64_MACHINE_CLASS_SCPU64 || menu_lettore_sid_attivo()) {
+    return NULL;
+  }
+  return c64_model_names[c64_current_model()];
+}
+
 static void c64_model_picked(struct menu_item *item) {
   c64_apply_model(item->value);
   ui_pop_all_and_toggle();

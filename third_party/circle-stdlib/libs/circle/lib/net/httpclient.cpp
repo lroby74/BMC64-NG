@@ -26,6 +26,9 @@
 #define CLIENT_VERSION	"0.02"
 #define USER_AGENT	"CHTTPClient/" CLIENT_VERSION " (Circle)"
 
+#undef USER_AGENT
+#define USER_AGENT	"BMC64-NG CHTTPClient/" CLIENT_VERSION " (Circle)"
+
 CHTTPClient::CHTTPClient (CNetSubSystem	*pNetSubSystem,
 			  CIPAddress	&rServerIP,
 			  u16	    	 nServerPort,

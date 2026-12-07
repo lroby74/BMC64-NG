@@ -975,6 +975,13 @@ read_more_data:
 
 
         if (smb2->sign &&
+
+
+
+
+
+            !(smb2_is_server(smb2) && smb2->hdr.command == SMB2_ECHO &&
+              smb2->hdr.session_id == 0) &&
             (smb2->hdr.command != SMB2_NEGOTIATE) &&
             (smb2->hdr.command != SMB2_SESSION_SETUP) &&
             !smb2->enc) {

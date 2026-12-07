@@ -326,6 +326,19 @@ static void draw_statusbar_info() {
     snprintf(gpu_txt, sizeof(gpu_txt), "GPU %uMHz ", gpu_mhz);
   }
 
+
+
+
+
+  char ora_txt[8];
+  unsigned ora_locale = 0;
+  if (circle_get_local_time(&ora_locale)) {
+    const unsigned ora_sec = ora_locale % 86400U;
+    snprintf(ora_txt, sizeof(ora_txt), " %02u:%02u", ora_sec / 3600U, (ora_sec / 60U) % 60U);
+  } else {
+    snprintf(ora_txt, sizeof(ora_txt), " --:--");
+  }
+
   if (avviso) {
     snprintf(info_text, sizeof(info_text), "%s", avviso_testo);
   } else if (poweroff_left >= 0) {
@@ -339,28 +352,28 @@ static void draw_statusbar_info() {
     snprintf(info_text, sizeof(info_text), "VIDEO OK? PRESS A KEY  %2ds",
              trial_left);
   } else if (raspi_meter_frame_avg_us == 0) {
-    snprintf(info_text, sizeof(info_text), "%uC %uMHz %s--%%/--fps",
+    snprintf(info_text, sizeof(info_text), "%uC %uMHz %s--%%/--fps%s",
              circle_get_temperature(),
-             circle_get_arm_clock() / 1000000, gpu_txt);
+             circle_get_arm_clock() / 1000000, gpu_txt, ora_txt);
   } else if (warp_state) {
 
 
 
 
 
-    snprintf(info_text, sizeof(info_text), "%uC %uMHz %sWARP %u%%",
+    snprintf(info_text, sizeof(info_text), "%uC %uMHz %sWARP %u%%%s",
              circle_get_temperature(),
              circle_get_arm_clock() / 1000000, gpu_txt,
-             raspi_meter_speed_pct);
+             raspi_meter_speed_pct, ora_txt);
   } else {
 
 
-    snprintf(info_text, sizeof(info_text), "%uC %uMHz %s%u%%/%u.%ufps",
+    snprintf(info_text, sizeof(info_text), "%uC %uMHz %s%u%%/%u.%ufps%s",
              circle_get_temperature(),
              circle_get_arm_clock() / 1000000, gpu_txt,
              raspi_meter_speed_pct,
              raspi_meter_fps_x10 / 10,
-             raspi_meter_fps_x10 % 10);
+             raspi_meter_fps_x10 % 10, ora_txt);
   }
 
   ui_draw_rect_buf(0, INFO_BAR_Y, OVERLAY_WIDTH, STATUS_BAR_HEIGHT,
@@ -1130,6 +1143,13 @@ void overlay_warp_changed(int warp) {
 
   if (!statusbar_enabled) return;
   draw_warp(warp);
+}
+
+
+
+
+int overlay_warp_chiesto(void) {
+  return warp_state;
 }
 
 

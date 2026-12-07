@@ -70,6 +70,12 @@ int vdc_enabled;
 // Ring buffer for key latch events
 struct pending_emu_key_s pending_emu_key;
 
+
+volatile int emu_tasto_riga_shift = 0;
+int emux_tasti_con_riga_shift(void) {
+  return emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU;
+}
+
 // Ring buffer for joy latch events
 struct pending_emu_joy_s pending_emu_joy;
 
@@ -96,6 +102,7 @@ void emux_key_interrupt_locked(long key, int pressed) {
   i = pending_emu_key.tail & PENDING_EMU_KEY_MASK;
   pending_emu_key.key[i] = key;
   pending_emu_key.pressed[i] = pressed;
+  pending_emu_key.riga_shift[i] = emu_tasto_riga_shift;
   pending_emu_key.tail++;
 }
 
@@ -162,6 +169,32 @@ void emux_ensure_video(void) {
   }
 }
 
+
+
+
+
+
+
+
+extern int bmc_pet_righe_testo(void) __attribute__((weak));
+int bmc_pet_righe_usate = 200;
+static struct {
+  int valido, hcenter, vcenter, hborder, vborder, hintstr, vintstr, use_hintstr, use_vintstr, zlayer;
+  double h_stretch, v_stretch, lpad, rpad, tpad, bpad;
+} bmc_ritaglio_vic;
+
+
+
+void emux_pet_rifai_ritaglio(void) {
+  if (bmc_ritaglio_vic.valido) {
+    emux_apply_video_adjustments(FB_LAYER_VIC, bmc_ritaglio_vic.hcenter, bmc_ritaglio_vic.vcenter,
+        bmc_ritaglio_vic.hborder, bmc_ritaglio_vic.vborder, bmc_ritaglio_vic.h_stretch, bmc_ritaglio_vic.v_stretch,
+        bmc_ritaglio_vic.hintstr, bmc_ritaglio_vic.vintstr, bmc_ritaglio_vic.use_hintstr, bmc_ritaglio_vic.use_vintstr,
+        bmc_ritaglio_vic.lpad, bmc_ritaglio_vic.rpad, bmc_ritaglio_vic.tpad, bmc_ritaglio_vic.bpad,
+        bmc_ritaglio_vic.zlayer);
+  }
+}
+
 void emux_apply_video_adjustments(int layer,
       int hcenter, int vcenter,
       int hborder, int vborder, double h_stretch, double v_stretch,
@@ -169,6 +202,16 @@ void emux_apply_video_adjustments(int layer,
       int use_hintstr, int use_vintstr,
       double lpad, double rpad, double tpad, double bpad,
       int zlayer) {
+  if (layer == FB_LAYER_VIC) {
+    bmc_ritaglio_vic.valido = 1;
+    bmc_ritaglio_vic.hcenter = hcenter; bmc_ritaglio_vic.vcenter = vcenter;
+    bmc_ritaglio_vic.hborder = hborder; bmc_ritaglio_vic.vborder = vborder;
+    bmc_ritaglio_vic.h_stretch = h_stretch; bmc_ritaglio_vic.v_stretch = v_stretch;
+    bmc_ritaglio_vic.hintstr = hintstr; bmc_ritaglio_vic.vintstr = vintstr;
+    bmc_ritaglio_vic.use_hintstr = use_hintstr; bmc_ritaglio_vic.use_vintstr = use_vintstr;
+    bmc_ritaglio_vic.lpad = lpad; bmc_ritaglio_vic.rpad = rpad; bmc_ritaglio_vic.tpad = tpad; bmc_ritaglio_vic.bpad = bpad;
+    bmc_ritaglio_vic.zlayer = zlayer;
+  }
   // Hide the layer. Can't show it here on the same loop so we have to
   // allow emux_ensure_video() to do it for us.  If the canvas is enabled, it
   // will be shown again and our new settings will take effect.
@@ -203,6 +246,21 @@ void emux_apply_video_adjustments(int layer,
 
 
 
+    int bmc_larghezza = 1000;
+    int bmc_pet80_voluto = -1;
+    if (index == VIC_INDEX && emux_machine_class == BMC64_MACHINE_CLASS_PET &&
+        canvas_state[index].gfx_w == 640 && hborder > 0) {
+      bmc_pet80_voluto = 2 * hborder;
+      hborder = bmc_pet80_voluto;
+    }
+
+
+
+
+
+
+
+
     if (canvas_state[index].max_border_w > 0 &&
         hborder > canvas_state[index].max_border_w) {
       hborder = canvas_state[index].max_border_w;
@@ -219,6 +277,46 @@ void emux_apply_video_adjustments(int layer,
     }
     canvas_state[index].border_w = hborder;
     canvas_state[index].border_h = vborder;
+
+    if (bmc_pet80_voluto > hborder) {
+      bmc_larghezza = (int)((640L + 2L * hborder) * 1000L / (640L + 2L * bmc_pet80_voluto));
+    }
+    if (bmc_pet80_voluto >= 0) {
+      static int dette229 = 0;
+      if (dette229 < 16) {
+        dette229++;
+        printf("boot: pet 80 colonne bordo=%d (voluto %d) larghezza=%d/1000\r\n", hborder, bmc_pet80_voluto,
+               bmc_larghezza);
+      }
+    }
+
+
+    int bmc_altezza = 1000;
+    if (index == VIC_INDEX && emux_machine_class == BMC64_MACHINE_CLASS_PET) {
+      int righe = bmc_pet_righe_testo ? bmc_pet_righe_testo() : 200;
+      if (righe <= 200 || righe > 256) {
+        righe = 200;
+      }
+      int margine = (canvas_state[index].gfx_h + 2 * canvas_state[index].border_h - 200) / 2;
+      const int finestra = canvas_state[index].gfx_h + 2 * canvas_state[index].max_border_h;
+      if (margine < 0) {
+        margine = 0;
+      }
+      const int voluta = righe + 2 * margine;
+      if (righe > 200 && canvas_state[index].max_border_h > 0) {
+        canvas_state[index].border_h = canvas_state[index].max_border_h;
+        if (voluta > finestra) {
+          bmc_altezza = (int)((long)finestra * 1000L / (long)voluta);
+        }
+      }
+      bmc_pet_righe_usate = righe;
+      static int dette232 = 0;
+      if (dette232 < 16) {
+        dette232++;
+        printf("boot: pet righe del testo=%d margine=%d finestra=%d voluta=%d altezza=%d/1000\r\n", righe, margine,
+               finestra, voluta, bmc_altezza);
+      }
+    }
 
     canvas_state[index].vis_w =
        canvas_state[index].gfx_w +
@@ -258,6 +356,8 @@ void emux_apply_video_adjustments(int layer,
            canvas_state[index].top,
            canvas_state[index].vis_w,
            canvas_state[index].vis_h);
+    circle_set_larghezza_fbl(layer, bmc_larghezza);
+    circle_set_altezza_fbl(layer, bmc_altezza);
   }
 
   if (layer == FB_LAYER_UI) {
@@ -427,6 +527,23 @@ void emu_pause_trap(uint16_t addr, void *data) {
 
 volatile int emu_sid_in_pausa = 0;
 
+
+
+
+
+extern int ui_lettore_sid_joy(int porta, int tipo, int valore);
+extern void ui_lettore_sid_joy_attese(void);
+static void lettore_joy_in_pausa(void) {
+  while (pending_emu_joy.head != pending_emu_joy.tail) {
+    int i = pending_emu_joy.head & 0x7f;
+    if (!ui_lettore_sid_joy(pending_emu_joy.port[i], pending_emu_joy.type[i], pending_emu_joy.value[i])) {
+      break;
+    }
+    pending_emu_joy.head++;
+  }
+  ui_lettore_sid_joy_attese();
+}
+
 void emu_sid_pausa_trap(uint16_t addr, void *data) {
   (void)addr;
   (void)data;
@@ -437,6 +554,7 @@ void emu_sid_pausa_trap(uint16_t addr, void *data) {
 
 
     circle_check_gpio();
+    lettore_joy_in_pausa();
     ui_handle_toggle_or_quick_func();
 
 

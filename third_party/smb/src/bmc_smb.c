@@ -833,9 +833,34 @@ static int in_use(const char *path, int dir)
 	return g_cfg.in_use(path, dir);
 }
 
+
+
+
+
+
+
+
+
+
+
+
+#define BS_ZERI_PICCOLI (64u * 1024u)
+#define BS_ZERI_MAX (1024u * 1024u)
+
+
+
+static FRESULT file_extend(FIL *fil, FSIZE_t to)
+{
+	FRESULT fr = f_lseek(fil, to);
+	if (fr == FR_OK && f_tell(fil) != to) {
+		fr = FR_DENIED;
+	}
+	return fr;
+}
+
 static FRESULT zero_fill(FIL *fil, FSIZE_t from, FSIZE_t to)
 {
-	static uint8_t zeros[4096];
+	static uint8_t zeros[32768];
 	FRESULT fr = f_lseek(fil, from);
 	while (fr == FR_OK && from < to) {
 		UINT chunk = (UINT) ((to - from) > sizeof(zeros) ? sizeof(zeros) : (to - from));
@@ -855,7 +880,14 @@ static FRESULT file_materialize(struct bs_file *f)
 	if (!f->writable || f->eof <= f->phys) {
 		return FR_OK;
 	}
-	fr = zero_fill(&f->fil, f->phys, f->eof);
+	if (f->eof - f->phys > BS_ZERI_MAX) {
+
+		bs_log("chiuso %s: %llu KB dichiarati e mai scritti, allungato senza zeri", f->path,
+		       (unsigned long long) ((f->eof - f->phys) / 1024));
+		fr = file_extend(&f->fil, f->eof);
+	} else {
+		fr = zero_fill(&f->fil, f->phys, f->eof);
+	}
 	if (fr == FR_OK) {
 		f->phys = f->eof;
 	}
@@ -2114,8 +2146,8 @@ static int flush_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 	}
 	if (h->file >= 0) {
 		struct bs_file *f = &g_files[h->file];
-		fr = file_materialize(f);
-		if (fr == FR_OK && f->writable) {
+
+		if (f->writable) {
 			fr = f_sync(&f->fil);
 		}
 	}
@@ -2258,7 +2290,9 @@ static int write_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 	}
 	fr = FR_OK;
 	if (off > f->phys) {
-		fr = zero_fill(&f->fil, f->phys, (FSIZE_t) off);
+
+
+		fr = off - f->phys > BS_ZERI_PICCOLI ? file_extend(&f->fil, (FSIZE_t) off) : zero_fill(&f->fil, f->phys, (FSIZE_t) off);
 		if (fr == FR_OK) {
 			f->phys = (FSIZE_t) off;
 		}

@@ -1845,6 +1845,18 @@ static void ciacore_intsdr_entry(CLOCK offset, void *data)
     cia_ifr_catchup(cia_context, rclk);
     if (cia_context->ifr_clock == rclk) { /* don't call it twice */
         cia_ifr_current(cia_context, rclk, CIA_IFR_CUR_NXT);
+    } else if (cia_context->new_irqflags) {
+
+
+
+
+
+
+
+        CLOCK idleclk = alarm_clk(cia_context->idle_alarm);
+        if (idleclk == 0 || idleclk > cia_context->ifr_clock) {
+            alarm_set(cia_context->idle_alarm, cia_context->ifr_clock);
+        }
     }
 }
 
@@ -1905,7 +1917,8 @@ static void ciacore_inttod(CLOCK offset, void *data)
         cia_context->power_ticks += cia_context->todticks;
     }
 
-    cia_context->todclk = *(cia_context->clk_ptr) + cia_context->todticks;
+
+    cia_context->todclk = rclk + cia_context->todticks;
     alarm_set(cia_context->tod_alarm, cia_context->todclk);
 
     if (!(cia_context->todstopped)) {
@@ -2019,6 +2032,17 @@ static void ciacore_inttod_entry(CLOCK offset, void *data)
     cia_ifr_catchup(cia_context, rclk);
     if (cia_context->ifr_clock == rclk) { /* don't call it twice */
         cia_ifr_current(cia_context, rclk, CIA_IFR_CUR_NXT);
+    } else if (cia_context->new_irqflags) {
+
+
+
+
+
+
+        CLOCK idleclk = alarm_clk(cia_context->idle_alarm);
+        if (idleclk == 0 || idleclk > cia_context->ifr_clock) {
+            alarm_set(cia_context->idle_alarm, cia_context->ifr_clock);
+        }
     }
 }
 

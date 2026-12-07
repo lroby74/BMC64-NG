@@ -780,7 +780,10 @@ static int keyb_find_in_keyconvtab(int sym, int mod)
 
 
 
-            if ((left_shift_down + right_shift_down) == 0) {
+
+
+            if ((left_shift_down + right_shift_down) == 0 &&
+                !(mod & (KBD_MOD_LSHIFT | KBD_MOD_RSHIFT))) {
                 break;
             }
 #endif

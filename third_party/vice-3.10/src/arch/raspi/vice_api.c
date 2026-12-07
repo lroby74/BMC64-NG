@@ -73,6 +73,7 @@
 #include "log.h"
 #include "resources.h"
 #include "maincpu.h"
+#include "kbdbuf.h"
 #include "vsync.h"
 #include "snapshot.h"
 #include "drive.h"
@@ -140,8 +141,14 @@ static struct menu_item *riga_restore_item;
 static char riga_restore[40] = "Restore key: ?";
 
 static void aggiorna_riga_restore(void) {
-  if (key_ctrl_restore1 == -1) {
-    strcpy(riga_restore, "Restore key: nessuno");
+  if (!machine_has_restore_key()) {
+
+
+
+
+    strcpy(riga_restore, "Restore key: none on this machine");
+  } else if (key_ctrl_restore1 == -1) {
+    strcpy(riga_restore, "Restore key: none");
   } else if (key_ctrl_restore2 == -1 ||
              key_ctrl_restore2 == key_ctrl_restore1) {
     snprintf(riga_restore, sizeof(riga_restore), "Restore key: %s",
@@ -318,6 +325,25 @@ int emux_apply_wic64(const bmx_wic64_config *config) {
          resources_set_int("WIC64EmulatedRSSI", config->reporting.rssi) |
          resources_set_string("WIC64EmulatedSSID", config->reporting.ssid);
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -1554,10 +1580,621 @@ static int scpu_disco_in_ram(const char *filename, unsigned int numero, unsigned
    return 1;
 }
 
+
+
+
+
+
+
+
+
+static const struct {
+   const char *estensione;
+   int indirizzo;
+} vic20_cartucce[] = {
+   {"20", 0x2000}, {"30", 0x3000}, {"40", 0x4000}, {"50", 0x5000},
+   {"60", 0x6000}, {"70", 0x7000}, {"a0", 0xa000}, {"b0", 0xb000},
+};
+
+static int vic20_tipo_cartuccia(int indirizzo, long lunghezza) {
+   if ((lunghezza & 0x7ff) == 2) {
+      lunghezza -= 2;
+   }
+   switch (indirizzo) {
+      case 0x2000:
+         return lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_2000 : lunghezza == 0x2000 ? CARTRIDGE_VIC20_8KB_2000 :
+                lunghezza == 0x4000 ? CARTRIDGE_VIC20_16KB_2000 : -1;
+      case 0x3000:
+         return lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_3000 : -1;
+      case 0x4000:
+         return lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_4000 : lunghezza == 0x2000 ? CARTRIDGE_VIC20_8KB_4000 :
+                lunghezza == 0x4000 ? CARTRIDGE_VIC20_16KB_4000 : -1;
+      case 0x5000:
+         return lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_5000 : -1;
+      case 0x6000:
+         return lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_6000 : lunghezza == 0x2000 ? CARTRIDGE_VIC20_8KB_6000 : -1;
+      case 0x7000:
+         return lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_7000 : -1;
+      case 0xa000:
+         return lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_A000 : lunghezza == 0x2000 ? CARTRIDGE_VIC20_8KB_A000 : -1;
+      case 0xb000:
+         return lunghezza == 0x0800 ? CARTRIDGE_VIC20_2KB_B000 : lunghezza == 0x1000 ? CARTRIDGE_VIC20_4KB_B000 : -1;
+   }
+   return -1;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+void vic20_sys_dal_nome_tick(void);
+int vic20_chip_dal_nome(const char *filename);
+static int vic20_sys_indirizzo = -1;
+static int vic20_sys_fotogrammi = 0;
+static int vic20_sys_reset_visto = 0;
+static CLOCK vic20_sys_clk = 0;
+
+static const char *vic20_nome_del_file(const char *filename) {
+   const char *barra = strrchr(filename, '/');
+
+   return barra != NULL ? barra + 1 : filename;
+}
+
+static void vic20_sys_dal_nome(const char *filename) {
+   const char *nome = vic20_nome_del_file(filename);
+   const char *p;
+
+   for (p = nome; *p != '\0'; p++) {
+      const char *q;
+      long v = 0;
+      int cifre = 0;
+
+      if ((*p != '[' && *p != '(') || strncasecmp(p + 1, "SYS", 3) != 0) {
+         continue;
+      }
+      for (q = p + 4; *q == ' '; q++) {
+      }
+      for (; isdigit((unsigned char)*q) && cifre < 6; q++, cifre++) {
+         v = v * 10 + (*q - '0');
+      }
+      while (*q == ' ') {
+         q++;
+      }
+      if (cifre > 0 && v <= 0xffff && *q == (*p == '[' ? ']' : ')')) {
+         vic20_sys_indirizzo = (int)v;
+         vic20_sys_fotogrammi = 0;
+         vic20_sys_reset_visto = 0;
+         vic20_sys_clk = maincpu_clk;
+         printf("[VIC20SYS] %s: SYS%d quando il BASIC e' pronto\n", nome, vic20_sys_indirizzo);
+         return;
+      }
+   }
+}
+
+
+void vic20_sys_dal_nome_tick(void) {
+   static const char pronto[] = "READY.";
+   uint16_t riga;
+   uint8_t colonna;
+   uint8_t larga;
+   int acceso;
+   char comando[16];
+   int i;
+
+   if (vic20_sys_indirizzo < 0) {
+      return;
+   }
+   if (machine_class != VICE_MACHINE_VIC20) {
+      vic20_sys_indirizzo = -1;
+      return;
+   }
+
+
+   if (!vic20_sys_reset_visto && (maincpu_clk < vic20_sys_clk || vic20_sys_fotogrammi >= 10)) {
+      vic20_sys_reset_visto = 1;
+   }
+   if (++vic20_sys_fotogrammi > 600) {
+      printf("[VIC20SYS] SYS%d: in 600 fotogrammi il BASIC non e' pronto (reset %s): niente SYS\n", vic20_sys_indirizzo,
+             vic20_sys_reset_visto ? "visto" : "non visto");
+      vic20_sys_indirizzo = -1;
+      return;
+   }
+   if (!vic20_sys_reset_visto || !kbdbuf_is_empty() || !kbdbuf_queue_is_empty()) {
+      return;
+   }
+   mem_get_cursor_parameter(&riga, &colonna, &larga, &acceso);
+   if (colonna != 0 || acceso == 0) {
+      return;
+   }
+   riga = (uint16_t)(riga - larga);
+   for (i = 0; pronto[i] != '\0'; i++) {
+      if (mem_read_screen((uint16_t)(riga + i)) != pronto[i] % 64) {
+         return;
+      }
+   }
+   snprintf(comando, sizeof comando, "SYS%d\r", vic20_sys_indirizzo);
+   kbdbuf_feed(comando);
+   printf("[VIC20SYS] READY. al fotogramma %d dopo l'accensione: SYS%d nel buffer della tastiera\n", vic20_sys_fotogrammi,
+          vic20_sys_indirizzo);
+   vic20_sys_indirizzo = -1;
+}
+
+static int vic20_indirizzo_noto(int indirizzo) {
+   int i;
+
+   for (i = 0; i < 8; i++) {
+      if (vic20_cartucce[i].indirizzo == indirizzo) {
+         return 1;
+      }
+   }
+   return 0;
+}
+
+
+
+static int vic20_indirizzo_scritto(const char *s, size_t n) {
+   char cifre[6];
+   size_t i;
+   long v;
+
+   for (i = 0; i < n; i++) {
+      if (!isxdigit((unsigned char)s[i])) {
+         return -1;
+      }
+      cifre[i] = s[i];
+   }
+   cifre[n] = '\0';
+   if (n == 5) {
+      if (strcasecmp(cifre, "a0000") != 0 && strcasecmp(cifre, "b0000") != 0) {
+         return -1;
+      }
+      cifre[4] = '\0';
+   }
+   v = strtol(cifre, NULL, 16);
+   return vic20_indirizzo_noto((int)v) ? (int)v : -1;
+}
+
+
+
+static int vic20_etichetta(const char *filename, size_t *dove, size_t *lunga) {
+   const char *nome = vic20_nome_del_file(filename);
+   const char *punto = strrchr(nome, '.');
+   const char *p;
+   size_t n;
+
+   for (p = nome; *p != '\0'; p++) {
+      int quadra = (*p == '[');
+
+      if (!quadra && *p != '-' && *p != '_' && *p != ' ') {
+         continue;
+      }
+      for (n = 4; n <= 5; n++) {
+         int a = vic20_indirizzo_scritto(p + 1, n);
+         const char *fine;
+
+         if (a < 0) {
+            continue;
+         }
+         fine = p + 1 + n;
+         if (quadra ? *fine == ']' : (punto != NULL ? fine == punto : *fine == '\0')) {
+            *dove = (size_t)(p + 1 - filename);
+            *lunga = n;
+            return a;
+         }
+      }
+   }
+   return -1;
+}
+
+
+
+static int vic20_nome_compagna(const char *filename, size_t dove, size_t lunga, int a, int variante, char *uscita,
+                               size_t quanto) {
+   const char *etichetta = filename + dove;
+   char cifre[8];
+   int piccole = 0;
+   int grandi = 0;
+   size_t i;
+   size_t k;
+
+   for (i = 0; i < lunga; i++) {
+      piccole |= islower((unsigned char)etichetta[i]) != 0;
+      grandi |= isupper((unsigned char)etichetta[i]) != 0;
+   }
+   if (variante == 1 && (piccole || grandi || a < 0xa000)) {
+      return -1;
+   }
+   snprintf(cifre, sizeof cifre, (piccole || variante == 1) ? "%04x" : "%04X", (unsigned int)a);
+   if (lunga == 5 && a >= 0xa000) {
+      strcat(cifre, "0");
+   }
+   k = strlen(cifre);
+   if (dove + k + strlen(etichetta + lunga) + 1 > quanto) {
+      return -1;
+   }
+   memcpy(uscita, filename, dove);
+   memcpy(uscita + dove, cifre, k);
+   strcpy(uscita + dove + k, etichetta + lunga);
+   return 0;
+}
+
+
+
+
+static int vic20_chip(const char *percorso, int etichetta, int crt, int *tipo, long *lunghezza) {
+   unsigned char due[2];
+   int letto = -1;
+   int indirizzo = -1;
+   FILE *f = fopen(percorso, "rb");
+
+   if (f == NULL) {
+      return -1;
+   }
+   fseek(f, 0, SEEK_END);
+   *lunghezza = ftell(f);
+   fseek(f, 0, SEEK_SET);
+   if ((*lunghezza & 0x7ff) == 2 && fread(due, 1, 2, f) == 2) {
+      letto = due[0] | (due[1] << 8);
+   }
+   fclose(f);
+   if (crt) {
+      indirizzo = (letto >= 0 && vic20_indirizzo_noto(letto)) ? letto : etichetta;
+   } else if (letto >= 0 && letto == etichetta) {
+      indirizzo = etichetta;
+   }
+   if (indirizzo < 0) {
+      return -1;
+   }
+   *tipo = vic20_tipo_cartuccia(indirizzo, *lunghezza);
+   return *tipo < 0 ? -1 : indirizzo;
+}
+
+static int vic20_crt_del_vice(const char *percorso) {
+   static const char testa_vice[] = "VIC20 CARTRIDGE ";
+   unsigned char testa[16];
+   int si = 0;
+   FILE *f = fopen(percorso, "rb");
+
+   if (f != NULL) {
+      si = fread(testa, 1, 16, f) == 16 && memcmp(testa, testa_vice, 16) == 0;
+      fclose(f);
+   }
+   return si;
+}
+
+
+
+static int vic20_collega_parti(int n, char percorso[][320], const int *tipo, const int *indirizzo, const char *filename) {
+   int i;
+   int esito = 0;
+
+   if (n <= 0) {
+      return -1;
+   }
+   for (i = 0; i < n; i++) {
+      int r = (i == 0) ? cartridge_attach_image(tipo[i], percorso[i]) : cartridge_attach_add_image(tipo[i], percorso[i]);
+
+      if (tipo[i] == CARTRIDGE_CRT) {
+         printf("[VIC20CART] %s (il crt del VICE): %s\n", percorso[i], r < 0 ? "NON collegata" : "collegata");
+      } else {
+         printf("[VIC20CART] %s a $%04X: %s\n", percorso[i], (unsigned int)indirizzo[i], r < 0 ? "NON collegata" : "collegata");
+      }
+      if (r < 0) {
+         esito = -1;
+      }
+   }
+   if (esito == 0) {
+      machine_trigger_reset(MACHINE_RESET_MODE_POWER_CYCLE);
+      vic20_sys_dal_nome(filename);
+   }
+   return esito;
+}
+
+
+
+static int vic20_cartuccia_dall_etichetta(const char *filename, const char *estensione) {
+   static char percorso[8][320];
+   int tipo[8];
+   int indirizzo[8];
+   size_t dove = 0;
+   size_t lunga = 0;
+   long lunghezza = 0;
+   int crt = !strcasecmp(estensione, "crt");
+   int etichetta;
+   int proprio;
+   int t = -1;
+   int i;
+   int n = 0;
+
+   if ((!crt && strcasecmp(estensione, "prg") != 0) || strlen(filename) >= sizeof percorso[0]) {
+      return -2;
+   }
+   if (crt && vic20_crt_del_vice(filename)) {
+      snprintf(percorso[0], sizeof percorso[0], "%s", filename);
+      tipo[0] = CARTRIDGE_CRT;
+      indirizzo[0] = 0;
+      return vic20_collega_parti(1, percorso, tipo, indirizzo, filename);
+   }
+   etichetta = vic20_etichetta(filename, &dove, &lunga);
+   if (!crt && etichetta < 0) {
+      return -2;
+   }
+   proprio = vic20_chip(filename, etichetta, crt, &t, &lunghezza);
+   if (proprio < 0) {
+      if (crt) {
+         printf("[VIC20CART] %s: ne' il crt del VICE ne' un chip di cui si sappia l'indirizzo: l'autostart di prima\n", filename);
+      }
+      return -2;
+   }
+   for (i = 0; i < 8; i++) {
+      int a = vic20_cartucce[i].indirizzo;
+      int v;
+
+      if (a == proprio) {
+         snprintf(percorso[n], sizeof percorso[n], "%s", filename);
+         printf("[VIC20CART] %s: $%04X, %ld byte, tipo %d\n", percorso[n], (unsigned int)a, lunghezza, t);
+         tipo[n] = t;
+         indirizzo[n] = a;
+         n++;
+         continue;
+      }
+      if (etichetta != proprio) {
+         continue;
+      }
+      for (v = 0; v < 2; v++) {
+         int tc = -1;
+         long lc = 0;
+
+         if (vic20_nome_compagna(filename, dove, lunga, a, v, percorso[n], sizeof percorso[n]) < 0) {
+            continue;
+         }
+         if (vic20_chip(percorso[n], a, crt, &tc, &lc) == a) {
+            printf("[VIC20CART] %s: $%04X, %ld byte, tipo %d (la compagna)\n", percorso[n], (unsigned int)a, lc, tc);
+            tipo[n] = tc;
+            indirizzo[n] = a;
+            n++;
+            break;
+         }
+      }
+   }
+   return vic20_collega_parti(n, percorso, tipo, indirizzo, filename);
+}
+
+
+
+
+int vic20_chip_dal_nome(const char *filename) {
+   const char *nome;
+   const char *punto;
+   size_t dove = 0;
+   size_t lunga = 0;
+   long lunghezza = 0;
+   int etichetta;
+   int t = -1;
+   int crt;
+   int i;
+
+   if (filename == NULL) {
+      return -1;
+   }
+   nome = vic20_nome_del_file(filename);
+   punto = strrchr(nome, '.');
+   if (punto == NULL) {
+      return -1;
+   }
+   for (i = 0; i < 8; i++) {
+      if (!strcasecmp(punto + 1, vic20_cartucce[i].estensione)) {
+         return vic20_cartucce[i].indirizzo;
+      }
+   }
+   crt = !strcasecmp(punto + 1, "crt");
+   if (!crt && strcasecmp(punto + 1, "prg") != 0) {
+      return -1;
+   }
+   if (crt && vic20_crt_del_vice(filename)) {
+      return 0;
+   }
+   etichetta = vic20_etichetta(filename, &dove, &lunga);
+   if (!crt && etichetta < 0) {
+      return -1;
+   }
+   return vic20_chip(filename, etichetta, crt, &t, &lunghezza);
+}
+
+
+int vic20_cartuccia_dal_nome(const char *filename) {
+   static char percorso[8][320];
+   int tipo[8];
+   int indirizzo[8];
+   const char *punto;
+   const char *barra;
+   size_t lunga;
+   int i;
+   int n = 0;
+   int scelto = -1;
+
+   vic20_sys_indirizzo = -1;
+   if (machine_class != VICE_MACHINE_VIC20 || filename == NULL) {
+      return -2;
+   }
+   barra = strrchr(filename, '/');
+   punto = strrchr(filename, '.');
+   if (punto == NULL || (barra != NULL && punto < barra)) {
+      return -2;
+   }
+   for (i = 0; i < 8; i++) {
+      if (!strcasecmp(punto + 1, vic20_cartucce[i].estensione)) {
+         scelto = i;
+      }
+   }
+   if (scelto < 0) {
+
+      return vic20_cartuccia_dall_etichetta(filename, punto + 1);
+   }
+   lunga = (size_t)(punto - filename);
+   if (lunga + 4 > sizeof percorso[0]) {
+      return -1;
+   }
+   for (i = 0; i < 8; i++) {
+      FILE *f;
+      long lunghezza;
+      int t;
+
+      if (i == scelto) {
+         snprintf(percorso[n], sizeof percorso[n], "%s", filename);
+      } else {
+         memcpy(percorso[n], filename, lunga);
+         snprintf(percorso[n] + lunga, sizeof percorso[n] - lunga, ".%s", vic20_cartucce[i].estensione);
+      }
+      f = fopen(percorso[n], "rb");
+      if (f == NULL) {
+         if (i == scelto) {
+            return -1;
+         }
+         continue;
+      }
+      fseek(f, 0, SEEK_END);
+      lunghezza = ftell(f);
+      fclose(f);
+      t = vic20_tipo_cartuccia(vic20_cartucce[i].indirizzo, lunghezza);
+      printf("[VIC20CART] %s: $%04X, %ld byte, tipo %d\n", percorso[n], vic20_cartucce[i].indirizzo, lunghezza, t);
+      if (t < 0) {
+         if (i == scelto) {
+            return -1;
+         }
+         continue;
+      }
+      tipo[n] = t;
+      indirizzo[n] = vic20_cartucce[i].indirizzo;
+      n++;
+   }
+
+   return vic20_collega_parti(n, percorso, tipo, indirizzo, filename);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#define VIC20_CARTUCCIA_PARTI (-100)
+
+static int vic20_firma_a0cbm(FILE *f, long dove) {
+   static const unsigned char a0cbm[5] = {0x41, 0x30, 0xc3, 0xc2, 0xcd};
+   unsigned char letti[5];
+
+   return fseek(f, dove, SEEK_SET) == 0 && fread(letti, 1, 5, f) == 5 && memcmp(letti, a0cbm, 5) == 0;
+}
+
+int vic20_cartuccia_riconosci(const char *filename) {
+   static const char crt_vic20[] = "VIC20 CARTRIDGE ";
+   unsigned char testa[16];
+   const char *punto;
+   const char *barra;
+   const char *cosa = "generica (Smart attach del VICE)";
+   FILE *f;
+   long lunghezza;
+   int tipo = CARTRIDGE_VIC20_DETECT;
+   int i;
+
+   if (filename == NULL) {
+      return CARTRIDGE_VIC20_DETECT;
+   }
+   barra = strrchr(filename, '/');
+   punto = strrchr(filename, '.');
+   if (punto != NULL && (barra == NULL || punto > barra)) {
+      for (i = 0; i < 8; i++) {
+         if (!strcasecmp(punto + 1, vic20_cartucce[i].estensione)) {
+            printf("[VIC20CART] %s: le parti dall'estensione\n", filename);
+            return VIC20_CARTUCCIA_PARTI;
+         }
+      }
+   }
+
+
+   if (vic20_chip_dal_nome(filename) > 0) {
+      printf("[VIC20CART] %s: un chip dall'etichetta del nome\n", filename);
+      return VIC20_CARTUCCIA_PARTI;
+   }
+   f = fopen(filename, "rb");
+   if (f == NULL) {
+      return CARTRIDGE_VIC20_DETECT;
+   }
+   if (fread(testa, 1, 16, f) == 16 && memcmp(testa, crt_vic20, 16) == 0) {
+      tipo = CARTRIDGE_CRT;
+      cosa = "crt del VIC-20";
+   } else {
+      fseek(f, 0, SEEK_END);
+      lunghezza = ftell(f);
+      if (lunghezza == 0x200000) {
+         if (vic20_firma_a0cbm(f, 0x1fe004)) {
+            tipo = CARTRIDGE_VIC20_MEGACART;
+            cosa = "Mega-Cart (A0CBM nel banco alto $7F)";
+         } else if (vic20_firma_a0cbm(f, 0x0004)) {
+
+            tipo = CARTRIDGE_VIC20_BEHRBONZ;
+            cosa = "Behr-Bonz (A0CBM nel banco 0)";
+         } else {
+            cosa = "2 MB senza la firma della Mega-Cart ne' della Behr-Bonz";
+         }
+      } else if (lunghezza == 0x400000) {
+         tipo = CARTRIDGE_VIC20_FP;
+         cosa = "Vic Flash Plugin (4 MB)";
+      } else if (lunghezza == 0x800000 || lunghezza == 0x1000000) {
+         tipo = CARTRIDGE_VIC20_UM;
+         cosa = "UltiMem (8 o 16 MB)";
+      } else if (lunghezza == 0x80000) {
+         if (vic20_firma_a0cbm(f, 0x6004)) {
+            tipo = CARTRIDGE_VIC20_FINAL_EXPANSION;
+            cosa = "Final Expansion (A0CBM a 0x6000)";
+         } else if (vic20_firma_a0cbm(f, 0x0004)) {
+            tipo = CARTRIDGE_VIC20_UM;
+            cosa = "UltiMem 512K (A0CBM a 0)";
+         } else {
+            cosa = "512 KB senza la firma della Final Expansion ne' della UltiMem";
+         }
+      }
+   }
+   fclose(f);
+   printf("[VIC20CART] %s: %s, tipo %d\n", filename, cosa, tipo);
+   return tipo;
+}
+
 int emux_autostart_file(char* filename) {
    static char g64[256];
    int esito;
 
+
+   esito = vic20_cartuccia_dal_nome(filename);
+   if (esito != -2) {
+      return esito;
+   }
    filename = nib_in_g64(filename, g64, sizeof g64);
    if (filename == NULL) {
       return -1;
@@ -1892,6 +2529,36 @@ void emux_drive_change_model(int unit) {
 int emux_get_shiftlock(void) {
   return keyboard_get_shiftlock();
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -5463,6 +6130,22 @@ void emux_set_int_1(IntSetting setting, int value, int param) {
 
 void emux_get_int(IntSetting setting, int* dest) {
   switch (setting) {
+
+    case Setting_RAMBlock0:
+      resources_get_int("RAMBlock0", dest);
+      break;
+    case Setting_RAMBlock1:
+      resources_get_int("RAMBlock1", dest);
+      break;
+    case Setting_RAMBlock2:
+      resources_get_int("RAMBlock2", dest);
+      break;
+    case Setting_RAMBlock3:
+      resources_get_int("RAMBlock3", dest);
+      break;
+    case Setting_RAMBlock5:
+      resources_get_int("RAMBlock5", dest);
+      break;
     case Setting_WarpMode:
       *dest = vsync_get_warp_mode();
       break;
@@ -6446,6 +7129,14 @@ static int drive_has_disk_image(int unit) {
   return file_system_get_image(unit, 0) != NULL;
 }
 
+
+const char *emux_disk_image_name(int unit) {
+  if (unit < 8 || unit > 11 || !drive_has_disk_image(unit)) {
+    return NULL;
+  }
+  return file_system_get_disk_name((unsigned int)unit, 0);
+}
+
 static int ensure_default_disk_drive_type(int unit) {
   int drive_type;
   if (resources_get_int_sprintf("Drive%iType", &drive_type, unit) < 0) {
@@ -6490,6 +7181,48 @@ static void attach_default_disk_trap(uint16_t addr, void *data) {
   attach_default_disk();
 }
 
+
+
+
+
+
+
+static int prepara_dischi_tenuti(void) {
+  int n = 0;
+  for (int unit = 8; unit <= 11; unit++) {
+    const char *path = menu_disco_tenuto(unit);
+    if (path == NULL || drive_has_disk_image(unit)) {
+      continue;
+    }
+    if (!menu_disco_tenuto_volume(unit) || !default_disk_file_exists(path)) {
+      log_message(LOG_DEFAULT, "Keep disk: '%s' sull'unita %d non c'e'", path, unit);
+      continue;
+    }
+    if (ensure_default_disk_drive_type(unit)) {
+      n++;
+    }
+  }
+  return n;
+}
+
+static void attach_dischi_tenuti(void) {
+  for (int unit = 8; unit <= 11; unit++) {
+    const char *path = menu_disco_tenuto(unit);
+    if (path == NULL || drive_has_disk_image(unit) || !default_disk_file_exists(path)) {
+      continue;
+    }
+    log_message(LOG_DEFAULT, "Keep disk: '%s' sull'unita %d", path, unit);
+    emux_attach_disk_image(unit, (char *)path);
+  }
+}
+
+static void attach_dischi_avvio_trap(uint16_t addr, void *data) {
+  (void)addr;
+  (void)data;
+  attach_dischi_tenuti();
+  attach_default_disk();
+}
+
 void emux_load_settings_done(void) {
   aggiorna_riga_restore();
 
@@ -6497,8 +7230,10 @@ void emux_load_settings_done(void) {
   aggiorna_tastiera_del_menu();
   emux_machine_load_settings_done();
 
-  if (prepare_default_disk()) {
-    interrupt_maincpu_trigger_trap(attach_default_disk_trap, NULL);
+  int tenuti = prepara_dischi_tenuti();
+  int di_serie = prepare_default_disk();
+  if (tenuti > 0 || di_serie) {
+    interrupt_maincpu_trigger_trap(attach_dischi_avvio_trap, NULL);
   }
 }
 

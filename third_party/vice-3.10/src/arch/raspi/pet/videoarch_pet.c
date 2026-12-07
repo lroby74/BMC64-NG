@@ -36,6 +36,7 @@
 #include "pet/petmem.h"
 #include "pet/petmodel.h"
 #include "resources.h"
+#include "crtc/crtctypes.h"
 
 static unsigned int white_color_palette[] = {
     0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF,
@@ -167,4 +168,12 @@ int get_filter(int display) {
   int value;
   resources_get_int("CrtcFilter", &value);
   return value;
+}
+
+
+
+
+
+int bmc_pet_righe_testo(void) {
+  return (int)crtc.regs[CRTC_REG_VDISP] * (int)((crtc.regs[CRTC_REG_SCANLINE] & 0x1f) + 1);
 }

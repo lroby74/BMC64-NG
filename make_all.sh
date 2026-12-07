@@ -4,6 +4,7 @@
 # Circle and newlib (circle-stdlib), the Circle add-ons, the common library,
 # Plus4Emu, mbedtls, libsmb2 and VICE 3.10.
 #
+#   ./make_all.sh pi3-64     Raspberry Pi 3 (3 B, 3 B+ and 3 A+), built in build/pi3-64/tree
 #   ./make_all.sh pi4-64     Raspberry Pi 4 and 400
 #   ./make_all.sh pi5        Raspberry Pi 5 and 500
 #
@@ -30,12 +31,12 @@ BOARD=""
 for arg in "$@"
 do
 case "$arg" in
-   pi4-64|pi5)
+   pi3-64|pi4-64|pi5)
       BOARD="$arg"
       ;;
    pi0|pi2|pi3|pi4)
       echo "$arg is a 32-bit target of the original BMC64: it cannot be built from this" >&2
-      echo "repository. BMC64-NG builds only pi4-64 (Pi 4, 400) and pi5 (Pi 5, 500)." >&2
+      echo "repository. BMC64-NG builds pi3-64 (Pi 3), pi4-64 (Pi 4, 400) and pi5 (Pi 5, 500)." >&2
       exit 1
       ;;
    --skip-patches)
@@ -43,7 +44,7 @@ case "$arg" in
       # patches are already part of the sources in third_party/circle-stdlib.
       ;;
    *)
-      echo "Need arg [pi4-64|pi5]" >&2
+      echo "Need arg [pi3-64|pi4-64|pi5]" >&2
       exit 1
       ;;
 esac
@@ -51,7 +52,7 @@ done
 
 if [ -z "$BOARD" ]
 then
-   echo "Need arg [pi4-64|pi5]" >&2
+   echo "Need arg [pi3-64|pi4-64|pi5]" >&2
    exit 1
 fi
 
@@ -64,7 +65,32 @@ case "$SRC_DIR" in
    *" "*) fail "the path of the repository must not contain spaces: $SRC_DIR" ;;
 esac
 
+# The Pi 3 is built in a copy of the repository, build/pi3-64/tree, with the
+# files of pi3/files on top of it and the files listed in pi3/removed.txt taken
+# away (pi3/README.md says what is different on the Pi 3). The repository itself
+# is not changed, so the Pi 4 and Pi 5 builds stay as they are.
+if [ "$BOARD" = "pi3-64" ] && [ ! -f "$SRC_DIR/.pi3-tree" ]
+then
+   [ -d "$SRC_DIR/pi3/files" ] && [ -f "$SRC_DIR/pi3/removed.txt" ] || fail "pi3/files or pi3/removed.txt is missing"
+   command -v rsync >/dev/null 2>&1 || fail "the Pi 3 build needs rsync (sudo apt-get install rsync)"
+   PI3_TREE="$SRC_DIR/build/pi3-64/tree"
+   mkdir -p "$PI3_TREE" || fail "cannot create $PI3_TREE"
+   echo "Copying the repository to build/pi3-64/tree, with the Pi 3 files on top..."
+   rsync -a --delete --exclude=/.git --exclude=/build/ --exclude=/pi3/ "$SRC_DIR/" "$PI3_TREE/" || fail "cannot copy the repository to $PI3_TREE"
+   rsync -a "$SRC_DIR/pi3/files/" "$PI3_TREE/" || fail "cannot copy pi3/files to $PI3_TREE"
+   while IFS= read -r f
+   do
+      [ -n "$f" ] && rm -f "$PI3_TREE/$f"
+   done < "$SRC_DIR/pi3/removed.txt"
+   touch "$PI3_TREE/.pi3-tree"
+   exec "$PI3_TREE/make_all.sh" pi3-64
+fi
+
 case "$BOARD" in
+   pi3-64)
+      RASPBERRYPI=3
+      VICE_CPU=cortex-a53
+      ;;
    pi4-64)
       RASPBERRYPI=4
       VICE_CPU=cortex-a72
@@ -133,6 +159,14 @@ mkdir -p "$CIRCLE_HOME/build/circle-newlib" || fail "cannot create third_party/c
 
 cd "$CIRCLE_HOME/libs/circle" || fail "third_party/circle-stdlib/libs/circle is missing"
 ./makeall --nosample clean || fail "cleaning Circle failed"
+
+# The SD card and QEMU add-ons are built by circle-stdlib's own Makefile, and
+# ./makeall clean does not reach them: objects built for another board must
+# not survive (after a pi4-64 build the Pi 5 kernels got the Pi 4 SD card driver).
+for a in SDCard qemu
+do
+   make -C "$CIRCLE_HOME/libs/circle/addon/$a" clean || fail "cleaning the $a add-on failed"
+done
 
 cd "$CIRCLE_HOME" || exit 1
 make -j4 || fail "circle-stdlib build failed"

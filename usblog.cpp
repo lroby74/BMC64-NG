@@ -402,6 +402,7 @@ static int riga_rete(const char *r, unsigned n) {
   return ha_sorgente(r, n, "genet") || ha_sorgente(r, n, "macb") ||
          ha_sorgente(r, n, "dhcp") || ha_sorgente(r, n, "wlan") ||
          ha_sorgente(r, n, "nas") ||
+         ha_sorgente(r, n, "tcp") || ha_sorgente(r, n, "tcpraq") ||
          ha_sorgente(r, n, "smb") ||
          contiene(r, n, "Ethernet") || contiene(r, n, "Wi-Fi") ||
          contiene(r, n, "WLAN") || contiene(r, n, "WPA ") ||

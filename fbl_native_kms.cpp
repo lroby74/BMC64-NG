@@ -2966,6 +2966,11 @@ static bool bmc_pf_largo_ok(int cw) {
 
 
   return 2 * cw <= 768;
+#elif RASPPI == 4
+
+
+
+  return 2 * cw <= 1920;
 #else
   (void) cw;
   return true;
@@ -3220,7 +3225,10 @@ bool FrameBufferLayer::BuildKmsLayerPlane(FrameBufferLayer *layer,
     fb.height,
     fb.depth,
     format,
-    g_interpolation_enabled
+
+
+
+    (g_interpolation_enabled && layer->layer_ != FB_LAYER_UI)
         ? (g_interpolation_low ? pi5kms::kScaleFilterLow
                                : pi5kms::kScaleFilterMitchell)
         : pi5kms::kScaleFilterNearest,
@@ -4944,6 +4952,20 @@ void FrameBufferLayer::Show() {
 
 
 
+  if (larghezza_x1000_ > 0 && larghezza_x1000_ < 1000) {
+    dst_w = (int)((int64_t)dst_w * larghezza_x1000_ / 1000);
+  }
+
+
+
+
+  if (altezza_x1000_ > 0 && altezza_x1000_ < 1000) {
+    dst_h = (int)((int64_t)dst_h * altezza_x1000_ / 1000);
+  }
+
+
+
+
 
 
   if (layer_ == FB_LAYER_UI && scale_percent_ > 0 && scale_percent_ != 100) {
@@ -5297,7 +5319,9 @@ void FrameBufferLayer::PresentLayerList(bool sync, FrameBufferLayer **layers,
 
     bool scaled = layer->src_w_ != layer->dst_w_ ||
                   layer->src_h_ != layer->dst_h_;
-    bool can_interpolate = !layer->transparency_ || layer->pixelmode_ == 0;
+
+    bool can_interpolate = (!layer->transparency_ || layer->pixelmode_ == 0) &&
+                           layer->layer_ != FB_LAYER_UI;
     if (bmc_fw3) {
       BmcFwMetti(layer, start_x, end_x, start_y, end_y, x_step, y_step,
                  g_interpolation_enabled && scaled && can_interpolate);
@@ -5678,8 +5702,9 @@ bool FrameBufferLayer::CaptureRgb888(uint8_t *output, int width, int height,
         (static_cast<int64_t>(layer->src_h_) << 16) / layer->dst_h_;
     const bool scaled = layer->src_w_ != layer->dst_w_ ||
                         layer->src_h_ != layer->dst_h_;
+
     const bool can_interpolate =
-        !layer->transparency_ || layer->pixelmode_ == 0;
+        (!layer->transparency_ || layer->pixelmode_ == 0) && layer->layer_ != FB_LAYER_UI;
     if (g_interpolation_enabled && scaled && can_interpolate) {
       DrawLayerBilinear(layer, start_x, end_x, start_y, end_y,
                         x_step, y_step);

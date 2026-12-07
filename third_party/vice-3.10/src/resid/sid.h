@@ -172,6 +172,9 @@ public:
   // FIR_RES filter tables (FIR_N*FIR_RES).
   short* fir;
 
+
+  int fir_condivisa;
+
   bool raw_debug_output; // FIXME: should be private?
 };
 

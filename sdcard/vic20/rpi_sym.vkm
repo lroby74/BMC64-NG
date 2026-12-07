@@ -91,3 +91,4 @@ Del 7 0 8            /*       Delete -> DEL          */
 Left 7 2 1           /*         Left -> Left         */
 Right 7 2 8          /*         Right -> Right       */
 PrintScreen -3 0
+PageUp -3 1

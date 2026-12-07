@@ -873,7 +873,38 @@ typedef enum {
 
    MENU_SIDCART_CLOCK,
 
-   MENU_CAPS_LED
+   MENU_CAPS_LED,
+
+   MENU_SID_PLAYLIST,
+   MENU_SID_PLAYLIST_PICK,
+   MENU_SID_TUNE_LENGTH,
+
+   MENU_VIC20_MEMORY_FROM_NAME,
+
+   MENU_RADIO_CITTA,
+
+   MENU_RADIO_STAZIONI,
+   MENU_RADIO_STAZIONE_SCELTA,
+   MENU_RADIO_CITTA_LISTA,
+   MENU_RADIO_CITTA_SCELTA,
+
+   MENU_KEEP_DISK_8,
+   MENU_KEEP_DISK_9,
+   MENU_KEEP_DISK_10,
+   MENU_KEEP_DISK_11,
+
+   MENU_FAVM_APRI,
+   MENU_FAVM_ADESSO,
+   MENU_FAVM_LISTA,
+   MENU_FAVM_DALLA_LISTA,
+   MENU_FAVM_VOCE,
+   MENU_FAVM_CAMBIA,
+   MENU_FAVM_RINOMINA,
+   MENU_FAVM_SU,
+   MENU_FAVM_TOGLI,
+   MENU_FAVM_NOME,
+   MENU_FAVM_NOME_OK,
+   MENU_FAVM_NOME_ANNULLA
 } MenuID;
 
 typedef enum {
@@ -980,6 +1011,8 @@ typedef enum {
    HOTKEY_CHOICE_MACHINE_SWITCH,
 
    HOTKEY_CHOICE_SID_PLAYER,
+
+   HOTKEY_CHOICE_FAV_MACHINES,
 } HotKeyChoice;
 
 enum {
@@ -1193,5 +1226,11 @@ const char* function_to_string(int);
 const char *menu_default_disk_image(void);
 int menu_default_disk_drive(void);
 int menu_default_disk_prepare_volume(void);
+
+
+const char *menu_disco_tenuto(int unit);
+int menu_disco_tenuto_volume(int unit);
+void menu_banco_dischi_tenuti(int salva);
+void menu_banco_favm(int cosa);
 
 #endif

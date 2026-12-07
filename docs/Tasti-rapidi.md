@@ -109,7 +109,7 @@ Coi brani a 8 SID anche **ALT + 5**, **ALT + 6**, **ALT + 7** e **ALT + 8**: dal
 | **ALT + SHIFT + STAMP** | C128: il tasto **40/80 DISPLAY** della tastiera vera |
 | **ALT + F7** | C128: come sopra, il tasto 40/80 |
 | **ALT + O** | toglie la barra di stato, e ripremendolo la rimette com'era |
-| **ALT + SHIFT + O** | accende e spegne la seconda riga della barra di stato (temperatura, frequenza, velocità) |
+| **ALT + SHIFT + O** | accende e spegne la seconda riga della barra di stato (temperatura, frequenza, velocità, ora) |
 | **SUPER + STAMP** | la fotografia dello schermo, nella cartella `/screenshots` della scheda (**Prefs** > **Screenshots**) |
 
 ## Suono
@@ -124,7 +124,9 @@ Coi brani a 8 SID anche **ALT + 5**, **ALT + 6**, **ALT + 7** e **ALT + 8**: dal
 | **ALT + ,** | lettore SID: brano precedente |
 | **ALT + .** | lettore SID: brano successivo |
 | **ALT + P** | lettore SID: pausa, e ripremendolo riprende |
-| **← →** senza ALT | lettore SID: 10 secondi indietro o avanti nel brano |
+| **← →** senza ALT | lettore SID: il file prima e dopo, come sinistra e destra del joystick (sulla tastiera del C64 CRSR e SHIFT + CRSR) |
+| **, .** senza ALT | lettore SID: 10 secondi indietro o avanti nel brano |
+| **ALT + ← →** | lettore SID: il brano prima e dopo nello stesso file, come Fire + sinistra e destra del joystick (sulla tastiera del C64 C= + CRSR) |
 | **↑ ↓** senza ALT | lettore SID: alza e abbassa il volume |
 | **1 … 9** senza ALT | lettore SID: spegne e riaccende una voce (1-3 primo SID, 4-6 secondo, 7-9 terzo) |
 | **0, −, +** senza ALT | lettore SID: spegne e riaccende una voce del quarto SID (10, 11, 12) |
@@ -132,10 +134,14 @@ Coi brani a 8 SID anche **ALT + 5**, **ALT + 6**, **ALT + 7** e **ALT + 8**: dal
 | **F1, F2, F3, F4** | lettore SID: il lato del primo, del secondo, del terzo o del quarto SID: L, C, R e di nuovo L |
 | **ALT + 5, 6, 7, 8** | lettore SID, coi brani a 8 SID: spegne e riaccende il quinto, il sesto, il settimo o l'ottavo SID |
 | **F5, F6, F7, F8** | lettore SID, coi brani a 8 SID: il lato del quinto, del sesto, del settimo o dell'ottavo SID: L, C, R e di nuovo L |
-| **V, T, N** senza ALT | lettore SID: VU meter, tempo, righe col nome del brano |
-| **, . P M** senza ALT | lettore SID: brani, pausa e silenziatore, come con ALT (il volume con ↑ ↓, o con ALT + + e ALT + −) |
+| **V, T, N, R** senza ALT | lettore SID: VU meter, tempo, righe col nome del brano; R (V1.7) un file a caso, nella Radio SID una stazione a caso |
+| **P M** senza ALT | lettore SID: pausa e silenziatore, come con ALT (il volume con ↑ ↓, o con ALT + + e ALT + −) |
 | **"\"** senza ALT | lettore SID: passa fra 4:3 e 16:9, come ALT + "\" |
 | **S** senza ALT | lettore SID: passa fra reSID e reSIDfp (il nome per un secondo nella riga del volume) |
+| **← →** nella Radio SID | la stazione prima e dopo, come sinistra e destra del joystick |
+| **P** nella Radio SID | pausa, come Fire del joystick, e ripremendolo riprende |
+| **ALT + S** nella Radio SID | la finestra delle stazioni: INVIO accende quella scelta |
+| **ALT + C** nella Radio SID | la lista delle capitali per la temperatura |
 
 Il `+` e il `−` funzionano sia quelli della fila dei numeri sia quelli del
 tastierino, su tastiera italiana come su quella americana.

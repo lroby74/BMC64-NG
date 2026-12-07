@@ -25,6 +25,8 @@ DEFS = -DBMC_SOCK_CIRCLE -DHAVE_CONFIG_H -D_GNU_SOURCE "-D_U_=__attribute__((unu
 LIBOBJ = $(addprefix obj/lib_,$(LIBSRC:.c=.o))
 OWNOBJ = obj/bmc_smb.o obj/bmc_sock.o obj/bmc_nomi.o obj/bmc_wsd.o obj/bmc_nas.o
 
+OWNOBJ += obj/bmc_ftp.o
+
 all: libbmcsmb.a
 
 obj:
@@ -46,6 +48,9 @@ obj/bmc_wsd.o: src/bmc_wsd.c src/bmc_wsd.h src/bmc_nomi.h | obj
 	$(CC_FOR_TARGET) $(INCLUDES) $(DEFS) -Wall -c -O2 -o $@ $< $(CFLAGS_FOR_TARGET)
 
 obj/bmc_nas.o: src/bmc_nas.c src/bmc_nas.h | obj
+	$(CC_FOR_TARGET) $(INCLUDES) $(DEFS) -Wall -c -O2 -o $@ $< $(CFLAGS_FOR_TARGET)
+
+obj/bmc_ftp.o: src/bmc_ftp.c src/bmc_ftp.h src/bmc_sock.h | obj
 	$(CC_FOR_TARGET) $(INCLUDES) $(DEFS) -Wall -c -O2 -o $@ $< $(CFLAGS_FOR_TARGET)
 
 libbmcsmb.a: $(LIBOBJ) $(OWNOBJ)

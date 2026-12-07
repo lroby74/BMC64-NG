@@ -118,6 +118,12 @@ PACKED;
 #define bwh(l, x, h)		(lt ((l), (x)) && le ((x), (h)))	//	high border inclusive
 #define bwlh(l, x, h)		(le ((l), (x)) && le ((x), (h)))	//	both borders inclusive
 
+
+volatile unsigned bmc_tcp_tagliati = 0;
+volatile unsigned bmc_tcp_ritrasmessi = 0;
+volatile unsigned bmc_tcp_scadute = 0;
+volatile unsigned bmc_tcp_rinvii_parziali = 0;
+
 #if !defined (NDEBUG) && defined (TCP_DEBUG)
 	#define NEW_STATE(state)	NewState (state, __LINE__);
 #else
@@ -697,6 +703,7 @@ void CTCPConnection::Process (void)
 		CLogger::Get ()->Write (FromTCP, LogDebug, "Retransmission (nxt %u, una %u)", m_nSND_NXT-m_nISS, m_nSND_UNA-m_nISS);
 #endif
 		m_bRetransmit = FALSE;
+		bmc_tcp_ritrasmessi++;
 
 		// congestion control (RFC 5681 section 3.1. equation (4))
 		m_nSSThresh = max (FLIGHT_SIZE / 2, 2 * m_nSND_MSS);
@@ -752,7 +759,13 @@ boolean CTCPConnection::SendNewSegment (u32 nAdditionalCWND)
 		SendSegment (nFlags, m_nSND_NXT, m_nRCV_NXT, pNetBuffer2);
 		m_RTOCalculator.SegmentSent (m_nSND_NXT, nLength);
 		m_nSND_NXT += nLength;
-		StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
+
+
+
+		if (m_hTimer[TCPTimerRetransmission] == 0)
+		{
+			StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
+		}
 
 		m_nLastSendTicks = m_pTimer->GetTicks ();
 
@@ -1291,10 +1304,29 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 
 					if (FLIGHT_SIZE)
 					{
-						m_nRetransmissionCount = MAX_RETRANSMISSIONS;
+
+
+
+
+
+
+
+						const boolean bRecupero =    !m_bFastRecovery
+									  && m_nRetransmissionCount < MAX_RETRANSMISSIONS
+									  && (   m_State == TCPStateEstablished
+									      || m_State == TCPStateCloseWait)
+									  && lt (nSEG_ACK, m_nRecover);
+						m_nRetransmissionCount = bRecupero ? MAX_RETRANSMISSIONS-1 : MAX_RETRANSMISSIONS;
 
 						StartTimer (TCPTimerRetransmission,
 							    m_RTOCalculator.GetRTO ());
+
+						if (bRecupero)
+						{
+							m_RTOCalculator.SegmentSent (m_nSND_UNA);
+							ResendSegment ();
+							bmc_tcp_rinvii_parziali++;
+						}
 					}
 				}
 
@@ -1475,6 +1507,22 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 		case TCPStateEstablished:
 		case TCPStateFinWait1:
 		case TCPStateFinWait2:
+
+
+
+
+
+			if (   nDataLength > 0
+			    && lt (nSEG_SEQ, m_nRCV_NXT)
+			    && lt (m_nRCV_NXT, nSEG_SEQ+nDataLength))
+			{
+				u32 nVecchi = m_nRCV_NXT-nSEG_SEQ;
+				pPacket->RemoveHeader (nVecchi);
+				nSEG_SEQ += nVecchi;
+				nDataLength -= nVecchi;
+				nSEG_LEN -= nVecchi;
+				bmc_tcp_tagliati++;
+			}
 			if (nSEG_SEQ == m_nRCV_NXT)
 			{
 				if (nDataLength > 0)
@@ -1958,6 +2006,7 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
 		if (m_nRetransmissionCount-- == 0)
 		{
 			m_bTimedOut = TRUE;
+			bmc_tcp_scadute++;
 			break;
 		}
 
@@ -1980,6 +2029,9 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
 		case TCPStateCloseWait:
 			assert (!m_bRetransmit);
 			m_bRetransmit = TRUE;
+
+
+			m_nRecover = m_nSND_NXT;
 			break;
 
 		case TCPStateFinWait1:

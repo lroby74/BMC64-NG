@@ -54,6 +54,7 @@ uint8_t *overlay_init(int padding, int c40_80_state, int vkbd_transparency);
 void overlay_check(void);
 void overlay_activate(void);
 void overlay_warp_changed(int warp);
+int overlay_warp_chiesto(void);
 void overlay_joyswap_changed(int swap);
 void overlay_statusbar_dismiss(void);
 void overlay_set_info_line(int enabled);

@@ -4498,6 +4498,12 @@ smb2_echo_request_cb(struct smb2_server *server, struct smb2_context *smb2, void
         }
         if (!ret) {
                 pdu = smb2_cmd_echo_reply_async(smb2, NULL, cb_data);
+
+
+
+                if (pdu != NULL && smb2->hdr.session_id == 0) {
+                        pdu->header.session_id = 0;
+                }
         }
         else if (ret < 0) {
                 memset(&err, 0, sizeof(err));

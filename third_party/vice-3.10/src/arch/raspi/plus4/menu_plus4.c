@@ -81,6 +81,27 @@ static void update_model_label(void) {
            model >= 0 && model < PLUS4MODEL_NUM ? labels[model] : "Custom");
 }
 
+
+
+
+const char *emux_nome_modello(void);
+const char *emux_nome_modello(void) {
+  switch (plus4model_get()) {
+    case PLUS4MODEL_C16_PAL:
+    case PLUS4MODEL_C16_NTSC:
+      return "C16";
+    case PLUS4MODEL_PLUS4_PAL:
+    case PLUS4MODEL_PLUS4_NTSC:
+      return "PLUS/4";
+    case PLUS4MODEL_V364_NTSC:
+      return "V364";
+    case PLUS4MODEL_232_NTSC:
+      return "C232";
+    default:
+      return NULL;
+  }
+}
+
 static void menu_value_changed(struct menu_item *item) {
   switch (item->id) {
      case MENU_MODEL_C16_PAL:

@@ -85,6 +85,11 @@ void emux_show_cart_osd_menu(void) {
   ui_enable_osd();
 }
 
+
+#define VIC20_CARTUCCIA_PARTI (-100)
+int vic20_cartuccia_riconosci(const char *filename);
+int vic20_cartuccia_dal_nome(const char *filename);
+
 int emux_attach_cart(int menu_id, char* filename) {
   ui_info("Attaching...");
 
@@ -107,7 +112,18 @@ int emux_attach_cart(int menu_id, char* filename) {
        cart_type = CARTRIDGE_C128_MAKEID(CARTRIDGE_C128_GENERIC);
        break;
      case MENU_VIC20_CART_DETECT_FILE:
-       cart_type = CARTRIDGE_VIC20_DETECT;
+
+
+       cart_type = vic20_cartuccia_riconosci(filename);
+       if (cart_type == VIC20_CARTUCCIA_PARTI) {
+         if (vic20_cartuccia_dal_nome(filename) < 0) {
+           ui_pop_menu();
+           ui_error("Failed to attach cart image");
+           return 1;
+         }
+         ui_pop_all_and_toggle();
+         return 0;
+       }
        break;
      case MENU_VIC20_CART_GENERIC_FILE:
        cart_type = CARTRIDGE_VIC20_GENERIC;

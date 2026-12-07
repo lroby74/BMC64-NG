@@ -39,6 +39,7 @@
 #include "menu_keyset.h"
 #include "menu_switch.h"
 #include "ui.h"
+#include "radio_sid.h"
 
 
 
@@ -132,7 +133,9 @@ static int combo_ammessa(int funzione) {
          funzione == BTN_ASSIGN_SD_SHARING ||
 
 
-         funzione == BTN_ASSIGN_MACHINE_SWITCH;
+         funzione == BTN_ASSIGN_MACHINE_SWITCH ||
+
+         funzione == BTN_ASSIGN_FAV_MACCHINE;
 }
 
 
@@ -215,6 +218,11 @@ static int tasto_alt_lettore(long key) {
 
   if (!shift_down && key >= KEYCODE_5 && key <= KEYCODE_8 &&
       ui_lettore_sid_quanti() > 4) {
+    return 1;
+  }
+
+
+  if (key == KEYCODE_c && !shift_down && radio_sid_attiva()) {
     return 1;
   }
   switch (key) {
@@ -966,6 +974,9 @@ signed long kbd_arch_keyname_to_keynum(char *keyname) {
     return (long)KEYCODE_F10;
   } else if (KCMP("F11")) {
     return (long)KEYCODE_F11;
+  } else if (KCMP("F13")) {
+
+    return (long)KEYCODE_F13;
   } else if (KCMP("ScrollLock")) {
     return (long)KEYCODE_ScrollLock;
   } else if (KCMP("Pause")) {
@@ -1135,6 +1146,7 @@ static void handle_key_combo_function() {
 
       case BTN_ASSIGN_SD_SHARING:
       case BTN_ASSIGN_MACHINE_SWITCH:
+      case BTN_ASSIGN_FAV_MACCHINE:
 
 
       case BTN_ASSIGN_SID_2:
@@ -1259,6 +1271,81 @@ void kbd_diag_alla_macchina(char *buf, unsigned n) {
   }
 }
 
+
+
+
+
+
+
+
+
+
+extern int bmc64_tynemouth_simbolica;
+static volatile unsigned tyn215_giu_n, tyn215_su_n;
+static volatile int tyn215_preso;
+static int tyn215_stato;
+
+
+
+
+static int tyn215_prende(long key) {
+  return key == KEYCODE_F3 && bmc64_tynemouth_simbolica && !alt_down &&
+         emux_machine_class == BMC64_MACHINE_CLASS_C128;
+}
+
+void kbd_tyn215_battito(void);
+void kbd_tyn215_battito(void) {
+  static unsigned visti_giu, visti_su;
+  static unsigned long da;
+  static int rilascio;
+
+  if (rilascio > 0 && --rilascio == 0) {
+    emux_key_interrupt(KEYCODE_F3, 0);
+  }
+  if (tyn215_stato == 0 && tyn215_giu_n != visti_giu) {
+    visti_giu++;
+    tyn215_stato = 1;
+    da = circle_get_ticks();
+  }
+  if (tyn215_stato == 1 && tyn215_su_n != visti_su) {
+    visti_su++;
+    tyn215_stato = 0;
+    if (rilascio > 0) {
+      emux_key_interrupt(KEYCODE_F3, 0);
+    }
+    emux_key_interrupt(KEYCODE_F3, 1);
+    rilascio = 3;
+
+
+
+  } else if (tyn215_stato == 1 && circle_get_ticks() - da >= 1000000UL) {
+    tyn215_stato = 2;
+    emu_quick_func_interrupt(BTN_ASSIGN_COLONNE_80);
+
+
+
+  } else if (tyn215_stato == 2 && tyn215_su_n != visti_su) {
+    visti_su++;
+    tyn215_stato = 0;
+    emu_quick_func_interrupt(BTN_ASSIGN_COLONNE_40);
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 void emu_key_pressed(long key) {
   kbd_tasti_arrivati++;
   kbd_ultimo_tasto = key;
@@ -1352,6 +1439,24 @@ void emu_key_pressed(long key) {
     overlay_avviso("NOT ON C64 GS");
     segna_mangiata(key, 1);
     return;
+  } else if ((alt_down || commodore_down) && !ui_enabled &&
+             ui_lettore_sid_a_schermo() &&
+             (key == KEYCODE_Left || key == KEYCODE_Right)) {
+
+
+
+
+
+
+
+
+
+
+    emu_quick_func_interrupt((key == KEYCODE_Left || shift_down)
+                                 ? BTN_ASSIGN_SID_PREV
+                                 : BTN_ASSIGN_SID_NEXT);
+    segna_mangiata(key, 1);
+    return;
   } else if (alt_down && !ui_enabled && ui_lettore_sid_a_schermo() &&
              !e_modificatore(key) && !tasto_alt_lettore(key)) {
 
@@ -1403,10 +1508,19 @@ void emu_key_pressed(long key) {
       b = BTN_ASSIGN_SID_TEMPO;
     } else if (key == KEYCODE_n) {
       b = BTN_ASSIGN_SID_INFO;
+    } else if (key == KEYCODE_r) {
+      b = BTN_ASSIGN_SID_CASO;
     } else if (key == KEYCODE_Comma) {
-      b = BTN_ASSIGN_SID_PREV;
+
+
+
+
+
+
+
+      b = shift_down ? BTN_ASSIGN_SID_FILE_PREV : BTN_ASSIGN_SID_INDIETRO;
     } else if (key == KEYCODE_Period) {
-      b = BTN_ASSIGN_SID_NEXT;
+      b = shift_down ? BTN_ASSIGN_SID_FILE_NEXT : BTN_ASSIGN_SID_AVANTI;
     } else if (key == KEYCODE_p) {
       b = BTN_ASSIGN_SID_PAUSA;
     } else if (key == KEYCODE_m) {
@@ -1465,8 +1579,16 @@ void emu_key_pressed(long key) {
 
 
 
-      b = (key == KEYCODE_Left || shift_down) ? BTN_ASSIGN_SID_INDIETRO
-                                              : BTN_ASSIGN_SID_AVANTI;
+
+
+
+
+
+
+
+
+      b = (key == KEYCODE_Left || shift_down) ? BTN_ASSIGN_SID_FILE_PREV
+                                              : BTN_ASSIGN_SID_FILE_NEXT;
     } else if (key == KEYCODE_Up || key == KEYCODE_Down) {
 
 
@@ -1537,6 +1659,10 @@ void emu_key_pressed(long key) {
 
     c128_finto_dato[key] = KEYCODE_C128_CAPS;
     emux_key_interrupt(KEYCODE_C128_CAPS, 1);
+  } else if (tyn215_prende(key)) {
+
+    tyn215_preso = 1;
+    tyn215_giu_n++;
   } else {
     kbd_alla_macchina(key, 1);
     emux_key_interrupt(key, 1 /* down */);
@@ -1669,6 +1795,12 @@ void emu_key_released(long key) {
     return;
   }
 
+  if (key == KEYCODE_F3 && tyn215_preso) {
+
+    tyn215_preso = 0;
+    tyn215_su_n++;
+    return;
+  }
   if (ui_enabled) {
     emu_ui_key_interrupt(key, 0 /* up */);
   } else if (!solo_gs()) {

@@ -173,6 +173,9 @@ struct pending_emu_key_s {
   int lost;
   long key[PENDING_EMU_KEY_SIZE];
   int pressed[PENDING_EMU_KEY_SIZE];
+
+
+  int riga_shift[PENDING_EMU_KEY_SIZE];
 };
 
 struct pending_emu_joy_s {
@@ -185,6 +188,9 @@ struct pending_emu_joy_s {
 };
 
 extern struct pending_emu_key_s pending_emu_key;
+
+extern volatile int emu_tasto_riga_shift;
+int emux_tasti_con_riga_shift(void);
 extern struct pending_emu_joy_s pending_emu_joy;
 
 typedef char*(*fullpath_func)(DirType dir_type, char *name);
@@ -311,6 +317,8 @@ int emux_attach_disk_image(int unit, char *filename);
 
 // Detach a disk drive image or mounted file system.
 void emux_detach_disk(int unit);
+
+const char *emux_disk_image_name(int unit);
 
 // Attach a tape image
 // Return negative on error.

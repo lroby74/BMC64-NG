@@ -323,18 +323,11 @@ ViceSoundOut *CKernel::CreateSound(void) {
 // Real keyboard matrix states
 static bool kbdMatrixStates[8][8];
 // These for translating row/col scans into equivalent keycodes.
-#if defined(RASPI_PLUS4) | defined(RASPI_PLUS4EMU)
-static long kbdMatrixKeyCodes[8][8] = {
- {KEYCODE_Backspace,  KEYCODE_3,         KEYCODE_5, KEYCODE_7, KEYCODE_9, KEYCODE_Left,         KEYCODE_Up,           KEYCODE_1},
- {KEYCODE_Return,     KEYCODE_w,         KEYCODE_r, KEYCODE_y, KEYCODE_i, KEYCODE_p,            KEYCODE_Dash,         KEYCODE_BackQuote},
- {KEYCODE_BackSlash,  KEYCODE_a,         KEYCODE_d, KEYCODE_g, KEYCODE_j, KEYCODE_l,            KEYCODE_SingleQuote,  KEYCODE_Tab},
- {KEYCODE_F7,         KEYCODE_4,         KEYCODE_6, KEYCODE_8, KEYCODE_0, KEYCODE_Right,        KEYCODE_Down,         KEYCODE_2},
- {KEYCODE_F1,         KEYCODE_z,         KEYCODE_c, KEYCODE_b, KEYCODE_m, KEYCODE_Period,       KEYCODE_RightShift,   KEYCODE_Space},
- {KEYCODE_F3,         KEYCODE_s,         KEYCODE_f, KEYCODE_h, KEYCODE_k, KEYCODE_SemiColon,    KEYCODE_RightBracket, KEYCODE_LeftControl},
- {KEYCODE_F5,         KEYCODE_e,         KEYCODE_t, KEYCODE_u, KEYCODE_o, KEYCODE_LeftBracket,  KEYCODE_Equals,       KEYCODE_q},
- {KEYCODE_Insert,     KEYCODE_LeftShift, KEYCODE_x, KEYCODE_v, KEYCODE_n, KEYCODE_Comma,        KEYCODE_Slash,        KEYCODE_Escape},
-};
-#else
+
+
+
+
+
 static long kbdMatrixKeyCodes[8][8] = {
  {KEYCODE_Backspace, KEYCODE_3,         KEYCODE_5, KEYCODE_7, KEYCODE_9, KEYCODE_Dash,        KEYCODE_Insert,       KEYCODE_1},
  {KEYCODE_Return,    KEYCODE_w,         KEYCODE_r, KEYCODE_y, KEYCODE_i, KEYCODE_p,           KEYCODE_RightBracket, KEYCODE_BackQuote},
@@ -345,7 +338,6 @@ static long kbdMatrixKeyCodes[8][8] = {
  {KEYCODE_F5,        KEYCODE_e,         KEYCODE_t, KEYCODE_u, KEYCODE_o, KEYCODE_LeftBracket, KEYCODE_Delete,       KEYCODE_q},
  {KEYCODE_Down,      KEYCODE_LeftShift, KEYCODE_x, KEYCODE_v, KEYCODE_n, KEYCODE_Comma,       KEYCODE_Slash,        KEYCODE_Escape},
 };
-#endif
 static int kbdRestoreState;
 
 
@@ -525,6 +517,8 @@ extern volatile int bmc_mouse_rotella;
 
 extern "C" void bmc_wic64_menu_aperto(void) __attribute__((weak));
 
+extern "C" void bmc_radio_menu_aperto(void) __attribute__((weak));
+
 void circle_usb_nota_menu(void) {
   static unsigned presi = ~0u, scartati = ~0u;
   usblog_circle("all'apertura del menu");
@@ -533,6 +527,10 @@ void circle_usb_nota_menu(void) {
 
   if (bmc_wic64_menu_aperto != nullptr) {
     bmc_wic64_menu_aperto();
+  }
+
+  if (bmc_radio_menu_aperto != nullptr) {
+    bmc_radio_menu_aperto();
   }
   const unsigned p = bmc_mouse_presi, s = bmc_mouse_scartati;
   if (p == presi && s == scartati) {
@@ -664,6 +662,16 @@ void circle_set_stretch_fbl(int layer, double hstretch, double vstretch, int hin
 
 void circle_set_scale_fbl(int layer, int percent) {
   static_kernel->circle_set_scale_fbl(layer, percent);
+}
+
+
+void circle_set_larghezza_fbl(int layer, int x1000) {
+  static_kernel->circle_set_larghezza_fbl(layer, x1000);
+}
+
+
+void circle_set_altezza_fbl(int layer, int x1000) {
+  static_kernel->circle_set_altezza_fbl(layer, x1000);
 }
 
 void circle_set_center_offset(int layer, int cx, int cy) {
@@ -3279,8 +3287,8 @@ void CKernel::ScanKeyboard() {
 
   int restore = gpioPins[GPIO_KBD_RESTORE_INDEX]->Read();
   // For restore, there is no public API that triggers it so we will
-  // pass the keycode that will.  NOTE: On the plus/4, this key sym
-  // will be the CLR key according to the keymap.
+
+
   if (restore == LOW && kbdRestoreState == HIGH) {
      emu_key_pressed(restore_key_sym);
   } else if (restore == HIGH && kbdRestoreState == LOW) {
@@ -3806,8 +3814,22 @@ int CKernel::circle_sound_init(const char *param, int *speed, int *fragsize,
   return 0;
 }
 
+
+
+
+
+extern "C" __attribute__((weak)) int radio_flusso_riempi(int16_t *pbuf, unsigned nr, int canali, unsigned frequenza) {
+  (void)pbuf;
+  (void)nr;
+  (void)canali;
+  (void)frequenza;
+  return 0;
+}
+
 // Called from VICE: Core 1
 int CKernel::circle_sound_write(int16_t *pbuf, size_t nr) {
+
+  radio_flusso_riempi(pbuf, (unsigned)nr, (int)mNumSoundChannels, (unsigned)mSoundSampleRate);
 
 
 
@@ -4058,13 +4080,73 @@ static void tyn_tieni(unsigned posto, unsigned char *mod, unsigned char tasti[6]
 }
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+extern "C" volatile int emu_tasto_riga_shift;
+extern "C" int emux_tasti_con_riga_shift(void);
+static const unsigned char tyn146_sei[6] = {0x34, 0x25, 0x2E, 0x33, 0x20, 0x23};
+static unsigned char tyn146_mod_prima[MAX_USB_DEVICES];
+static unsigned char tyn146_tasti_prima[MAX_USB_DEVICES][6];
+static unsigned char tyn146_tasto[MAX_USB_DEVICES];
+static unsigned char tyn146_tolto[MAX_USB_DEVICES];
+static bool tyn146_riga[MAX_KEY_CODES];
+static volatile unsigned tyn146_volte = 0;
+
+static void tyn146_finto(unsigned posto, unsigned char *mod, const unsigned char tasti[6], int ui_attivo) {
+  const unsigned char ora = *mod;
+  const unsigned char prima = tyn146_mod_prima[posto];
+  if (tyn146_tasto[posto] != 0) {
+    if (tyn117_c(tasti, tyn146_tasto[posto])) {
+      *mod = (unsigned char)(*mod & ~tyn146_tolto[posto]);
+    } else {
+      tyn146_riga[tyn146_tasto[posto] & (MAX_KEY_CODES - 1)] = false;
+      tyn146_tasto[posto] = 0;
+      tyn146_tolto[posto] = 0;
+    }
+  } else if (!ui_attivo && !(ora & 0x44) && emux_tasti_con_riga_shift()) {
+    const unsigned char nuovo_shift = (unsigned char)(ora & 0x22 & ~prima);
+    if (nuovo_shift != 0 && !(prima & 0x22)) {
+      unsigned char nuovo = 0;
+      unsigned quanti = 0;
+      for (unsigned i = 0; i < 6; i++) {
+        if (tasti[i] != 0 && !tyn117_c(tyn146_tasti_prima[posto], tasti[i])) {
+          nuovo = tasti[i];
+          quanti++;
+        }
+      }
+      if (quanti == 1 && tyn117_c(tyn146_sei, nuovo)) {
+        tyn146_tasto[posto] = nuovo;
+        tyn146_tolto[posto] = nuovo_shift;
+        tyn146_riga[nuovo & (MAX_KEY_CODES - 1)] = true;
+        tyn146_volte++;
+        *mod = (unsigned char)(*mod & ~nuovo_shift);
+      }
+    }
+  }
+  tyn146_mod_prima[posto] = ora;
+  memcpy(tyn146_tasti_prima[posto], tasti, 6);
+}
+
+
 extern "C" int circle_tynemouth_diag117(char *riga, unsigned n) {
   if (riga == NULL || n == 0 || !bmc64_tynemouth_simbolica) {
     return 0;
   }
-  snprintf(riga, n, "RUN/STOP + RESTORE %u volte, SHIFT + CLR HOME %u volte", tyn117_restore, tyn117_clr);
+  snprintf(riga, n, "RUN/STOP + RESTORE %u volte, SHIFT + CLR HOME %u volte, SHIFT finto fermato (voce 146) %u volte",
+           tyn117_restore, tyn117_clr, tyn146_volte);
   return 1;
 }
+
 
 
 
@@ -4113,7 +4195,7 @@ static void tyn_filtra(unsigned posto, unsigned char *mod, const unsigned char i
       unsigned char sost = 0;
       nuovi[quanti_nuovi++] = k;
       if (k == 0x21 && (grezzi & 0x40) && !(mod_prima & 0x40)) {
-        sost = 0x64;
+        sost = 0x68;
         tyn_cambi_sterlina++;
       } else if (shift_vero && (grezzi & 0x22)) {
         if (k == 0x34) {
@@ -4131,7 +4213,7 @@ static void tyn_filtra(unsigned posto, unsigned char *mod, const unsigned char i
     }
     if (tyn_sostituto[posto][k] != 0) {
       out[i] = tyn_sostituto[posto][k];
-      if (out[i] == 0x64) {
+      if (out[i] == 0x68) {
         altgr_finto = true;
       }
     }
@@ -4222,6 +4304,8 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
 
   if (bmc64_tynemouth_simbolica) {
     tyn_tieni(posto, &ucModifiers, tyn_tasti);
+
+    tyn146_finto(posto, &ucModifiers, tyn_tasti, emu_is_ui_activated());
   }
 
 
@@ -4444,6 +4528,11 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
         } else {
           emu_key_pressed(i);
         }
+      } else if (tyn146_riga[i]) {
+
+        emu_tasto_riga_shift = 1;
+        emu_key_pressed(i);
+        emu_tasto_riga_shift = 0;
       } else {
         emu_key_pressed(i);
       }
@@ -4934,6 +5023,14 @@ void CKernel::circle_set_stretch_fbl(int layer, double hstretch, double vstretch
 
 void CKernel::circle_set_scale_fbl(int layer, int percent) {
   fbl[layer].SetScalePercent(percent);
+}
+
+void CKernel::circle_set_larghezza_fbl(int layer, int x1000) {
+  fbl[layer].SetLarghezzaX1000(x1000);
+}
+
+void CKernel::circle_set_altezza_fbl(int layer, int x1000) {
+  fbl[layer].SetAltezzaX1000(x1000);
 }
 
 void CKernel::circle_set_center_offset(int layer, int cx, int cy) {

@@ -20,73 +20,89 @@
 #    56: 1           57: Home        58: Ctrl        59: 2
 #    60: Space       61: C=          62: Q           63: Stop
 #
-BackSpace     0
-Return        1
-Down          2
-F1            4     # F1  GRAPHIC
-F2            5     # F2  DLOAD"
-F3            6     # F3  DIRECTORY
-F4            4  1  # F4  SCNCLR    (shift di F1)
-F5            5  1  # F5  DSAVE"    (shift di F2)
-F6            6  1  # F6  RUN       (shift di F3)
-F7            3  1  # F7  LIST      (shift di HELP)
-F8            3     # HELP
-BackSlash     7
-3             8
-w             9
-a            10
-4            11
-z            12
-s            13
-e            14
-Shift_L      15
-Shift_R      15
-5            16
-r            17
-d            18
-6            19
-c            20
-f            21
-t            22
-x            23
-7            24
-y            25
-g            26
-8            27
-b            28
-h            29
-u            30
-v            31
-9            32
-i            33
-j            34
-0            35
-m            36
-k            37
-o            38
-n            39
-Home         40   // C64 Home = Plus4 Down
-p            41
-l            42
-Insert       43   // C64 Sterling = Plus4 Up
-Dash         43   // C64 Sterline = Plus4 Up
-Period       44
-LeftBracket  45
-SingleQuote  46   // C64 Up arrow = Plus4 Dash
-Comma        47
-KP_Add       48   // C64 Plus = Plus4 Left
-Equals       49   // C64 Equals = Plus4 Asterisk
-RightBracket 50
-KP_Subtract  51   // C64 Dash = Plus4 Right
-BackQuote    52   // C64 Left Arrow = Plus4 Escape
-Right        53   // C64 Right = PLus4 Equals
-SemiColon    54   // C64 Asterisk = Plus4 Plus
-Slash        55
-1            56
-Tab          57   // C64 Restore = Plus4 Clr/Home
-Control_L    58
-2            59
-Space        60
-Super_L      61
-q            62
-Escape       63
+Control_L 58 8
+Super_L 61 8200
+Alt_L 61 8200
+BackSpace 0 8
+Down 40 40
+Down 43 16
+Escape 63 0
+F1 4 40
+F1 5 16
+F2 5 8
+F3 6 40
+F3 4 1
+F4 4 1
+F5 5 33
+F5 6 1
+F6 6 1
+F7 3 33
+F7 3 16
+F8 3 8
+Home 57 8
+Left 48 8
+Return 1 8
+Right 51 40
+Right 48 16
+Shift_L 15 4
+Shift_R 15 4
+Up 43 8
+BackSlash 7 8
+LeftBracket 45 8
+Comma 47 8
+Pound 53 8
+Equals 53 8
+KP_Subtract 46 8
+Period 44 8
+KP_Add 54 8
+RightBracket 50 8
+Slash 55 8
+Space 60 8
+Dash 2 8
+Insert 2 8
+SemiColon 49 8
+BackQuote 53 33
+BackQuote 52 16
+SingleQuote 35 33
+SingleQuote 53 2064
+Del 35 33
+Del 53 2064
+0 35 8
+1 56 8
+2 59 8
+3 8 8
+4 11 8
+5 16 8
+6 19 8
+7 24 8
+8 27 8
+9 32 8
+a 10 8
+b 28 8
+c 20 8
+d 18 8
+e 14 8
+f 21 8
+g 26 8
+h 29 8
+i 33 8
+j 34 8
+k 37 8
+l 42 8
+m 36 8
+n 39 8
+o 38 8
+p 41 8
+q 62 8
+r 17 8
+s 13 8
+t 22 8
+u 30 8
+v 31 8
+w 9 8
+x 23 8
+y 25 8
+z 12 8
+CapsLock -1
+PrintScreen -1
+PageUp -1

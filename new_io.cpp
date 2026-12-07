@@ -27,6 +27,18 @@ extern int errno;
 #include "third_party/common/circle.h"
 
 #include "third_party/smb/src/bmc_nas.h"
+
+#include "third_party/common/e8b.h"
+
+#include "third_party/common/csdb.h"
+
+#include "third_party/common/p4w.h"
+
+#include "third_party/common/modland.h"
+
+#include "third_party/common/archivi.h"
+
+#include "third_party/common/hvsc.h"
 #include <strings.h>
 
 extern "C" unsigned long bmc_tempo_us(void);
@@ -345,11 +357,23 @@ struct CircleDir {
   CircleDir() {
     in_use = 0;
     nas = nullptr;
+    e8b = nullptr;
+    csdb = nullptr;
+    p4w = nullptr;
+    modland = nullptr;
+    archivi = nullptr;
+    hvsc = nullptr;
   }
 
   DIR dir;
   int in_use;
   void *nas;
+  void *e8b;
+  void *csdb;
+  void *p4w;
+  void *modland;
+  void *archivi;
+  void *hvsc;
 };
 
 CircleFile fileTab[MAX_OPEN_FILES];
@@ -924,6 +948,370 @@ static struct dirent *nas_readdir(CircleDir *c, struct dirent *de) {
   return de;
 }
 
+
+
+
+
+static int e_del_hvsc(const char *p) {
+  return p != nullptr && strncasecmp(p, "HVSC:", 5) == 0;
+}
+
+static int hvsc_open(int slot, const char *percorso, int masked_flags) {
+  CircleFile &f = fileTab[slot];
+  char *dati = nullptr;
+  unsigned dim = 0;
+
+  if (masked_flags != O_RDONLY) {
+    errno = EROFS;
+    return -1;
+  }
+
+  f.in_use = 1;
+  f.nas = 1;
+  f.contents = nullptr;
+  int r = hvsc_leggi_tutto(percorso, &dati, &dim);
+  if (r < 0) {
+    f.in_use = 0;
+    f.nas = 0;
+    errno = r == -EFBIG ? EFBIG : (r == -ENOENT ? ENOENT : (r == -ENOMEM ? ENOMEM : (r == -EISDIR ? EISDIR : EIO)));
+    return -1;
+  }
+  f.allocated = (int)dim + 1;
+  f.contents = dati;
+  f.size = dim;
+  f.position = 0;
+  f.mode = O_RDONLY;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.nas_crea = 0;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  strcpy(f.fname, percorso);
+  f.in_use = 1;
+  return slot;
+}
+
+static struct dirent *hvsc_readdir(CircleDir *c, struct dirent *de) {
+  int cartella = 0;
+
+  if (hvsc_leggi_cartella(c->hvsc, de->d_name, (int)sizeof(de->d_name), &cartella) != 1) {
+    return nullptr;
+  }
+  de->d_ino = 0;
+  de->d_type = cartella ? DT_DIR : DT_REG;
+  return de;
+}
+
+
+
+
+
+static int e_del_archivi(const char *p) {
+  return archivi_di(p) != 0;
+}
+
+static int archivi_open(int slot, const char *percorso, int masked_flags) {
+  CircleFile &f = fileTab[slot];
+  char *dati = nullptr;
+  unsigned dim = 0;
+
+  if (masked_flags != O_RDONLY) {
+    errno = EROFS;
+    return -1;
+  }
+
+  f.in_use = 1;
+  f.nas = 1;
+  f.contents = nullptr;
+  int r = archivi_leggi_tutto(percorso, &dati, &dim);
+  if (r < 0) {
+    f.in_use = 0;
+    f.nas = 0;
+    errno = r == -EFBIG ? EFBIG : (r == -ENOENT ? ENOENT : (r == -ENOMEM ? ENOMEM : (r == -EISDIR ? EISDIR : EIO)));
+    return -1;
+  }
+  f.allocated = (int)dim + 1;
+  f.contents = dati;
+  f.size = dim;
+  f.position = 0;
+  f.mode = O_RDONLY;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.nas_crea = 0;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  snprintf(f.fname, sizeof(f.fname), "%s", percorso);
+  f.in_use = 1;
+  return slot;
+}
+
+static struct dirent *archivi_readdir(CircleDir *c, struct dirent *de) {
+  int cartella = 0;
+
+  if (archivi_leggi_cartella(c->archivi, de->d_name, (int)sizeof(de->d_name), &cartella) != 1) {
+    return nullptr;
+  }
+  de->d_ino = 0;
+  de->d_type = cartella ? DT_DIR : DT_REG;
+  return de;
+}
+
+
+
+
+static int e_del_modland(const char *p) {
+  return p != nullptr && strncasecmp(p, "MOD:", 4) == 0;
+}
+
+static int modland_open(int slot, const char *percorso, int masked_flags) {
+  CircleFile &f = fileTab[slot];
+  char *dati = nullptr;
+  unsigned dim = 0;
+
+  if (masked_flags != O_RDONLY) {
+    errno = EROFS;
+    return -1;
+  }
+
+  f.in_use = 1;
+  f.nas = 1;
+  f.contents = nullptr;
+  int r = modland_leggi_tutto(percorso, &dati, &dim);
+  if (r < 0) {
+    f.in_use = 0;
+    f.nas = 0;
+    errno = r == -EFBIG ? EFBIG : (r == -ENOENT ? ENOENT : (r == -ENOMEM ? ENOMEM : (r == -EISDIR ? EISDIR : EIO)));
+    return -1;
+  }
+  f.allocated = (int)dim + 1;
+  f.contents = dati;
+  f.size = dim;
+  f.position = 0;
+  f.mode = O_RDONLY;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.nas_crea = 0;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  strcpy(f.fname, percorso);
+  f.in_use = 1;
+  return slot;
+}
+
+static struct dirent *modland_readdir(CircleDir *c, struct dirent *de) {
+  int cartella = 0;
+
+  if (modland_leggi_cartella(c->modland, de->d_name, (int)sizeof(de->d_name), &cartella) != 1) {
+    return nullptr;
+  }
+  de->d_ino = 0;
+  de->d_type = cartella ? DT_DIR : DT_REG;
+  return de;
+}
+
+
+
+
+static int e_del_p4w(const char *p) {
+  return p != nullptr && strncasecmp(p, "P4W:", 4) == 0;
+}
+
+static int p4w_open(int slot, const char *percorso, int masked_flags) {
+  CircleFile &f = fileTab[slot];
+  char *dati = nullptr;
+  unsigned dim = 0;
+
+  if (masked_flags != O_RDONLY) {
+    errno = EROFS;
+    return -1;
+  }
+
+  f.in_use = 1;
+  f.nas = 1;
+  f.contents = nullptr;
+  int r = p4w_leggi_tutto(percorso, &dati, &dim);
+  if (r < 0) {
+    f.in_use = 0;
+    f.nas = 0;
+    errno = r == -EFBIG ? EFBIG : (r == -ENOENT ? ENOENT : (r == -ENOMEM ? ENOMEM : EIO));
+    return -1;
+  }
+  f.allocated = (int)dim + 1;
+  f.contents = dati;
+  f.size = dim;
+  f.position = 0;
+  f.mode = O_RDONLY;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.nas_crea = 0;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  strcpy(f.fname, percorso);
+  f.in_use = 1;
+  return slot;
+}
+
+static struct dirent *p4w_readdir(CircleDir *c, struct dirent *de) {
+  int cartella = 0;
+
+  if (p4w_leggi_cartella(c->p4w, de->d_name, (int)sizeof(de->d_name), &cartella) != 1) {
+    return nullptr;
+  }
+  de->d_ino = 0;
+  de->d_type = cartella ? DT_DIR : DT_REG;
+  return de;
+}
+
+
+
+
+
+static int e_del_csdb(const char *p) {
+  return p != nullptr && strncasecmp(p, "CSDB:", 5) == 0;
+}
+
+static int csdb_open(int slot, const char *percorso, int masked_flags) {
+  CircleFile &f = fileTab[slot];
+  char *dati = nullptr;
+  unsigned dim = 0;
+
+  if (masked_flags != O_RDONLY) {
+    errno = EROFS;
+    return -1;
+  }
+
+  f.in_use = 1;
+  f.nas = 1;
+  f.contents = nullptr;
+  int r = csdb_leggi_tutto(percorso, &dati, &dim);
+  if (r < 0) {
+    f.in_use = 0;
+    f.nas = 0;
+    errno = r == -EFBIG ? EFBIG : (r == -ENOENT ? ENOENT : (r == -ENOMEM ? ENOMEM : EIO));
+    return -1;
+  }
+  f.allocated = (int)dim + 1;
+  f.contents = dati;
+  f.size = dim;
+  f.position = 0;
+  f.mode = O_RDONLY;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.nas_crea = 0;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  strcpy(f.fname, percorso);
+  f.in_use = 1;
+  return slot;
+}
+
+static struct dirent *csdb_readdir(CircleDir *c, struct dirent *de) {
+  int cartella = 0;
+
+  if (csdb_leggi_cartella(c->csdb, de->d_name, (int)sizeof(de->d_name), &cartella) != 1) {
+    return nullptr;
+  }
+  de->d_ino = 0;
+  de->d_type = cartella ? DT_DIR : DT_REG;
+  return de;
+}
+
+
+
+
+
+static int e_del_e8b(const char *p) {
+  return p != nullptr && strncasecmp(p, "E8B:", 4) == 0;
+}
+
+static int e8b_open(int slot, const char *percorso, int masked_flags) {
+  CircleFile &f = fileTab[slot];
+  char *dati = nullptr;
+  unsigned dim = 0;
+
+  if (masked_flags != O_RDONLY) {
+    errno = EROFS;
+    return -1;
+  }
+
+  f.in_use = 1;
+  f.nas = 1;
+  f.contents = nullptr;
+  int r = e8b_leggi_tutto(percorso, &dati, &dim);
+  if (r < 0) {
+    f.in_use = 0;
+    f.nas = 0;
+    errno = r == -EFBIG ? EFBIG : (r == -ENOENT ? ENOENT : (r == -ENOMEM ? ENOMEM : EIO));
+    return -1;
+  }
+  f.allocated = (int)dim + 1;
+  f.contents = dati;
+  f.size = dim;
+  f.position = 0;
+  f.mode = O_RDONLY;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.nas_crea = 0;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  strcpy(f.fname, percorso);
+  f.in_use = 1;
+  return slot;
+}
+
+static struct dirent *e8b_readdir(CircleDir *c, struct dirent *de) {
+  int cartella = 0;
+
+  if (e8b_leggi_cartella(c->e8b, de->d_name, (int)sizeof(de->d_name), &cartella) != 1) {
+    return nullptr;
+  }
+  de->d_ino = 0;
+  de->d_type = cartella ? DT_DIR : DT_REG;
+  return de;
+}
+
 extern "C" int _open(char *file, int flags, int mode) {
   SchedaInUso guardia("_open");
   bmc_scheda_file = file;
@@ -955,6 +1343,24 @@ extern "C" int _open(char *file, int flags, int mode) {
       return -1;
     }
 
+    if (e_del_hvsc(circlePath.path)) {
+      return hvsc_open(slot, circlePath.path, masked_flags);
+    }
+    if (e_del_archivi(circlePath.path)) {
+      return archivi_open(slot, circlePath.path, masked_flags);
+    }
+    if (e_del_modland(circlePath.path)) {
+      return modland_open(slot, circlePath.path, masked_flags);
+    }
+    if (e_del_p4w(circlePath.path)) {
+      return p4w_open(slot, circlePath.path, masked_flags);
+    }
+    if (e_del_csdb(circlePath.path)) {
+      return csdb_open(slot, circlePath.path, masked_flags);
+    }
+    if (e_del_e8b(circlePath.path)) {
+      return e8b_open(slot, circlePath.path, masked_flags);
+    }
     if (e_del_nas(circlePath.path)) {
       return nas_open(slot, circlePath.path, masked_flags, flags);
     }
@@ -1795,6 +2201,102 @@ extern "C" DIR *opendir(const char *name) {
   }
 
   CircleDir &slot = dirTab[slotNum];
+  slot.e8b = nullptr;
+  if (e_del_e8b(circlePath.path)) {
+    slot.in_use = 1;
+    slot.nas = nullptr;
+    slot.dir.mOpen = 0;
+    void *c = e8b_apri_cartella(circlePath.path);
+    if (c == nullptr) {
+      slot.in_use = 0;
+      errno = ENOENT;
+      return 0;
+    }
+    slot.e8b = c;
+    slot.dir.mOpen = 1;
+    slot.dir.mFirstRead = 1;
+    return &slot.dir;
+  }
+  slot.csdb = nullptr;
+  if (e_del_csdb(circlePath.path)) {
+    slot.in_use = 1;
+    slot.nas = nullptr;
+    slot.dir.mOpen = 0;
+    void *c = csdb_apri_cartella(circlePath.path);
+    if (c == nullptr) {
+      slot.in_use = 0;
+      errno = ENOENT;
+      return 0;
+    }
+    slot.csdb = c;
+    slot.dir.mOpen = 1;
+    slot.dir.mFirstRead = 1;
+    return &slot.dir;
+  }
+  slot.p4w = nullptr;
+  if (e_del_p4w(circlePath.path)) {
+    slot.in_use = 1;
+    slot.nas = nullptr;
+    slot.dir.mOpen = 0;
+    void *c = p4w_apri_cartella(circlePath.path);
+    if (c == nullptr) {
+      slot.in_use = 0;
+      errno = ENOENT;
+      return 0;
+    }
+    slot.p4w = c;
+    slot.dir.mOpen = 1;
+    slot.dir.mFirstRead = 1;
+    return &slot.dir;
+  }
+  slot.modland = nullptr;
+  if (e_del_modland(circlePath.path)) {
+    slot.in_use = 1;
+    slot.nas = nullptr;
+    slot.dir.mOpen = 0;
+    void *c = modland_apri_cartella(circlePath.path);
+    if (c == nullptr) {
+      slot.in_use = 0;
+      errno = ENOENT;
+      return 0;
+    }
+    slot.modland = c;
+    slot.dir.mOpen = 1;
+    slot.dir.mFirstRead = 1;
+    return &slot.dir;
+  }
+  slot.archivi = nullptr;
+  if (e_del_archivi(circlePath.path)) {
+    slot.in_use = 1;
+    slot.nas = nullptr;
+    slot.dir.mOpen = 0;
+    void *c = archivi_apri_cartella(circlePath.path);
+    if (c == nullptr) {
+      slot.in_use = 0;
+      errno = ENOENT;
+      return 0;
+    }
+    slot.archivi = c;
+    slot.dir.mOpen = 1;
+    slot.dir.mFirstRead = 1;
+    return &slot.dir;
+  }
+  slot.hvsc = nullptr;
+  if (e_del_hvsc(circlePath.path)) {
+    slot.in_use = 1;
+    slot.nas = nullptr;
+    slot.dir.mOpen = 0;
+    void *c = hvsc_apri_cartella(circlePath.path);
+    if (c == nullptr) {
+      slot.in_use = 0;
+      errno = ENOENT;
+      return 0;
+    }
+    slot.hvsc = c;
+    slot.dir.mOpen = 1;
+    slot.dir.mFirstRead = 1;
+    return &slot.dir;
+  }
   if (e_del_nas(circlePath.path)) {
 
     slot.in_use = 1;
@@ -1878,6 +2380,24 @@ extern "C" struct dirent *readdir(DIR *dir) {
     return nullptr;
   }
 
+  if (c_dir->hvsc) {
+    return hvsc_readdir(c_dir, &dir->mEntry);
+  }
+  if (c_dir->archivi) {
+    return archivi_readdir(c_dir, &dir->mEntry);
+  }
+  if (c_dir->modland) {
+    return modland_readdir(c_dir, &dir->mEntry);
+  }
+  if (c_dir->p4w) {
+    return p4w_readdir(c_dir, &dir->mEntry);
+  }
+  if (c_dir->csdb) {
+    return csdb_readdir(c_dir, &dir->mEntry);
+  }
+  if (c_dir->e8b) {
+    return e8b_readdir(c_dir, &dir->mEntry);
+  }
   return c_dir->nas ? nas_readdir(c_dir, &dir->mEntry)
                     : do_readdir(dir, &dir->mEntry);
 }
@@ -1893,6 +2413,24 @@ extern "C" int readdir_r(DIR *__restrict dir, dirent *__restrict de,
   } else if (!dir->mOpen) {
     *ode = nullptr;
     result = EBADF;
+  } else if (c_dir->hvsc) {
+    *ode = hvsc_readdir(c_dir, de);
+    result = 0;
+  } else if (c_dir->archivi) {
+    *ode = archivi_readdir(c_dir, de);
+    result = 0;
+  } else if (c_dir->modland) {
+    *ode = modland_readdir(c_dir, de);
+    result = 0;
+  } else if (c_dir->p4w) {
+    *ode = p4w_readdir(c_dir, de);
+    result = 0;
+  } else if (c_dir->csdb) {
+    *ode = csdb_readdir(c_dir, de);
+    result = 0;
+  } else if (c_dir->e8b) {
+    *ode = e8b_readdir(c_dir, de);
+    result = 0;
   } else {
     *ode = c_dir->nas ? nas_readdir(c_dir, de) : do_readdir(dir, de);
     result = 0;
@@ -1903,6 +2441,24 @@ extern "C" int readdir_r(DIR *__restrict dir, dirent *__restrict de,
 
 extern "C" void rewinddir(DIR *dir) {
   CircleDir *c_dir = FindCircleDirFromDIR(dir);
+  if (c_dir != nullptr && c_dir->hvsc) {
+    hvsc_riavvolgi_cartella(c_dir->hvsc);
+  }
+  if (c_dir != nullptr && c_dir->archivi) {
+    archivi_riavvolgi_cartella(c_dir->archivi);
+  }
+  if (c_dir != nullptr && c_dir->modland) {
+    modland_riavvolgi_cartella(c_dir->modland);
+  }
+  if (c_dir != nullptr && c_dir->p4w) {
+    p4w_riavvolgi_cartella(c_dir->p4w);
+  }
+  if (c_dir != nullptr && c_dir->csdb) {
+    csdb_riavvolgi_cartella(c_dir->csdb);
+  }
+  if (c_dir != nullptr && c_dir->e8b) {
+    e8b_riavvolgi_cartella(c_dir->e8b);
+  }
   if (c_dir != nullptr && c_dir->nas) {
     bmc_nas_riavvolgi_cartella(c_dir->nas);
   }
@@ -1922,6 +2478,48 @@ extern "C" int closedir(DIR *dir) {
     return -1;
   }
 
+  if (c_dir->hvsc) {
+    hvsc_chiudi_cartella(c_dir->hvsc);
+    c_dir->hvsc = nullptr;
+    c_dir->in_use = 0;
+    dir->mOpen = 0;
+    return 0;
+  }
+  if (c_dir->archivi) {
+    archivi_chiudi_cartella(c_dir->archivi);
+    c_dir->archivi = nullptr;
+    c_dir->in_use = 0;
+    dir->mOpen = 0;
+    return 0;
+  }
+  if (c_dir->modland) {
+    modland_chiudi_cartella(c_dir->modland);
+    c_dir->modland = nullptr;
+    c_dir->in_use = 0;
+    dir->mOpen = 0;
+    return 0;
+  }
+  if (c_dir->p4w) {
+    p4w_chiudi_cartella(c_dir->p4w);
+    c_dir->p4w = nullptr;
+    c_dir->in_use = 0;
+    dir->mOpen = 0;
+    return 0;
+  }
+  if (c_dir->csdb) {
+    csdb_chiudi_cartella(c_dir->csdb);
+    c_dir->csdb = nullptr;
+    c_dir->in_use = 0;
+    dir->mOpen = 0;
+    return 0;
+  }
+  if (c_dir->e8b) {
+    e8b_chiudi_cartella(c_dir->e8b);
+    c_dir->e8b = nullptr;
+    c_dir->in_use = 0;
+    dir->mOpen = 0;
+    return 0;
+  }
   if (c_dir->nas) {
     bmc_nas_chiudi_cartella(c_dir->nas);
     c_dir->nas = nullptr;
@@ -1951,6 +2549,72 @@ extern "C" int _stat(const char *file, struct stat *st) {
     return -1;
   }
 
+  if (e_del_hvsc(circlePath.path)) {
+    unsigned long long dim = 0;
+    int cartella = 0;
+    if (hvsc_stat(circlePath.path, &dim, &cartella) == 0) {
+      st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR;
+      st->st_size = (off_t)dim;
+      return 0;
+    }
+    errno = ENOENT;
+    return -1;
+  }
+  if (e_del_archivi(circlePath.path)) {
+    unsigned long long dim = 0;
+    int cartella = 0;
+    if (archivi_stat(circlePath.path, &dim, &cartella) == 0) {
+      st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR;
+      st->st_size = (off_t)dim;
+      return 0;
+    }
+    errno = ENOENT;
+    return -1;
+  }
+  if (e_del_modland(circlePath.path)) {
+    unsigned long long dim = 0;
+    int cartella = 0;
+    if (modland_stat(circlePath.path, &dim, &cartella) == 0) {
+      st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR;
+      st->st_size = (off_t)dim;
+      return 0;
+    }
+    errno = ENOENT;
+    return -1;
+  }
+  if (e_del_p4w(circlePath.path)) {
+    unsigned long long dim = 0;
+    int cartella = 0;
+    if (p4w_stat(circlePath.path, &dim, &cartella) == 0) {
+      st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR;
+      st->st_size = (off_t)dim;
+      return 0;
+    }
+    errno = ENOENT;
+    return -1;
+  }
+  if (e_del_csdb(circlePath.path)) {
+    unsigned long long dim = 0;
+    int cartella = 0;
+    if (csdb_stat(circlePath.path, &dim, &cartella) == 0) {
+      st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR;
+      st->st_size = (off_t)dim;
+      return 0;
+    }
+    errno = ENOENT;
+    return -1;
+  }
+  if (e_del_e8b(circlePath.path)) {
+    unsigned long long dim = 0;
+    int cartella = 0;
+    if (e8b_stat(circlePath.path, &dim, &cartella) == 0) {
+      st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR;
+      st->st_size = (off_t)dim;
+      return 0;
+    }
+    errno = ENOENT;
+    return -1;
+  }
   if (e_del_nas(circlePath.path)) {
     unsigned long long dim = 0;
     int cartella = 0;
@@ -2183,6 +2847,30 @@ extern "C" int access(const char *fn, int flags)
 extern "C" int _link(char *existing, char *newname) {
   SchedaInUso guardia("_link");
   bmc_scheda_file = existing;
+  if (e_del_e8b(existing) || e_del_e8b(newname)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_csdb(existing) || e_del_csdb(newname)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_p4w(existing) || e_del_p4w(newname)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_modland(existing) || e_del_modland(newname)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_archivi(existing) || e_del_archivi(newname)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_hvsc(existing) || e_del_hvsc(newname)) {
+    errno = EROFS;
+    return -1;
+  }
   if (e_del_nas(existing) || e_del_nas(newname)) {
     if (!e_del_nas(existing) || !e_del_nas(newname)) {
       errno = EXDEV;
@@ -2206,6 +2894,30 @@ extern "C" int _link(char *existing, char *newname) {
 extern "C" int _unlink(char *name) {
   SchedaInUso guardia("_unlink");
   bmc_scheda_file = name;
+  if (e_del_e8b(name)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_csdb(name)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_p4w(name)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_modland(name)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_archivi(name)) {
+    errno = EROFS;
+    return -1;
+  }
+  if (e_del_hvsc(name)) {
+    errno = EROFS;
+    return -1;
+  }
   if (e_del_nas(name)) {
     bmc_nas_cancella(name);
     return 0;

@@ -46,6 +46,69 @@ using namespace std;
 namespace reSID
 {
 
+
+
+
+
+
+
+#define FIR_CACHE_POSTI 4
+struct fir_cache_posto {
+  short* tabella;
+  int res;
+  int n;
+  double beta;
+  double f_cycles_per_sample;
+  double filter_scale;
+  int utenti;
+};
+static fir_cache_posto fir_cache[FIR_CACHE_POSTI];
+
+static int fir_cerca(int res, int n, double beta, double f_cycles_per_sample, double filter_scale)
+{
+  for (int i = 0; i < FIR_CACHE_POSTI; i++) {
+    if (fir_cache[i].tabella && fir_cache[i].res == res && fir_cache[i].n == n && fir_cache[i].beta == beta &&
+        fir_cache[i].f_cycles_per_sample == f_cycles_per_sample && fir_cache[i].filter_scale == filter_scale) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+
+static int fir_metti(short* tabella, int res, int n, double beta, double f_cycles_per_sample, double filter_scale)
+{
+  int i;
+
+  for (i = 0; i < FIR_CACHE_POSTI && fir_cache[i].tabella; i++) {
+  }
+  if (i == FIR_CACHE_POSTI) {
+    for (i = 0; i < FIR_CACHE_POSTI && fir_cache[i].utenti > 0; i++) {
+    }
+    if (i == FIR_CACHE_POSTI) {
+      return -1;
+    }
+    printf("[RESID] cache piena: liberata la tabella FIR %dx%d (posto %d)\n", fir_cache[i].res, fir_cache[i].n, i);
+    delete[] fir_cache[i].tabella;
+  }
+  fir_cache[i].tabella = tabella;
+  fir_cache[i].res = res;
+  fir_cache[i].n = n;
+  fir_cache[i].beta = beta;
+  fir_cache[i].f_cycles_per_sample = f_cycles_per_sample;
+  fir_cache[i].filter_scale = filter_scale;
+  fir_cache[i].utenti = 1;
+  return i;
+}
+
+
+static void fir_lascia(int i)
+{
+  if (i >= 0 && i < FIR_CACHE_POSTI && fir_cache[i].utenti > 0) {
+    fir_cache[i].utenti--;
+  }
+}
+
 inline short clip(int input)
 {
     // Saturated arithmetics to guard against 16 bit sample overflow.
@@ -71,6 +134,7 @@ SID::SID()
   // Initialize pointers.
   sample = 0;
   fir = 0;
+  fir_condivisa = -1;
   fir_N = 0;
   fir_RES = 0;
   fir_beta = 0;
@@ -101,6 +165,11 @@ SID::SID()
 // ----------------------------------------------------------------------------
 SID::~SID()
 {
+  if (fir_condivisa >= 0) {
+    fir_lascia(fir_condivisa);
+    fir_condivisa = -1;
+    fir = 0;
+  }
   delete[] sample;
   delete[] fir;
 }
@@ -641,6 +710,11 @@ bool SID::set_sampling_parameters(double clock_freq, sampling_method method,
   // FIR initialization is only necessary for resampling.
   if (method != SAMPLE_RESAMPLE && method != SAMPLE_RESAMPLE_FASTMEM)
   {
+    if (fir_condivisa >= 0) {
+      fir_lascia(fir_condivisa);
+      fir_condivisa = -1;
+      fir = 0;
+    }
     delete[] sample;
     delete[] fir;
     sample = 0;
@@ -710,6 +784,25 @@ bool SID::set_sampling_parameters(double clock_freq, sampling_method method,
   fir_f_cycles_per_sample = f_cycles_per_sample;
   fir_filter_scale = filter_scale;
 
+
+
+  if (fir_condivisa >= 0) {
+    fir_lascia(fir_condivisa);
+    fir_condivisa = -1;
+    fir = 0;
+  }
+  {
+    int c = fir_cerca(fir_RES, fir_N, fir_beta, fir_f_cycles_per_sample, fir_filter_scale);
+    if (c >= 0) {
+      delete[] fir;
+      fir = fir_cache[c].tabella;
+      fir_cache[c].utenti++;
+      fir_condivisa = c;
+      printf("[RESID] tabella FIR %dx%d dalla cache (posto %d, %d SID)\n", fir_RES, fir_N, c, fir_cache[c].utenti);
+      return true;
+    }
+  }
+
   // Allocate memory for FIR tables.
   delete[] fir;
   fir = new short[fir_N*fir_RES];
@@ -730,6 +823,11 @@ bool SID::set_sampling_parameters(double clock_freq, sampling_method method,
       fir[fir_offset + j] = (short)round(val);
     }
   }
+
+
+  fir_condivisa = fir_metti(fir, fir_RES, fir_N, fir_beta, fir_f_cycles_per_sample, fir_filter_scale);
+  printf("[RESID] tabella FIR %dx%d calcolata%s\n", fir_RES, fir_N,
+         fir_condivisa >= 0 ? " e messa nella cache" : " (cache piena: resta di questo SID)");
 
   return true;
 }

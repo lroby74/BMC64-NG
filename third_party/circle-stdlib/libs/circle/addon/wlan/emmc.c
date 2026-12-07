@@ -187,7 +187,7 @@ struct Ctlr {
 	#define CACHELINESZ	(64)
 #endif
 
-#if RASPPI >= 5
+#if RASPPI >= 3
 	int	blksize;
 	Lock	waitstatlock;
 	uvlong	datareadyprecheckhits;
@@ -251,7 +251,7 @@ emmcclk(uint freq)
 		print("emmc: can't set clock to %ud\n", freq);
 }
 
-#if RASPPI >= 5
+#if RASPPI >= 3
 
 static int
 dataready(void *p)
@@ -276,7 +276,7 @@ datadone(void*dummy)
 	return i & (Datadone|Err);
 }
 
-#if RASPPI >= 5
+#if RASPPI >= 3
 
 enum {
 	EmmcWaitPollUS = 200,
@@ -322,7 +322,7 @@ emmcwaitrecord(sleephandler_t *handler, int result, uvlong pollus)
 static void
 emmcwait(Rendez *rendez, sleephandler_t *handler, void *param, unsigned msecs)
 {
-#if RASPPI >= 5
+#if RASPPI >= 3
 	uvlong start, elapsed;
 
 	if((*handler)(param)){
@@ -348,7 +348,7 @@ bmx_emmc_wait_status(bmx_wlan_flow_status_t *status)
 {
 	if(status == nil)
 		return;
-#if RASPPI >= 5
+#if RASPPI >= 3
 	lock(&emmc.waitstatlock);
 	status->emmc_dataready_precheck_hits = emmc.datareadyprecheckhits;
 	status->emmc_dataready_poll_hits = emmc.datareadypollhits;
@@ -726,3 +726,11 @@ SDio sdio = {
 	emmciosetup,
 	emmcio,
 };
+
+
+
+
+
+
+
+

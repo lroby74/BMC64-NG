@@ -139,6 +139,10 @@ endif
 
 
 
+
+
+
+OBJS	+= radio_flusso.o
 ifneq ($(MACHINE_CLASS),RASPI_PLUS4EMU)
 OBJS	+= wic64/service.o
 endif
@@ -150,6 +154,10 @@ OBJS	+= wic64_bmc.o wic64/engine.o wic64/policy.o wic64/reply_buffer.o wic64/per
 	   network/tls/client_stream.o network/tls/circle_client_factory.o network/tls/web_profile.o \
 	   network/http/response_parser.o network/http/body_decoder.o network/http/url.o \
 	   network/http/multipart.o network/http/client.o network/http/circle_connection.o
+
+OBJS	+= https_get.o
+
+
 WIC64_LIBS = third_party/circle-stdlib/src/circle-mbedtls/libcircle-mbedtls.a \
 	third_party/circle-stdlib/libs/mbedtls/library/libmbedtls.a \
 	third_party/circle-stdlib/libs/mbedtls/library/libmbedx509.a \
@@ -352,6 +360,14 @@ wic64_bmc.o: CPPFLAGS += $(WIC64_FLAGS)
 
 wic64_bmc.d: wic64_bmc.cpp
 	@$(CPP) $(CPPFLAGS) $(WIC64_FLAGS) -M -MG -MT wic64_bmc.o -MT $@ -MF $@ $<
+
+
+
+HTTPS_FLAGS = -I. -Ithird_party/circle-stdlib/include -Ithird_party/circle-stdlib/libs/mbedtls/include \
+	"-DMBEDTLS_CONFIG_FILE=<circle-mbedtls/config-circle-mbedtls.h>"
+https_get.o: CPPFLAGS += $(HTTPS_FLAGS)
+https_get.d: https_get.cpp
+	@$(CPP) $(CPPFLAGS) $(HTTPS_FLAGS) -M -MG -MT https_get.o -MT $@ -MF $@ $<
 
 EXTRACLEAN += wic64/*.o wic64/*.d network/http/*.o network/http/*.d network/io/*.o network/io/*.d \
 	network/tls/*.o network/tls/*.d

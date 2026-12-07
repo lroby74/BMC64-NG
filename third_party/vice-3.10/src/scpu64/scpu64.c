@@ -505,8 +505,11 @@ static int init_joyport_ports(void)
 
 /* SCPU64-specific resource initialization.  This is called before initializing
    the machine itself with `machine_init()'.  */
+void scpu64mem_tavole_alloca(void);
+
 int machine_resources_init(void)
 {
+    scpu64mem_tavole_alloca();
     if (traps_resources_init() < 0) {
         init_resource_fail("traps");
         return -1;

@@ -18,6 +18,10 @@
 #include "third_party/common/circle.h"
 #include "fbl.h"
 
+#include <circle/net/dnsclient.h>
+#include <circle/net/httpclient.h>
+#include <circle/net/ipaddress.h>
+
 #include <stddef.h>
 
 static CNetSubSystem *network_subsystem;
@@ -393,6 +397,43 @@ extern "C" int circle_get_network_ip_address(char *address,
   strncpy(address, static_cast<const char *>(formatted_address), address_size - 1);
   address[address_size - 1] = '\0';
   return 1;
+}
+
+
+
+
+
+extern "C" int circle_http_get(const char *host, const char *percorso,
+                               char *dati, unsigned *lunghezza) {
+  char ip[32];
+
+  if (network_subsystem == nullptr ||
+      !circle_get_network_ip_address(ip, sizeof(ip))) {
+    return -1;
+  }
+  CIPAddress indirizzo;
+  CDNSClient dns(network_subsystem);
+  if (!dns.Resolve(host, &indirizzo)) {
+    return -2;
+  }
+  CHTTPClient client(network_subsystem, indirizzo, 80, host);
+  return (int)client.Get(percorso, (u8 *)dati, lunghezza);
+}
+
+
+
+
+extern "C" __attribute__((weak)) int circle_https_ce(void) {
+  return 0;
+}
+
+extern "C" __attribute__((weak)) int circle_https_get(const char *host, const char *percorso, char *dati,
+                                                      unsigned *lunghezza) {
+  (void)host;
+  (void)percorso;
+  (void)dati;
+  (void)lunghezza;
+  return -4;
 }
 
 extern "C" int circle_get_network_config(int which, char *out,

@@ -37,7 +37,13 @@ const uint32_t kHvsMaximumRasterPitch = 0xffffU;
 const uint32_t kHvsPpfNoInterpolation = 1U << 31U;
 const uint32_t kHvsPpfAgc = 1U << 30U;
 const uint32_t kHvsPpfPhaseBits = 6U;
-const uint32_t kHvsLbmPlaneStrideWords = 4096U;
+
+
+
+
+
+
+const uint32_t kHvsLbmPlaneStrideWords = 7680U;
 
 enum HvsScaling {
   kHvsScalingNone = 0,

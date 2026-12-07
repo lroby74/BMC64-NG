@@ -236,6 +236,7 @@ PageDown     6 6 1   /*    Page Down -> Pi           */
 
 # Restore key mappings
 PrintScreen -3 0
+PageUp -3 1
 
 
 # workaround for non-functioning right CTRL in BMC64

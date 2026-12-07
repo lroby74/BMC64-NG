@@ -63,6 +63,20 @@ static void update_model_label(void) {
            model >= 0 && model < PETMODEL_NUM ? model_labels[model] : "Custom");
 }
 
+
+
+
+const char *emux_nome_modello(void);
+const char *emux_nome_modello(void) {
+  static char nome[24];
+  int model = petmodel_get();
+  if (model < 0 || model >= PETMODEL_NUM) {
+    return NULL;
+  }
+  snprintf(nome, sizeof(nome), "PET %s", model_labels[model]);
+  return nome;
+}
+
 static void menu_value_changed(struct menu_item *item) {
   switch (item->id) {
      case MENU_MODEL_PET_2001:

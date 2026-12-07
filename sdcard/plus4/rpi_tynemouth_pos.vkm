@@ -19,8 +19,8 @@
 !VSHIFT RSHIFT
 
 Super_L        7 5 8    /* C= */
-Tab            7 2 8    /* TAB = secondo CTRL: TAB + numeri = colori. Sta PRIMA di Control_L: in BMC64-NG 1.6 cosi' TAB + Fx fa le scorciatoie "CTRL + Fx" */
-Control_L      7 2 8    /* CTRL */
+Control_L      7 2 8    /* CTRL. Sta PRIMA di Tab (voce 162, Andrea: "Cosi' il TAB torna libero"): le scorciatoie "CTRL + Fx" col CTRL vero, che con tynemouth=1 resta giu' */
+Tab            7 2 8    /* TAB = secondo CTRL: TAB + numeri = colori (fino alla 1.7 stava prima di Control_L e faceva le scorciatoie "CTRL + Fx") */
 Alt_L          7 7 8    /* RUN/STOP */
 Escape         6 4 8    /* ESC del Plus/4 (anche il tasto freccia sinistra manda Escape) */
 
@@ -132,6 +132,7 @@ KP_Divide      5 6 1
 KP_Multiply    6 1 1
 PageDown       5 0 1
 NonUSBackSlash 6 0 1
+F13            6 0 1    /* (voce 161) con tynemouth=1 SHIFT + sterlina (AltGr + 4) arriva come F13: come la riga sopra */
 
 
 # Note:

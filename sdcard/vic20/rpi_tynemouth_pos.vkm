@@ -17,8 +17,8 @@
 !VSHIFT RSHIFT
 
 Super_L        0 5 8    /* C= */
-Tab            0 2 8    /* TAB = secondo CTRL: TAB + numeri = colori. Sta PRIMA di Control_L: in BMC64-NG 1.6 cosi' TAB + Fx fa le scorciatoie "CTRL + Fx" */
-Control_L      0 2 8    /* CTRL */
+Control_L      0 2 8    /* CTRL. Sta PRIMA di Tab (voce 162, Andrea: "Cosi' il TAB torna libero"): le scorciatoie "CTRL + Fx" col CTRL vero, che con tynemouth=1 resta giu' */
+Tab            0 2 8    /* TAB = secondo CTRL: TAB + numeri = colori (fino alla 1.7 stava prima di Control_L e faceva le scorciatoie "CTRL + Fx") */
 Alt_L          0 3 8    /* RUN STOP */
 End           -3 0 32768 /* RESTORE: 32768 = tasto normale, non a scatto */
 F1             7 4 8    /* F1 F2 */
@@ -31,11 +31,10 @@ F4             6 7 1    /* SHIFT + f3 = CLR (pulisce lo schermo). Per riavere f4
 F6             7 6 1    /* f6 = SHIFT + f5 */
 F8             7 7 1    /* f8 = SHIFT + f7 */
 
-# ESC fa da secondo RUN/STOP: ESC + RESTORE = RUN/STOP + RESTORE
-# (il RUN/STOP vero arriva come Alt e con Alt premuto la scheda non manda RESTORE)
-# Attenzione: il tasto freccia sinistra manda lo stesso codice di ESC,
-# quindi anche lui fa RUN/STOP.
-Escape         0 3 8    /* ESC -> RUN/STOP */
+# (2 dicembre 2026, voce 147, Andrea) La scheda manda Escape per il tasto freccia sinistra: Escape scrive la freccia.
+# RUN/STOP + RESTORE va col RUN/STOP vero (Alt_L: BMC64-NG tiene l'ALT finche' arriva il RESTORE), ESC + RESTORE non serve piu'.
+# Per riavere ESC come secondo RUN/STOP:  Escape         0 3 8
+Escape         0 1 8    /* freccia sinistra */
 BackQuote      0 1 32   /* freccia sinistra (se la scheda la manda come ` ) */
 BackQuote      6 6 1    /* pi greco */
 
@@ -143,7 +142,8 @@ KP_Subtract    5 7 8    /* - */
 KP_Divide      5 6 1
 KP_Multiply    6 1 1
 PageDown       5 0 1
-NonUSBackSlash 6 0 1
+F13            6 0 1    /* grafico della sterlina: con tynemouth=1 SHIFT + sterlina (AltGr + 4) arriva come F13 (voce 161) */
+NonUSBackSlash 6 6 1    /* pi greco: SHIFT + freccia su arriva come SHIFT + NonUSBackSlash (02/64, voce 161) */
 
 
 

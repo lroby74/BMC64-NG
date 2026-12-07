@@ -332,10 +332,18 @@ static unsigned long c_bus_ripreso;
 
 #define XUM_ABBANDONO_US            (5000u * 1000u)
 
+
+
+static void scrittura_rete(void);
+
 static int giro_out(const unsigned char *buf, int len)
 {
-    unsigned long t0 = circle_get_ticks();
-    int n = circle_xum1541_bulk_out(buf, len);
+    unsigned long t0;
+    int n;
+
+    scrittura_rete();
+    t0 = circle_get_ticks();
+    n = circle_xum1541_bulk_out(buf, len);
     unsigned long t1 = circle_get_ticks();
 
     if (c_primo == 0) {
@@ -503,10 +511,48 @@ int CBMAPIDECL cbm_unlisten(CBM_FILE f);
 
 
 static int pazienza_ms_ora = 0;
+
+
+
+
+
+
+
+
+
+#define XUM_PAZIENZA_SOSPETTO_MS    3000
+static int drive_sospetto = 0;
+
+
+
+static int spento_possibile = 0;
+static int spento_detto = 0;
+static unsigned long c_spento_rifiutati = 0;
+static unsigned long spento_guardato = 0;
+#define SPENTO_GUARDA_US            (1000u * 1000u)
+#define SPENTO_OGNI_MAX_US          (8000u * 1000u)
+static unsigned long spento_ogni_us = SPENTO_GUARDA_US;
 static void pazienza_metti(int ms)
 {
     pazienza_ms_ora = ms;
+    if (ms == 0 && drive_sospetto) {
+        ms = XUM_PAZIENZA_SOSPETTO_MS;
+    }
     circle_xum1541_set_patience_ms(ms);
+}
+
+static void sospetto_metti(int si)
+{
+    if (si) {
+        spento_possibile = 1;
+    }
+    if (drive_sospetto == si) {
+        return;
+    }
+    drive_sospetto = si;
+    if (pazienza_ms_ora == 0) {
+        circle_xum1541_set_patience_ms(si ? XUM_PAZIENZA_SOSPETTO_MS : 0);
+    }
 }
 
 
@@ -1025,7 +1071,9 @@ static int atn_da_riposo_ok(void)
     unsigned int libere = 0;
     int l;
 
-    if (!ripartenza_cura() || xum_pazienza_corta || drive_al_lavoro != 0
+
+
+    if ((!ripartenza_cura() && !spento_possibile) || xum_pazienza_corta || drive_al_lavoro != 0
      || scolo_attivo) {
         return 1;
     }
@@ -1066,6 +1114,25 @@ static int atn_da_riposo_ok(void)
     log_message(xum_log, "xum1541: DATA is held with the bus at rest - a "
                          "drive is stuck: Reset Drive, or switch it off and "
                          "on");
+
+
+
+
+
+
+
+
+    if (spento_possibile) {
+        if (c_spento_rifiutati == 0) {
+            xum_diag("bus: drive spento? (la linea col firmware arreso) niente ATN, si riguarda ogni (ms)",
+                     (int)(spento_ogni_us / 1000u), l, 0);
+        }
+        c_spento_rifiutati++;
+        spento_detto = 1;
+        spento_guardato = circle_get_ticks();
+        atn_rifiutato = 1;
+        return 0;
+    }
     bus_perso = 1;
     bus_perso_da = circle_get_ticks();
     atn_rifiutato = 1;
@@ -1146,6 +1213,28 @@ static int xum_pronto(void)
 
     if (!xum_open) {
         return 0;
+    }
+
+
+
+    if (spento_possibile && spento_detto) {
+        unsigned long ora = circle_get_ticks();
+        int l;
+
+        if ((long)(ora - spento_guardato) < (long)spento_ogni_us) {
+            c_spento_rifiutati++;
+            return 0;
+        }
+        spento_guardato = ora;
+        if (!xum_parked) {
+            l = linee_crude();
+            if (l >= 0 && (l & IEC_DATA)) {
+                c_spento_rifiutati++;
+                return 0;
+            }
+        }
+        xum_riga("drive spento?: si riprova (ogni %lu ms, no detti %lu)", spento_ogni_us / 1000u, c_spento_rifiutati);
+        spento_detto = 0;
     }
 
 
@@ -1614,6 +1703,10 @@ int raspi_opencbm_misura(int *v, int n)
 
 #define WARP_SILENZIO_US            (500u * 1000u)
 
+
+
+extern int overlay_warp_chiesto(void) __attribute__((weak));
+
 static void warp_aggiorna(void)
 {
 
@@ -1632,11 +1725,21 @@ static void warp_aggiorna(void)
 
     log_ferma_la_scheda = lavora || scolo_attivo;
 
+
+
+
+
     if (lavora && !warp_acceso_da_noi) {
-        emux_set_warp(1);
-        warp_acceso_da_noi = 1;
+        int gia_acceso = 0;
+        emux_get_int(Setting_WarpMode, &gia_acceso);
+        if (!gia_acceso) {
+            emux_set_warp(1);
+            warp_acceso_da_noi = 1;
+        }
     } else if (!lavora && warp_acceso_da_noi) {
-        emux_set_warp(0);
+        if (overlay_warp_chiesto == NULL || !overlay_warp_chiesto()) {
+            emux_set_warp(0);
+        }
         warp_acceso_da_noi = 0;
     }
 }
@@ -1788,7 +1891,9 @@ static int xum_write_dentro(unsigned char modeFlags,
 static int xum_write(unsigned char modeFlags, const unsigned char *data,
                      unsigned int size)
 {
-    int corta = xum_pazienza_corta && (modeFlags & XUM_WRITE_ATN);
+
+    int corta = (xum_pazienza_corta || (drive_sospetto && drive_al_lavoro == 0))
+                && (modeFlags & XUM_WRITE_ATN);
 
 
 
@@ -1805,6 +1910,11 @@ static int xum_write(unsigned char modeFlags, const unsigned char *data,
         t0 = circle_get_ticks();
     }
     esito = xum_write_dentro(modeFlags, data, size);
+
+
+    if ((modeFlags & XUM_WRITE_ATN) && esito > 0) {
+        sospetto_metti(0);
+    }
     if (corta || lunga) {
         pazienza_metti(0);
     }
@@ -1817,6 +1927,67 @@ static int xum_write(unsigned char modeFlags, const unsigned char *data,
         drive_al_lavoro = 0;
     }
     return esito;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#define XUM_SCRITTURA_BLOCCO        64
+#define XUM_SCRITTURA_ATTESA_US     (50u * 1000u)
+static unsigned char scrittura_attesa[XUM_SCRITTURA_BLOCCO];
+static unsigned int scrittura_attesa_n = 0;
+static int scrittura_versando = 0;
+static int scrittura_guasta = 0;
+static unsigned long scrittura_ultimo_byte = 0;
+
+static int scrittura_versa(void)
+{
+    unsigned int quanti = scrittura_attesa_n;
+    int n;
+
+    if (quanti == 0 || scrittura_versando) {
+        return 0;
+    }
+    scrittura_versando = 1;
+    scrittura_attesa_n = 0;
+    xum_riga("WRITE %u (a blocchi)", quanti);
+    n = xum_write(XUM1541_CBM, scrittura_attesa, quanti);
+    scrittura_versando = 0;
+    if (n != (int)quanti) {
+        xum_riga("WRITE -> %d", n);
+        return -1;
+    }
+    return 0;
+}
+
+static void scrittura_rete(void)
+{
+    if (scrittura_attesa_n != 0 && !scrittura_versando && scrittura_versa() != 0) {
+        scrittura_guasta = 1;
+    }
+}
+
+
+static int scrittura_guasto_da_dire(void)
+{
+    int g = scrittura_guasta;
+
+    scrittura_guasta = 0;
+    return g;
 }
 
 static int xum_read(unsigned char mode, unsigned char *data, unsigned int size)
@@ -2048,6 +2219,12 @@ static void xum_sveglia(void)
 void raspi_opencbm_tick(void)
 {
 
+    if (scrittura_attesa_n != 0
+        && circle_get_ticks() - scrittura_ultimo_byte > XUM_SCRITTURA_ATTESA_US) {
+        scrittura_rete();
+    }
+
+
 
 
     xum_versa_col_comodo();
@@ -2103,7 +2280,9 @@ void raspi_opencbm_tick(void)
         return;
     }
 
-    if (circle_get_ticks() - xum_ultimo_uso > XUM_IDLE_US) {
+
+
+    if (circle_get_ticks() - xum_ultimo_uso > XUM_IDLE_US && !(spento_possibile && spento_detto)) {
         xum_parcheggia();
     }
 }
@@ -2111,6 +2290,10 @@ void raspi_opencbm_tick(void)
 void CBMAPIDECL cbm_driver_close(CBM_FILE f)
 {
     (void)f;
+
+
+    scrittura_rete();
+    scrittura_guasta = 0;
 
     if (xum_open) {
 
@@ -2359,7 +2542,8 @@ int CBMAPIDECL cbm_close(CBM_FILE f, unsigned char dev, unsigned char secadr)
     return xum_write(XUM1541_CBM | XUM_WRITE_ATN, dataBuf, 2) <= 0;
 }
 
-int CBMAPIDECL cbm_unlisten(CBM_FILE f)
+
+static int cbm_unlisten_dentro(CBM_FILE f)
 {
     unsigned char dataBuf[1];
 
@@ -2397,6 +2581,20 @@ int CBMAPIDECL cbm_unlisten(CBM_FILE f)
     }
     comando_partito();
     return 0;
+}
+
+
+
+int CBMAPIDECL cbm_unlisten(CBM_FILE f)
+{
+    int scritti_male = scrittura_versa() != 0;
+    int esito;
+
+    if (scrittura_guasto_da_dire()) {
+        scritti_male = 1;
+    }
+    esito = cbm_unlisten_dentro(f);
+    return (esito != 0 || scritti_male) ? 1 : 0;
 }
 
 int CBMAPIDECL cbm_untalk(CBM_FILE f)
@@ -2437,12 +2635,30 @@ int CBMAPIDECL cbm_raw_write(CBM_FILE f, const void *buf, size_t size)
     int n;
 
     (void)f;
-    xum_riga("WRITE %u", (unsigned int)size);
+
     if (auto_interrotto()) {
         return -1;
     }
     auto_nome_pezzo((const unsigned char *)buf, (unsigned int)size);
     comando_guarda((const unsigned char *)buf, (unsigned int)size);
+
+
+    if (size == 1 && buf != NULL) {
+        if (scrittura_guasto_da_dire()) {
+            return -1;
+        }
+        scrittura_attesa[scrittura_attesa_n++] = *(const unsigned char *)buf;
+        scrittura_ultimo_byte = circle_get_ticks();
+        xum_ultimo_uso = scrittura_ultimo_byte;
+        if (scrittura_attesa_n >= XUM_SCRITTURA_BLOCCO && scrittura_versa() != 0) {
+            return -1;
+        }
+        return 1;
+    }
+    if (scrittura_versa() != 0 || scrittura_guasto_da_dire()) {
+        return -1;
+    }
+    xum_riga("WRITE %u", (unsigned int)size);
     n = xum_write(XUM1541_CBM, (const unsigned char *)buf,
                   (unsigned int)size);
     if (n != (int)size) {
@@ -2533,6 +2749,10 @@ int CBMAPIDECL cbm_reset(CBM_FILE f)
     unsigned long t_linea;
 
     (void)f;
+
+    spento_possibile = 0;
+    spento_detto = 0;
+    spento_ogni_us = SPENTO_GUARDA_US;
 
 
 
@@ -2697,11 +2917,16 @@ int CBMAPIDECL cbm_reset(CBM_FILE f)
                                           ? linea_presa_ms : linea_tenuta_ms);
         atn_rifiutato = 0;
         if (linea_presa_ms != -1) {
+            sospetto_metti(0);
             riaccensione_da_aspettare("RESET della linea osservata");
         } else {
             solo_fino_a = 0;
             xum_riga("RESET della linea: nessun drive l'ha presa in %d ms",
                      linea_tenuta_ms);
+
+            if (drive_commodore != 0) {
+                sospetto_metti(1);
+            }
         }
         xum_parked = 1;
         accensione_da_fare = 0;
@@ -2725,11 +2950,17 @@ int CBMAPIDECL cbm_reset(CBM_FILE f)
     xum_diag("reset: la linea, millesimi nel firmware",
              (int)linea_ms_ultima, 0, 0);
     if (linea_ms_ultima < LINEA_DRIVE_ASPETTATO_MS) {
+        sospetto_metti(0);
         riaccensione_da_aspettare("RESET della linea");
     } else if (linea_ms_ultima >= LINEA_FIRMWARE_ARRESO_MS) {
         riaccensione_da_aspettare("RESET della linea: il firmware si e' "
                                   "arreso, il bus non si e' liberato");
+
+        sospetto_metti(1);
+        xum_diag("reset: nessun drive ripartito (spento?), pazienza corta in ms",
+                 XUM_PAZIENZA_RESET_MS, XUM_PAZIENZA_SOSPETTO_MS, 0);
     } else {
+        sospetto_metti(0);
         solo_fino_a = 0;
         xum_riga("RESET della linea: il firmware ha aspettato i drive "
                  "(%lu ms)", linea_ms_ultima);

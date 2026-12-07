@@ -120,6 +120,10 @@ public:
 
   void SetScalePercent(int percent) { scale_percent_ = percent; }
 
+  void SetLarghezzaX1000(int x1000) { larghezza_x1000_ = x1000; }
+
+  void SetAltezzaX1000(int x1000) { altezza_x1000_ = x1000; }
+
   void SetCenterOffset(int cx, int cy);
 
   // alignment can be -1 = ALIGN TOP, 0 = CENTER, 1 = ALIGN BOTTOM
@@ -340,6 +344,8 @@ private:
   int use_hintstr_;
   int use_vintstr_;
   int scale_percent_ = 100;
+  int larghezza_x1000_ = 1000;
+  int altezza_x1000_ = 1000;
 
   // -1 = top, 0 = center, 1 = bottom
   int valign_;
