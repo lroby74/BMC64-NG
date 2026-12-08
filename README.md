@@ -159,6 +159,10 @@ For discussion and help there is the Facebook group for BMC64-NG and the origina
 
 Report bugs and request features on the [issues page](https://github.com/lroby74/BMC64-NG/issues) of this repository, not on the tracker of the original BMC64.
 
+## Buy me a beer
+
+If you like what you're using, you can buy me a beer via PayPal: **Lroby74@gmail.com**
+
 ## All features
 
 BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fidelity first: if the real Commodore did something strange, BMC64-NG does it too. Keys are given where they help; the full list is in [Shortcut Keys](docs/Shortcut-Keys.md).
