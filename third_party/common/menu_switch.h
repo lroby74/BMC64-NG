@@ -127,6 +127,16 @@ int gpuclock_current(void);
 void gpuclock_di_serie(int pi_model, unsigned *core, unsigned *v3d);
 
 
+int oc_livello_pct(int level);
+int oc_livello_max(int pi_model);
+
+
+
+int sdramclock_apply(int level, int pi_model);
+int sdramclock_current(void);
+int sdramclock_di_serie(void);
+
+
 
 #define OCX_AUTO (-32768)
 struct ocx_valori {

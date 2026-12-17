@@ -283,6 +283,41 @@ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pNam
 	{
 		pResult = new CUSBXum1541Device (pParent);
 	}
+#ifndef EXCLUDE_USB_GAMEPAD
+
+
+
+
+
+
+
+
+
+
+
+
+	else if (   pParent->GetInterfaceClass () == 0xFF
+		 && pParent->GetInterfaceSubClass () == 0x5D
+		 && pParent->GetInterfaceProtocol () == 0x01)
+	{
+		pParent->GetDevice ()->LogWrite (LogNotice, "XInput pad by interface class ff-5d-01 (BMC64-NG)");
+		pResult = new CUSBGamePadXbox360Device (pParent);
+	}
+	else if (   pParent->GetInterfaceClass () == 0xFF
+		 && pParent->GetInterfaceSubClass () == 0x5D
+		 && pParent->GetInterfaceProtocol () == 0x81)
+	{
+		pParent->GetDevice ()->LogWrite (LogNotice, "XInput pad by interface class ff-5d-81 (BMC64-NG)");
+		pResult = new CUSBGamePadXbox360PCWirelessDevice (pParent);
+	}
+	else if (   pParent->GetInterfaceClass () == 0xFF
+		 && pParent->GetInterfaceSubClass () == 0x47
+		 && pParent->GetInterfaceProtocol () == 0xD0)
+	{
+		pParent->GetDevice ()->LogWrite (LogNotice, "XInput pad by interface class ff-47-d0 (BMC64-NG)");
+		pResult = new CUSBGamePadXboxOneDevice (pParent);
+	}
+#endif
 
 	// new devices follow
 

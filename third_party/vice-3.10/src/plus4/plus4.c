@@ -996,6 +996,11 @@ void machine_get_line_cycle(unsigned int *line, unsigned int *cycle, int *half_c
     *half_cycle = (int)-1;
 }
 
+
+
+
+int plus4_cambio_senza_reset = 0;
+
 /* NOTE: power-grid freq is not used in the plus4 */
 void machine_change_timing(int timeval, int powerfreq, int border_mode)
 {
@@ -1034,7 +1039,9 @@ void machine_change_timing(int timeval, int powerfreq, int border_mode)
 
     ted_change_timing(&machine_timing, border_mode);
 
-    machine_trigger_reset(MACHINE_RESET_MODE_POWER_CYCLE);
+    if (!plus4_cambio_senza_reset) {
+        machine_trigger_reset(MACHINE_RESET_MODE_POWER_CYCLE);
+    }
 }
 
 /* ------------------------------------------------------------------------- */

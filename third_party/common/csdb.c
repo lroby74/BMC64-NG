@@ -36,7 +36,56 @@
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #include "csdb.h"
+#include "macchine.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -64,7 +113,45 @@
 
 
 
-int circle_http_get(const char *host, const char *percorso, char *dati, unsigned *lunghezza);
+
+int circle_http_get_ua(const char *host, const char *percorso, const char *ua, char *dati, unsigned *lunghezza);
+
+
+
+#define CSDB_PROGRAMMA "BMC64-NG/1.8"
+#define CSDB_PAGINA "https://github.com/lroby74/BMC64-NG"
+#define CSDB_EMAIL_CHIAVE "csdb_email"
+
+
+
+#define CSDB_EMAIL_FILE "/csdb.txt"
+
+#define CSDB_PAUSA_MS 1000
+#define CSDB_BLOCCO_S 120
+#define CSDB_BLOCCO_MAX_S 3600
+#define CSDB_SENZA_EMAIL (-375)
+#define CSDB_FERMO_429 (-429)
+
+
+
+
+
+
+
+
+
+
+
+
+
+extern uint64_t circle_get_ticks64(void);
+extern void circle_yield(void);
+static uint64_t adesso_us(void) {
+  return circle_get_ticks64();
+}
+static void cedi_il_turno(void) {
+  circle_yield();
+}
 
 
 #define CSDB_NOME 100
@@ -140,6 +227,8 @@ struct csdb_lista {
   int fonte;
   unsigned chiave;
   int piu;
+  int totale;
+  int mandate;
 };
 
 static struct csdb_lista liste[CSDB_LISTE_MAX];
@@ -152,6 +241,11 @@ static struct csdb_file *tutti_i_file;
 static int n_file;
 static int max_file;
 static char errore[200];
+static int sid_hvsc = 1;
+
+void csdb_con_sid(int si) {
+  sid_hvsc = si != 0;
+}
 
 
 struct csdb_letta {
@@ -162,6 +256,11 @@ struct csdb_letta {
   char scener[CSDB_NOME];
   unsigned gruppo_id;
   char anno[8];
+  char mese[8];
+  char giorno[8];
+  char aka[200];
+  char gruppi[CSDB_NOME];
+  char sceners[CSDB_NOME];
   int n_link;
   char link[CSDB_LINK][CSDB_URL];
 };
@@ -198,6 +297,7 @@ struct csdb_cartella {
 
 struct csdb_dove {
   int livello;
+  int macchina;
   int lista;
   int uscita;
   int file;
@@ -382,6 +482,30 @@ static void tag_nome(const char *p, char *out) {
 
 
 
+static void aggiungi_chi(char *lista, size_t max, const char *nome) {
+  size_t l = strlen(lista), n = strlen(nome);
+  const char *p;
+
+  if (n == 0) {
+    return;
+  }
+  for (p = lista; (p = strstr(p, nome)) != NULL; p += n) {
+    if ((p == lista || (p >= lista + 3 && strncmp(p - 3, " & ", 3) == 0)) && (p[n] == '\0' || strncmp(p + n, " & ", 3) == 0)) {
+      return;
+    }
+  }
+  if (l == 0) {
+    if (n < max) {
+      memcpy(lista, nome, n + 1);
+    }
+  } else if (l + 3 + n < max) {
+    memcpy(lista + l, " & ", 3);
+    memcpy(lista + l + 3, nome, n + 1);
+  }
+}
+
+
+
 
 
 static int xml_uscite(const char *xml, void (*una)(void *), void *ctx) {
@@ -454,13 +578,29 @@ static int xml_uscite(const char *xml, void (*una)(void *), void *ctx) {
           testo(t, letta.tipo, sizeof(letta.tipo), 1);
         } else if (d == 1 && strcmp(nome, "ReleaseYear") == 0) {
           testo(t, letta.anno, sizeof(letta.anno), 1);
+        } else if (d == 1 && strcmp(nome, "ReleaseMonth") == 0) {
+          testo(t, letta.mese, sizeof(letta.mese), 1);
+        } else if (d == 1 && strcmp(nome, "ReleaseDay") == 0) {
+          testo(t, letta.giorno, sizeof(letta.giorno), 1);
+        } else if (d == 1 && strcmp(nome, "AKA") == 0) {
+          testo(t, letta.aka, sizeof(letta.aka), 1);
         } else if (d == 3 && strcmp(pila[rel + 1], "ReleasedBy") == 0) {
           if (strcmp(pila[rel + 2], "Group") == 0 && strcmp(nome, "ID") == 0 && letta.gruppo_id == 0 && letta.gruppo[0] == '\0') {
             letta.gruppo_id = (unsigned)strtoul(t, NULL, 10);
-          } else if (strcmp(pila[rel + 2], "Group") == 0 && strcmp(nome, "Name") == 0 && letta.gruppo[0] == '\0') {
-            testo(t, letta.gruppo, sizeof(letta.gruppo), 1);
-          } else if (strcmp(pila[rel + 2], "Handle") == 0 && strcmp(nome, "Handle") == 0 && letta.scener[0] == '\0') {
-            testo(t, letta.scener, sizeof(letta.scener), 1);
+          } else if (strcmp(pila[rel + 2], "Group") == 0 && strcmp(nome, "Name") == 0) {
+            char g[CSDB_NOME];
+            testo(t, g, sizeof(g), 1);
+            if (letta.gruppo[0] == '\0') {
+              snprintf(letta.gruppo, sizeof(letta.gruppo), "%s", g);
+            }
+            aggiungi_chi(letta.gruppi, sizeof(letta.gruppi), g);
+          } else if (strcmp(pila[rel + 2], "Handle") == 0 && strcmp(nome, "Handle") == 0) {
+            char h[CSDB_NOME];
+            testo(t, h, sizeof(h), 1);
+            if (letta.scener[0] == '\0') {
+              snprintf(letta.scener, sizeof(letta.scener), "%s", h);
+            }
+            aggiungi_chi(letta.sceners, sizeof(letta.sceners), h);
           }
         } else if (d == 3 && strcmp(pila[rel + 1], "UsedSIDs") == 0 && strcmp(pila[rel + 2], "SID") == 0 &&
                    strcmp(nome, "HVSCPath") == 0 && letta_n_sid < CSDB_SID) {
@@ -597,7 +737,7 @@ static int posto_per_un_uscita(void) {
 static int metti_i_sid(int primo) {
   int i, quanti = 0;
 
-  if (hvsc_disponibile == NULL || !hvsc_disponibile()) {
+  if (!sid_hvsc || hvsc_disponibile == NULL || !hvsc_disponibile()) {
     return 0;
   }
 
@@ -638,7 +778,7 @@ static int metti_i_sid(int primo) {
         char *punto = strrchr(base, '.');
         if (punto != NULL && punto != base) {
           *punto = '\0';
-          snprintf(f->nome, sizeof(f->nome), "%.70s (%d).%.20s", base, volte, punto + 1);
+          snprintf(f->nome, sizeof(f->nome), "%.70s (%d).%.12s", base, volte, punto + 1);
           *punto = '.';
         } else {
           snprintf(f->nome, sizeof(f->nome), "%.70s (%d)", base, volte);
@@ -715,6 +855,8 @@ struct csdb_da_lista {
   int massimo;
   int con_anno;
   unsigned filtro;
+  int sito;
+  const char *termine;
 };
 
 
@@ -733,6 +875,181 @@ static int etichetta_tipo(const char *tipo) {
     }
   }
   return -1;
+}
+
+
+static int macchina_di(const struct csdb_uscita *u) {
+  if (strcasecmp(u->tipo, "C128 Release") == 0) {
+    return MAC_C128;
+  }
+  return strcasecmp(u->tipo, "C64 DTV") == 0 ? MAC_DTV : MAC_C64;
+}
+
+
+
+#define CSDB_SCPU MAC_N
+#define CSDB_CARTELLA_SCPU "SuperCPU 64"
+
+static const char *cs_cartella(int m) {
+  return m == CSDB_SCPU ? CSDB_CARTELLA_SCPU : mac_cartella(m);
+}
+
+
+static int cs_di(const char *nome) {
+  int m;
+
+  if (nome != NULL && strcasecmp(nome, CSDB_CARTELLA_SCPU) == 0) {
+    return CSDB_SCPU;
+  }
+  m = mac_di(nome);
+  return m == MAC_C64 || m == MAC_C128 || m == MAC_DTV ? m : -1;
+}
+
+
+
+int csdb_e_cartella_macchina(const char *nome) {
+  return cs_di(nome) >= 0;
+}
+
+
+static int appartiene(const struct csdb_uscita *u, int m) {
+  if (m == CSDB_SCPU) {
+    return strcasecmp(u->tipo, "SuperCPU Release") == 0;
+  }
+  return macchina_di(u) == m;
+}
+
+
+
+static int cs_radice(int *ordine) {
+  int q = 0;
+
+  switch (mac_accesa()) {
+  case MAC_C128:
+    ordine[q++] = MAC_C128;
+    ordine[q++] = MAC_C64;
+    ordine[q++] = MAC_DTV;
+    break;
+  case MAC_DTV:
+    ordine[q++] = MAC_DTV;
+    ordine[q++] = MAC_C64;
+    break;
+  default:
+    ordine[q++] = MAC_C64;
+    ordine[q++] = CSDB_SCPU;
+    ordine[q++] = MAC_DTV;
+    break;
+  }
+  return q;
+}
+
+
+static int solo_ricerca(int m) {
+  return m == MAC_C128 || m == MAC_DTV || m == CSDB_SCPU;
+}
+
+
+static int lista_ha(const struct csdb_lista *l, int m) {
+  int i;
+
+  for (i = 0; i < l->n; i++) {
+    if (m < 0 || appartiene(&uscite[l->prima + i], m)) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+
+static int lista_quante(const struct csdb_lista *l, int m) {
+  int i, n = 0;
+
+  for (i = 0; i < l->n; i++) {
+    if (appartiene(&uscite[l->prima + i], m)) {
+      n++;
+    }
+  }
+  return n;
+}
+
+
+static int contiene(const char *s, const char *parola) {
+  size_t n = strlen(parola), i;
+
+  if (n == 0) {
+    return 1;
+  }
+  for (; *s != '\0'; s++) {
+    for (i = 0; i < n && s[i] != '\0'; i++) {
+      char a = s[i], b = parola[i];
+      if (a >= 'A' && a <= 'Z') {
+        a = (char)(a + 32);
+      }
+      if (b >= 'A' && b <= 'Z') {
+        b = (char)(b + 32);
+      }
+      if (a != b) {
+        break;
+      }
+    }
+    if (i == n) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+
+
+
+
+static void nome_come_il_sito(const struct csdb_da_lista *dl, const char *pre, const char *nome, char *out, size_t max) {
+  const char *chi = letta.gruppi[0] != '\0' ? letta.gruppi : letta.sceners;
+  char aka[CSDB_NOME] = "", data[40] = "";
+  size_t k;
+
+  if (dl->termine != NULL && dl->termine[0] != '\0' && letta.aka[0] != '\0' && !contiene(nome, dl->termine)) {
+    const char *p = letta.aka;
+    while (*p != '\0') {
+      const char *f = strchr(p, ',');
+      size_t n = f != NULL ? (size_t)(f - p) : strlen(p);
+      char uno[CSDB_NOME];
+      while (n > 0 && *p == ' ') {
+        p++;
+        n--;
+      }
+      if (n >= sizeof(uno)) {
+        n = sizeof(uno) - 1;
+      }
+      memcpy(uno, p, n);
+      uno[n] = '\0';
+      if (contiene(uno, dl->termine)) {
+        snprintf(aka, sizeof(aka), " (aka %.80s)", uno);
+        break;
+      }
+      if (f == NULL) {
+        break;
+      }
+      p = f + 1;
+    }
+  }
+  if (letta.anno[0] != '\0' && letta.mese[0] != '\0' && letta.giorno[0] != '\0') {
+    snprintf(data, sizeof(data), " (%s.%s.%s)", letta.giorno, letta.mese, letta.anno);
+  } else if (letta.anno[0] != '\0' && letta.mese[0] != '\0') {
+    snprintf(data, sizeof(data), " (%s.%s)", letta.mese, letta.anno);
+  } else if (letta.anno[0] != '\0') {
+    snprintf(data, sizeof(data), " (%s)", letta.anno);
+  }
+  k = (size_t)snprintf(out, max, "%s%s%s", pre, nome, aka);
+  if (letta.tipo[0] != '\0' && k < max) {
+    k += (size_t)snprintf(out + k, max - k, " (%s)", letta.tipo);
+  }
+  if (chi[0] != '\0' && k < max) {
+    k += (size_t)snprintf(out + k, max - k, " by %s", chi);
+  }
+  if (k < max) {
+    snprintf(out + k, max - k, "%s", data);
+  }
 }
 
 static void una_della_lista(void *ctx) {
@@ -758,7 +1075,9 @@ static void una_della_lista(void *ctx) {
   memset(u, 0, sizeof(*u));
 
   snprintf(pre, sizeof(pre), "%s%s%s", et >= 0 ? "[" : "", et >= 0 ? etichette[et] : "", et >= 0 ? "] " : "");
-  if (dl->con_anno) {
+  if (dl->sito) {
+    nome_come_il_sito(dl, pre, nome, base, sizeof(base));
+  } else if (dl->con_anno) {
     snprintf(base, sizeof(base), "%s%s%s%s%s", pre, nome, letta.anno[0] != '\0' ? " (" : "", letta.anno,
              letta.anno[0] != '\0' ? ")" : "");
   } else if (chi[0] != '\0') {
@@ -789,6 +1108,8 @@ static int lista_da(const char *xml, int i) {
   dl.massimo = CSDB_PER_LISTA;
   dl.con_anno = 0;
   dl.filtro = 0;
+  dl.sito = 0;
+  dl.termine = NULL;
   xml_uscite(xml, una_della_lista, &dl);
   if (n_uscite == prima) {
     return 0;
@@ -845,7 +1166,39 @@ static int lista_da(const char *xml, int i) {
 
 
 
-static int trasporto(const char *url, char *buf, unsigned *len) {
+
+
+
+extern void sid_preload_rete_entra(void) __attribute__((weak));
+extern void sid_preload_rete_esci(void) __attribute__((weak));
+static void rete_del_lettore_esci(int *tenuta) {
+  if (*tenuta && sid_preload_rete_esci) {
+    sid_preload_rete_esci();
+  }
+}
+#define RETE_DEL_LETTORE() \
+  int rete_del_lettore_tenuta __attribute__((cleanup(rete_del_lettore_esci), unused)) = \
+      (sid_preload_rete_entra ? (sid_preload_rete_entra(), 1) : 0)
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+static int trasporto_rete(const char *url, char *buf, unsigned *len, const char *ua) {
+  RETE_DEL_LETTORE();
 
 
 
@@ -892,28 +1245,230 @@ static int trasporto(const char *url, char *buf, unsigned *len) {
 
 
 
-  return circle_http_get(CSDB_SITO, url, buf, len);
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+  return circle_http_get_ua(CSDB_SITO, url, ua, buf, len);
 
 }
 
+
+
+
+
+static char email[64];
+static int email_letta;
+
+
+static int email_valida(const char *e) {
+  int i, at = -1, chiocciole = 0, punto = 0;
+  const int n = (int)strlen(e);
+
+  if (n < 6 || n > 63) {
+    return 0;
+  }
+  for (i = 0; i < n; i++) {
+    const unsigned char c = (unsigned char)e[i];
+    if (c == '@') {
+      chiocciole++;
+      at = i;
+    } else if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '%' ||
+                 c == '+' || c == '-')) {
+      return 0;
+    } else if (c == '.' && at >= 0 && i > at + 1 && i < n - 1) {
+      punto = 1;
+    }
+  }
+  return chiocciole == 1 && at > 0 && punto;
+}
+
+static void email_carica(void) {
+  char riga[160];
+  FILE *f;
+
+  if (email_letta) {
+    return;
+  }
+  email_letta = 1;
+  email[0] = '\0';
+  f = fopen(CSDB_EMAIL_FILE, "r");
+  while (f != NULL && fgets(riga, sizeof(riga), f) != NULL) {
+    char *v = strchr(riga, '=');
+    if (v == NULL) {
+      continue;
+    }
+    *v++ = '\0';
+    v[strcspn(v, "\r\n")] = '\0';
+    if (strcmp(riga, CSDB_EMAIL_CHIAVE) == 0 && email_valida(v)) {
+      snprintf(email, sizeof(email), "%s", v);
+    }
+  }
+  if (f != NULL) {
+    fclose(f);
+  }
+
+
+
+
+
+}
+
+int csdb_email_c_e(void) {
+  email_carica();
+  return email[0] != '\0';
+}
+
+const char *csdb_email(void) {
+  email_carica();
+  return email;
+}
+
+
+int csdb_email_imposta(const char *e) {
+  char pulita[64];
+  size_t j;
+  FILE *f;
+
+  email_carica();
+  while (e != NULL && *e == ' ') {
+    e++;
+  }
+  if (e != NULL && strlen(e) >= sizeof(pulita)) {
+    return -1;
+  }
+  snprintf(pulita, sizeof(pulita), "%s", e != NULL ? e : "");
+  for (j = strlen(pulita); j > 0 && pulita[j - 1] == ' '; j--) {
+    pulita[j - 1] = '\0';
+  }
+  if (pulita[0] != '\0' && !email_valida(pulita)) {
+    return -1;
+  }
+  f = fopen(CSDB_EMAIL_FILE, "w");
+  if (f == NULL) {
+    return -2;
+  }
+  if (pulita[0] != '\0') {
+    fprintf(f, "%s=%s\n", CSDB_EMAIL_CHIAVE, pulita);
+  }
+  if (fclose(f) != 0) {
+    return -2;
+  }
+  snprintf(email, sizeof(email), "%s", pulita);
+  printf("[CSDB] l'e-mail %s (%s)\n", pulita[0] != '\0' ? "salvata" : "tolta", CSDB_EMAIL_FILE);
+  return 0;
+}
+
+
+static uint64_t ultima_fine_us;
+static uint64_t fermo_fino_us;
+static unsigned blocco_s = CSDB_BLOCCO_S;
+
+static unsigned fermo_ancora_s(void) {
+  const uint64_t ora = adesso_us();
+  return fermo_fino_us > ora ? (unsigned)((fermo_fino_us - ora + 999999u) / 1000000u) : 0;
+}
+
+static unsigned pausa_ms(void) {
+
+
+
+  return CSDB_PAUSA_MS;
+
+}
+
+
+
+static int trasporto(const char *url, char *buf, unsigned *len) {
+  char ua[160];
+  uint64_t ora;
+  unsigned ms;
+  int st;
+
+  if (!csdb_email_c_e()) {
+    printf("[CSDB] %s: senza l'e-mail CSDb non si chiama\n", url);
+    return CSDB_SENZA_EMAIL;
+  }
+  if (fermo_ancora_s() > 0) {
+    printf("[CSDB] %s: fermo per il 429, ancora %u s\n", url, fermo_ancora_s());
+    return CSDB_FERMO_429;
+  }
+  ms = pausa_ms();
+  ora = adesso_us();
+  if (ms > 0 && ultima_fine_us != 0 && ora < ultima_fine_us + (uint64_t)ms * 1000u) {
+    const uint64_t fino = ultima_fine_us + (uint64_t)ms * 1000u;
+    printf("[CSDB] pausa di %u ms prima di %s\n", (unsigned)((fino - ora) / 1000u), url);
+    while (adesso_us() < fino) {
+      cedi_il_turno();
+    }
+  }
+  snprintf(ua, sizeof(ua), "%s (%s; %s)", CSDB_PROGRAMMA, CSDB_PAGINA, email);
+  st = trasporto_rete(url, buf, len, ua);
+  ultima_fine_us = adesso_us() | 1u;
+  if (st == 429) {
+    fermo_fino_us = ultima_fine_us + (uint64_t)blocco_s * 1000000u;
+    printf("[CSDB] %s: 429, niente domande per %u s\n", url, blocco_s);
+    blocco_s = blocco_s * 2 > CSDB_BLOCCO_MAX_S ? CSDB_BLOCCO_MAX_S : blocco_s * 2;
+  } else if (st == 200) {
+    blocco_s = CSDB_BLOCCO_S;
+  }
+  return st;
+}
+
 static void errore_di(int st, const char *url) {
-  if (st == -1) {
-    sbaglio("No network: the Pi must be on the Internet");
+  if (st == CSDB_SENZA_EMAIL) {
+    sbaglio("CSDb asks for your e-mail:\nNetwork > CSDb E-mail");
+  } else if (st == 429 || st == CSDB_FERMO_429) {
+    sbaglio("too many requests (HTTP 429)\nwait %u s, then try again", fermo_ancora_s());
+  } else if (st == 403) {
+    sbaglio("request refused (HTTP 403)\ncheck Network > CSDb E-mail");
+  } else if (st == -1) {
+
+
+
+    sbaglio("No network:\nthe Pi must be on the Internet");
   } else if (st == -2) {
     sbaglio("%s not found (DNS)", CSDB_SITO);
   } else if (st == -ENOMEM) {
     sbaglio("Out of memory");
   } else if (st == 301 || st == 302 || st == 303 || st == 307 || st == 308) {
-    sbaglio("CSDb sends this elsewhere (HTTP %d, maybe HTTPS): %s", st, url);
+    sbaglio("CSDb sends this elsewhere\n(HTTP %d, maybe HTTPS)", st);
   } else if (st < 0 || st == 408 || (st >= 550 && st != 553)) {
     sbaglio("No answer from %s (%d)", CSDB_SITO, st);
   } else if (st == 553) {
-    sbaglio("File too big (32 MB): %s", url);
+    sbaglio("File too big (32 MB)");
   } else if (st == 404) {
-    sbaglio("Not on CSDb: %s", url);
+    sbaglio("Not on CSDb (HTTP 404)");
   } else {
-    sbaglio("CSDb answered %d: %s", st, url);
+    sbaglio("CSDb answered HTTP %d", st);
   }
+  (void)url;
 }
 
 
@@ -1019,7 +1574,7 @@ int csdb_pronto(void) {
     if (st != 200) {
       errore_di(st, fonti[i]);
       printf("[CSDB] %s: %s\n", fonti[i], errore);
-      if (st < 0) {
+      if (st < 0 || st == 403 || st == 429) {
         break;
       }
       continue;
@@ -1033,7 +1588,7 @@ int csdb_pronto(void) {
   }
   if (prese == 0) {
     if (risposte > 0 || errore[0] == '\0') {
-      sbaglio("CSDb answered, but with no releases");
+      sbaglio("CSDb answered,\nbut with no releases");
     }
     n_liste = 0;
     n_tutte = 0;
@@ -1074,7 +1629,7 @@ static int link_della_uscita(int k) {
   if (st != 200) {
     errore_di(st, url);
     printf("[CSDB] %s: %s\n", url, errore);
-    if (st < 0) {
+    if (st < 0 || st == 429 || st == 403) {
       return -1;
     }
     u->chiesta = 1;
@@ -1108,14 +1663,35 @@ static void nome_tutti(int U, char *out, size_t max) {
 
 
 
+static void conta_info(const char *xml, int *totale, int *mandate) {
+  const char *i = strstr(xml, "<Info>"), *f, *p;
+
+  *totale = 0;
+  *mandate = 0;
+  if (i == NULL || (f = strstr(i, "</Info>")) == NULL) {
+    return;
+  }
+  p = strstr(i, " - ");
+  if (p != NULL && p < f) {
+    *mandate = atoi(p + 3);
+  }
+  p = strstr(i, " of ");
+  if (p != NULL && p < f) {
+    *totale = atoi(p + 4);
+  }
+}
+
+
+
 static int lista_dopo(unsigned char genere, const char *nome, const char *url, struct csdb_da_lista *dl, const char *vuota) {
   struct csdb_lista *l;
   char *b;
   unsigned n;
   int st, prima, i = n_tutte;
+  int totale = 0, mandate = 0;
 
   if (n_tutte >= CSDB_LISTE_MAX) {
-    sbaglio("Too many CSDb folders: restart to open new ones");
+    sbaglio("Too many CSDb folders:\nrestart to open new ones");
     return -ENOMEM;
   }
   st = http_get(url, &b, &n, 2u * 1024u * 1024u);
@@ -1127,6 +1703,7 @@ static int lista_dopo(unsigned char genere, const char *nome, const char *url, s
   prima = n_uscite;
   dl->lista = i;
   xml_uscite(b, una_della_lista, dl);
+  conta_info(b, &totale, &mandate);
   free(b);
   printf("[CSDB] %s: %u byte, %d uscite\n", url, n, n_uscite - prima);
   if (n_uscite == prima) {
@@ -1142,6 +1719,8 @@ static int lista_dopo(unsigned char genere, const char *nome, const char *url, s
   l->fonte = -1;
   l->piu = -1;
   l->completa = 1;
+  l->totale = totale;
+  l->mandate = mandate;
   n_tutte++;
   return i;
 }
@@ -1156,7 +1735,7 @@ static int lista_piu(int L) {
     return liste[L].piu;
   }
   if (liste[L].piu == -2) {
-    sbaglio("CSDb gives no more than %d here", liste[L].n);
+    sbaglio("CSDb gives only %d here", liste[L].n);
     return -ENOENT;
   }
   if (senza_rete) {
@@ -1166,14 +1745,14 @@ static int lista_piu(int L) {
   c = strstr(url, "count=100");
   if (c == NULL) {
     liste[L].piu = -2;
-    sbaglio("CSDb gives no more than %d here", liste[L].n);
+    sbaglio("CSDb gives only %d here", liste[L].n);
     return -ENOENT;
   }
   memcpy(c + 6, "500", 3);
   memset(&dl, 0, sizeof(dl));
   dl.salta = CSDB_PER_LISTA;
   dl.massimo = CSDB_PIU_MAX;
-  snprintf(vuota, sizeof(vuota), "CSDb gives no more than %d here", liste[L].n);
+  snprintf(vuota, sizeof(vuota), "CSDb gives only %d here", liste[L].n);
   r = lista_dopo(CSDB_DI_PIU, CSDB_PIU, url, &dl, vuota);
   if (r >= 0) {
     liste[L].piu = r;
@@ -1203,7 +1782,7 @@ static int lista_gruppo(int U) {
   memset(&dl, 0, sizeof(dl));
   dl.massimo = CSDB_GRUPPO_MAX;
   dl.con_anno = 1;
-  r = lista_dopo(CSDB_GRUPPO, nome, url, &dl, "No releases of this group on CSDb");
+  r = lista_dopo(CSDB_GRUPPO, nome, url, &dl, "No releases of this group");
   if (r >= 0) {
     liste[r].chiave = gid;
   }
@@ -1256,6 +1835,26 @@ static unsigned togli_filtri(const char *testo, char *resto, size_t max) {
 
 
 
+
+
+static char avviso[200];
+
+static void avviso_di(const struct csdb_lista *l) {
+  avviso[0] = '\0';
+  if (l->totale > 0 && l->mandate > 0 && l->totale > l->mandate) {
+
+
+    snprintf(avviso, sizeof(avviso), "CSDb: %d matches, only %d shown\ntype more letters to narrow it", l->totale,
+             l->n < l->mandate ? l->n : l->mandate);
+  }
+}
+
+const char *csdb_avviso(void) {
+  return avviso;
+}
+
+
+
 int csdb_cerca(const char *termine, char *cartella, int max) {
   char pulito[64], url[CSDB_URL], nome[CSDB_NOME];
   char cercato[64];
@@ -1269,6 +1868,7 @@ int csdb_cerca(const char *termine, char *cartella, int max) {
     return -1;
   }
   errore[0] = '\0';
+  avviso[0] = '\0';
   while (termine != NULL && *termine == ' ') {
     termine++;
   }
@@ -1285,8 +1885,11 @@ int csdb_cerca(const char *termine, char *cartella, int max) {
   if (filtro == 0) {
     snprintf(cercato, sizeof(cercato), "%s", pulito);
   } else if (cercato[0] == '\0') {
-    sbaglio("Type a name, then C128, SCPU, REU, EF, IDE64 or DTV");
-    return -1;
+
+
+
+    snprintf(cercato, sizeof(cercato), "%s", pulito);
+    filtro = 0;
   }
   snprintf(nome, sizeof(nome), "%s%s", CSDB_RISULTATI, cercato);
   if (filtro != 0) {
@@ -1306,15 +1909,16 @@ int csdb_cerca(const char *termine, char *cartella, int max) {
   for (i = n_liste; i < n_tutte; i++) {
     if (liste[i].genere == CSDB_CERCATA && strcasecmp(liste[i].nome, nome) == 0) {
       snprintf(cartella, (size_t)max, "%s", liste[i].nome);
+      avviso_di(&liste[i]);
       return 0;
     }
   }
   if (cercate >= CSDB_CERCATE_MAX) {
-    sbaglio("Too many searches: restart to search more");
+    sbaglio("Too many searches:\nrestart to search more");
     return -1;
   }
   k = (size_t)snprintf(url, sizeof(url), "/webservice/?type=search&stype=release&q=");
-  for (p = cercato; *p != '\0' && k + 16 < sizeof(url); p++) {
+  for (p = cercato; *p != '\0' && k + 26 < sizeof(url); p++) {
     unsigned char c = (unsigned char)*p;
     if ((c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z') || c == '-' || c == '_' || c == '.' || c == '~') {
       url[k++] = (char)c;
@@ -1322,13 +1926,17 @@ int csdb_cerca(const char *termine, char *cartella, int max) {
       k += (size_t)snprintf(url + k, sizeof(url) - k, "%%%02X", c);
     }
   }
-  snprintf(url + k, sizeof(url) - k, "&depth=1.5");
+
+
+  snprintf(url + k, sizeof(url) - k, "&depth=2&count=%d", CSDB_PIU_MAX);
   memset(&dl, 0, sizeof(dl));
   dl.massimo = CSDB_PIU_MAX;
   dl.filtro = filtro;
+  dl.sito = 1;
+  dl.termine = cercato;
   {
     char vuota[96];
-    snprintf(vuota, sizeof(vuota), "Nothing on CSDb for: %.40s", pulito);
+    snprintf(vuota, sizeof(vuota), "Nothing on CSDb for:\n%.36s", pulito);
     r = lista_dopo(CSDB_CERCATA, nome, url, &dl, vuota);
   }
   if (r < 0) {
@@ -1337,6 +1945,8 @@ int csdb_cerca(const char *termine, char *cartella, int max) {
   cercate++;
   snprintf(cartella, (size_t)max, "%s", liste[r].nome);
   printf("[CSDB] cercato '%s': %d uscite in '%s'\n", pulito, liste[r].n, liste[r].nome);
+  printf("[CSDB] cercato '%s': CSDb ne ha %d, ne manda %d\n", pulito, liste[r].totale, liste[r].mandate);
+  avviso_di(&liste[r]);
   return 0;
 }
 
@@ -1594,11 +2204,21 @@ static int trova(const char *percorso, struct csdb_dove *d) {
 
   memset(d, 0, sizeof(*d));
   d->lista = d->uscita = d->file = -1;
+  d->macchina = -1;
   if (percorso == NULL || (n = parti_di(percorso, parti)) < 0) {
     return -ENOENT;
   }
   if (csdb_pronto() != 0) {
     return -EIO;
+  }
+
+  if (n > 0) {
+    int m = cs_di(parti[0]);
+    if (m >= 0) {
+      d->macchina = m;
+      memmove(parti[0], parti[1], (size_t)(n - 1) * sizeof(parti[0]));
+      n--;
+    }
   }
 
 
@@ -1760,6 +2380,7 @@ int csdb_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione) {
   st = scarica(f->percorso, &z, &n);
   if (st == 404) {
     errore_di(404, f->percorso);
+    printf("[CSDB] %s: %s\n", f->percorso, errore);
     return -ENOENT;
   }
   if (st != 200) {
@@ -1772,9 +2393,9 @@ int csdb_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione) {
       r = zip_dati((const unsigned char *)z, n, &v, dati, dimensione);
     }
     if (r == -EIO) {
-      sbaglio("Damaged file on CSDb: %s", f->percorso);
+      sbaglio("Damaged file on CSDb");
     } else if (r == -EFBIG) {
-      sbaglio("File too big (32 MB): %s", d.dentro);
+      sbaglio("File too big (32 MB)");
     } else if (r == -ENOMEM) {
       sbaglio("Out of memory");
     }
@@ -1783,7 +2404,8 @@ int csdb_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione) {
     return r;
   }
   if (n > CSDB_MASSIMO) {
-    sbaglio("File too big (32 MB): %s", f->percorso);
+    printf("[CSDB] %s: %u byte, troppo grande\n", f->percorso, n);
+    sbaglio("File too big (32 MB)");
     return -EFBIG;
   }
   *dati = malloc((size_t)n + 1);
@@ -1939,7 +2561,8 @@ void *csdb_apri_cartella(const char *percorso) {
     c = zip_elenco((const unsigned char *)z, n, d.dentro, &r);
     if (c == NULL) {
       if (r == -EIO) {
-        sbaglio("Damaged file on CSDb: %s", f->percorso);
+        printf("[CSDB] %s: lo zip e' rovinato\n", f->percorso);
+        sbaglio("Damaged file on CSDb");
       }
       errno = -r;
       return NULL;
@@ -1950,9 +2573,21 @@ void *csdb_apri_cartella(const char *percorso) {
   switch (d.livello) {
   case 0:
 
+    if (d.macchina < 0 && mac_attive()) {
+      int ordine[4], q = cs_radice(ordine);
+      c = cartella_nuova(q);
+      for (i = 0; c != NULL && i < q; i++) {
+        cartella_metti(c, cs_cartella(ordine[i]), 1);
+      }
+      break;
+    }
+
+
     c = cartella_nuova(n_tutte + 1);
     for (i = 0; c != NULL && i < n_tutte; i++) {
-      if (liste[i].genere == CSDB_RADICE) {
+
+      if (liste[i].genere == CSDB_RADICE && !solo_ricerca(d.macchina) &&
+          (lista_ha(&liste[i], d.macchina) || liste[i].fonte == 0 || liste[i].fonte == CSDB_FONTE_AGGIUNTE)) {
         cartella_metti(c, liste[i].nome, 1);
       }
     }
@@ -1960,7 +2595,8 @@ void *csdb_apri_cartella(const char *percorso) {
       cartella_metti(c, CSDB_VOCE_CERCA, 1);
     }
     for (i = 0; c != NULL && i < n_tutte; i++) {
-      if (liste[i].genere == CSDB_CERCATA) {
+      if (liste[i].genere == CSDB_CERCATA && lista_ha(&liste[i], d.macchina) &&
+          (!solo_ricerca(d.macchina) || strncmp(liste[i].nome, CSDB_RISULTATI, strlen(CSDB_RISULTATI)) == 0)) {
         cartella_metti(c, liste[i].nome, 1);
       }
     }
@@ -1969,7 +2605,9 @@ void *csdb_apri_cartella(const char *percorso) {
     const struct csdb_lista *l = &liste[d.lista];
     c = cartella_nuova(l->n + 1);
     for (i = 0; c != NULL && i < l->n; i++) {
-      cartella_metti(c, uscite[l->prima + i].nome, 1);
+      if (d.macchina < 0 || appartiene(&uscite[l->prima + i], d.macchina)) {
+        cartella_metti(c, uscite[l->prima + i].nome, 1);
+      }
     }
 
     if (c != NULL && l->genere == CSDB_RADICE && !l->completa && l->piu != -2) {
@@ -2019,4 +2657,292 @@ void csdb_riavvolgi_cartella(void *cp) {
   if (cp != NULL) {
     ((struct csdb_cartella *)cp)->i = 0;
   }
+}
+
+
+
+int csdb_cerca_in(const char *dove, const char *termine, char *cartella, int max) {
+  char parti[CSDB_LIVELLI][CSDB_NOME], nome[CSDB_NOME], resto[64];
+  int n, m = -1, i, r;
+  unsigned filtro;
+
+  if (dove != NULL && (n = parti_di(dove, parti)) > 0) {
+    m = cs_di(parti[0]);
+  }
+  r = csdb_cerca(termine, nome, sizeof(nome));
+  if (r != 0) {
+    return r;
+  }
+  if (m < 0) {
+    snprintf(cartella, (size_t)max, "%s", nome);
+    return 0;
+  }
+  filtro = togli_filtri(termine, resto, sizeof(resto));
+  if (filtro & (1u << 0)) {
+    m = MAC_C128;
+  } else if (filtro & (1u << 5)) {
+    m = MAC_DTV;
+  }
+  for (i = n_liste; i < n_tutte; i++) {
+    if (liste[i].genere == CSDB_CERCATA && strcasecmp(liste[i].nome, nome) == 0) {
+      if (!lista_ha(&liste[i], m)) {
+
+
+
+
+        if (liste[i].totale > liste[i].mandate && liste[i].mandate > 0) {
+
+
+          sbaglio("none for %s\nin the first %d: add more letters", cs_cartella(m), liste[i].mandate);
+          return -1;
+        }
+
+        static const int altre[] = {MAC_C64, MAC_C128, MAC_DTV};
+        int a, q, quante = 0, dove_sono = -1;
+        for (a = 0; a < (int)(sizeof(altre) / sizeof(altre[0])); a++) {
+          q = altre[a] != m ? lista_quante(&liste[i], altre[a]) : 0;
+          if (q > quante) {
+            quante = q;
+            dove_sono = altre[a];
+          }
+        }
+        if (dove_sono >= 0) {
+          sbaglio("Nothing in %s for:\n%.12s (found %d in %s)", cs_cartella(m), termine, quante, cs_cartella(dove_sono));
+        } else {
+          sbaglio("Nothing in %s for:\n%.38s", cs_cartella(m), termine);
+        }
+        return -1;
+      }
+      break;
+    }
+  }
+
+
+
+
+
+
+
+  if (i < n_tutte && liste[i].totale > liste[i].mandate && liste[i].mandate > 0) {
+    snprintf(avviso, sizeof(avviso), "CSDb: %d for %s\nin the first %d: add more letters", lista_quante(&liste[i], m),
+             cs_cartella(m), liste[i].mandate);
+  }
+  snprintf(cartella, (size_t)max, "%s/%s", cs_cartella(m), nome);
+  return 0;
+}
+
+
+
+
+int csdb_categorie_qui(const char *dove) {
+  char parti[CSDB_LIVELLI][CSDB_NOME];
+
+  if (dove == NULL || parti_di(dove, parti) <= 0) {
+    return 1;
+  }
+  return !solo_ricerca(cs_di(parti[0]));
+}
+
+
+
+
+
+
+#define CSDB_CAT_DEMO 1
+#define CSDB_CAT_GIOCHI 2
+#define CSDB_CAT_ALTRO 3
+static const char *const categorie[4] = {"All", "Demos", "Games", "Other"};
+
+int csdb_categoria_di(const char *tipo) {
+  if (contiene(tipo, "Game")) {
+    return CSDB_CAT_GIOCHI;
+  }
+  if (contiene(tipo, "Demo") || contiene(tipo, "Intro") || contiene(tipo, "Invitation")) {
+    return CSDB_CAT_DEMO;
+  }
+  return contiene(tipo, "Crack") ? CSDB_CAT_GIOCHI : CSDB_CAT_ALTRO;
+}
+
+
+
+static int lista_di_categoria(const char *nome, const int *da, int nda, int cat) {
+  struct csdb_lista *l;
+  int i, j, prima = n_uscite, rango = 0;
+
+  if (n_tutte >= CSDB_LISTE_MAX) {
+    sbaglio("Too many CSDb folders:\nrestart to open new ones");
+    return -ENOMEM;
+  }
+  for (j = 0; j < nda; j++) {
+    const int p0 = liste[da[j]].prima, n0 = liste[da[j]].n;
+    for (i = 0; i < n0; i++) {
+      struct csdb_uscita *u;
+      if (csdb_categoria_di(uscite[p0 + i].tipo) != cat) {
+        continue;
+      }
+      if (!posto_per_un_uscita()) {
+        n_uscite = prima;
+        sbaglio("Out of memory");
+        return -ENOMEM;
+      }
+      u = &uscite[n_uscite++];
+      *u = uscite[p0 + i];
+      rango++;
+      if (u->nome[0] >= '0' && u->nome[0] <= '9' && u->nome[1] >= '0' && u->nome[1] <= '9' && u->nome[2] >= '0' &&
+          u->nome[2] <= '9' && u->nome[3] == ' ') {
+        char t[8];
+        snprintf(t, sizeof(t), "%03d", rango % 1000);
+        memcpy(u->nome, t, 3);
+      }
+    }
+  }
+  if (n_uscite == prima) {
+    return -ENOENT;
+  }
+  l = &liste[n_tutte];
+  memset(l, 0, sizeof(*l));
+  snprintf(l->nome, sizeof(l->nome), "%s", nome);
+  l->prima = prima;
+  l->n = n_uscite - prima;
+  l->genere = CSDB_CERCATA;
+  l->fonte = -1;
+  l->piu = -1;
+  l->completa = 1;
+  return n_tutte++;
+}
+
+
+
+static int senza_tipo(int m, int cat) {
+  if (solo_ricerca(m) && cat != CSDB_CAT_ALTRO) {
+    sbaglio("%s releases on CSDb\nhave no Demos or Games type", cs_cartella(m));
+    return 1;
+  }
+  return 0;
+}
+
+
+
+
+
+
+int csdb_cerca_cat(const char *dove, const char *termine, int cat, char *cartella, int max) {
+  char base[CSDB_NOME + 16], nome[CSDB_NOME], pulito[64], pre[16] = "";
+  const char *b;
+  int i, r, L = -1, m = -1, da[2], nda = 0;
+  size_t j;
+
+  if (cat < CSDB_CAT_DEMO || cat > CSDB_CAT_ALTRO) {
+    return csdb_cerca_in(dove, termine, cartella, max);
+  }
+  while (termine != NULL && *termine == ' ') {
+    termine++;
+  }
+  snprintf(pulito, sizeof(pulito), "%s", termine != NULL ? termine : "");
+  for (j = strlen(pulito); j > 0 && pulito[j - 1] == ' '; j--) {
+    pulito[j - 1] = '\0';
+  }
+  if (pulito[0] != '\0') {
+    r = csdb_cerca_in(dove, pulito, base, sizeof(base));
+    if (r != 0) {
+      return r;
+    }
+    b = strrchr(base, '/');
+    if (b != NULL) {
+      snprintf(pre, sizeof(pre), "%.*s", (int)(b - base), base);
+      m = cs_di(pre);
+      b++;
+    } else {
+      b = base;
+    }
+    for (i = n_liste; i < n_tutte && L < 0; i++) {
+      if (liste[i].genere == CSDB_CERCATA && strcasecmp(liste[i].nome, b) == 0) {
+        L = i;
+      }
+    }
+    if (L < 0) {
+      sbaglio("Search lost:\ntry again");
+      return -1;
+    }
+    if (senza_tipo(m, cat)) {
+      return -1;
+    }
+    snprintf(nome, sizeof(nome), "%s (%s)", liste[L].nome, categorie[cat]);
+  } else {
+    char parti[CSDB_LIVELLI][CSDB_NOME];
+    if (dove != NULL && parti_di(dove, parti) > 0) {
+      m = cs_di(parti[0]);
+      if (m >= 0) {
+        snprintf(pre, sizeof(pre), "%s", cs_cartella(m));
+      }
+    }
+    if (senza_tipo(m, cat)) {
+      return -1;
+    }
+    if (csdb_pronto() != 0) {
+      return -1;
+    }
+    errore[0] = '\0';
+    avviso[0] = '\0';
+    for (i = 0; i < n_liste && L < 0; i++) {
+      if (liste[i].genere == CSDB_RADICE && liste[i].fonte == 0) {
+        L = i;
+      }
+    }
+    if (L < 0) {
+      sbaglio("No latest releases:\nCSDb did not send them");
+      return -1;
+    }
+    snprintf(nome, sizeof(nome), "Latest - %s", categorie[cat]);
+  }
+  pulisci(nome, CSDB_NOME - 16);
+  r = -1;
+  for (i = n_liste; i < n_tutte && r < 0; i++) {
+    if (liste[i].genere == CSDB_CERCATA && strcasecmp(liste[i].nome, nome) == 0) {
+      r = i;
+    }
+  }
+  if (r < 0) {
+    if (cercate >= CSDB_CERCATE_MAX) {
+      sbaglio("Too many searches:\nrestart to search more");
+      return -1;
+    }
+    da[nda++] = L;
+    if (pulito[0] == '\0' && !liste[L].completa) {
+      int p = lista_piu(L);
+      if (p >= 0) {
+        da[nda++] = p;
+      } else if (p != -ENOENT && p != -EAGAIN) {
+        return -1;
+      }
+    }
+    r = lista_di_categoria(nome, da, nda, cat);
+    if (r == -ENOENT) {
+      if (pulito[0] != '\0') {
+        sbaglio("No %.5s on CSDb for:\n%.30s", categorie[cat], pulito);
+      } else {
+        sbaglio("No %.5s among the latest\n%d CSDb releases", categorie[cat], liste[L].n + (nda > 1 ? liste[da[1]].n : 0));
+      }
+      return -1;
+    }
+    if (r < 0) {
+      return -1;
+    }
+    cercate++;
+    printf("[CSDB] categoria %s: %d uscite in '%s'\n", categorie[cat], liste[r].n, liste[r].nome);
+  }
+  if (m >= 0 && !lista_ha(&liste[r], m)) {
+    if (pulito[0] != '\0') {
+      sbaglio("No %.5s in %s for:\n%.30s", categorie[cat], cs_cartella(m), pulito);
+    } else {
+      sbaglio("No %.5s in %s among\nthe latest CSDb releases", categorie[cat], cs_cartella(m));
+    }
+    return -1;
+  }
+  if (pre[0] != '\0') {
+    snprintf(cartella, (size_t)max, "%s/%s", pre, liste[r].nome);
+  } else {
+    snprintf(cartella, (size_t)max, "%s", liste[r].nome);
+  }
+  return 0;
 }

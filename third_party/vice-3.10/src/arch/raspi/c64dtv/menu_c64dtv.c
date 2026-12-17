@@ -33,6 +33,7 @@
 #include "c64/c64iec.h"
 #include "c64/c64keyboard.h"
 #include "c64/c64model.h"
+#include "c64dtvmodel.h"
 #include "c64/c64rom.h"
 #include "cia.h"
 #include "sid.h"
@@ -242,92 +243,35 @@ struct menu_item* emux_add_palette_options(int menu_id, struct menu_item* parent
 
 
 
-
-
-
-
-
 static void c64_apply_model(int modello) {
-  int cia, sid, iecreset, kernal;
-  int registratore = 1, seriale = 1, userport = 1, tastiera = 1;
+  int ntsc = (dtvmodel_get() == DTVMODEL_V2_NTSC || dtvmodel_get() == DTVMODEL_V3_NTSC ||
+              dtvmodel_get() == DTVMODEL_HUMMER_NTSC);
+  static const int base[3] = {DTVMODEL_V2_PAL, DTVMODEL_V3_PAL, DTVMODEL_HUMMER_PAL};
 
-  switch (modello) {
-    case 1:
-      cia = CIA_MODEL_6526A; sid = SID_MODEL_8580; iecreset = 1;
-      kernal = C64_KERNAL_REV3;
-      break;
-    case 2:
-      cia = CIA_MODEL_6526; sid = SID_MODEL_6581; iecreset = 0;
-      kernal = is_ntsc() ? C64_KERNAL_REV1 : C64_KERNAL_REV2;
-      break;
-    case 3:
-      cia = CIA_MODEL_6526; sid = SID_MODEL_6581; iecreset = 0;
-      kernal = C64_KERNAL_SX64;
-      registratore = 0;
-      break;
-    case 4:
-      cia = CIA_MODEL_6526A; sid = SID_MODEL_8580; iecreset = 1;
-      kernal = C64_KERNAL_GS64;
-      registratore = 0; seriale = 0; userport = 0; tastiera = 0;
-      break;
-    default:
-      cia = CIA_MODEL_6526; sid = SID_MODEL_6581; iecreset = 0;
-      kernal = C64_KERNAL_REV3;
-      break;
+  if (modello < 0 || modello > 2) {
+    return;
   }
-
-  resources_set_int("CIA1Model", cia);
-  resources_set_int("CIA2Model", cia);
-  resources_set_int("BoardType", BOARD_C64);
-  resources_set_int("IECReset", iecreset);
-  resources_set_int("KernalRev", kernal);
-
-
-  {
-    int old_engine, old_sid;
-    resources_get_int("SidEngine", &old_engine);
-    resources_get_int("SidModel", &old_sid);
-    if ((old_sid == SID_MODEL_8580 || old_sid == SID_MODEL_8580D)
-        != (sid == SID_MODEL_8580)) {
-      sid_set_engine_model(old_engine, sid);
-    }
-  }
-
-
-  menu_set_cartridge_only(modello == 4);
-
-  userport_enable(userport);
-  c64keyboard_enable(tastiera);
-  c64iec_enable(seriale);
-  tapeport_enable(registratore);
-
-
-
-
+  dtvmodel_set(base[modello] + (ntsc ? 1 : 0));
 
   emux_reset(0);
 }
 
 static const char *c64_model_names[] = {
-  "C64", "C64C", "C64 old", "SX-64", "C64 GS",
+  "DTV2", "DTV3", "Hummer",
 };
-#define C64_NUM_MODELS 5
+#define C64_NUM_MODELS 3
 
 
 static int c64_current_model(void) {
-  int kernal = C64_KERNAL_REV3, cia = CIA_MODEL_6526, sid = SID_MODEL_6581;
-  resources_get_int("KernalRev", &kernal);
-  resources_get_int("CIA1Model", &cia);
-  resources_get_int("SidModel", &sid);
-  switch (kernal) {
-    case C64_KERNAL_GS64: return 4;
-    case C64_KERNAL_SX64: return 3;
-    case C64_KERNAL_REV1:
-    case C64_KERNAL_REV2: return 2;
+  switch (dtvmodel_get()) {
+    case DTVMODEL_V3_PAL:
+    case DTVMODEL_V3_NTSC:
+      return 1;
+    case DTVMODEL_HUMMER_PAL:
+    case DTVMODEL_HUMMER_NTSC:
+      return 2;
     default:
-
-
-      return (cia == CIA_MODEL_6526A && sid == SID_MODEL_8580) ? 1 : 0;
+      return 0;
   }
 }
 
@@ -355,7 +299,7 @@ static void c64_add_model_option(struct menu_item *parent) {
   struct menu_item *item =
       ui_menu_add_button(MENU_C64_MODEL, parent, "Model...");
   item->on_value_changed = c64_open_model_list;
-  menu_set_cartridge_only(c64_current_model() == 4);
+  menu_set_cartridge_only(0);
 }
 
 void emux_add_machine_options(struct menu_item* parent) {
@@ -364,9 +308,19 @@ void emux_add_machine_options(struct menu_item* parent) {
   ui_menu_add_button(MENU_LOAD_KERNAL, roms_parent, "Load Kernal ROM...");
   ui_menu_add_button(MENU_LOAD_BASIC, roms_parent, "Load Basic ROM...");
   ui_menu_add_button(MENU_LOAD_CHARGEN, roms_parent, "Load Chargen ROM...");
+
+  ui_menu_add_button(MENU_DTV_LOAD_FLASH, roms_parent, "Load DTV Flash ROM...");
 }
 
+
+
 struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
+  (void)root;
+  return NULL;
+}
+
+#if 0
+static struct menu_item* cartucce_del_c64(struct menu_item* root) {
   struct menu_item* parent = ui_menu_add_folder(root, "Cartridge");
   ui_menu_add_button(MENU_C64_ATTACH_CART, parent, "Attach cart...");
   ui_menu_add_button(MENU_C64_ATTACH_CART_8K, parent, "Attach 8k raw...");
@@ -481,6 +435,7 @@ struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
 
   return parent;
 }
+#endif
 
 
 int emux_save_reu_image(const char *path) {

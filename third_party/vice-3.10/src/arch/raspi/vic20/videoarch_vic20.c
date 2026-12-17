@@ -28,6 +28,7 @@
 
 #include "emux_api.h"
 #include "resources.h"
+#include "machine.h"
 #include "vic20/vic20.h"
 #include "vic20/vic20mem.h"
 #include "vic20/vic20memrom.h"
@@ -66,6 +67,41 @@ void set_refresh_rate(struct video_canvas_s *canvas) {
   } else {
     canvas->refreshrate = VIC20_PAL_RFSH_PER_SEC;
   }
+}
+
+
+
+
+
+
+
+extern int bmc_standard_col_reset(int ntsc, int hz_quadro, int cambia_schermo, long quadro_pal, long quadro_ntsc,
+                                  void (*applica)(int sync, long cicli));
+extern void bmc_kernal_dello_standard(void);
+
+static void std_applica_vic20(int sync, long cicli) {
+  int video = -1;
+  int bordi = 0;
+
+  if (resources_get_int("MachineVideoStandard", &video) == 0 && video != sync) {
+    resources_set_int("MachineVideoStandard", sync);
+    bmc_kernal_dello_standard();
+    return;
+  }
+  if (machine_get_cycles_per_second() != cicli) {
+
+    resources_get_int("VICBorderMode", &bordi);
+    machine_change_timing(sync, sync == MACHINE_SYNC_NTSC ? 60 : 50, bordi);
+  }
+}
+
+int emux_standard_al_volo(void) {
+  return 1;
+}
+
+int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo) {
+  return bmc_standard_col_reset(ntsc, hz_quadro, cambia_schermo, VIC20_PAL_CYCLES_PER_RFSH, VIC20_NTSC_CYCLES_PER_RFSH,
+                                std_applica_vic20);
 }
 
 void set_video_font(void) {

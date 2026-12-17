@@ -24,6 +24,7 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
 - **Radio SID, the radios of SID music.** A machine of its own in the Switch menu, with 24 stations out of the box (The SID Station, DeepSID, SLAY Radio, Nectarine, SceneSat, five radios that play SIDs together with Amiga and console music, and 14 HVSC stations whose real SIDs are played by our reSID) and up to 40 with your own in `radio-sid.txt`, with VU meters, the date, the time and the temperature of your city.
 - **reSIDfp**, the more accurate SID engine, next to reSID (Sound > SID Engine), and in the player the S key switches between the two while the tune plays.
 - **SIDs on the other cores.** The emulator's own core no longer computes the SIDs: the Pi's other cores do it, with the same sound sample by sample, so reSIDfp keeps up with four-SID tunes even at the Pi 4's stock clock.
+- **The Commodore 64 DTV**, the C64 Direct-to-TV joystick, as a machine of its own (VICE's x64dtv), with the games of the flash ROM of your own DTV, and `.prg` files and disks started as on the C64.
 - **Composite video on the Pi 3 and the Pi 4 B**, PAL and NTSC; on the Pi 4 B scaled and composed in hardware by the GPU.
 - **Main output on HDMI 0 or HDMI 1**, whichever you prefer.
 - **720p or 1080p**, one entry of the Video menu, and from the Pi 4 on **CRT shaders** drawn by the Pi's GPU, with presets of your own.
@@ -35,8 +36,8 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
 - **The SuperCPU 64 as a cartridge** of the C64 and the C128, plugged in from the menu as the real one, with the free VICE ROM or the real CMD ROM.
 - **Favourites and file management.** F4 adds a file to the favourites and ALT + F opens them, each machine has its own list, Sort A-Z and Sort Z-A put it in order and SPACE moves one up or down; F2 renames and F8 deletes files and folders, as on the Ultimate-II+.
 - **Favourite Machines.** Machine > Favourite Machines... keeps up to 16 machines set up like the entries of the Switch menu, the SID Player and the Radio SID included, ready to switch to.
-- **Network volumes in the file browser.** Next to SD, USB and NAS: the Edicola 8-Bit magazines (www.edicola8bit.com, by Sovox, who gave permission), CSDb, Plus/4 World, Modland, Zimmers, Archive.org, C64.COM and the High Voltage SID Collection, read only, opened and started like the files of the card.
-- **Network on every machine.** Wi-Fi chosen from the menu, a static address if you want one, the card opened to your PC under a name that tells the model, such as `\\BMC64-NG-400\sdcard`, and over FTP too, your games from a NAS as on the MiSTer, the temperature of your city at the top of the menu, and a modem for BBSes on the C64, C128, Plus/4 and VIC-20.
+- **Network volumes in the file browser.** Next to SD, USB and NAS: the Edicola 8-Bit magazines (www.edicola8bit.com, by Sovox, who gave permission), CSDb, Plus/4 World, Modland, Zimmers, Archive.org, C64.COM, the High Voltage SID Collection, Pouet and scene.org, read only, opened and started like the files of the card.
+- **Network on every machine.** Wi-Fi chosen from the menu, a static address if you want one, the card opened to your PC under a name that tells the model, such as `\\BMC64-NG-400\sdcard`, over FTP and in the browser too, your games from a NAS as on the MiSTer, the temperature of your city at the top of the menu, and a modem for BBSes on the C64, C128, Plus/4 and VIC-20.
 
 ## Machines
 
@@ -48,6 +49,7 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
 | VIC-20 | |
 | Plus/4 | two emulators: VICE and Plus4Emu |
 | PET | |
+| Commodore 64 DTV | the C64 Direct-to-TV joystick (VICE's x64dtv); its games come from the flash ROM of your own DTV |
 
 ## Hardware
 
@@ -66,7 +68,7 @@ There's no Linux underneath: the Pi boots straight into the Commodore.
 2. Format it as **FAT32** with a normal cluster (allocation unit) size: **32 KB**, as the SD Association's SD Card Formatter does, or the Windows default.
    - **Do not use 512-byte clusters.** The Raspberry Pi then reads its own start-up files and the kernel in tiny pieces: a Pi 4 or 400 waits 9-10 seconds before BMC64-NG even begins, and with a 32 GB card it took 45 seconds. With normal clusters, power-on to the BASIC prompt takes about 11 seconds. Changing machine restarts the Pi, so it gets the same benefit.
    - For cards bigger than 32 GB use a tool such as FAT32Format.
-3. Download the full archive of the latest release, such as `BMC64-NG V1.7.7z`, from the [Releases](https://github.com/lroby74/BMC64-NG/releases) page and copy its **whole content** onto the card.
+3. Download the full archive of the latest release, such as `BMC64-NG V1.8.7z`, from the [Releases](https://github.com/lroby74/BMC64-NG/releases) page and copy its **whole content** onto the card.
 4. Copy the Commodore ROMs into the machine folders of the card: see [ROM files](#rom-files) below.
 5. Put the card in the Pi and switch it on. It starts as a PAL Commodore 64 (cycle exact; on the Pi 3 the standard one) on HDMI, 1080p at 50 Hz; Machine > Switch changes machine and video mode.
 
@@ -82,6 +84,12 @@ C64/
     basic-901226-01.bin            BASIC
     chargen-901225-01.bin          character generator
     (the other C64 models use the other KERNAL files of the VICE folder)
+C64DTV/
+    kernal-901227-03.bin           KERNAL
+    basic-901226-01.bin            BASIC
+    chargen-901225-01.bin          character generator
+    dtvrom.bin                     the flash ROM with the games, from your own DTV
+                                   (without it the DTV starts as a C64, in BASIC)
 C128/
     kernal-318020-05.bin           KERNAL
     basiclo-318018-04.bin          BASIC low
@@ -136,8 +144,8 @@ In any file list, type the first letters of a name: the list narrows as you type
 ## Updating
 
 Every release has two archives:
-- the full one, such as `BMC64-NG V1.7.7z`, for a new card;
-- the update, such as `BMC64-NG Update V1.7.7z`, with only the files that changed since the previous release: the kernels, the guides and the keyboard maps that changed (the `.vkm` files in the machine folders). Copy its whole content onto your card and replace the files that are already there, the maps too: with the new kernels and the old maps some keys do not work. If you skipped a release, apply its update first, or start again from the full archive.
+- the full one, such as `BMC64-NG V1.8.7z`, for a new card;
+- the update, such as `BMC64-NG Update V1.8.7z`, with only the files that changed since the previous release: the kernels, the guides and the keyboard maps that changed (the `.vkm` files in the machine folders). Copy its whole content onto your card and replace the files that are already there, the maps too: with the new kernels and the old maps some keys do not work. If you skipped a release, apply its update first, or start again from the full archive.
 
 The update never contains `config.txt`, `cmdline.txt`, `machines.txt`, `wpa_supplicant.conf`, `user_config.txt` or the `settings*.txt` files: they hold your own settings. Replace one of them only when the release notes say so. Neither archive contains ROMs, and the ones already on your card stay where they are.
 
@@ -183,7 +191,10 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **PET speed and width.** The PETs without a CRTC (2001-NB to 3032B) make 60 Hz frames like the real ones and run at 100% in the 50 Hz video modes too, showing 5 frames out of 6. On the 8032, 8096, 8296 and SuperPET the 80-column text is as wide as the 40-column one, with black at the sides, and in text mode the borders stay around the real rows.
 - **The PetSpeed key.** In the PET Machine menu, PetSpeed dongle puts on the tape port the key that the PetSpeed compiler wants in order to start. As on the real thing the key takes the port: while it is there, the tape recorder is not.
 - **PET demos that reprogram the screen.** A `.prg` started with Autostart Prg... finds memory as after a real LOAD from the drive, so the *No Pets Allowed* demo on the 4032 runs to the end. If a program leaves the CRTC without vertical sync the machine does not stop: like the real monitor the screen keeps redrawing and the menu answers. If the frame gets shorter the picture keeps its size and the emulation its full speed, and if a program reprograms the CRTC the picture stays in the middle of the screen, also after a reset.
-- **The later VICE fixes.** Besides VICE 3.10, BMC64-NG has the fidelity fixes the VICE developers made after it, up to 6 December 2026: among them the snapshots of the CMD drives and of the tapes (T64 too), the VIC-20 that no longer stays interlaced from NTSC to PAL, the virtual drive that answers 66, ILLEGAL TRACK OR SECTOR for a block outside the disk, the Super Expander and the Mikro Assembler of the VIC-20 that really detach, the REL files in P00 folders, the time of day of the CIAs, the SD card of the MMC64, the new IEEE-488 patch of the PET 2001 KERNAL, the snapshots of the drives, the datasette and the C128 2 MHz mode, the CIA serial register, the VIA lines of the drives, the VIC-20 and the PET after Load Snapshot, the unused port pins of the 1571 that the Super Snapshot 5 and Action Replay 5 fast loaders look at, the C128 VDC and its custom C64 KERNAL, two TED registers, the VIC-20 joystick and keyboard, the PET's original 80-column editor, a drive ROM chosen from the menu that reaches the running drive at once, and, on the C64C models of the cycle-exact C64, the right dots on a sprite that changes from multicolor to high resolution in the middle of a line.
+- **The Commodore 64 DTV.** The C64 Direct-to-TV, the joystick with a C64 and its games inside (VICE's x64dtv). In the Switch menu the C64DTV folder has the same video entries as the C64 Std, PAL and NTSC. The flash ROM with the games is not included: take it from your own DTV and put it in the `C64DTV` folder of the card as `dtvrom.bin`, or choose it with Machine > ROMs... > Load DTV Flash ROM...; without it the DTV starts as a C64, in BASIC. With the games ROM, Autostart Prg/Disk... also starts separate files (`.prg`, `.d64` and the others) as on the C64, and PRG files bigger than 64 KB, up to the 2 MB of the DTV's RAM.
+- **The PET drives as in VICE on the PC.** The drive model chosen with Change Model... no longer goes back to the 2031 at every disk: it changes only if that drive cannot read the image (a D64 brings the 2031, a D67 the 2040, a D80 the 8050, a D82 the 8250). Like the real one, the 2040 (DOS 1) reads a disk only after the I command: `OPEN 15,8,15,"I":CLOSE 15`.
+- **The C128 starts in C128 mode.** A C64 mode left in the saved settings by the autostart of a C64 program is removed at startup: the C128 starts in C128 mode like the real one.
+- **The later VICE fixes.** Besides VICE 3.10, BMC64-NG has the fidelity fixes the VICE developers made after it, up to 13 December 2026: among them the snapshots of the CMD drives and of the tapes (T64 too), the VIC-20 that no longer stays interlaced from NTSC to PAL, the virtual drive that answers 66, ILLEGAL TRACK OR SECTOR for a block outside the disk, the Super Expander and the Mikro Assembler of the VIC-20 that really detach, the REL files in P00 folders, the time of day of the CIAs, the SD card of the MMC64, the new IEEE-488 patch of the PET 2001 KERNAL, the snapshots of the drives, the datasette and the C128 2 MHz mode, the CIA serial register, the VIA lines of the drives, the VIC-20 and the PET after Load Snapshot, the unused port pins of the 1571 that the Super Snapshot 5 and Action Replay 5 fast loaders look at, the C128 VDC and its custom C64 KERNAL, two TED registers, the VIC-20 joystick and keyboard, the PET's original 80-column editor, a drive ROM chosen from the menu that reaches the running drive at once, and, on the C64C models of the cycle-exact C64, the right dots on a sprite that changes from multicolor to high resolution in the middle of a line.
 
 ### Video and screens
 
@@ -205,6 +216,9 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **The GPU's scaler on the Pi 3.** On HDMI and composite the scaler of the GPU (HVS) composes and enlarges the picture, not the processor; if it cannot, the third core does it as before.
 - **A 4K TV on the second HDMI of the Pi 4 and 400.** At 24, 25 or 30 Hz it goes through the scaler too, and the CRT shader stays on the V3D.
 - **Composite video on the Pi 3 and the Pi 4 B.** In the Switch menu every machine also has 576p Composite under PAL 50 Hz and 480p Composite under NTSC 60 Hz: video and sound come out of the 3.5 mm jack (4-pole AV cable) with the real machine's signal, 50 or 60 Hz, and on the Pi 4 B the GPU's scaler composes the picture in hardware, interpolation included. The status bars are drawn for the composite lines, and C= + F7 held for 5 seconds goes back to HDMI.
+- **System Mode: PAL or NTSC on the fly.** On all the machines but the PET, with the Pi 3 as with the Pi 4, 400, 5 and 500, the first entry of the Video menu, System Mode, or ALT+H from the keyboard, switches between PAL 50 Hz and NTSC 60 Hz. The C64 Cycle Exact and the Plus/4 change without restarting, and the running program stays in memory; the C64, the C128, the C64 DTV, the VIC-20 and Plus4Emu restart as at power on. On HDMI at 720p or 1080p on the Pi 4, 400, 5 and 500 the screen follows at 50 or 60 Hz; on the Pi 3, on composite and in the other modes the screen changes at the next start.
+- **CRT shader settings that stay.** Horizontal Filtering and Sigma X stay as you saved them, also after a restart.
+- **The Pi 5 and the 500 wait for the scaler.** As on the Pi 4 and the 400, a frame is no longer rewritten while the screen is still showing it.
 
 ### Sound and SID
 
@@ -224,6 +238,8 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Audio out of the SID Player and the Radio SID.** Their Audio out is kept apart from the other machines' (`audio_out_sid`), so the music can go, for example, to a USB transmitter that acts as a sound card for Bluetooth headphones (Pi 4 and Pi 5) while the C64 stays on HDMI.
 - **DACs and headphones with more channels.** Mono sound comes out of the two front channels on devices with 4, 6 or 8 channels too, like 7.1 headphones.
 - **Volume without distortion.** ALT + + and ALT + − set the volume and ALT + M mutes, with + and − on the number row or the keypad. 100% is the sound as it is, with no amplification, and at the limits the status bar says VOLUME 100% MAX or MUTE.
+- **The SID Card in stereo or mono.** On the VIC-20, the Plus/4 and the PET, with the SID Card, Sound > Channels chooses Mono (the default, as on the real thing) or Stereo (the machine on the left and the SID on the right), with SID Card Resampling and the reSID Filter Settings.
+- **24-bit and mono USB DACs.** With 24-bit DACs every sample is written whole, and stereo sound on a mono DAC is read from the right place.
 
 ### SID player
 
@@ -245,6 +261,7 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Show or hide.** V, T and N show and hide the VU meters, the tune time and the lines with the tune name.
 - **Aspect ratio in the player.** The \\ key switches between 4:3 and 16:9 without ALT; on an Italian keyboard both the \\ key next to 1 and the < > key next to the left SHIFT do it. Outside the player, \\ without ALT stays a C64 key.
 - **Player screen and keys.** Inside the player the status bar stays hidden so it doesn't cover the bars, and ALT + W does nothing, since a tune can't be heard at double speed. Other ALT keys that don't apply show NOT IN SID PLAYER.
+- **The previous and next file already loaded.** With Preload next/prev file on (the default) the player reads the previous and the next file in the background while the tune plays: the next or the previous file starts at once, from the network volumes too.
 
 ### Radio SID
 
@@ -255,6 +272,7 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **The keys.** Left and right (as the joystick) go to the previous and next station, and STATION 2 OF 24 appears at the bottom; ALT + S (or Radio SID > Station...) opens the list of the stations, and ENTER switches to the chosen one; ALT + C (or Weather city list...) opens the list of the 194 capitals of the world for the temperature; up and down set the volume; P and Fire pause and resume; R picks a random station. The player keys that change tune or jump in a tune say NOT IN THE RADIO.
 - **Smooth playback.** An MP3 station collects six seconds of music before it plays. In pause it keeps filling its buffer, and on resume it plays at once, from where it was.
 - **RADIO-LOG.TXT.** In the root of the card, like NET-LOG.TXT, it tells what the stream of an MP3 station does, one line per event: the connection, the answer, when it starts to play, every gap with the network speed of the seconds before, and every 10 seconds the speed of the network and of the station. It is written when the menu opens and when the station changes, never while it plays.
+- **Bands, mute and engine.** With MP3 stations each of the six bands of a channel shows its upper frequency, and keys 1 and 2 mute the left and the right channel; on the SID stations S switches between reSID and reSIDfp, and the radio remembers it.
 
 ### Disks, tapes and cartridges
 
@@ -277,6 +295,9 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Search in file lists.** Type the first letters: already as you type, with no ENTER, only the files and folders that start that way remain, and ENTER takes you to the first one. Case doesn't matter, ? stands for any single character, and `*lair` finds names that contain "lair". If no name starts that way, the search looks inside the names, so `12` finds `DrL-12-850.reu`.
 - **REU memory expansion.** The REU goes from 512 KB to 16 MB: ALT + E turns it on and off and ALT + SHIFT + E changes its size. Games and demos that use it load their .REU image from the `/REU` folder with ALT + 0, and ALT + SHIFT + 0 detaches the file while the REU stays on.
 - **REU contents saved.** With Ram Expansion Unit (REU) > Ram Image (optional) > Auto-save image turned on (it is off by default), BMC64-NG rewrites the .REU file when you power off, restart or switch machine. Pulling the plug doesn't save, and for game images such as Dragon's Lair it's best left off.
+- **.zip and .7z files as folders.** In the file lists of the card, the USB sticks and the NAS a `.zip` or a `.7z` opens like a folder: the disks, programs, cartridges and tapes inside start or attach as outside, and a disk written by a program goes back into the archive.
+- **Autostart Prg/Disk/Crt/Tape.** The autostart entry also starts `.crt` cartridges and `.tap` tapes. As on the U2+, a cartridge switches the REU off only if it uses the REU's addresses (`$DF00`-`$DFFF`).
+- **More VIC-20 cartridges.** A 32K `.20` and a 16K `.60` start with autostart, and the 4K `.30`, `.50` and `.70` chips attach.
 
 ### Real hardware and USB
 
@@ -302,6 +323,9 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Userport joystick adapters.** Joyports > Userport Joystick Adapter adds joystick ports on the userport, with the adapter types VICE 3.10 has for each machine: CGA, PET, OEM, HIT, Kingsoft, Starbyte and WOJ on the C64 and C128; CGA, PET, OEM and WOJ on the VIC-20 and the PET; Synergy and WOJ on the Plus/4 with VICE. The V8 adapter (C64, SuperCPU, C128, VIC-20 and PET) has eight joysticks, for the programs written for it: Port 3 and Port 4 are the first two, and the V8 Ports 5-10 folder has the others. The type you save comes back at the next start.
 - **Mouse.** In Joyports, set Port 1 or Port 2 to USB Mouse. Mouse > Type says which mouse it is: the Commodore 1351 by default, then NEOS, Amiga, Atari CX-22, Atari ST, SmartMouse, Micromys and the Commodore 1350, which the computer reads as a joystick. Sensitivity (%) sets how much it moves, from 10 to 200.
 - **Spinner as a paddle.** On the C64, C128 and VIC-20, Joyports > Port 1 or Port 2 > USB Spinner (Paddle) turns the wheel of a USB mouse into a paddle, as the MiSTer does. A spinner that the Pi sees as a mouse with a wheel works too, such as the one on the TAITO EGRET II mini: each click moves the paddle one step, from 0 to 255, and any mouse button is the paddle button. Spinner Sensitivity, in the same menu, sets how far each click moves it, from 25% to 400%.
+- **The XUM1541 on the Pi 3.** Behind the board's USB hub every transfer goes in two steps (split transfers), and the USB controller no longer gives them up too early. Every XUM failure is written to `XUM-GUASTI.TXT`, which stays from one boot to the next.
+- **Slow USB devices on a hub, on the Pi 3.** Keyboards, mice and joysticks on a USB 2.0 hub with a single transaction translator no longer block: their split transfers go one at a time, as that hub wants.
+- **XInput pads of other brands.** Pads and wireless dongles that talk like an Xbox pad get their driver from the type of their interface; the EasySMX wireless dongle (`2F24:0091`) gets the Xbox 360 profile.
 
 ### Keyboard and controls
 
@@ -318,6 +342,9 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Keyboard as joystick.** Keyset turns keys you choose into a joystick. PotX and PotY are the second and third button, for the games that use them, as on USB gamepads.
 - **Restart and shutdown from the real C64 keyboard.** In the Keyboard menu, the C= + F1…F12 and CTRL + F1…F12 hotkeys can be Reboot BMC64-NG or Power Off BMC64-NG, for the C64 keyboard on a Keyrah, which has neither ALT nor a power key. The hotkey asks REBOOT? or POWER OFF? at the bottom: the same hotkey again within five seconds confirms, ESC (RUN/STOP on the C64 keyboard) cancels.
 - **More hotkey choices.** The same hotkeys can also be Attach Tape, Attach Cart, Attach Drive 8, 9, 10 or 11 (the file list while the machine runs), Screenshot, SID OSD (a box with the SID entries of the Sound menu, changed with the arrow keys while the music plays), SD Card Sharing, Machine Switch OSD (the machine folders of the Switch menu), Favourite Machines or SID Player OSD (the list of the .SID files, like ALT + S, also from a real C64 keyboard). The same functions can be put on the gamepad buttons, in Assignments by Button... and Assignments by Function...
+- **The PET keyboard like the C64.** On the PET, Mapping also has the map with the C64 keys, named after the running model (PET 4032 (C64 Keys), PET 8032 (C64 Keys) and so on): each key of a C64 keyboard gives the key written on it.
+- **Italian, British and German PET keyboards.** On the PET, Layout chooses US, Italiana, British or Deutsch with Mapping set to Symbolic, on the graphics and on the business models.
+- **CTRL with adapters that release it together with the key.** A CTRL held before a key stays held while that key is down, so CTRL + 1…8 (the colours) work with adapters such as the Tynemouth in normal mode.
 
 ### Menu and usability
 
@@ -351,6 +378,11 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Your own lines for config.txt.** The lines of `user_config.txt`, in the root of the card, go at the end of `config.txt` at every machine switch and win over those of the machine's profile (`[PAL]` and `[NTSC]` for the PAL or NTSC machines only). The BMC64-NG archives never contain this file, so an update never touches it.
 - **ROMs from the right folder.** The pages that load a machine ROM open in the folder of that machine, and Change ROM... of the drives in DRIVES.
 - **The version.** The first line of About tells which version is on the card.
+- **System options.** Reboot BMC64-NG and Power Off BMC64-NG are in the System options folder, right below Reset.
+- **Hard Reset puts back what autostart changed.** The joystick port chosen by (J1) or (J2) and the VIC-20 memory chosen from the file name go back as they were before the autostart.
+- **Load Snapshot brings the screen back.** After loading a snapshot the screen goes on with the program, also with snapshots saved by earlier versions.
+- **The menu no longer flips an entry by itself.** Entries that close the menu when they change, like SuperCPU 64 and System Mode, no longer change again at the next opening of the menu.
+- **+25% and +30% on the Pi 5 and the 500, SDRAM Clock on the Pi 3.** On the Pi 5 and the 500 CPU Clock and GPU Clock go up to +30%; on the Pi 3 SDRAM Clock... sets the memory to -10%, Stock or +10%.
 
 ### Network
 
@@ -361,6 +393,7 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **Daylight saving time.** Daylight Saving (reboot), under Timezone (reboot), is Off, On or Auto (EU), which follows the European rules by itself.
 - **The card from your PC.** SD Card Sharing... in the main menu opens the microSD to your home PC without taking it out of the Pi. In Windows File Explorer type `\\BMC64-NG-400\sdcard`, with the name of your Pi, or `\\` and the address shown in the box; the user is bmc64 and the password bmc64 (Network > Sharing Password changes it). The emulation pauses while the card is shared, attached disks are saved first, and the files the machine is using can't be deleted or overwritten. While sharing is on, the Pi also shows up with its name in the Network folder of File Explorer. If a read or a write from the PC fails, the exact reason goes into SMB-LOG.TXT on the card. If a transfer from the card stops half-way, the card reader puts itself back in order and does it again, as Linux does, and SMB-LOG.TXT says so. Stop Sharing ends it. From Linux the card opens with `smb://` and the address, with `/sdcard/` at the end, or with `mount -t cifs`.
 - **The card over FTP.** While SD Card Sharing is open the card can also be reached over FTP, at the address of the Also FTP: line, with the same user and password. There is no encryption: use it at home.
+- **The card in the browser.** While SD Card Sharing is open, with the emulation paused, the WebUI of BMC64 v5.6.0 opens in the browser of the PC or of the phone, at the address of the Also WEB: line, with the password of the sharing: the state of the Raspberry, and the files of the card to download, upload, rename and delete, attach to the drives or start. Without encryption (HTTP): for use at home.
 - **Copies that reach the end.** Long copies from Windows to the card over Wi-Fi no longer stop half-way: the Wi-Fi chip that stopped sending is started again, the TCP puts packets that arrive out of order back in line and resends a missing piece at every acknowledgement, and on the Pi 3 and Pi 4 the Wi-Fi no longer gives up its turn at every packet while the emulator works. The Radio SID and the NAS gain from it too. If a copy fails anyway, retry it, as the sharing window says.
 - **A modem like the Ultimate II+.** On the C64 and C128, Network > Modem (SwiftLink), off by default because it takes `$DE00` (leave it off with an EasyFlash), is a SwiftLink at `DE00`, where CCGMS expects it. Dial a BBS with `ATDT` and the address with its port, for example `ATDT bbs.retrocampus.com:6510`; without a port, port 80 is called. Incoming calls arrive on port 3000: the modem rings every 3 seconds, up to 10 times, ATA answers, and ATS0=1 answers by itself. Commands, responses and registers are those of the Ultimate II+, and so is the line: DSR is on while a call is connected, and DCD is always on.
 - **A modem on the Plus/4 and the VIC-20.** On the Plus/4 the modem is the built-in ACIA at `$FD00`, as in the original BMC64: always there with VICE, and with Plus4Emu when Network is chosen, only on the models that have the ACIA (Plus/4 and V364). On the VIC-20 it sits on the userport, as device 2 of the KERNAL: Network > Modem (Userport), off by default, and Modem Baud (300, 1200 or 2400; 300 by default), the same as in the terminal program. The userport holds one device, as on the real machine: switching the modem on switches the userport joystick adapter off, and the other way round.
@@ -370,10 +403,14 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **CSDb.** On the C64, the C128 and the SID Player the CSDB volume opens CSDb (csdb.dk): the latest releases, Latest additions and the charts, with the releases from 101 to 500 in their own folder. Every release is a folder with the files CSDb keeps for it, a `.zip` opens like a folder, the SIDs the release uses come from the HVSC, and a group's release has an All by folder with all its releases. Releases for other machines have a label, such as [C128], [SCPU], [REU], [EF], [IDE64] or [DTV], and Search CSDb... looks for a word (C128, SCPU, REU, EF, IDE64 and DTV work as filters).
 - **Plus/4 World.** On the Plus/4 and the C16 the P4W volume opens the archive of Plus/4 World (plus4world.com) with the folders of the site: Games and Tapes by letter, Software by category, New Stuff and Top List. If the site does not answer, it says so: Plus/4 World is not answering now: try later.
 - **More archives.** The Modland volume has the C64 SIDs of modland.com, on the C64 and in the SID Player; the Zimmers volume the Commodore programs of www.zimmers.net, in the folder of the running machine (`.gz` files are unpacked and `.zip` files open like folders); on the C64 the Archive.org volume (the C64 Rom Collection By Ghostware, by initial) and the C64.COM volume (the games and demos of the site, by letter).
-- **The High Voltage SID Collection.** On the C64 and in the SID Player the HVSC volume (www.hvsc.c64.org, over HTTPS) has more than 60,000 SIDs in the DEMOS, GAMES and MUSICIANS folders, played like the ones on the card. The first time it downloads the list of the SIDs (5 MB); it needs the time from the network (NTP, on by default), and it is not there with the SuperCPU.
+- **The High Voltage SID Collection.** On the C64 and in the SID Player the HVSC volume (www.hvsc.de, over HTTPS) has more than 60,000 SIDs in the DEMOS, GAMES and MUSICIANS folders, played like the ones on the card. The first time it downloads the list of the SIDs (5 MB); it needs the time from the network (NTP, on by default), and it is not there with the SuperCPU.
 - **Search in the network volumes.** Edicola8bit, the HVSC and CSDb have a search: type a word, and the results go into a Results folder with that word. These volumes are read only and need the network with Internet; the Raspberry presents itself to the sites as BMC64-NG.
 - **Disclaimer on the network volumes.** The network volumes open public archives run by others. The feature is meant for homebrew software, public domain software and demoscene productions; those archives, though, may also hold games or programs still under copyright. BMC64-NG does not host them and is not responsible for them: what to open and use is the choice, and the responsibility, of the user.
 - **The network log.** Each time you open the menu, if something new happened, the card writes in NET-LOG.TXT what the network did: when the cable lost the link and when it came back, how many seconds it stayed down, the address from the router and its renewals, the Wi-Fi. Nothing is written while you play.
+- **Pouet and scene.org.** Two more network volumes on every machine: the demoscene productions of pouet.net (Latest releases, Top, Demos, Games, Intros and Search Pouet...) and the files.scene.org archive.
+- **Machine folders in the network volumes.** The root of Edicola8bit, CSDB, Plus4World, Zimmers, Archive.org, C64.COM, Pouet and scene.org has the folders of the machines the site has, the running one first.
+- **CSDb results as on the site.** Every result of Search CSDb... is named as on csdb.dk: the label, the name, the type, the group and the date. The search box of CSDb, Pouet, C64.COM and Plus4World also has a Category line: All, Demos, Games or Other.
+- **CSDb asks for your e-mail.** The rules of the CSDb service want every program to say how to reach whoever uses it: the first time you open the CSDB volume a box asks for your e-mail, which stays on your card in `csdb.txt` and goes to CSDb with every request. Network > CSDb E-mail changes or removes it; without an e-mail CSDb is not called.
 
 ### Safety and diagnostics
 
@@ -385,16 +422,20 @@ BMC64-NG runs the whole of VICE 3.10, not a simplified rewrite, and it puts fide
 - **PASSI.TXT.** In this version the watchdog is off. PASSI.TXT on the card keeps the last things the machine started and finished (the start-up, the menu entries, the hotkeys). If the Raspberry freezes, after the restart that run is called PASSI-PRIMA.TXT: open an issue on [GitHub](https://github.com/lroby74/BMC64-NG/issues) and attach it with BMC64-DIAG.TXT.
 - **Power in the report.** BMC64-DIAG.TXT also says whether the firmware has seen an under-voltage and which firmware is on the card. If the alimentazione line says sottotensione (under-voltage), the first suspect is the power supply or the cable.
 - **USB-LOG.TXT on the Pi 4 and 400.** Every start also says whether it comes from a power-on or from a restart without switching off, and the version of the firmware of the USB chip (VIA VL805), so the logs of two Raspberry Pis can be compared.
+- **More in the report.** BMC64-DIAG.TXT also gives the last reports of the USB keyboards and pads, how the F12 menu went the last time it was open, and the load of the cores while playing.
+
+## Known issues
+
+- **System Mode on composite video.** On the composite output, ALT+H and the System Mode entry do not switch the signal between 50 and 60 Hz while the machine runs: the new frequency is taken at the next start. On HDMI the switch works on the fly. We will look at it for the next version.
 
 ## To do
 
 - 15 kHz CRT monitors through VGA666, Pi2SCART, RGB-Pi 1 and RGB-Pi 2.
-- The C64 DTV.
 
 ## Credits and license
 
 BMC64-NG builds on the work of:
-- BMC64 by Randy Rossi & [aminch](https://github.com/aminch);
+- BMC64 by Randy Rossi & [aminch](https://github.com/aminch), with the WebUI of BMC64 v5.6.0, written by aminch, for the card in the browser;
 - BMX by kdre76 (baremetalx.de), for the KMS video, V3D and the CRT shaders, audio, the SuperCPU, the Wi-Fi fixes, the keyboard map editor, the mouse, the menu features, Quick Access, screenshots, the WiC64, Mapping Mode, Overclocking and the attach, screenshot and SID OSD hotkey choices;
 - VICE by the VICE Team;
 - Circle by Rene Stange, and circle-stdlib by Stephan Mühlstrasser;
@@ -403,13 +444,14 @@ BMC64-NG builds on the work of:
 - **[Claude Code](https://claude.com/claude-code) (Max plan), used inside VS Code**, which wrote the code of BMC64-NG.
 
 Thanks also to the people who report bugs and test on real hardware, which we cannot always do ourselves:
-- retro8bits, for the reports on the picture scaling and the CRT shader presets, the EasyFlash saving and the SID Player menu, and for the issues on the Pixel Filter, the favourites, the C128 autostart and the CMD ROM of the SuperCPU, and for the requests of the play list, of the order of the favourites and of a favourites list for each machine, of the FTP access to the card, of the C64 version on the top line of the menu and of the VIC-20 memory from the file name, and for the reports on the SID Player tune keys and on the SuperCPU still shown in the Switch menu;
+- retro8bits, for the reports on the picture scaling and the CRT shader presets, the EasyFlash saving and the SID Player menu, and for the issues on the Pixel Filter, the favourites, the C128 autostart and the CMD ROM of the SuperCPU, and for the requests of the play list, of the order of the favourites and of a favourites list for each machine, of the FTP access to the card, of the C64 version on the top line of the menu, of the VIC-20 memory from the file name, of the .zip and .7z files as folders, of the preload of the SID Player and of the screenshots with the Pixel Filter, for the reports on the SID Player tune keys and on the SuperCPU still shown in the Switch menu, and for the tests of the VIC-20 cartridges and memory from the file name;
 - Dario, for testing the Keyrah V3 on a Raspberry Pi 5;
-- Andrea, for the tests with a real 1541 and an XUM1541 on an Arduino Pro Micro, and for the data, the patch and the maps of his Tynemouth keyboard adapter;
+- Andrea, for the tests with a real 1541 and an XUM1541 on an Arduino Pro Micro, and for the data, the patch and the maps of the Tynemouth keyboard adapter;
 - firefly555, for the reports on building from the public sources;
+- Demian1969, for the request of the WebUI while the card is shared;
 - Papaxx, one of the BMC64-NG testers;
 - Sovox, for the permission to bring the magazines of Edicola 8-Bit (www.edicola8bit.com) to the E8B volume;
-- the archives and the radios that the network volumes and the Radio SID open: CSDb, Plus/4 World, Modland, Zimmers, Archive.org, C64.COM, the High Voltage SID Collection, DeepSID and the stations of the Radio SID.
+- the archives and the radios that the network volumes and the Radio SID open: CSDb, Plus/4 World, Modland, Zimmers, Archive.org, C64.COM, Pouet, scene.org, the High Voltage SID Collection, DeepSID and the stations of the Radio SID.
 
 ### On the use of AI
 

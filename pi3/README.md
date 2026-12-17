@@ -2,7 +2,7 @@
 
 The Pi 3 kernels (`kernel8-rpi3.img` and its machines) are built from the sources of this repository with the files of `pi3/files` on top of them and the files listed in `pi3/removed.txt` taken away (today the list is empty). `./make_all.sh pi3-64` and `./make_machines.sh pi3-64` do this in a copy, `build/pi3-64/tree`, so the repository itself and the Pi 4 and Pi 5 builds do not change: see [BUILDING.md](../BUILDING.md).
 
-The 42 files in `pi3/files` are the Pi 3 versions, the ones the released Pi 3 kernels are built from, with the same paths as in the repository.
+The 50 files in `pi3/files` are the Pi 3 versions, the ones the released Pi 3 kernels are built from, with the same paths as in the repository.
 
 ## What is different on the Pi 3
 

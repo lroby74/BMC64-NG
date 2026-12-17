@@ -20,7 +20,12 @@
 /* #undef DRAGONFLYBSD_COMPILE */
 
 /* Use the 65xx cpu history feature. */
-#define FEATURE_CPUMEMHISTORY /**/
+
+
+
+
+
+/* #undef FEATURE_CPUMEMHISTORY */
 
 /* Are we compiling for FreeBSD? */
 /* #undef FREEBSD_COMPILE */

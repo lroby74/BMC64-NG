@@ -113,6 +113,8 @@ CDWHCIDevice::CDWHCIDevice (CInterruptSystem *pInterruptSystem, CTimer *pTimer, 
 	m_WaitBlockSpinLock (TASK_LEVEL),
 	m_RootPort (this),
 	m_bRootPortEnabled (FALSE),
+	m_SplitRetryList (DWHCI_MAX_CHANNELS),
+	m_SplitSpinLock (MAX_TARGET_LEVEL),
 	m_nRecoveryAttempts (0),
 	m_nRecoveryRetryAtTicks (0),
 	m_bRecoveryGiveUp (FALSE),
@@ -969,11 +971,13 @@ void CDWHCIDevice::QueueDelayedTransaction (CDWHCITransferStageData *pStageData)
 		CDWHCIFrameScheduler *pFrameScheduler = pStageData->GetFrameScheduler ();
 		assert (pFrameScheduler != 0);
 		pFrameScheduler->PeriodicDelay (usFrameOffset);
-		usFrameNumber = pFrameScheduler->GetFrameNumber ();
 
 		pStageData->SetState (StageStateStartSplit);
 		pStageData->SetSplitComplete (FALSE);
 		pFrameScheduler->StartSplit ();
+
+
+		usFrameNumber = pFrameScheduler->GetFrameNumber ();
 	}
 	else
 	{
@@ -992,9 +996,30 @@ void CDWHCIDevice::QueueDelayedTransaction (CDWHCITransferStageData *pStageData)
 void CDWHCIDevice::StartTransaction (CDWHCITransferStageData *pStageData)
 {
 	assert (pStageData != 0);
+
+	if (   pStageData->IsSplit ()
+	    && !pStageData->TryAcquireSplit ())
+	{
+		m_SplitSpinLock.Acquire ();
+
+		TPtrListElement *pPrevElement = 0;
+		TPtrListElement *pElement = m_SplitRetryList.GetFirst ();
+		while (pElement != 0)
+		{
+			pPrevElement = pElement;
+			pElement = m_SplitRetryList.GetNext (pElement);
+		}
+
+		m_SplitRetryList.InsertAfter (pPrevElement, pStageData);
+
+		m_SplitSpinLock.Release ();
+
+		return;
+	}
+
 	unsigned nChannel = pStageData->GetChannelNumber ();
 	assert (nChannel < m_nChannels);
-	
+
 	// channel must be disabled, if not already done but controller
 	CDWHCIRegister Character (DWHCI_HOST_CHAN_CHARACTER (nChannel));
 	Character.Read ();
@@ -1537,6 +1562,8 @@ void CDWHCIDevice::ChannelInterruptHandler (unsigned nChannel)
 
 	ContinueIsochronousOutSplit:
 	LeaveCompleteSplit:
+		pStageData->ReleaseSplit ();
+
 		if (!pStageData->IsStageComplete ())
 		{
 
@@ -1680,6 +1707,29 @@ void CDWHCIDevice::SOFInterruptHandler (void)
 		}
 #endif
 
+		if (   pStageData->IsSplit ()
+		    && !pStageData->TryAcquireSplit ())
+		{
+
+
+
+
+			CDWHCIFrameScheduler *pFrameScheduler = pStageData->GetFrameScheduler ();
+			assert (pFrameScheduler != 0);
+
+			pFrameScheduler->StartSplit ();
+
+			u16 usNextFrame = pFrameScheduler->GetFrameNumber ();
+			if (usNextFrame == usFrameNumber)
+			{
+				usNextFrame = (usNextFrame+1) & DWHCI_MAX_FRAME_NUMBER;
+			}
+
+			m_TransactionQueue.Enqueue (pStageData, usNextFrame);
+
+			continue;
+		}
+
 		unsigned nChannel = AllocateChannel ();
 		assert (nChannel < m_nChannels);	// too many parallel transactions otherwise
 
@@ -1745,6 +1795,8 @@ void CDWHCIDevice::InterruptHandler (void)
 
 			nChannelMask <<= 1;
 		}
+
+		SplitRetry ();
 	}
 
 	if (IsPlugAndPlay ())
@@ -1868,6 +1920,60 @@ void CDWHCIDevice::TimerStub (TKernelTimerHandle /* hTimer */, void *pParam, voi
 }
 
 #endif
+
+void CDWHCIDevice::SplitRetry (void)
+{
+
+
+	m_SplitSpinLock.Acquire ();
+
+	unsigned nWaiting = 0;
+	for (TPtrListElement *pElement = m_SplitRetryList.GetFirst ();
+	     pElement != 0;
+	     pElement = m_SplitRetryList.GetNext (pElement))
+	{
+		nWaiting++;
+	}
+
+	m_SplitSpinLock.Release ();
+
+	while (nWaiting-- > 0)
+	{
+		m_SplitSpinLock.Acquire ();
+
+		CDWHCITransferStageData *pStageData = 0;
+		TPtrListElement *pElement = m_SplitRetryList.GetFirst ();
+		if (pElement != 0)
+		{
+			pStageData = (CDWHCITransferStageData *) m_SplitRetryList.GetPtr (pElement);
+			assert (pStageData != 0);
+
+			m_SplitRetryList.Remove (pElement);
+		}
+
+		m_SplitSpinLock.Release ();
+
+		if (pStageData == 0)
+		{
+			break;
+		}
+
+
+		unsigned nChannel;
+		for (nChannel = 0; nChannel < m_nChannels; nChannel++)
+		{
+			if (m_pStageData[nChannel] == pStageData)
+			{
+				break;
+			}
+		}
+
+		if (nChannel < m_nChannels)
+		{
+			StartTransaction (pStageData);
+		}
+	}
+}
 
 #ifdef USE_USB_FIQ
 

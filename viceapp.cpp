@@ -39,6 +39,7 @@ extern volatile unsigned long sound_coda_rigiocati __attribute__((weak));
 extern "C" int fbl_stato_scalatore(void);
 extern "C" int fbl_stato_v3d(void);
 extern "C" void circle_diag_schermo(const char *quando);
+extern "C" void menu_velocita_diag(char *buf, unsigned n);
 extern "C" void circle_diag_audio(const char *quando);
 extern "C" void radio_sid_diag(FILE *fp);
 extern "C" void bmc_righe_boot_scrivi(FILE *fp);
@@ -52,6 +53,7 @@ extern "C" unsigned bmc_firmware_versione(void);
 extern "C" int circle_board_type(void);
 extern "C" int uscita_avvio(int board, int qemu, int n_display, int edid);
 extern "C" const char *uscita_avvio_perche(void);
+extern "C" int emux_c64u;
 extern "C" unsigned bmc_alimentazione_chiedi(void);
 extern "C" const char *bmc_alimentazione_it(unsigned v);
 #include "third_party/common/circle.h"
@@ -79,7 +81,10 @@ extern "C" const char *bmc64_version_string(void);
 static const unsigned int WIFI_SCAN_DURATION_US = 4000000;
 static const unsigned int WIFI_CONNECT_TIMEOUT_US = 30000000;
 
-#if defined(RASPI_SCPU64)
+#if defined(RASPI_C64DTV)
+
+#include "bootstat_c64dtv.h"
+#elif defined(RASPI_SCPU64)
 
 #include "bootstat_scpu64.h"
 #elif defined(RASPI_C64)
@@ -536,6 +541,7 @@ static void diag_echo_file(FILE *out, const char *path, const char *keys[]) {
 
 extern "C" void circle_caps_led_diag(char *riga, unsigned n);
 extern "C" void circle_rapporti_usb_diag(char *buf, unsigned n);
+extern "C" void circle_pad_diag(char *buf, unsigned n);
 extern "C" void kbd_diag_alla_macchina(char *buf, unsigned n);
 extern "C" void circle_tynemouth_diag(char *riga, unsigned n);
 extern "C" int circle_tynemouth_diag117(char *riga, unsigned n);
@@ -605,6 +611,20 @@ extern "C" void circle_diag_schermo(const char *quando) {
     fprintf(fp, "   tastiera, i tasti alla macchina: %s\n", tasti);
     circle_tynemouth_diag(tasti, sizeof(tasti));
     fprintf(fp, "   tastiera Tynemouth: %s\n", tasti);
+  }
+
+
+  {
+    static char pad[3200];
+    circle_pad_diag(pad, sizeof(pad));
+    fprintf(fp, "   pad USB: %s\n", pad);
+  }
+
+
+  {
+    static char menu_vel[320];
+    menu_velocita_diag(menu_vel, sizeof(menu_vel));
+    fprintf(fp, "   menu F12: %s\n", menu_vel);
   }
   {
     static char t117[160];
@@ -877,10 +897,16 @@ void ViceStdioApp::WriteBootDiag(void) {
 
 void ViceStdioApp::InitBootStat() {
   FILE *fp;
-#if defined(RASPI_SCPU64)
+#if defined(RASPI_C64DTV)
+  fp = fopen("/C64DTV/bootstat.txt", "r");
+#elif defined(RASPI_SCPU64)
   fp = fopen("/SCPU64/bootstat.txt", "r");
 #elif defined(RASPI_C64)
-  fp = fopen("/C64/bootstat.txt", "r");
+
+  fp = emux_c64u ? fopen("/C64U/bootstat.txt", "r") : NULL;
+  if (fp == NULL) {
+    fp = fopen("/C64/bootstat.txt", "r");
+  }
 #elif defined(RASPI_C128)
   fp = fopen("/C128/bootstat.txt", "r");
 #elif defined(RASPI_VIC20)
@@ -988,7 +1014,9 @@ static bool LeggiIndirizzo(const char *testo, u8 *byte) {
 void ViceStdioApp::LoadNetworkDevice() {
   memset(mStaticAddress, 0, sizeof(mStaticAddress));
   const char *settings_path;
-#if defined(RASPI_SCPU64)
+#if defined(RASPI_C64DTV)
+  settings_path = "/settings-c64dtv.txt";
+#elif defined(RASPI_SCPU64)
   settings_path = "/settings-scpu64.txt";
 #elif defined(RASPI_C64)
 
@@ -997,6 +1025,8 @@ void ViceStdioApp::LoadNetworkDevice() {
   settings_path = "/settings-c128.txt";
 #elif defined(RASPI_VIC20)
   settings_path = "/settings-vic20.txt";
+#elif defined(RASPI_MEGA65)
+  settings_path = "/settings-mega65.txt";
 #elif defined(RASPI_PLUS4EMU)
   settings_path = "/settings-plus4emu.txt";
 #elif defined(RASPI_PLUS4)
@@ -1529,7 +1559,7 @@ bool ViceStdioApp::Initialize(void) {
   }
   InitializeNetwork();
   passo_nota("core 0: rete, fatta");
-#if defined(RASPI_C64) && !defined(RASPI_SCPU64)
+#if defined(RASPI_C64) && !defined(RASPI_SCPU64) && !defined(RASPI_C64DTV)
 
 
 

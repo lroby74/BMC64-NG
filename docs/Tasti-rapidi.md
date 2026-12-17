@@ -140,6 +140,7 @@ Coi brani a 8 SID anche **ALT + 5**, **ALT + 6**, **ALT + 7** e **ALT + 8**: dal
 | **S** senza ALT | lettore SID: passa fra reSID e reSIDfp (il nome per un secondo nella riga del volume) |
 | **← →** nella Radio SID | la stazione prima e dopo, come sinistra e destra del joystick |
 | **P** nella Radio SID | pausa, come Fire del joystick, e ripremendolo riprende |
+| **S** nella Radio SID | (V1.8) sulle stazioni SID il motore del suono, reSID o reSIDfp, come nel SID Player; la radio lo tiene anche dopo una stazione MP3 |
 | **ALT + S** nella Radio SID | la finestra delle stazioni: INVIO accende quella scelta |
 | **ALT + C** nella Radio SID | la lista delle capitali per la temperatura |
 
@@ -151,6 +152,7 @@ tastierino, su tastiera italiana come su quella americana.
 | tasti | cosa fa |
 |---|---|
 | **ALT + W** | warp: la macchina viene accelerata (utile per saltare pari noiose) |
+| **ALT + H** | System Mode: PAL 50 Hz o NTSC 60 Hz al volo (C64 Cycle Exact) |
 | **ALT + J** | scambia le due porte joystick |
 | **ALT + E** | accende e spegne la REU |
 | **ALT + SHIFT + E** | cambia la misura della REU (512 KB ↔ 16 MB) |

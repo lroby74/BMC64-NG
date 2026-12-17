@@ -191,19 +191,26 @@ static void maincpu_steal_cycles(void)
     }
 }
 
-inline static void check_ba(void)
-{
-    if (maincpu_ba_low_flags) {
-        CLOCK old_maincpu_clk = maincpu_clk;
 
-        maincpu_steal_cycles();
+
+static void __attribute__((noinline, cold)) check_ba_lento(void)
+{
+    CLOCK old_maincpu_clk = maincpu_clk;
+
+    maincpu_steal_cycles();
 #if defined (DEBUG) || defined (FEATURE_CPUMEMHISTORY)
-        if (debug_clk == old_maincpu_clk) {
-            debug_clk = maincpu_clk;
-        }
+    if (debug_clk == old_maincpu_clk) {
+        debug_clk = maincpu_clk;
+    }
 #endif
 
-        stolen_cycles += maincpu_clk - old_maincpu_clk;
+    stolen_cycles += maincpu_clk - old_maincpu_clk;
+}
+
+inline static void check_ba(void)
+{
+    if (__builtin_expect(maincpu_ba_low_flags != 0, 0)) {
+        check_ba_lento();
     }
 }
 
@@ -732,6 +739,20 @@ void maincpu_resync_limits(void)
     }
 }
 
+
+
+
+
+extern int c64u_ponte_attivo __attribute__((weak));
+void c64u_ponte_avvia(void) __attribute__((weak));
+void c64u_ponte_passo(void) __attribute__((weak));
+int c64u_ponte_cpu_ferma(void) __attribute__((weak));
+
+void c64u_ponte_limite(void) __attribute__((weak));
+
+
+extern int autostart_bmc_vivo;
+
 void maincpu_mainloop(void)
 {
 #define ORIGIN_MEMSPACE (e_comp_space)
@@ -757,6 +778,10 @@ void maincpu_mainloop(void)
     bank_base_ready = true;
 
     machine_trigger_reset(MACHINE_RESET_MODE_RESET_CPU);
+
+    if (c64u_ponte_avvia != NULL) {
+        c64u_ponte_avvia();
+    }
 
     while (1) {
 #define CPU_LOG_ID maincpu_log
@@ -810,16 +835,48 @@ void maincpu_mainloop(void)
 
 #define GLOBAL_REGS maincpu_regs
 
+
+
+
+#ifdef BMC64_C64U_PONTE
+        if (&c64u_ponte_attivo != NULL && c64u_ponte_attivo) {
+            c64u_ponte_passo();
+            while (c64u_ponte_cpu_ferma()) {
+                CLK_INC();
+                while (maincpu_clk >= alarm_context_next_pending_clk(maincpu_alarm_context)) {
+                    alarm_context_dispatch(maincpu_alarm_context, maincpu_clk);
+                }
+                if (maincpu_clk_limit && (maincpu_clk > maincpu_clk_limit)) {
+                    if (c64u_ponte_limite != NULL) {
+                        c64u_ponte_limite();
+                    }
+                    log_error(maincpu_log, "cycle limit reached.");
+                    archdep_vice_exit(EXIT_FAILURE);
+                }
+                c64u_ponte_passo();
+            }
+        }
+#endif
+
+
+
+
+#define BMC64_SENZA_PROFILO
 #include "6510dtvcore.c"
 
         maincpu_int_status->num_dma_per_opcode = 0;
 
         if (maincpu_clk_limit && (maincpu_clk > maincpu_clk_limit)) {
+            if (c64u_ponte_limite != NULL) {
+                c64u_ponte_limite();
+            }
             log_error(maincpu_log, "cycle limit reached.");
             archdep_vice_exit(EXIT_FAILURE);
         }
 
-        autostart_advance();
+        if (autostart_bmc_vivo) {
+            autostart_advance();
+        }
 #if 0
         if (CLK > 246171754) {
             debug.maincpu_traceflg = 1;
@@ -1029,3 +1086,9 @@ fail:
     }
     return -1;
 }
+
+
+
+
+
+#include "c64/c64u_ponte_vice.c"

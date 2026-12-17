@@ -801,6 +801,14 @@ u32 HvsDisp0Bgnd0Offset() {
          HvsCanaleScarto(version);
 }
 
+
+
+u32 HvsDisp0DlOffset() {
+  const u32 version = ReadReg(kHvsBase, kHvsVersion) & 0xFF;
+  return (version == kHvsVersionD0 ? kHvs6dDisp0Dl : kHvs6cDisp0Dl) +
+         HvsCanaleScarto(version);
+}
+
 u32 MakeHvsDispCtrl0(const Mode &mode) {
   return kHvsDispCtrl0Enable |
          (((u32)mode.width - 1U) << 16) |
@@ -1396,6 +1404,145 @@ u32 HvsDlistSlot(unsigned dlist_index) {
   return dlist_index == 0 ? kHvsDlistSlot0 : kHvsDlistSlot1;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+constexpr u32 kHvsStatusModeRun = 2;
+constexpr u32 kHvsStatusFrcntShift = 16;
+constexpr u32 kHvsStatusFrcntMask = 0x3FU << kHvsStatusFrcntShift;
+constexpr unsigned kPresaBuffer = 0U;
+constexpr unsigned kPresaLista = 1U;
+constexpr u64 kPresaMaxUs = 50000U;
+constexpr unsigned kPresaScaduteSpegne = 8U;
+constexpr u32 kPresaOgni = 1500U;
+
+struct PresaConti {
+  u32 presentazioni;
+  u32 su[2];
+  u32 attese[2];
+  u32 max_us;
+  u64 tot_us;
+  u32 scadute;
+  u32 fermo;
+  u32 eof_subito;
+  u32 fra[4];
+  u32 senza_attesa;
+  u64 vblank_tot_us;
+  u32 vblank_max_us;
+  u32 vblank_n;
+};
+PresaConti g_presa = {};
+unsigned g_presa_scadute_tutte = 0U;
+bool g_presa_spenta = false;
+u32 g_presa_frcnt = 0U;
+bool g_presa_frcnt_c_e = false;
+
+u32 HvsListaAttiva() {
+  return ReadReg(kHvsBase, HvsDisp0DlOffset()) & 0xFFFU;
+}
+
+bool AspettaListaPresa(unsigned chi) {
+  if (!g_hvs_has_active_dlist || g_presa_spenta) {
+    return true;
+  }
+  ++g_presa.su[chi];
+  const u32 attesa = HvsDlistSlot(g_hvs_submitted_dlist);
+  if (HvsListaAttiva() == attesa) {
+    return true;
+  }
+  const u32 modo = (ReadReg(kHvsBase, HvsDisp0StatusOffset()) &
+                    kHvsStatusModeMask) >> kHvsStatusModeShift;
+  if (modo != kHvsStatusModeRun && modo != kHvsStatusModeEof) {
+    ++g_presa.fermo;
+    return true;
+  }
+  ++g_presa.attese[chi];
+  const u64 inizio = CTimer::GetClockTicks64();
+  u64 passati = 0U;
+  bool presa = false;
+  do {
+    CTimer::SimpleusDelay(10);
+    presa = HvsListaAttiva() == attesa;
+    passati = CTimer::GetClockTicks64() - inizio;
+  } while (!presa && passati < kPresaMaxUs);
+  g_presa.tot_us += passati;
+  if (passati > g_presa.max_us) {
+    g_presa.max_us = static_cast<u32>(passati);
+  }
+  if (presa) {
+    return true;
+  }
+  ++g_presa.scadute;
+  if (g_presa.scadute <= 4U) {
+    printf("boot: pi5kms presa scaduta (%s): lista attiva %u, attesa %u, "
+           "lptrs=0x%08x status=0x%08x\r\n",
+           chi == kPresaBuffer ? "buffer" : "lista", HvsListaAttiva(), attesa,
+           ReadReg(kHvsBase, HvsDisp0LptrsOffset()),
+           ReadReg(kHvsBase, HvsDisp0StatusOffset()));
+  }
+  if (++g_presa_scadute_tutte >= kPresaScaduteSpegne) {
+    g_presa_spenta = true;
+    printf("boot: pi5kms presa: %u scadenze, la guardia si spegne "
+           "(lista attiva %u, attesa %u)\r\n", g_presa_scadute_tutte,
+           HvsListaAttiva(), attesa);
+  }
+  return false;
+}
+
+void PresaContaVblank(u64 us) {
+  ++g_presa.vblank_n;
+  g_presa.vblank_tot_us += us;
+  if (us > g_presa.vblank_max_us) {
+    g_presa.vblank_max_us = static_cast<u32>(us);
+  }
+}
+
+void PresaScriviConti() {
+  const u32 frcnt = (ReadReg(kHvsBase, HvsDisp0StatusOffset()) &
+                     kHvsStatusFrcntMask) >> kHvsStatusFrcntShift;
+  if (g_presa_frcnt_c_e) {
+    const u32 fra = (frcnt - g_presa_frcnt) & 0x3FU;
+    ++g_presa.fra[fra < 3U ? fra : 3U];
+  }
+  g_presa_frcnt = frcnt;
+  g_presa_frcnt_c_e = true;
+  if (++g_presa.presentazioni < kPresaOgni) {
+    return;
+  }
+  const u32 attese = g_presa.attese[kPresaBuffer] + g_presa.attese[kPresaLista];
+  printf("boot: pi5kms presa: presentazioni %u (senza attesa %u), quadri fra due "
+         "0=%u 1=%u 2=%u 3+=%u, buffer %u attese %u, lista %u attese %u, attesa "
+         "media %u us max %u us, scadute %u, canale fermo %u, eof subito %u, "
+         "vblank media %u us max %u us%s\r\n",
+         g_presa.presentazioni, g_presa.senza_attesa, g_presa.fra[0],
+         g_presa.fra[1], g_presa.fra[2], g_presa.fra[3], g_presa.su[kPresaBuffer],
+         g_presa.attese[kPresaBuffer], g_presa.su[kPresaLista],
+         g_presa.attese[kPresaLista],
+         attese != 0U ? static_cast<u32>(g_presa.tot_us / attese) : 0U,
+         g_presa.max_us, g_presa.scadute, g_presa.fermo, g_presa.eof_subito,
+         g_presa.vblank_n != 0U
+             ? static_cast<u32>(g_presa.vblank_tot_us / g_presa.vblank_n)
+             : 0U,
+         g_presa.vblank_max_us, g_presa_spenta ? " (guardia spenta)" : "");
+  g_presa = PresaConti();
+}
+
 bool ProgramScanout(const Plane *planes, unsigned plane_count,
                     u32 display_width, u32 display_height,
                     bool wait_for_vblank, bool log_planes,
@@ -1483,17 +1630,32 @@ bool ProgramScanout(const Plane *planes, unsigned plane_count,
              kHvsControlConfigured);
   }
 
+
+  if (!program_channel) {
+    (void)AspettaListaPresa(kPresaLista);
+    if (!wait_for_vblank) {
+      ++g_presa.senza_attesa;
+    }
+  }
+
   if (!program_channel && wait_for_vblank && g_hvs_has_active_dlist) {
 #ifdef BMC64_DEBUG_PROFILE
     wait_requested = true;
     wait_start_us = CTimer::GetClockTicks();
 #endif
+
+    const u64 bmc_vblank_da = CTimer::GetClockTicks64();
+    if (((ReadReg(kHvsBase, HvsDisp0StatusOffset()) & kHvsStatusModeMask) >>
+         kHvsStatusModeShift) == kHvsStatusModeEof) {
+      ++g_presa.eof_subito;
+    }
     if (!WaitForVBlank()) {
       if (!g_hvs_vblank_timeout_logged) {
         printf("boot: pi5kms vblank wait timed out; presenting anyway\r\n");
         g_hvs_vblank_timeout_logged = true;
       }
     }
+    PresaContaVblank(CTimer::GetClockTicks64() - bmc_vblank_da);
 #ifdef BMC64_DEBUG_PROFILE
     wait_done_us = CTimer::GetClockTicks();
 #endif
@@ -1526,6 +1688,9 @@ bool ProgramScanout(const Plane *planes, unsigned plane_count,
 
   g_hvs_submitted_dlist = dlist_index;
   g_hvs_has_active_dlist = true;
+  if (!program_channel) {
+    PresaScriviConti();
+  }
   if (program_channel) {
     ControllaChipC();
   }
@@ -2224,6 +2389,13 @@ bool PresentScanout(const Plane *planes, unsigned plane_count,
   ServiceInitialSinkAttach();
   return ProgramScanout(planes, plane_count, display_width, display_height,
                         wait_for_vblank, false, false);
+}
+
+
+
+
+bool SynchronizePreviousPresent() {
+  return AspettaListaPresa(kPresaBuffer);
 }
 
 bool GetLastPresentTiming(PresentTiming *timing) {

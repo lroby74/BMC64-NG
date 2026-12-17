@@ -475,6 +475,55 @@ void RetireFirmwareRecoverySnapshot() {
 }
 #endif
 
+
+
+
+bool s_bmc_modo_salvato = false;
+DisplayPipelineSnapshot s_bmc_modo_pipeline = {};
+uint32_t s_bmc_modo_packet_ram[kHdmiPacketRamWords] = {};
+
+void BmcSalvaPerIlCambioDiModo() {
+  if (!g_firmware_pipeline.valid || !g_firmware_packet_ram_saved) {
+    s_bmc_modo_salvato = false;
+    printf("boot: pi4kms cambio di modo: niente pipeline del firmware da mettere da parte\r\n");
+    return;
+  }
+  s_bmc_modo_pipeline = g_firmware_pipeline;
+  memcpy(s_bmc_modo_packet_ram, g_firmware_packet_ram, sizeof s_bmc_modo_packet_ram);
+  s_bmc_modo_salvato = true;
+}
+
+
+uint32_t BmcVicDelModo(const Mode &m) {
+  if (m.width == 1280U && m.height == 720U && m.pixel_clock == 74250000U) {
+    return m.h_front_porch == 110U ? 4U : (m.h_front_porch == 440U ? 19U : 0U);
+  }
+  if (m.width == 1920U && m.height == 1080U && m.pixel_clock == 148500000U) {
+    return m.h_front_porch == 88U ? 16U : (m.h_front_porch == 528U ? 31U : 0U);
+  }
+  return 0U;
+}
+
+
+
+void BmcAviVic(uint32_t *ram, uint32_t vic) {
+  for (uint32_t i = 0U; i + 2U < kHdmiPacketRamWords; i += 9U) {
+    if ((ram[i] & 0x00ff00ffU) != 0x000d0082U) {
+      continue;
+    }
+    const uint32_t vecchio = ram[i + 2U] & 0xffU;
+    if (vecchio == 0U || vecchio == vic) {
+      return;
+    }
+    const uint32_t somma = ram[i + 1U] & 0xffU;
+    ram[i + 2U] = (ram[i + 2U] & ~0xffU) | vic;
+    ram[i + 1U] = (ram[i + 1U] & ~0xffU) | ((somma + vecchio - vic) & 0xffU);
+    printf("boot: pi4kms avi vic %u -> %u (pacchetto alla parola %u)\r\n", static_cast<unsigned>(vecchio),
+           static_cast<unsigned>(vic), static_cast<unsigned>(i));
+    return;
+  }
+}
+
 uint32_t ReadRegister(uintptr base, uint32_t offset) {
   return read32(base + offset);
 }
@@ -2149,8 +2198,9 @@ bool NativeScanoutCommitted() {
   return g_recovery_lifecycle.NativeScanoutCommitted();
 }
 
-#if BMX_V3D_RENDER_TEST_KERNEL
-bool ReconfigureCommittedNativeMode(const Mode &mode) {
+
+
+static bool ReconfigureCommittedNativeModeDentro(const Mode &mode) {
   if (!g_recovery_lifecycle.NativeScanoutCommitted() ||
       !g_takeover_active || g_takeover_failed ||
       !g_firmware_pipeline.valid || !g_firmware_packet_ram_saved) {
@@ -2204,7 +2254,26 @@ bool ReconfigureCommittedNativeMode(const Mode &mode) {
          static_cast<unsigned>(plan.vertical_total));
   return true;
 }
-#endif
+
+
+
+
+bool ReconfigureCommittedNativeMode(const Mode &mode) {
+  if (!s_bmc_modo_salvato) {
+    printf("boot: pi4kms native mode switch status=fail reason=no-saved-pipeline\r\n");
+    return false;
+  }
+  g_firmware_pipeline = s_bmc_modo_pipeline;
+  memcpy(g_firmware_packet_ram, s_bmc_modo_packet_ram, sizeof g_firmware_packet_ram);
+  g_firmware_packet_ram_saved = true;
+  const uint32_t vic = BmcVicDelModo(mode);
+  if (vic != 0U) {
+    BmcAviVic(g_firmware_packet_ram, vic);
+  }
+  const bool fatto = ReconfigureCommittedNativeModeDentro(mode);
+  ClearFirmwareRecoverySnapshot();
+  return fatto;
+}
 
 
 
@@ -2614,6 +2683,7 @@ bool PresentPlanes(const Plane *planes, uint32_t plane_count,
   if (g_recovery_lifecycle.CommitNativePresent()) {
     const uint32_t firmware_dlist = g_firmware_dlist_pointer;
     const uint32_t firmware_words = g_firmware_dlist_word_count;
+    BmcSalvaPerIlCambioDiModo();
 #if BMX_V3D_RENDER_TEST_KERNEL
     RetireFirmwareRecoverySnapshot();
 #else

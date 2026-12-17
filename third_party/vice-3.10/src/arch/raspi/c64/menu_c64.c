@@ -127,6 +127,74 @@ static int cartuccia_attaccata(void) {
   return 0;
 }
 
+
+
+
+
+#define MENU_C64U_REU 25888
+#define MENU_C64U_REU_SIZE 25889
+static struct menu_item *c64u_reu_voce = NULL;
+static int cartuccia_che_usa_io2(void);
+static int c64u_reu_applica(int modo) {
+  int kb = reu_size_item != NULL ? reu_size_to_index[reu_size_item->value & 7] : 2048;
+
+  if (modo == 2) {
+    resources_set_int("REU", 0);
+    emux_detach_cart(0);
+    resources_set_int("GEORAMsize", kb > 4096 ? 4096 : kb);
+    if (resources_set_int("GEORAM", 1) < 0) {
+      ui_error("Unable to enable GeoRAM");
+      modo = 0;
+    }
+  } else {
+    resources_set_int("GEORAM", 0);
+    if (modo == 1 && cartuccia_che_usa_io2()) {
+      emux_detach_cart(0);
+    }
+    if (resources_set_int("REU", modo == 1 ? 1 : 0) < 0) {
+      ui_error("Unable to enable RAM Expansion");
+      modo = 0;
+    }
+  }
+  update_reu_image_enabled(modo == 1);
+  printf("[C64U] RAM Expansion Unit: %s, REU Size %d KB%s\n", modo == 2 ? "GeoRAM Mode" : (modo == 1 ? "Enabled" : "Disabled"),
+         kb, (modo == 2 && kb > 4096) ? " (il GeoRAM del VICE arriva a 4096 KB)" : "");
+  return modo;
+}
+
+
+
+
+
+extern int menu_cartuccia_attaccata_usa_io2(int id);
+static int cartuccia_vice_usa_io2(int id) {
+  if (id == CARTRIDGE_ISEPIC || id == CARTRIDGE_RAMCART) {
+    return 1;
+  }
+  return id > 0 && menu_cartuccia_attaccata_usa_io2(id);
+}
+
+static int cartuccia_che_usa_io2(void) {
+  static const int altre[] = {
+    CARTRIDGE_IEEE488, CARTRIDGE_RAMLINK, CARTRIDGE_IEEEFLASH64,
+    CARTRIDGE_MAGIC_VOICE, CARTRIDGE_MMC64, CARTRIDGE_DQBB,
+    CARTRIDGE_EXPERT, CARTRIDGE_ISEPIC, CARTRIDGE_RAMCART };
+  unsigned int i;
+
+  if (cartuccia_vice_usa_io2(cartridge_get_id(0))) {
+    return 1;
+  }
+  for (i = 0; i < sizeof(altre) / sizeof(altre[0]); i++) {
+    if (cartridge_type_enabled(altre[i]) && cartuccia_vice_usa_io2(altre[i])) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+
+extern void menu_supercpu_stacca_la_cartuccia(int c_e, int tipo);
+
 static void menu_value_changed(struct menu_item *item) {
    switch (item->id) {
 
@@ -141,6 +209,9 @@ static void menu_value_changed(struct menu_item *item) {
           break;
         }
         if (item->value != ora) {
+          if (item->value) {
+            menu_supercpu_stacca_la_cartuccia(cartuccia_attaccata(), cartridge_get_id(0));
+          }
           resources_set_int("SCPU64Cart", item->value);
           emux_real_drive_molla();
           emux_reset(0);
@@ -154,8 +225,17 @@ static void menu_value_changed(struct menu_item *item) {
       case MENU_SCPU64_SPEED:
         resources_set_int("SpeedSwitch", item->value);
         break;
+      case MENU_C64U_REU:
+        item->value = c64u_reu_applica(item->value);
+        break;
+      case MENU_C64U_REU_SIZE:
+        if (item->value >= 0 && item->value < 8) {
+          resources_set_int("REUsize", reu_size_to_index[item->value]);
+          resources_set_int("GEORAMsize", reu_size_to_index[item->value] > 4096 ? 4096 : reu_size_to_index[item->value]);
+        }
+        break;
       case MENU_REU:
-        if (item->value && cartuccia_attaccata()) {
+        if (item->value && cartuccia_che_usa_io2()) {
           emux_detach_cart(0);
         }
 
@@ -325,6 +405,16 @@ struct menu_item* emux_add_palette_options(int menu_id, struct menu_item* parent
   strcpy(palette_item->choices[14], "Deekay");
   strcpy(palette_item->choices[15], "Ptoing");
   strcpy(palette_item->choices[16], "Community Colors");
+
+
+  {
+    extern int emux_c64u;
+    if (emux_c64u) {
+      palette_item->num_choices = 18;
+      strcpy(palette_item->choices[17], "C64 Ultimate");
+      palette_item->value = 17;
+    }
+  }
   return palette_item;
 }
 
@@ -429,7 +519,9 @@ static int c64_current_model(void) {
 const char *emux_nome_modello(void);
 const char *emux_nome_modello(void) {
   extern int menu_lettore_sid_attivo(void);
-  if (emux_machine_class == BMC64_MACHINE_CLASS_SCPU64 || menu_lettore_sid_attivo()) {
+  extern int emux_c64u;
+
+  if (emux_machine_class == BMC64_MACHINE_CLASS_SCPU64 || menu_lettore_sid_attivo() || emux_c64u) {
     return NULL;
   }
   return c64_model_names[c64_current_model()];
@@ -483,7 +575,17 @@ void emux_add_machine_options(struct menu_item* parent) {
 
 
   extern int menu_lettore_sid_attivo(void);
-  if (emux_machine_class != BMC64_MACHINE_CLASS_SCPU64 && !menu_lettore_sid_attivo()) {
+
+
+
+
+
+
+  extern int emux_c64u;
+  if (emux_c64u) {
+    menu_set_cartridge_only(0);
+    c64_model_ports(0);
+  } else if (emux_machine_class != BMC64_MACHINE_CLASS_SCPU64 && !menu_lettore_sid_attivo()) {
     c64_add_model_option(parent);
   }
   struct menu_item* roms_parent = ui_menu_add_folder(parent, "ROMs...");
@@ -599,6 +701,52 @@ struct menu_item* emux_add_cartridge_options(struct menu_item* root) {
   strcpy(reu_size_item->choices[5], "4096k");
   strcpy(reu_size_item->choices[6], "8192k");
   strcpy(reu_size_item->choices[7], "16384k");
+
+  {
+    extern int emux_c64u;
+    static const char *misure_c64u[8] = {"128 KB", "256 KB", "512 KB", "1 MB", "2 MB", "4 MB", "8 MB", "16 MB"};
+    c64u_reu_voce = NULL;
+    if (emux_c64u) {
+      int geo = 0;
+      int fab = 512;
+      int ora = 0;
+      int t;
+      resources_get_int("GEORAM", &geo);
+      reu_item->type = MULTIPLE_CHOICE;
+      reu_item->id = MENU_C64U_REU;
+      strcpy(reu_item->name, "RAM Expansion Unit");
+      reu_item->num_choices = 3;
+      strcpy(reu_item->choices[0], "Disabled");
+      strcpy(reu_item->choices[1], "Enabled");
+      strcpy(reu_item->choices[2], "GeoRAM Mode");
+      for (t = 0; t < 3; t++) {
+        reu_item->choice_ints[t] = t;
+      }
+      reu_item->value = reu_item->value ? 1 : (geo ? 2 : 0);
+      c64u_reu_voce = reu_item;
+      {
+        extern int menu_c64u_firmware_acceso(void) __attribute__((weak));
+        if (menu_c64u_firmware_acceso != NULL && menu_c64u_firmware_acceso()) {
+          reu_item->disabled = 1;
+          reu_size_item->disabled = 1;
+        }
+      }
+      reu_size_item->id = MENU_C64U_REU_SIZE;
+      strcpy(reu_size_item->name, "REU Size");
+      for (t = 0; t < 8; t++) {
+        strcpy(reu_size_item->choices[t], misure_c64u[t]);
+      }
+
+      resources_get_int("REUsize", &ora);
+      resources_get_default_value("REUsize", (void *)&fab);
+      if (reu_item->value == 0 && ora == fab && fab != 2048) {
+        resources_set_int("REUsize", 2048);
+        resources_set_int("GEORAMsize", 2048);
+        reu_size_item->value = 4;
+        printf("[C64U] REU Size: 2 MB di serie (il VICE ne aveva %d KB)\n", fab);
+      }
+    }
+  }
 
 
 
@@ -1309,9 +1457,15 @@ static int lati_quanti(void) {
 
 
 
+
+
+extern void c64u_sid_lettore(int acceso) __attribute__((weak));
 static void lati_del_brano(void) {
   sid_lettore_stereo = (sid_lettore_lati[0][0] != LATO_C);
   sid_lettore_attivo = 1;
+  if (c64u_sid_lettore != NULL) {
+    c64u_sid_lettore(1);
+  }
 }
 
 
@@ -1325,6 +1479,9 @@ static void lati_via(void) {
     for (s = 0; s < 8; s++) {
       sid_lettore_lati[m][s] = lati_di_partenza[m][s];
     }
+  }
+  if (c64u_sid_lettore != NULL) {
+    c64u_sid_lettore(0);
   }
 }
 static int sid_utente_stereo = 0;
@@ -1528,6 +1685,40 @@ const char *emux_sid_motore_cambia(void) {
   return motore == SID_ENGINE_RESIDFP ? "ENGINE: reSIDfp" : "ENGINE: reSID";
 #else
   return NULL;
+#endif
+}
+
+
+
+
+
+
+
+int emux_sid_motore_scelto(void) {
+#ifdef HAVE_RESIDFP
+  if (sid_lettore_motore < 0) {
+    return -1;
+  }
+  return sid_lettore_motore == SID_ENGINE_RESIDFP ? 1 : 0;
+#else
+  return -1;
+#endif
+}
+
+void emux_sid_motore_scegli(int fp) {
+#ifdef HAVE_RESIDFP
+  int motore;
+
+  if (fp < 0 || circle_get_model() == 3) {
+    return;
+  }
+  motore = fp ? SID_ENGINE_RESIDFP : SID_ENGINE_RESID;
+  if (sid_lettore_motore != motore) {
+    sid_lettore_motore = motore;
+    printf("[SID] la radio rimette il motore scelto con S: %s\n", fp ? "reSIDfp" : "reSID");
+  }
+#else
+  (void)fp;
 #endif
 }
 
@@ -1917,6 +2108,21 @@ void emux_reu_image_loaded(int size_kb) {
       }
     }
   }
+
+
+
+  if (c64u_reu_voce != NULL && reu_cart_enabled()) {
+    int geo = 0;
+    resources_get_int("GEORAM", &geo);
+    if (geo) {
+      resources_set_int("GEORAM", 0);
+    }
+    if (cartuccia_che_usa_io2()) {
+      emux_detach_cart(0);
+    }
+    c64u_reu_voce->value = 1;
+    printf("[C64U] RAM Expansion Unit: Enabled dal file .reu%s\n", geo ? " (il GeoRAM si spegne)" : "");
+  }
   update_reu_image_enabled(reu_cart_enabled());
 }
 
@@ -1933,5 +2139,52 @@ void machine_keymap_changed(int row, int col, signed long sym) {
   } else if (row == -3 && col == 0 && !restore_key_sym_set) {
      restore_key_sym = sym;
      restore_key_sym_set = 1;
+  }
+}
+
+
+
+int emux_c64u_reu_modo(void) {
+  return c64u_reu_voce != NULL ? c64u_reu_voce->value : -1;
+}
+
+const char *emux_c64u_reu_taglia(void) {
+  return reu_size_item != NULL ? reu_size_item->choices[reu_size_item->value & 7] : "-";
+}
+
+int emux_c64u_reu_cambia(int modo) {
+  if (c64u_reu_voce == NULL) {
+    return -1;
+  }
+  c64u_reu_voce->value = modo;
+  menu_value_changed(c64u_reu_voce);
+  return c64u_reu_voce->value;
+}
+
+
+
+
+int emux_c64u_reu_misura(int kb) {
+  int t;
+
+  if (c64u_reu_voce == NULL || reu_size_item == NULL) {
+    return -1;
+  }
+  for (t = 0; t < 8 && reu_size_to_index[t] != kb; t++) {
+  }
+  if (t < 8 && reu_size_item->value != t) {
+    reu_size_item->value = t;
+    menu_value_changed(reu_size_item);
+  }
+  return reu_size_to_index[reu_size_item->value & 7];
+}
+
+void emux_c64u_reu_grigie(int si) {
+  if (c64u_reu_voce == NULL) {
+    return;
+  }
+  c64u_reu_voce->disabled = si ? 1 : 0;
+  if (reu_size_item != NULL) {
+    reu_size_item->disabled = si ? 1 : 0;
   }
 }

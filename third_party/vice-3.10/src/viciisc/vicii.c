@@ -282,6 +282,8 @@ struct video_canvas_s *vicii_get_canvas(void)
     return vicii.raster.canvas;
 }
 
+extern void c64u_turbo_reset(void) __attribute__((weak));
+
 /* Reset the VIC-II chip.  */
 void vicii_reset(void)
 {
@@ -306,6 +308,11 @@ void vicii_reset(void)
     vicii.set_vborder = 1;
     vicii.main_border = 1;
 
+
+
+    if (c64u_turbo_reset != NULL) {
+        c64u_turbo_reset();
+    }
 }
 
 /* called at powerup */

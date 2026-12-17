@@ -6236,6 +6236,63 @@ int raspi_opencbm_dir_settore(int traccia, int settore, unsigned char *buf,
 
 
 
+int raspi_opencbm_dir_scrivi(int traccia, int settore, const unsigned char *buf,
+                             char *stato, int stato_max)
+{
+    char cmd[32];
+    char testo[48];
+    unsigned char dev;
+    int n, codice;
+
+    if (stato != NULL && stato_max > 0) {
+        stato[0] = 0;
+    }
+    if (dir_dev < 0 || buf == NULL) {
+        return 99;
+    }
+    dev = (unsigned char)dir_dev;
+    turbo_scadenza_metti(DIR_SCADENZA);
+
+    n = snprintf(cmd, sizeof(cmd), "B-P" DIR_SA_TESTO(DIR_SA_BUFFER) " 0");
+    if (turbo_comando(dev, (const unsigned char *)cmd, (unsigned int)n)) {
+        dir_rimetti_il_bus();
+        return 99;
+    }
+    if (cbm_listen(NULL, dev, DIR_SA_BUFFER)) {
+        dir_rimetti_il_bus();
+        return 99;
+    }
+    n = cbm_raw_write(NULL, buf, 256);
+    cbm_unlisten(NULL);
+    if (n != 256) {
+        if (stato != NULL && stato_max > 0) {
+            snprintf(stato, (size_t)stato_max, "%d BYTES OF 256,%02d,%02d",
+                     n < 0 ? 0 : n, traccia, settore);
+        }
+        dir_rimetti_il_bus();
+        return 99;
+    }
+
+    n = snprintf(cmd, sizeof(cmd), "U2:" DIR_SA_TESTO(DIR_SA_BUFFER) " 0 %d %d",
+                 traccia, settore);
+    if (turbo_comando(dev, (const unsigned char *)cmd, (unsigned int)n)) {
+        dir_rimetti_il_bus();
+        return 99;
+    }
+    codice = turbo_stato(dev, testo, sizeof(testo));
+    if (stato != NULL && stato_max > 0) {
+        snprintf(stato, (size_t)stato_max, "%s", testo);
+    }
+    return codice;
+}
+
+
+
+
+
+
+
+
 static int raspi_opencbm_turbo_leggi_dentro(int unita, const char *nome, int nomelen,
                               unsigned char *dest, unsigned int max,
                               int *blocchi_fuori, unsigned long *somma_fuori,

@@ -28,6 +28,7 @@
 
 #include "emux_api.h"
 #include "resources.h"
+#include "machine.h"
 #include "c128/c128.h"
 #include "c128/c128mem.h"
 #include "vicii.h"
@@ -201,6 +202,39 @@ void set_refresh_rate(struct video_canvas_s *canvas) {
   } else {
     canvas->refreshrate = C128_PAL_RFSH_PER_SEC;
   }
+}
+
+
+
+
+
+extern int bmc_standard_col_reset(int ntsc, int hz_quadro, int cambia_schermo, long quadro_pal, long quadro_ntsc,
+                                  void (*applica)(int sync, long cicli));
+
+static void std_applica_c128(int sync, long cicli) {
+  int video = -1;
+  int potenza = 50;
+  int bordi = 0;
+
+  if (resources_get_int("MachineVideoStandard", &video) == 0 && video != sync) {
+    resources_set_int("MachineVideoStandard", sync);
+    return;
+  }
+  if (machine_get_cycles_per_second() != cicli) {
+
+    resources_get_int("MachinePowerFrequency", &potenza);
+    resources_get_int("VICIIBorderMode", &bordi);
+    machine_change_timing(sync, potenza, bordi);
+  }
+}
+
+int emux_standard_al_volo(void) {
+  return 1;
+}
+
+int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo) {
+  return bmc_standard_col_reset(ntsc, hz_quadro, cambia_schermo, C128_PAL_CYCLES_PER_RFSH, C128_NTSC_CYCLES_PER_RFSH,
+                                std_applica_c128);
 }
 
 void set_video_font(void) {

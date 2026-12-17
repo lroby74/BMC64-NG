@@ -20,6 +20,8 @@ const char *e8b_errore(void);
 
 
 #define E8B_VOCE_CERCA "Search Edicola8bit..."
+
+int e8b_cerca_in(const char *dove, const char *termine, char *cartella, int max);
 int e8b_cerca(const char *termine, char *cartella, int max);
 
 int e8b_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione);

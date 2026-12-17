@@ -714,6 +714,12 @@ void ted_update_video_mode(unsigned int cycle)
 #endif
 }
 
+
+
+
+
+void (*ted_gancio_dopo_vsync)(void) = NULL;
+
 /* Redraw the current raster line.  This happens at cycle TED_DRAW_CYCLE
    of each line.  */
 void ted_raster_draw_alarm_handler(CLOCK offset, void *data)
@@ -853,6 +859,77 @@ void ted_raster_draw_alarm_handler(CLOCK offset, void *data)
     ted.last_emulate_line_clk += ted.cycles_per_line;
     ted.draw_clk = ted.last_emulate_line_clk + ted.draw_cycle;
     alarm_set(ted.raster_draw_alarm, ted.draw_clk);
+
+
+    if (ted_gancio_dopo_vsync != NULL && ted.tv_current_line == 0) {
+        void (*gancio)(void) = ted_gancio_dopo_vsync;
+        ted_gancio_dopo_vsync = NULL;
+        gancio();
+    }
+}
+
+
+
+
+
+
+#include "interrupt.h"
+
+void ted_bmc_riga_del_vsync(void);
+
+void ted_bmc_riga_del_vsync(void)
+{
+    const unsigned int new_raster = ted.vsync_line;
+    int diff;
+
+    if ((new_raster >= ted.first_dma_line) &&
+        (new_raster <= ted.last_dma_line)) {
+        ted.fetch_clk = ted.last_emulate_line_clk + TED_FETCH_CYCLE + ted.cycles_per_line;
+        alarm_set(ted.raster_fetch_alarm, ted.fetch_clk);
+    } else {
+        if (new_raster >= ted.screen_height) {
+            diff = 512 - new_raster;
+        } else {
+            diff = ted.screen_height - new_raster;
+        }
+        ted.fetch_clk = ted.last_emulate_line_clk + TED_FETCH_CYCLE + diff * ted.cycles_per_line;
+
+        alarm_set(ted.raster_fetch_alarm, ted.fetch_clk);
+    }
+
+    if (ted.raster_irq_line < ted.screen_height) {
+
+        ted.raster_irq_clk = (TED_LINE_START_CLK(maincpu_clk)
+                              + TED_RASTER_IRQ_DELAY - INTERRUPT_DELAY
+                              + (ted.cycles_per_line
+                                 * ((int)ted.raster_irq_line - (int)new_raster)));
+
+        if (ted.raster_irq_line <= new_raster) {
+            ted.raster_irq_clk += ((new_raster >= ted.screen_height ? 512 : ted.screen_height)
+                                   * ted.cycles_per_line);
+        }
+        alarm_set(ted.raster_irq_alarm, ted.raster_irq_clk);
+    } else {
+        if (new_raster >= ted.screen_height) {
+
+            ted.raster_irq_clk = (TED_LINE_START_CLK(maincpu_clk)
+                                  + TED_RASTER_IRQ_DELAY - INTERRUPT_DELAY
+                                  + (ted.cycles_per_line
+                                     * ((int)ted.raster_irq_line - (int)new_raster)));
+
+            if (ted.raster_irq_line <= new_raster) {
+                ted.raster_irq_clk = CLOCK_MAX;
+                alarm_unset(ted.raster_irq_alarm);
+            } else {
+                alarm_set(ted.raster_irq_alarm, ted.raster_irq_clk);
+            }
+        } else {
+            ted.raster_irq_clk = CLOCK_MAX;
+            alarm_unset(ted.raster_irq_alarm);
+        }
+    }
+
+    ted.ted_raster_counter = new_raster;
 }
 
 void ted_shutdown(void)

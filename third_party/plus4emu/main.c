@@ -1296,6 +1296,87 @@ static void aggiorna_barra_drive(void) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+#define P4_KERNAL_PAL "/PLUS4EMU/p4kernal.rom"
+#define P4_KERNAL_NTSC "/PLUS4EMU/p4_ntsc.rom"
+#define P4_QUADRO_PAL 35568L
+#define P4_QUADRO_NTSC 29868L
+extern void circle_set_machine_timing_al_volo(int timing, int cicli);
+extern int circle_machine_timing_avvio(void);
+extern int circle_cycles_per_sec_avvio(void);
+extern int circle_cambia_hz(int hz) __attribute__((weak));
+extern void menu_standard_fatto(int hz, int esito) __attribute__((weak));
+
+static int p4_std_armato = 0;
+static int p4_std_ntsc = 0;
+static int p4_std_hz_quadro = 0;
+static int p4_std_schermo = 0;
+static int p4_std_evento = 0;
+static int p4_std_fps = 0;
+
+static int p4_timing_ntsc(int t) {
+  return t == MACHINE_TIMING_NTSC_HDMI || t == MACHINE_TIMING_NTSC_COMPOSITE || t == MACHINE_TIMING_NTSC_CUSTOM_HDMI ||
+         t == MACHINE_TIMING_NTSC_DPI || t == MACHINE_TIMING_NTSC_CUSTOM_DPI;
+}
+
+
+static int p4_timing_gemello(int t, int ntsc) {
+  switch (t) {
+  case MACHINE_TIMING_NTSC_HDMI:
+  case MACHINE_TIMING_PAL_HDMI:
+    return ntsc ? MACHINE_TIMING_NTSC_HDMI : MACHINE_TIMING_PAL_HDMI;
+  case MACHINE_TIMING_NTSC_COMPOSITE:
+  case MACHINE_TIMING_PAL_COMPOSITE:
+    return ntsc ? MACHINE_TIMING_NTSC_COMPOSITE : MACHINE_TIMING_PAL_COMPOSITE;
+  case MACHINE_TIMING_NTSC_CUSTOM_HDMI:
+  case MACHINE_TIMING_PAL_CUSTOM_HDMI:
+    return ntsc ? MACHINE_TIMING_NTSC_CUSTOM_HDMI : MACHINE_TIMING_PAL_CUSTOM_HDMI;
+  case MACHINE_TIMING_NTSC_DPI:
+  case MACHINE_TIMING_PAL_DPI:
+    return ntsc ? MACHINE_TIMING_NTSC_DPI : MACHINE_TIMING_PAL_DPI;
+  default:
+    return ntsc ? MACHINE_TIMING_NTSC_CUSTOM_DPI : MACHINE_TIMING_PAL_CUSTOM_DPI;
+  }
+}
+
+int emux_standard_al_volo(void);
+int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo);
+
+
+int emux_standard_al_volo(void) {
+  return 1;
+}
+
+
+
+int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo) {
+  const char *kernal = ntsc ? P4_KERNAL_NTSC : P4_KERNAL_PAL;
+  FILE *f;
+  if (p4_std_armato || p4_std_evento != 0) {
+    return -1;
+  }
+  f = fopen(kernal, "r");
+  if (f == NULL) {
+    printf("[403] Plus4Emu: manca %s, lo standard non cambia\n", kernal);
+    return -1;
+  }
+  fclose(f);
+  p4_std_ntsc = ntsc ? 1 : 0;
+  p4_std_hz_quadro = hz_quadro;
+  p4_std_schermo = cambia_schermo ? 1 : 0;
+  p4_std_armato = 1;
+  return 0;
+}
+
 static void videoFrameCallback(void *userData)
 {
   misura_la_velocita();
@@ -1338,6 +1419,7 @@ static void videoFrameCallback(void *userData)
 
 
 
+  menu_vidtrial_tick();
   menu_poweroff_tick();
 
   avvio_batti();
@@ -1367,6 +1449,19 @@ static void videoFrameCallback(void *userData)
     }
     if (mostra) {
       p4_strati_pronti |= FB_LAYER_MASK(FB_LAYER_VIC);
+    }
+
+
+    if (p4_std_evento != 0) {
+      int hz = p4_std_evento;
+      int esito = 1;
+      p4_std_evento = 0;
+      if (hz > 0 && circle_cambia_hz != NULL) {
+        esito = circle_cambia_hz(hz);
+      }
+      if (menu_standard_fatto != NULL) {
+        menu_standard_fatto(hz, esito);
+      }
     }
     if (p4_strati_pronti != 0) {
       int sync = !ui_warp;
@@ -1723,6 +1818,72 @@ static void reset_freddo(void) {
   }
 }
 
+
+
+static void p4_standard_se_serve(void) {
+  const int ntsc = p4_std_ntsc;
+  const int t_avvio = circle_machine_timing_avvio();
+  const int ntsc_avvio = p4_timing_ntsc(t_avvio);
+  const long quadro_avvio = ntsc_avvio ? P4_QUADRO_NTSC : P4_QUADRO_PAL;
+  const long quadro = ntsc ? P4_QUADRO_NTSC : P4_QUADRO_PAL;
+  long cicli;
+
+  if (!p4_std_armato) {
+    return;
+  }
+  p4_std_armato = 0;
+
+
+  if (p4_std_hz_quadro < 0 && ntsc == ntsc_avvio) {
+    circle_set_machine_timing_al_volo(-1, 0);
+    cicli = circle_cycles_per_sec_avvio();
+    p4_std_fps = 0;
+  } else {
+    if (p4_std_hz_quadro > 0) {
+      cicli = (long)p4_std_hz_quadro * quadro;
+      p4_std_fps = p4_std_hz_quadro;
+    } else {
+      cicli = (long)((long long)circle_cycles_per_sec_avvio() * quadro / quadro_avvio);
+      p4_std_fps = ntsc_avvio ? 60 : 50;
+    }
+    circle_set_machine_timing_al_volo(p4_timing_gemello(t_avvio, ntsc), (int)cicli);
+  }
+
+
+  Plus4VM_SetVideoClockFrequency(vm, ntsc ? 14318180 : 17734475);
+  Plus4VideoDecoder_SetNTSCMode(videoDecoder, ntsc);
+  time_advance = ntsc ? 1666 : 2000;
+
+
+
+  vertical_res = (ntsc ? 242 : 288) * raster_skip;
+  raster_low = (ntsc ? 18 : 0) * raster_skip;
+  canvas_state[VIC_INDEX].max_border_h = (ntsc ? 22 : 40) * raster_skip;
+  circle_free_fbl(FB_LAYER_VIC);
+  if (circle_alloc_fbl(FB_LAYER_VIC, 0  , &fb_buf,
+                              384, vertical_res, &fb_pitch)) {
+    printf("[403] Plus4Emu: lo strato di %d righe non si alloca\n", vertical_res);
+    assert(0);
+  }
+  circle_clear_fbl(FB_LAYER_VIC);
+  circle_show_fbl(FB_LAYER_VIC);
+  p4_prepara_tavolozza();
+  emux_frame_buffer_changed(FB_LAYER_VIC);
+
+
+
+  strcpy(rom_kernal, ntsc ? P4_KERNAL_NTSC : P4_KERNAL_PAL);
+  if (Plus4VM_LoadROM(vm, 0x01, rom_kernal, 0) != PLUS4EMU_SUCCESS) {
+    printf("[403] Plus4Emu: il KERNAL %s non si carica\n", rom_kernal);
+  }
+  reset_freddo();
+
+  printf("[403] la macchina e' %s col reset (Plus4Emu): timing %d, %ld cicli al secondo, KERNAL %s, %d righe, %d quadri al "
+         "secondo, schermo a %d Hz%s\n", ntsc ? "NTSC" : "PAL", circle_get_machine_timing(), cicli, rom_kernal, vertical_res,
+         (int)emux_calculate_fps(), p4_std_hz_quadro, p4_std_schermo ? " (lo schermo cambia)" : "");
+  p4_std_evento = p4_std_schermo ? (ntsc ? 60 : 50) : -1;
+}
+
 int main_program(int argc, char **argv)
 {
   (void) argc;
@@ -1810,6 +1971,7 @@ int main_program(int argc, char **argv)
   for(;;) {
     Plus4VM_Run(vm, time_advance);
     avvio_incolla_se_serve();
+    p4_standard_se_serve();
   }
 
   Plus4VM_Destroy(vm);
@@ -2294,6 +2456,10 @@ unsigned long emux_calculate_timing(double fps) {
 
 double emux_calculate_fps() {
   // TODO: Enable custom timing calc in common when this if fixed.
+
+  if (p4_std_fps > 0) {
+    return p4_std_fps;
+  }
   if (is_ntsc()) {
     return 60;
   }

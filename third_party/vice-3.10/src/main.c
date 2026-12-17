@@ -200,6 +200,9 @@ static void vice_banner(void)
 
 extern void passo_nota_c0(const char *cosa);
 
+
+extern void bmc_risorse_caricate(void) __attribute__((weak));
+
 int main_program(int argc, char **argv)
 {
     int i, n;
@@ -427,6 +430,12 @@ int main_program(int argc, char **argv)
     }
 
     main_log = log_open("Main");
+
+
+
+    if (bmc_risorse_caricate != NULL) {
+        bmc_risorse_caricate();
+    }
 
     DBG(("main:initcmdline_check_args(argc:%d)", argc));
     if (initcmdline_check_args(argc, argv) < 0) {

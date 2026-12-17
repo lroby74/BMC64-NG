@@ -29,7 +29,14 @@
 
 
 
+
+
+
+
+
+
 #include "p4w.h"
+#include "macchine.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -86,8 +93,14 @@ enum {
   K_CLASSIFICA,
   K_PROGRAMMA,
   K_FILE,
-  K_ZIP
+  K_ZIP,
+  K_MACCHINE,
+  K_CERCA
 };
+#define P4W_RISULTATI "Results - "
+#define P4W_CERCATE 8
+static char cercate[P4W_CERCATE][64];
+static int n_cercate;
 
 struct p4w_voce {
   char nome[P4W_NOME];
@@ -543,6 +556,53 @@ static int programma_di(const struct p4w_a *a, char *nome, size_t max) {
 
 
 
+
+
+
+#define P4W_CAT_DEMO 1
+#define P4W_CAT_GIOCHI 2
+#define P4W_CAT_ALTRO 3
+static const char *const p4w_cat[4] = {"All", "Demos", "Games", "Other"};
+static int filtro_cat;
+
+
+
+static int categoria_dopo(const char *p, const char *fine) {
+  const char *td = strstr(p, "<td"), *x;
+
+  if (td == NULL || td >= fine || (x = strchr(td, '>')) == NULL || x >= fine) {
+    return 0;
+  }
+  x++;
+  while (x < fine && (*x == ' ' || *x == '\t' || *x == '\r' || *x == '\n')) {
+    x++;
+  }
+  if (strncasecmp(x, "Game", 4) == 0) {
+    return P4W_CAT_GIOCHI;
+  }
+  return strncasecmp(x, "Demo", 4) == 0 ? P4W_CAT_DEMO : P4W_CAT_ALTRO;
+}
+
+
+static int categoria_in_fondo(const char *s, char *parola, size_t max) {
+  size_t l = strlen(s), k;
+  int c;
+
+  snprintf(parola, max, "%s", s);
+  for (c = P4W_CAT_DEMO; c <= P4W_CAT_ALTRO; c++) {
+    k = strlen(p4w_cat[c]) + 3;
+    if (l > k && s[l - k] == ' ' && s[l - k + 1] == '(' && s[l - 1] == ')' && strncasecmp(s + l - k + 2, p4w_cat[c], k - 3) == 0) {
+      if (l - k < max) {
+        parola[l - k] = '\0';
+      }
+      return c;
+    }
+  }
+  return 0;
+}
+
+
+
 static int leggi_programmi(const char *da, const char *a, struct p4w_fa *f, int numerati) {
   struct p4w_a l;
   const char *p = da;
@@ -551,6 +611,9 @@ static int leggi_programmi(const char *da, const char *a, struct p4w_fa *f, int 
   while ((p = prossimo_a(p, a, &l)) != NULL) {
     char nome[P4W_NOME];
     if (!programma_di(&l, nome, P4W_NOME - 16) || fa_ha_url(f, l.href)) {
+      continue;
+    }
+    if (filtro_cat > 0 && categoria_dopo(p, a) != filtro_cat) {
       continue;
     }
     if (!numerati) {
@@ -1257,11 +1320,26 @@ static int costruisci(unsigned char tipo, const char *url, struct p4w_fa *f) {
     }
     return 0;
   }
-  case K_ELENCO:
+  case K_ELENCO: {
+    const char *c = strstr(url, "#c");
+    const char *fine;
     if ((r = pagina(url, &html)) < 0) {
       return r;
     }
-    return leggi_programmi(html, html + strlen(html), f, 0);
+    filtro_cat = c != NULL ? atoi(c + 2) : 0;
+    fine = html + strlen(html);
+    if (filtro_cat > 0) {
+
+
+      const char *t = strstr(html, "&nbsp;Software</td>");
+      if (t != NULL) {
+        fine = t;
+      }
+    }
+    r = leggi_programmi(html, fine, f, 0);
+    filtro_cat = 0;
+    return r;
+  }
   case K_NUMERATI: {
     const char *da, *a;
     if ((r = pagina(url, &html)) < 0) {
@@ -1572,6 +1650,21 @@ static int parti_di(const char *percorso, char parti[P4W_LIVELLI][P4W_NOME]) {
 }
 
 
+static void url_ricerca(const char *s, char *url, size_t max) {
+  size_t k = (size_t)snprintf(url, max, "/search.php?s=");
+
+  for (; *s != '\0' && k + 4 < max; s++) {
+    unsigned char c = (unsigned char)*s;
+    if ((c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z') || c == '-' || c == '_' || c == '.') {
+      url[k++] = (char)c;
+    } else {
+      k += (size_t)snprintf(url + k, max - k, "%%%02X", c);
+    }
+  }
+  url[k] = '\0';
+}
+
+
 static int trova(const char *percorso, struct p4w_dove *d) {
   char parti[P4W_LIVELLI][P4W_NOME];
   int n, i, r;
@@ -1580,11 +1673,34 @@ static int trova(const char *percorso, struct p4w_dove *d) {
   if (percorso == NULL || (n = parti_di(percorso, parti)) < 0) {
     return -ENOENT;
   }
-  d->livello = n;
+
   d->tipo = K_RADICE;
-  for (i = 0; i < n; i++) {
+  i = 0;
+  if (n > 0 && mac_di(parti[0]) == MAC_PLUS4) {
+    i = 1;
+  } else if (n == 0 && mac_attive()) {
+    d->tipo = K_MACCHINE;
+  }
+  d->livello = n;
+  for (; i < n; i++) {
     const struct p4w_elenco *e;
     int j;
+    if (d->tipo == K_RADICE && strcmp(parti[i], P4W_VOCE_CERCA) == 0 && i == n - 1) {
+      d->tipo = K_CERCA;
+      return 0;
+    }
+    if (d->tipo == K_RADICE && strncasecmp(parti[i], P4W_RISULTATI, strlen(P4W_RISULTATI)) == 0) {
+
+      char parola[P4W_NOME];
+      int c = categoria_in_fondo(parti[i] + strlen(P4W_RISULTATI), parola, sizeof(parola));
+      d->tipo = K_ELENCO;
+      url_ricerca(parola, d->url, sizeof(d->url));
+      if (c > 0) {
+        size_t k = strlen(d->url);
+        snprintf(d->url + k, sizeof(d->url) - k, "#c%d", c);
+      }
+      continue;
+    }
     if (d->tipo == K_ZIP) {
       size_t k = 0;
       for (; i < n; i++) {
@@ -1811,12 +1927,24 @@ void *p4w_apri_cartella(const char *percorso) {
     cartella_ordina(c);
     return c;
   }
+  if (d.tipo == K_MACCHINE) {
+    c = cartella_nuova(1);
+    if (c != NULL) {
+      cartella_metti(c, mac_cartella(MAC_PLUS4), 1);
+    } else {
+      errno = ENOMEM;
+    }
+    return c;
+  }
+  if (d.tipo == K_CERCA) {
+    return cartella_nuova(1);
+  }
   r = elenco_di(d.tipo, d.url, &e);
   if (r < 0) {
     errno = -r;
     return NULL;
   }
-  c = cartella_nuova(e->n);
+  c = cartella_nuova(e->n + 1 + P4W_CERCATE);
   if (c == NULL) {
     errno = ENOMEM;
     return NULL;
@@ -1824,7 +1952,103 @@ void *p4w_apri_cartella(const char *percorso) {
   for (i = 0; i < e->n; i++) {
     cartella_metti(c, e->voci[i].nome, e->voci[i].tipo != K_FILE);
   }
+  if (d.tipo == K_RADICE && mac_attive()) {
+    cartella_metti(c, P4W_VOCE_CERCA, 1);
+    for (i = 0; i < n_cercate; i++) {
+      char nome[80];
+      snprintf(nome, sizeof(nome), "%s%s", P4W_RISULTATI, cercate[i]);
+      cartella_metti(c, nome, 1);
+    }
+  }
   return c;
+}
+
+
+
+static int cerca_con(const char *termine, int cat, char *cartella, int max) {
+  const struct p4w_elenco *e;
+  char cerco[48], url[P4W_URL], voce[64];
+  size_t a, b;
+  int i, r;
+
+  errore[0] = '\0';
+  while (*termine == ' ') {
+    termine++;
+  }
+  snprintf(cerco, sizeof(cerco), "%s", termine);
+  b = strlen(cerco);
+  while (b > 0 && cerco[b - 1] == ' ') {
+    cerco[--b] = '\0';
+  }
+  for (a = 0; a < b; a++) {
+    if ((unsigned char)cerco[a] < 32 || (unsigned char)cerco[a] > 126 || strchr("/\\:*?\"<>|", cerco[a]) != NULL) {
+      cerco[a] = ' ';
+    }
+  }
+  if (strspn(cerco, " ") == b) {
+    sbaglio("Type a word to search");
+    return -1;
+  }
+  url_ricerca(cerco, url, sizeof(url));
+  if (cat > 0) {
+    size_t k = strlen(url);
+    snprintf(url + k, sizeof(url) - k, "#c%d", cat);
+    snprintf(voce, sizeof(voce), "%.40s (%s)", cerco, p4w_cat[cat]);
+  } else {
+    snprintf(voce, sizeof(voce), "%s", cerco);
+  }
+  r = elenco_di(K_ELENCO, url, &e);
+  if (r < 0) {
+    if (errore[0] == '\0') {
+      sbaglio("Plus/4 World does not answer");
+    }
+    return -1;
+  }
+  if (e->n == 0) {
+    if (cat > 0) {
+      sbaglio("No %s on Plus/4 World\nfor: %.30s", p4w_cat[cat], cerco);
+    } else {
+      sbaglio("Nothing on Plus/4 World for: %s", cerco);
+    }
+    return -1;
+  }
+  for (i = 0; i < n_cercate && strcasecmp(cercate[i], voce) != 0; i++) {
+  }
+  if (i == n_cercate) {
+    if (n_cercate == P4W_CERCATE) {
+      memmove(cercate[0], cercate[1], (P4W_CERCATE - 1) * sizeof(cercate[0]));
+      n_cercate--;
+    }
+    snprintf(cercate[n_cercate++], sizeof(cercate[0]), "%s", voce);
+  }
+  snprintf(cartella, (size_t)max, "%s%s%s%s", mac_attive() ? mac_cartella(MAC_PLUS4) : "", mac_attive() ? "/" : "",
+           P4W_RISULTATI, voce);
+  return 0;
+}
+
+int p4w_cerca(const char *termine, char *cartella, int max) {
+  return cerca_con(termine, 0, cartella, max);
+}
+
+
+
+
+int p4w_cerca_cat(const char *termine, int cat, char *cartella, int max) {
+  const char *t = termine != NULL ? termine : "";
+
+  if (cat < P4W_CAT_DEMO || cat > P4W_CAT_ALTRO) {
+    return cerca_con(t, 0, cartella, max);
+  }
+  while (*t == ' ') {
+    t++;
+  }
+  if (*t == '\0') {
+    errore[0] = '\0';
+    snprintf(cartella, (size_t)max, "%s%sSoftware%s", mac_attive() ? mac_cartella(MAC_PLUS4) : "", mac_attive() ? "/" : "",
+             cat == P4W_CAT_GIOCHI ? "/Game" : (cat == P4W_CAT_DEMO ? "/Demo" : ""));
+    return 0;
+  }
+  return cerca_con(t, cat, cartella, max);
 }
 
 int p4w_leggi_cartella(void *cp, char *nome, int max, int *cartella) {

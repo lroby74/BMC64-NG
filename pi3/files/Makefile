@@ -165,6 +165,13 @@ endif
 
 
 OBJS	+= radio_flusso.o
+
+
+OBJS	+= https_get.o
+WIC64_LIBS = third_party/circle-stdlib/src/circle-mbedtls/libcircle-mbedtls.a \
+	third_party/circle-stdlib/libs/mbedtls/library/libmbedtls.a \
+	third_party/circle-stdlib/libs/mbedtls/library/libmbedx509.a \
+	third_party/circle-stdlib/libs/mbedtls/library/libmbedcrypto.a
 ifneq ($(MACHINE_CLASS),RASPI_PLUS4EMU)
 OBJS	+= wic64/service.o
 endif
@@ -177,13 +184,10 @@ OBJS	+= wic64_bmc.o wic64/engine.o wic64/policy.o wic64/reply_buffer.o wic64/per
 	   network/http/response_parser.o network/http/body_decoder.o network/http/url.o \
 	   network/http/multipart.o network/http/client.o network/http/circle_connection.o
 
-OBJS	+= https_get.o
+
+OBJS	+= sid_preload.o
 
 
-WIC64_LIBS = third_party/circle-stdlib/src/circle-mbedtls/libcircle-mbedtls.a \
-	third_party/circle-stdlib/libs/mbedtls/library/libmbedtls.a \
-	third_party/circle-stdlib/libs/mbedtls/library/libmbedx509.a \
-	third_party/circle-stdlib/libs/mbedtls/library/libmbedcrypto.a
 endif
 endif
 
@@ -209,6 +213,14 @@ RESIDFP_OBJS = residfp/Dac.o residfp/EnvelopeGenerator.o \
 	residfp/WaveformCalculator.o residfp/WaveformGenerator.o \
 	residfp/resample/SincResampler.o residfp/residfp_colla.o
 OBJS	+= $(RESIDFP_OBJS)
+endif
+
+
+
+
+
+ifneq ($(findstring libc64sc.a,$(VICELIBS)),)
+OBJS	+= c64u_ponte.o
 endif
 
 include $(CIRCLEHOME)/Rules.mk

@@ -55,7 +55,9 @@
 
 z80_regs_t z80_regs;
 
-static int z80_started = 0;
+
+int cpmcart_z80_started = 0;
+#define z80_started cpmcart_z80_started
 static int cpmcart_enabled = 0;
 
 static uint8_t cpmcart_wrap_read(uint16_t addr)

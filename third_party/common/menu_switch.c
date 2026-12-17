@@ -289,6 +289,12 @@ static int new_section(struct machine_entry** new_section, char* line) {
      entry->class = BMC64_MACHINE_CLASS_PET;
   else if (strcasecmp(video_nam,"scpu64") == 0)
      entry->class = BMC64_MACHINE_CLASS_SCPU64;
+  else if (strcasecmp(video_nam,"c64dtv") == 0)
+     entry->class = BMC64_MACHINE_CLASS_C64DTV;
+  else if (strcasecmp(video_nam,"mega65") == 0)
+     entry->class = BMC64_MACHINE_CLASS_MEGA65;
+  else if (strcasecmp(video_nam,"c64u") == 0)
+     entry->class = BMC64_MACHINE_CLASS_C64U;
   else if (strcasecmp(video_nam,"x64") == 0) {
 
 
@@ -967,6 +973,177 @@ static void aggiungi_radio(struct machine_entry *primo) {
 
 
 
+static void aggiungi_dtv(struct machine_entry *primo) {
+  struct machine_entry *p;
+  struct machine_entry *fine;
+  struct machine_entry *ultima;
+  int n = 0;
+  if (primo == NULL) {
+    return;
+  }
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64DTV) {
+      return;
+    }
+  }
+  for (fine = primo; fine->next != NULL; fine = fine->next) {
+  }
+  ultima = fine;
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 1) {
+      struct machine_entry *c = clona_voce_lettore(p);
+      if (c == NULL) {
+        break;
+      }
+      c->class = BMC64_MACHINE_CLASS_C64DTV;
+      c->variante = 0;
+      ultima->next = c;
+      ultima = c;
+      n++;
+    }
+    if (p == fine) {
+      break;
+    }
+  }
+  if (n > 0) {
+    printf("[SWI] voci del C64DTV (come il C64 Std): %d\n", n);
+  }
+}
+
+
+
+
+
+
+
+static void aggiungi_mega65(struct machine_entry *primo) {
+  struct machine_entry *p;
+  struct machine_entry *fine;
+  struct machine_entry *ultima;
+  int n = 0;
+  int n_ntsc = 0;
+  if (primo == NULL) {
+    return;
+  }
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_MEGA65) {
+      return;
+    }
+  }
+  for (fine = primo; fine->next != NULL; fine = fine->next) {
+  }
+  ultima = fine;
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 1) {
+      struct machine_entry *c = clona_voce_lettore(p);
+      if (c == NULL) {
+        break;
+      }
+      c->class = BMC64_MACHINE_CLASS_MEGA65;
+      c->variante = 0;
+      ultima->next = c;
+      ultima = c;
+      if (p->video_standard == BMC64_VIDEO_STANDARD_NTSC) {
+        n_ntsc++;
+      } else {
+        n++;
+      }
+    }
+    if (p == fine) {
+      break;
+    }
+  }
+  if (n > 0) {
+    printf("[SWI] voci del MEGA65 (come il C64 Std PAL): %d\n", n);
+  }
+  if (n_ntsc > 0) {
+    printf("[SWI] voci del MEGA65 NTSC (come il C64 Std NTSC): %d\n", n_ntsc);
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+static void c64u_scala_vera(struct machine_entry *c) {
+  struct machine_option *o;
+  int alto, largo;
+  const int pal = c->video_standard == BMC64_VIDEO_STANDARD_PAL;
+  if (c->video_out != BMC64_VIDEO_OUT_HDMI) {
+    return;
+  }
+  if (strstr(c->desc, "1080p") != NULL) {
+    alto = 1080;
+    largo = 1440;
+  } else if (strstr(c->desc, "720p") != NULL) {
+    alto = 720;
+    largo = 960;
+  } else {
+    return;
+  }
+  for (o = c->options; o != NULL; o = o->next) {
+    if (strcmp(o->key, "scaling_params") == 0) {
+      snprintf(o->value, VALUE_LEN, "384,%d,%d,%d", pal ? 270 : 240, largo, alto);
+    }
+  }
+}
+
+
+
+
+
+
+
+static void aggiungi_c64u(struct machine_entry *primo) {
+  struct machine_entry *p;
+  struct machine_entry *fine;
+  struct machine_entry *ultima;
+  int n = 0;
+  if (primo == NULL) {
+    return;
+  }
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64U) {
+      return;
+    }
+  }
+  for (fine = primo; fine->next != NULL; fine = fine->next) {
+  }
+  ultima = fine;
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 0) {
+      struct machine_entry *c = clona_voce_lettore(p);
+      if (c == NULL) {
+        break;
+      }
+      c->class = BMC64_MACHINE_CLASS_C64U;
+      c->variante = 0;
+      c64u_scala_vera(c);
+      ultima->next = c;
+      ultima = c;
+      n++;
+    }
+    if (p == fine) {
+      break;
+    }
+  }
+  if (n > 0) {
+    printf("[SWI] voci del C64 Ultimate (come il C64 Cycle Exact): %d\n", n);
+  }
+}
+
+
+
+
+
+
 #include "machines_ng.h"
 FILE *fmemopen(void *buf, size_t size, const char *mode);
 static FILE *apri_machines(void) {
@@ -1033,6 +1210,9 @@ int load_machines(struct machine_entry** head) {
 
   current_section = aggiungi_risoluzioni(first_section, current_section);
   aggiungi_compositi(first_section, current_section);
+  aggiungi_dtv(first_section);
+  aggiungi_mega65(first_section);
+  aggiungi_c64u(first_section);
   aggiungi_lettore(first_section);
   aggiungi_radio(first_section);
   *head = first_section;
@@ -2062,6 +2242,21 @@ static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_f
         suffisso = ".scpu64";
         strcat(kernel_name,suffisso);
         break;
+     case BMC64_MACHINE_CLASS_C64DTV:
+
+        suffisso = ".c64dtv";
+        strcat(kernel_name,suffisso);
+        break;
+     case BMC64_MACHINE_CLASS_MEGA65:
+
+        suffisso = ".mega65";
+        strcat(kernel_name,suffisso);
+        break;
+     case BMC64_MACHINE_CLASS_C64U:
+
+        suffisso = ".c64u";
+        strcat(kernel_name,suffisso);
+        break;
      default:
         return ERROR_6;
    }
@@ -2387,9 +2582,13 @@ static void gpu_scrivi_blocco(FILE *fp2, int pc, unsigned core, unsigned v3d,
    fprintf(fp2, "%s\n", GPU_END);
 }
 
+
+
+
+
 static const char *oc_keys[] = {
    "arm_freq", "arm_freq_min", "over_voltage", "over_voltage_delta",
-   "force_turbo", "arm_boost", NULL
+   "force_turbo", NULL
 };
 
 static int is_oc_line(const char *line) {
@@ -2501,15 +2700,76 @@ static void oc_trova(int tipo_qui, int famiglia_qui, struct oc_blocco *trovato) 
 
 
 
+
+
+
+
+
+
+
+
+
+
+int oc_livello_pct(int level) {
+   if (level == 3) return 25;
+   if (level == 4) return 30;
+   return level * 10;
+}
+
+
+
+
+
+
+
+
+int oc_livello_max(int pi_model) {
+   return pi_model >= 4 ? 4 : 2;
+}
+
+
+
+
+
+
+
+
+
+
+
+int oc_cpu_livello_max(int pi_model) {
+   if (pi_model == 4) {
+      return 2;
+   }
+   return oc_livello_max(pi_model);
+}
+
+
+
+static int oc_livello_di_pct(int pct, int pi_model) {
+   int livello = 0;
+   if (pct >= 30) livello = 4;
+   else if (pct >= 25) livello = 3;
+   else if (pct >= 20) livello = 2;
+   else if (pct >= 10) livello = 1;
+   else if (pct <= -20) livello = -2;
+   else if (pct <= -10) livello = -1;
+   if (livello > oc_livello_max(pi_model)) {
+      livello = oc_livello_max(pi_model);
+   }
+   return livello;
+}
+
+
+
+
+
 int overclock_current(void) {
    struct oc_blocco b;
    oc_trova(circle_board_type(), oc_famiglia(circle_get_model()), &b);
    if (!b.c_e) return 0;
-   if (b.pct >= 20) return 2;
-   if (b.pct >= 10) return 1;
-   if (b.pct <= -20) return -2;
-   if (b.pct <= -10) return -1;
-   return 0;
+
+   return oc_livello_di_pct(b.pct, circle_get_model());
 }
 
 
@@ -2552,9 +2812,10 @@ static void oc_scrivi(FILE *fp2, const char *riga) {
 
 
 
+
 int overclock_apply(int level, int pi_model) {
    const char *volt_key;
-   int volt[3];
+   int volt[5] = {0, 0, 0, 0, 0};
    char section[24];
    const int tipo = circle_board_type();
    const int famiglia = oc_famiglia(pi_model);
@@ -2569,9 +2830,18 @@ int overclock_apply(int level, int pi_model) {
 
          volt_key = "over_voltage_delta";
          volt[0] = 0; volt[1] = 25000; volt[2] = 50000;
+
+
+         volt[3] = 62500; volt[4] = 75000;
          break;
       default:
          return ERROR_11;
+   }
+
+
+   if (pi_model == 4) {
+      volt[3] = 6;
+      volt[4] = 6;
    }
    if (tipo >= 0) {
       snprintf(section, sizeof(section), "[board-type=0x%02x]", tipo);
@@ -2579,8 +2849,24 @@ int overclock_apply(int level, int pi_model) {
       strcpy(section, famiglia == 5 ? "[pi5]" : "[pi4]");
    }
 
-   if (level < -2 || level > 2) {
+
+   if (level < -2 || level > oc_cpu_livello_max(pi_model)) {
       level = 0;
+   }
+
+
+
+
+
+
+   int sdram_su = sdramclock_current() > 0;
+   if (level < 0 && sdram_su) {
+      const int e = sdramclock_apply(0, pi_model);
+      if (e != 0) {
+         return e;
+      }
+      printf("[OC] CPU sotto lo Stock: la SDRAM torna allo Stock\n");
+      sdram_su = 0;
    }
 
 
@@ -2733,7 +3019,7 @@ int overclock_apply(int level, int pi_model) {
 
    unsigned mhz = stock_mhz;
    if (level != 0) {
-      int pct = level * 10;
+      int pct = oc_livello_pct(level);
       mhz = (unsigned)((int)stock_mhz + ((int)stock_mhz * pct) / 100);
       if (tipo >= 0) {
          fprintf(fp2, "%s %+d%% stock=%u board-type=0x%02x\n", OC_BEGIN, pct,
@@ -2783,7 +3069,8 @@ int overclock_apply(int level, int pi_model) {
          gpuclock_di_serie(pi_model, &gpu_core, &gpu_v3d);
       }
       gpu_scrivi_blocco(fp2, gpu_pct, gpu_core, gpu_v3d, gpu_chi, section,
-                        level <= 0 && !(ocx_rifare && ocx_volt_su(&ocx_letto)));
+                        level <= 0 && !sdram_su &&
+                        !(ocx_rifare && ocx_volt_su(&ocx_letto)));
    }
    if (ocx_rifare) {
       ocx_scrivi_blocco(fp2, &ocx_letto, section, gpu_chi);
@@ -2894,16 +3181,15 @@ int gpuclock_current(void) {
       char *p = ltrim(line);
       if (strncmp(p, GPU_BEGIN, strlen(GPU_BEGIN)) == 0 &&
           gpu_blocco_mio(p, tipo, famiglia, &pct)) {
-         if (pct >= 20) livello = 2;
-         else if (pct >= 10) livello = 1;
-         else if (pct <= -20) livello = -2;
-         else if (pct <= -10) livello = -1;
+
+         livello = oc_livello_di_pct(pct, circle_get_model());
          break;
       }
    }
    fclose(fp);
    return livello;
 }
+
 
 
 
@@ -2919,13 +3205,15 @@ int gpuclock_apply(int level, int pi_model) {
    }
 
 
-   if (level < 0 || level > 2) {
+   if (level < 0 || level > oc_livello_max(pi_model)) {
       level = 0;
    }
    gpuclock_di_serie(pi_model, &core, &v3d);
 
 
-   const int turbo = overclock_current() <= 0;
+
+
+   const int turbo = overclock_current() <= 0 && sdramclock_current() <= 0;
    if (tipo >= 0) {
       snprintf(section, sizeof(section), "[board-type=0x%02x]", tipo);
       snprintf(chi, sizeof(chi), "board-type=0x%02x", tipo);
@@ -3028,7 +3316,7 @@ int gpuclock_apply(int level, int pi_model) {
 
    unsigned core_mhz = core, v3d_mhz = v3d;
    if (level != 0) {
-      const int pc = level * 10;
+      const int pc = oc_livello_pct(level);
       core_mhz = (unsigned)((int)core + ((int)core * pc) / 100);
       v3d_mhz = (unsigned)((int)v3d + ((int)v3d * pc) / 100);
 
@@ -3058,13 +3346,261 @@ int gpuclock_apply(int level, int pi_model) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#define SDRAM_BEGIN "# BMC64-SDRAMCLOCK-BEGIN"
+#define SDRAM_END   "# BMC64-SDRAMCLOCK-END"
+
+
+int sdramclock_di_serie(void) {
+   const int tipo = circle_board_type();
+   return (tipo == 0x0d || tipo == 0x0e) ? 500 : 450;
+}
+
+
+
+static int sdram_blocco_mio(const char *p, int tipo, int famiglia, int *pct) {
+   p += strlen(SDRAM_BEGIN);
+   while (*p == ' ' || *p == '\t') p++;
+   if (*p == '+') p++;
+   *pct = atoi(p);
+   const char *q = strstr(p, "board-type=");
+   if (q) {
+      return tipo >= 0 && (int)strtol(q + 11, NULL, 0) == tipo;
+   }
+   q = strstr(p, "famiglia=");
+   if (q) {
+      return tipo < 0 && atoi(q + 9) == famiglia;
+   }
+   return 0;
+}
+
+
+
+int sdramclock_current(void) {
+   char line[CONFIG_TXT_LINE_LEN];
+   const int tipo = circle_board_type();
+   const int famiglia = oc_famiglia(circle_get_model());
+   int pct = 0, livello = 0;
+   FILE *fp = fopen("/config.txt", "r");
+   if (fp == NULL) {
+      return 0;
+   }
+   while (fgets(line, CONFIG_TXT_LINE_LEN - 1, fp)) {
+      char *p = ltrim(line);
+      if (strncmp(p, SDRAM_BEGIN, strlen(SDRAM_BEGIN)) == 0 &&
+          sdram_blocco_mio(p, tipo, famiglia, &pct)) {
+         livello = pct >= 10 ? 1 : pct <= -10 ? -1 : 0;
+         break;
+      }
+   }
+   fclose(fp);
+   return livello;
+}
+
+static int is_sdram_line(const char *line) {
+   static const char *chiavi[] = { "sdram_freq", "sdram_freq_min",
+                                   "over_voltage_sdram", "over_voltage_sdram_c",
+                                   "over_voltage_sdram_i", "over_voltage_sdram_p",
+                                   NULL };
+   const char *p = ltrim((char *)line);
+   for (int i = 0; chiavi[i]; i++) {
+      size_t n = strlen(chiavi[i]);
+      if (strncmp(p, chiavi[i], n) == 0) {
+         const char *q = p + n;
+         while (*q == ' ' || *q == '\t') q++;
+         if (*q == '=') return 1;
+      }
+   }
+   return 0;
+}
+
+
+int sdramclock_apply(int level, int pi_model) {
+   char section[24];
+   char chi[32];
+   const int tipo = circle_board_type();
+   const int famiglia = oc_famiglia(pi_model);
+
+   if (pi_model != 3) {
+      return ERROR_11;
+   }
+   if (level < -1 || level > 1) {
+      level = 0;
+   }
+
+
+   const int cpu = overclock_current();
+   if (level > 0 && cpu < 0) {
+      return ERROR_11;
+   }
+   const int stock = sdramclock_di_serie();
+
+
+   const int gpu_turbo = cpu <= 0 && level <= 0;
+   if (tipo >= 0) {
+      snprintf(section, sizeof(section), "[board-type=0x%02x]", tipo);
+      snprintf(chi, sizeof(chi), "board-type=0x%02x", tipo);
+   } else {
+      strcpy(section, "[pi3]");
+      snprintf(chi, sizeof(chi), "famiglia=%d", famiglia);
+   }
+
+   FILE* fp = fopen("/config.txt","r");
+   if (fp == NULL) {
+      return ERROR_7;
+   }
+   FILE* fp2 = fopen("/config.new","w");
+   if (fp2 == NULL) {
+      fclose(fp);
+      return ERROR_8;
+   }
+
+
+
+
+   static char blocco[OC_RIGHE_BLOCCO][CONFIG_TXT_LINE_LEN];
+   static char gpu_blocco[OC_RIGHE_BLOCCO][CONFIG_TXT_LINE_LEN];
+   int righe = 0, in_block = 0, mio = 0, pct = 0;
+   int gpu_righe = 0, in_gpu = 0, gpu_mio = 0, gpu_pct = 0, gpu_rifare = 0;
+   unsigned gpu_core = 0, gpu_v3d = 0;
+   char line[CONFIG_TXT_LINE_LEN];
+   while (fgets(line, CONFIG_TXT_LINE_LEN - 1, fp)) {
+      char *p = ltrim(line);
+      if (!in_gpu && !in_block && strncmp(p, GPU_BEGIN, strlen(GPU_BEGIN)) == 0) {
+         in_gpu = 1;
+         gpu_righe = 0;
+         gpu_mio = gpu_blocco_mio(p, tipo, famiglia, &gpu_pct);
+         if (gpu_mio) {
+            const char *q = strstr(p, "core=");
+            gpu_core = q ? (unsigned)atoi(q + 5) : 0;
+            q = strstr(p, "v3d=");
+            gpu_v3d = q ? (unsigned)atoi(q + 4) : 0;
+         }
+      }
+      if (in_gpu) {
+         in_gpu = strncmp(p, GPU_END, strlen(GPU_END)) != 0;
+         if (gpu_mio) {
+            if (gpu_righe < OC_RIGHE_BLOCCO) {
+               strcpy(gpu_blocco[gpu_righe++], line);
+            }
+            if (!in_gpu) {
+               gpu_rifare = 1;
+            }
+         } else {
+            fprintf(fp2, "%s", line);
+            chiudi_ultima_riga(fp, fp2, line);
+         }
+         continue;
+      }
+      if (!in_block && strncmp(p, SDRAM_BEGIN, strlen(SDRAM_BEGIN)) == 0) {
+         in_block = 1;
+         righe = 0;
+         mio = sdram_blocco_mio(p, tipo, famiglia, &pct);
+         strcpy(blocco[righe++], line);
+         continue;
+      }
+      if (in_block) {
+         if (righe < OC_RIGHE_BLOCCO) {
+            strcpy(blocco[righe++], line);
+         }
+         if (strncmp(p, SDRAM_END, strlen(SDRAM_END)) == 0) {
+            in_block = 0;
+            if (!mio) {
+               for (int i = 0; i < righe; i++) {
+                  oc_scrivi(fp2, blocco[i]);
+               }
+            }
+         }
+         continue;
+      }
+      if (is_sdram_line(line)) continue;
+      fprintf(fp2, "%s", line);
+      chiudi_ultima_riga(fp, fp2, line);
+   }
+   fclose(fp);
+
+   if (in_block) {
+      for (int i = 0; i < righe; i++) {
+         oc_scrivi(fp2, blocco[i]);
+      }
+   }
+   if (in_gpu && gpu_mio) {
+      for (int i = 0; i < gpu_righe; i++) {
+         oc_scrivi(fp2, gpu_blocco[i]);
+      }
+   }
+
+   unsigned mhz = (unsigned)stock;
+   if (level != 0) {
+      const int pc = level * 10;
+      mhz = (unsigned)(stock + (stock * pc) / 100);
+      fprintf(fp2, "%s %+d%% stock=%d %s\n", SDRAM_BEGIN, pc, stock, chi);
+      fprintf(fp2, "%s\n", section);
+      fprintf(fp2, "sdram_freq=%u\n", mhz);
+      if (level > 0) {
+         fprintf(fp2, "over_voltage_sdram=4\n");
+      }
+      fprintf(fp2, "[all]\n");
+      fprintf(fp2, "%s\n", SDRAM_END);
+   }
+   if (gpu_rifare) {
+      if (gpu_core == 0 || gpu_v3d == 0) {
+         gpuclock_di_serie(pi_model, &gpu_core, &gpu_v3d);
+      }
+      gpu_scrivi_blocco(fp2, gpu_pct, gpu_core, gpu_v3d, chi, section,
+                        gpu_turbo);
+   }
+   printf("[SDRAM] scheda 0x%02x, di serie %d MHz, livello %d -> %u MHz\n",
+          tipo & 0xFF, stock, level, mhz);
+
+   fclose(fp2);
+
+   if (copy_file("/config.new","/config.txt")) {
+      return ERROR_9;
+   }
+   if (unlink("/config.new")) {
+      return ERROR_10;
+   }
+   return 0;
+}
+
+
+
+
+
+
+
 void ocx_limiti(int pi_model, int *core_min, int *core_max, int *v3d_min,
                 int *v3d_max) {
    if (oc_famiglia(pi_model) == 5) {
       *core_min = 910;
       *core_max = 1200;
       *v3d_min = 960;
-      *v3d_max = 1200;
+
+      *v3d_max = 1250;
    } else {
       *core_min = 500;
       *core_max = 800;
@@ -3382,6 +3918,41 @@ int uscita_avvio_scegli(int board, int qemu, int n_display, int edid, int vga,
    return hdmi ? 3 : 2;
 }
 
+
+
+
+
+
+
+
+
+int oc_cpu_tetto_all_avvio(int qemu) {
+   const int pi_model = circle_get_model();
+   const int tetto = oc_cpu_livello_max(pi_model);
+   const int ora = overclock_current();
+   int e, dopo;
+
+   if (pi_model != 4 || ora <= tetto) {
+      return 0;
+   }
+   if (qemu) {
+      printf("[OC] all'avvio: CPU Clock a %+d%%, sopra il massimo di questo Pi (%+d%%); in QEMU resta\n",
+             oc_livello_pct(ora), oc_livello_pct(tetto));
+      return 0;
+   }
+   e = overclock_apply(tetto, pi_model);
+   dopo = overclock_current();
+   if (e != 0 || dopo != tetto) {
+      printf("[OC] all'avvio: CPU Clock a %+d%%, sopra il massimo di questo Pi (%+d%%): NON riscritto (esito %d, riletto %+d%%)\n",
+             oc_livello_pct(ora), oc_livello_pct(tetto), e, oc_livello_pct(dopo));
+      return 0;
+   }
+   snprintf(uscita_testo, sizeof(uscita_testo), "il CPU Clock era %+d%%, sopra il massimo di questo Pi: riscritto a %+d%%",
+            oc_livello_pct(ora), oc_livello_pct(tetto));
+   printf("[OC] all'avvio: %s\n", uscita_testo);
+   return 1;
+}
+
 int uscita_avvio(int board, int qemu, int n_display, int edid) {
    int blocco = 0, blocco_pi3 = 0, dentro = 0, cambi = 0, status = 0;
    char line[CONFIG_TXT_LINE_LEN];
@@ -3396,6 +3967,10 @@ int uscita_avvio(int board, int qemu, int n_display, int edid) {
                "niente: c'e' la prova di un modo video (vidtrial)");
       printf("[VID] uscita all'avvio: %s\n", uscita_testo);
       return 0;
+   }
+
+   if (oc_cpu_tetto_all_avvio(qemu)) {
+      return 1;
    }
    FILE *fp = fopen("/config.txt", "r");
    if (fp == NULL) {
@@ -3510,6 +4085,10 @@ extern int emux_machine_class;
 extern const char *emux_get_engine_version(void);
 
 
+int emux_classe_voci(void);
+#define emux_machine_class (emux_classe_voci())
+
+
 
 
 
@@ -3617,6 +4196,15 @@ static int cmdline_parola(const char *chiave, char *out, size_t n) {
 
 extern int bmc_pi3_schermo_vero(unsigned *w, unsigned *h) __attribute__((weak));
 
+
+
+
+
+static int switch_jack_composito(void) {
+  const int b = circle_board_type();
+  return b == 0x11 || b == 0x08 || b == 0x0d || b == 0x0e;
+}
+
 int switch_voce_attuale(void) {
   struct machine_entry *head = NULL;
   struct machine_entry *p;
@@ -3659,7 +4247,7 @@ int switch_voce_attuale(void) {
     int tutte = 1;
     int modo = 0;
     int modi = 0;
-    if (p->custom || (p->video_out == BMC64_VIDEO_OUT_COMPOSITE && circle_board_type() != 0x11)) {
+    if (p->custom || (p->video_out == BMC64_VIDEO_OUT_COMPOSITE && !switch_jack_composito())) {
       continue;
     }
     if (p->class != emux_machine_class || p->variante != variante || p->video_standard != standard) {
@@ -3839,4 +4427,67 @@ void switch_safe() {
   cmdline_opzione("composito", NULL);
   switch_apply_files(entry);
   vidtrial_enabled = 1;
+}
+
+
+
+
+
+int switch_standard_gemello(int ntsc) {
+  struct machine_entry *head = NULL;
+  struct machine_entry *p;
+  struct machine_entry *a = NULL;
+  const int attuale = switch_voce_attuale();
+  const int voluto = ntsc ? BMC64_VIDEO_STANDARD_NTSC : BMC64_VIDEO_STANDARD_PAL;
+  int id = -1;
+  if (attuale < 0 || load_machines(&head) != 0) {
+    return -1;
+  }
+  for (p = head; p != NULL; p = p->next) {
+    if (p->id == attuale) {
+      a = p;
+      break;
+    }
+  }
+  if (a != NULL && !a->custom) {
+    const char *ra = parola_risoluzione(a);
+    for (p = head; p != NULL; p = p->next) {
+      const char *r = parola_risoluzione(p);
+      if (p->class != a->class || p->variante != a->variante || p->video_out != a->video_out || p->custom ||
+          p->video_standard != voluto) {
+        continue;
+      }
+      if ((ra != NULL && r != NULL && strcmp(r, ra) == 0) ||
+          (ra == NULL && r == NULL && a->video_out != BMC64_VIDEO_OUT_HDMI)) {
+        id = p->id;
+        break;
+      }
+    }
+  }
+  printf("[403] la voce dello Switch di adesso %d, quella %s %d\n", attuale, ntsc ? "NTSC" : "PAL", id);
+  free_machines(head);
+  return id;
+}
+
+
+
+int switch_standard_scrivi(int id, int prova) {
+  struct machine_entry *head = NULL;
+  struct machine_entry *p;
+  int esito = -1;
+  if (id < 0 || load_machines(&head) != 0) {
+    return -1;
+  }
+  for (p = head; p != NULL; p = p->next) {
+    if (p->id == id) {
+      if (!prova) {
+        vidtrial_enabled = 0;
+      }
+      esito = switch_apply_files(p) == 0 ? 0 : -1;
+      vidtrial_enabled = 1;
+      break;
+    }
+  }
+  free_machines(head);
+  return esito;
 }

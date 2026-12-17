@@ -54,6 +54,9 @@
 static int commodore_down = 0;
 static int control_down = 0;
 
+int c64u_ponte_bottone(int giu) __attribute__((weak));
+static int c64u_bottone_preso = 0;
+
 
 
 
@@ -681,6 +684,13 @@ static int comando_nastro(long key) {
 
     emu_quick_func_interrupt(shift_down ? BTN_ASSIGN_REU_SMONTA
                                         : BTN_ASSIGN_REU_MONTA);
+    return 1;
+  case KEYCODE_h:
+
+
+
+
+    emu_quick_func_interrupt(BTN_ASSIGN_SYSTEM_MODE);
     return 1;
   default:
     return 0;
@@ -1364,6 +1374,17 @@ void emu_key_pressed(long key) {
   segna_mangiata(key, 0);
 
 
+
+
+
+  if ((key == KEYCODE_F10 || key == KEYCODE_ScrollLock) && c64u_ponte_bottone != NULL && !ui_enabled &&
+      !control_down && !commodore_down && c64u_ponte_bottone(1)) {
+    c64u_bottone_preso |= key == KEYCODE_F10 ? 1 : 2;
+    segna_mangiata(key, 1);
+    return;
+  }
+
+
   if (super_da_solo(key, 1)) {
     segna_mangiata(key, 1);
     return;
@@ -1670,6 +1691,15 @@ void emu_key_pressed(long key) {
 }
 
 void emu_key_released(long key) {
+
+  if ((key == KEYCODE_F10 && (c64u_bottone_preso & 1)) || (key == KEYCODE_ScrollLock && (c64u_bottone_preso & 2))) {
+    c64u_bottone_preso &= key == KEYCODE_F10 ? ~1 : ~2;
+    if (c64u_ponte_bottone != NULL) {
+      c64u_ponte_bottone(0);
+    }
+    segna_mangiata(key, 0);
+    return;
+  }
   if (super_da_solo(key, 0)) {
     segna_mangiata(key, 0);
     return;

@@ -1,0 +1,14 @@
+BMC64-NG does not include the Commodore ROMs. Copy them into this folder
+from a legal source, for example the C64DTV folder of the official VICE 3.10
+(data/C64DTV in the source package). The names must be exactly these, as in
+VICE 3.10. The simplest way is to copy the whole folder.
+
+Needed:
+  kernal-901227-03.bin    KERNAL
+  basic-901226-01.bin     BASIC
+  chargen-901225-01.bin   character generator
+  dtvrom.bin              the flash ROM of the C64DTV (up to 2 MB), for
+                          example read from your own C64DTV
+Without dtvrom.bin the C64DTV starts as a C64 with the three ROMs above.
+Machine > ROMs... > Load DTV Flash ROM... loads another flash image from
+this folder.

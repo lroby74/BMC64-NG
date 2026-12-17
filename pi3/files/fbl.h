@@ -189,6 +189,10 @@ public:
 
 
 
+  static FrameBufferLayer *BmcFotoFiltrata(FrameBufferLayer *layer);
+
+
+
 
   void BlitIntoSecondScreen(void);
 

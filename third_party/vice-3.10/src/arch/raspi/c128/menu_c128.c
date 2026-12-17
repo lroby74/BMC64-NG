@@ -112,6 +112,36 @@ static int cartuccia_attaccata(void) {
 
 
 
+extern int menu_cartuccia_attaccata_usa_io2(int id);
+static int cartuccia_vice_usa_io2(int id) {
+  if (id == CARTRIDGE_ISEPIC || id == CARTRIDGE_RAMCART) {
+    return 1;
+  }
+  return id > 0 && menu_cartuccia_attaccata_usa_io2(id);
+}
+
+static int cartuccia_che_usa_io2(void) {
+  static const int altre[] = {
+    CARTRIDGE_IEEE488, CARTRIDGE_RAMLINK, CARTRIDGE_IEEEFLASH64,
+    CARTRIDGE_MAGIC_VOICE, CARTRIDGE_MMC64, CARTRIDGE_DQBB,
+    CARTRIDGE_EXPERT, CARTRIDGE_ISEPIC, CARTRIDGE_RAMCART };
+  unsigned int i;
+
+  if (cartuccia_vice_usa_io2(cartridge_get_id(0))) {
+    return 1;
+  }
+  for (i = 0; i < sizeof(altre) / sizeof(altre[0]); i++) {
+    if (cartridge_type_enabled(altre[i]) && cartuccia_vice_usa_io2(altre[i])) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+
+
+
+
 static const char *u36_tipi[4] = { "None", "ROM", "RAM", "RTC" };
 static void menu_value_changed(struct menu_item *item);
 
@@ -154,6 +184,9 @@ static void u36_scegli(int tipo) {
   ui_pop_all_and_toggle();
 }
 
+
+extern void menu_supercpu_stacca_la_cartuccia(int c_e, int tipo);
+
 static void menu_value_changed(struct menu_item *item) {
   switch (item->id) {
 
@@ -169,6 +202,9 @@ static void menu_value_changed(struct menu_item *item) {
         break;
       }
       if (item->value != ora) {
+        if (item->value) {
+          menu_supercpu_stacca_la_cartuccia(cartuccia_attaccata(), cartridge_get_id(0));
+        }
         resources_set_int("SCPU64Cart", item->value);
         emux_real_drive_molla();
         emux_reset(0);
@@ -198,7 +234,7 @@ static void menu_value_changed(struct menu_item *item) {
       }
       break;
     case MENU_REU:
-      if (item->value && cartuccia_attaccata()) {
+      if (item->value && cartuccia_che_usa_io2()) {
         emux_detach_cart(0);
       }
       if (resources_set_int("REU", item->value) < 0) {

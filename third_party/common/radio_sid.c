@@ -218,6 +218,32 @@ static char ds_guasto[48];
 static unsigned ds_brani, ds_domande, ds_guasti;
 
 
+
+
+
+
+
+
+
+#define PR_VUOTO 0
+#define PR_IN_CORSO 1
+#define PR_PRONTO 2
+#define PR_GUASTO 3
+struct radio_prossimo {
+  int stazione;
+  char percorso[400];
+  int brano;
+  volatile int stato;
+  unsigned long da;
+};
+static struct radio_prossimo pr[3];
+static struct radio_prossimo pr_ds;
+static int pr_fatte;
+static int pr_spento;
+extern void sid_preload_radio(const char *const *percorsi, int n) __attribute__((weak));
+extern int sid_preload_lavoro(int (*f)(void *), void *arg) __attribute__((weak));
+
+
 static char titolo_visto[160];
 static char stato_visto[64];
 static char meteo_visto[48];
@@ -395,6 +421,7 @@ static void accendi(int i) {
     ds_stato = DS_CHIEDI;
     ds_tentativi = 0;
   }
+  pr_fatte = 0;
   snprintf(avv, sizeof(avv), "STATION %d OF %d", i + 1, n_stazioni);
   ui_lettore_sid_avviso(avv);
   printf("[RADIO] stazione %d di %d: %s\n", i + 1, n_stazioni, s->nome);
@@ -557,6 +584,189 @@ static void hvsc_chiedi(void) {
   ds_da = adesso_us();
 }
 
+
+static void pr_alla_cache(void) {
+  const char *v[3];
+  int k, n = 0;
+
+  if (sid_preload_radio == NULL) {
+    return;
+  }
+  for (k = 0; k < 3; k++) {
+    if (pr[k].stato == PR_PRONTO && pr[k].percorso[0] != '\0') {
+      v[n++] = pr[k].percorso;
+    }
+  }
+  sid_preload_radio(v, n);
+}
+
+
+static int pr_deepsid(void *arg) {
+  static char risposta[2048];
+  struct radio_prossimo *d = (struct radio_prossimo *)arg;
+  char percorso[400];
+  int brano = 0, k;
+  unsigned n = sizeof(risposta) - 1;
+  const int st = deepsid_get(risposta, &n);
+
+  d->stato = PR_GUASTO;
+  if (st == 200) {
+    risposta[n < sizeof(risposta) ? n : sizeof(risposta) - 1] = '\0';
+    if (radio_deepsid_leggi(risposta, percorso, sizeof(percorso), &brano)) {
+      snprintf(d->percorso, sizeof(d->percorso), "%s", percorso);
+      d->brano = brano;
+      d->stato = PR_PRONTO;
+    }
+  }
+  for (k = 0; k < 3; k++) {
+    if (pr[k].stazione == d->stazione && pr[k].stato == PR_IN_CORSO) {
+      pr[k] = *d;
+    }
+  }
+  printf("[RADIO] il brano dopo della stazione %d (DeepSID), dal compito: %s (%d)\n", d->stazione + 1,
+         d->stato == PR_PRONTO ? d->percorso : "la domanda non e' andata", st);
+  pr_alla_cache();
+  return d->stato == PR_PRONTO ? 0 : -1;
+}
+
+
+
+
+static void pr_prepara(int nuovo) {
+  struct radio_prossimo vecchi[3];
+  int st[3], k, j;
+
+  if (sid_preload_radio == NULL || n_stazioni <= 0 || pr_spento) {
+    return;
+  }
+  memcpy(vecchi, pr, sizeof(pr));
+  st[0] = stazioni[ora].tipo != RADIO_TIPO_MP3 ? ora : -1;
+  st[1] = n_stazioni > 1 ? (ora + 1) % n_stazioni : -1;
+  st[2] = n_stazioni > 2 ? (ora - 1 + n_stazioni) % n_stazioni : -1;
+  for (k = 1; k < 3; k++) {
+    if (st[k] >= 0 && stazioni[st[k]].tipo == RADIO_TIPO_MP3) {
+      st[k] = -1;
+    }
+  }
+  for (k = 0; k < 3; k++) {
+    memset(&pr[k], 0, sizeof(pr[k]));
+    pr[k].stazione = st[k];
+    if (st[k] < 0) {
+      continue;
+    }
+    if (k > 0 || !nuovo) {
+      for (j = 0; j < 3; j++) {
+        if (vecchi[j].stazione == st[k] && (vecchi[j].stato == PR_PRONTO || vecchi[j].stato == PR_IN_CORSO)) {
+          pr[k] = vecchi[j];
+          break;
+        }
+      }
+      if (pr[k].stato != PR_VUOTO) {
+        continue;
+      }
+    }
+    if (stazioni[st[k]].tipo == RADIO_TIPO_HVSC) {
+      char rel[400];
+      int t, n = 0;
+      if (hvsc_quanti() <= 0) {
+        continue;
+      }
+      for (t = 0; t < 3; t++) {
+        n = hvsc_a_caso(stazioni[st[k]].url[0], rel, sizeof(rel), caso());
+        if (n <= 1 || strncmp(ds_percorso, "HVSC:", 5) != 0 || strcmp(ds_percorso + 5, rel) != 0) {
+          break;
+        }
+      }
+      if (n > 0) {
+        snprintf(pr[k].percorso, sizeof(pr[k].percorso), "HVSC:%s", rel);
+        pr[k].stato = PR_PRONTO;
+      }
+    } else if (sid_preload_lavoro != NULL && pr_ds.stato != PR_IN_CORSO) {
+
+      memset(&pr_ds, 0, sizeof(pr_ds));
+      pr_ds.stazione = st[k];
+      pr_ds.stato = PR_IN_CORSO;
+      pr_ds.da = adesso_us();
+      pr[k].stato = PR_IN_CORSO;
+      pr[k].da = pr_ds.da;
+      if (sid_preload_lavoro(pr_deepsid, &pr_ds) != 0) {
+        pr_ds.stato = PR_VUOTO;
+        pr[k].stato = PR_VUOTO;
+      }
+    }
+  }
+  pr_alla_cache();
+  printf("[RADIO] il brano dopo: stazione %d '%s' (%d), accanto %d '%s' (%d) e %d '%s' (%d)\n", pr[0].stazione + 1,
+         pr[0].percorso, pr[0].stato, pr[1].stazione + 1, pr[1].percorso, pr[1].stato, pr[2].stazione + 1, pr[2].percorso,
+         pr[2].stato);
+}
+
+
+static int pr_usa(void) {
+  int k;
+
+  for (k = 0; k < 3; k++) {
+    if (pr[k].stazione == ora && pr[k].stato == PR_PRONTO && pr[k].percorso[0] != '\0') {
+      const int hvsc = stazioni[ora].tipo == RADIO_TIPO_HVSC;
+      snprintf(ds_percorso, sizeof(ds_percorso), "%s", pr[k].percorso);
+      ds_brano = pr[k].brano;
+      pr[k].stato = PR_VUOTO;
+      ds_domande++;
+      printf("[RADIO] %s: %s brano %d, gia' scelto (la cache)\n", hvsc ? "HVSC" : "DeepSID", ds_percorso, ds_brano);
+      menu_radio_carica(ds_percorso, ds_brano, hvsc ? "HVSC: WAIT UP TO 20S" : "DEEPSID: WAIT UP TO 20S");
+      ds_stato = DS_CARICA;
+      ds_da = adesso_us();
+      return 1;
+    }
+  }
+  return 0;
+}
+
+
+static int pr_aspetta(void) {
+  int k;
+
+  for (k = 0; k < 3; k++) {
+    if (pr[k].stazione == ora && pr[k].stato == PR_IN_CORSO) {
+      if (adesso_us() - pr[k].da < 15000000UL) {
+        return 1;
+      }
+      pr[k].stato = PR_VUOTO;
+    }
+  }
+  return 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 static void ds_quadro(void) {
   static char risposta[2048];
   unsigned n;
@@ -570,6 +780,9 @@ static void ds_quadro(void) {
       versione++;
       break;
     case DS_CHIEDI_ORA:
+      if (pr_usa() || pr_aspetta()) {
+        break;
+      }
       if (hvsc) {
         hvsc_chiedi();
         break;
@@ -623,6 +836,7 @@ void radio_sid_caricato(int suona) {
     ds_brani++;
     ds_da = adesso_us();
     ds_prendi_durate();
+    pr_prepara(1);
     versione++;
     return;
   }
@@ -699,6 +913,10 @@ void radio_sid_quadro(void) {
   if (stazioni[ora].tipo != RADIO_TIPO_MP3) {
     ds_quadro();
   } else {
+    if (!pr_fatte && radio_flusso_stato() == RADIO_MP3_SUONA) {
+      pr_fatte = 1;
+      pr_prepara(0);
+    }
     radio_flusso_titolo(t, sizeof(t), NULL);
     if (strcmp(t, titolo_visto) != 0) {
       testo(titolo_visto, sizeof(titolo_visto), t);

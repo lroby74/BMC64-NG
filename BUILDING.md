@@ -33,7 +33,7 @@ To build for another board, run the two scripts again with the other argument. `
 
 ### The Pi 3
 
-The Pi 3 kernels come from the same sources with the Pi 3 files of `pi3/files` on top of them: `make_all.sh pi3-64` copies the repository to `build/pi3-64/tree` (it needs `rsync`), puts those files over it, takes away the ones listed in `pi3/removed.txt` and builds there, so the repository itself does not change and the Pi 4 and Pi 5 builds stay as they are. `pi3/README.md` says what is different on the Pi 3. `make_machines.sh pi3-64` links the six Pi 3 kernels in that tree and copies them to the repository root.
+The Pi 3 kernels come from the same sources with the Pi 3 files of `pi3/files` on top of them: `make_all.sh pi3-64` copies the repository to `build/pi3-64/tree` (it needs `rsync`), puts those files over it, takes away the ones listed in `pi3/removed.txt` and builds there, so the repository itself does not change and the Pi 4 and Pi 5 builds stay as they are. `pi3/README.md` says what is different on the Pi 3. `make_machines.sh pi3-64` links the seven Pi 3 kernels in that tree and copies them to the repository root.
 
 ## 3. The kernels
 
@@ -43,6 +43,7 @@ They are left in the repository root. Copy each one to the microSD card with the
 |---|---|---|
 | C64 cycle exact (default) | `kernel8-rpi4.img.c64sc` | `kernel8.img` |
 | C64 standard | `kernel8-rpi4.img.c64` | `kernel8.img.c64-normale` |
+| C64 DTV | `kernel8-rpi4.img.c64dtv` | `kernel8.img.c64dtv` |
 | C128 | `kernel8-rpi4.img.c128` | `kernel8.img.c128` |
 | VIC-20 | `kernel8-rpi4.img.vic20` | `kernel8.img.vic20` |
 | Plus/4 (VICE) | `kernel8-rpi4.img.plus4` | `kernel8.img.plus4` |
@@ -56,6 +57,7 @@ The Pi 3 has the standard C64 only (no cycle exact):
 | Machine | Built as (Pi 3) | Name on the microSD |
 |---|---|---|
 | C64 standard (default) | `kernel8-rpi3.img.c64` | `kernel8-rpi3.img` |
+| C64 DTV | `kernel8-rpi3.img.c64dtv` | `kernel8-rpi3.img.c64dtv` |
 | C128 | `kernel8-rpi3.img.c128` | `kernel8-rpi3.img.c128` |
 | VIC-20 | `kernel8-rpi3.img.vic20` | `kernel8-rpi3.img.vic20` |
 | Plus/4 (VICE) | `kernel8-rpi3.img.plus4` | `kernel8-rpi3.img.plus4` |

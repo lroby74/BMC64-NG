@@ -17,7 +17,13 @@
 #include <string.h>
 #include <strings.h>
 
-#define HVSC_SITO "www.hvsc.c64.org"
+
+
+
+
+
+
+#define HVSC_SITO "www.hvsc.de"
 #define HVSC_RADICE "/download/C64Music"
 #define HVSC_ELENCO "/DOCUMENTS/Songlengths.md5"
 
@@ -85,7 +91,47 @@ int hvsc_quanti(void) {
   return n_percorsi;
 }
 
+
+
+
+extern void sid_preload_rete_entra(void) __attribute__((weak));
+extern void sid_preload_rete_esci(void) __attribute__((weak));
+static void rete_del_lettore_esci(int *tenuta) {
+  if (*tenuta && sid_preload_rete_esci) {
+    sid_preload_rete_esci();
+  }
+}
+#define RETE_DEL_LETTORE() \
+  int rete_del_lettore_tenuta __attribute__((cleanup(rete_del_lettore_esci), unused)) = \
+      (sid_preload_rete_entra ? (sid_preload_rete_entra(), 1) : 0)
+
 static int trasporto(const char *url, char *buf, unsigned *len) {
+  RETE_DEL_LETTORE();
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 

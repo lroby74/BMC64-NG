@@ -267,9 +267,29 @@ inline static void collision_store(const uint16_t addr, const uint8_t value)
     VICII_DEBUG_REGISTER(("(collision register, Read Only)"));
 }
 
+
+
+
+
+extern int c64u_turbo_div __attribute__((weak));
+extern int c64u_turbo_posto(void) __attribute__((weak));
+extern int c64u_turbo_resto __attribute__((weak));
+extern int c64u_turbo_leggi_d031(void) __attribute__((weak));
+extern void c64u_turbo_scrivi_d031(uint8_t value) __attribute__((weak));
+extern int c64u_turbo_leggi_d030(void) __attribute__((weak));
+extern void c64u_turbo_scrivi_d030(uint8_t value) __attribute__((weak));
+void vicii_c64u_colore(uint8_t reg, uint8_t value, int posto);
+
 inline static void color_reg_store(uint16_t addr, uint8_t value)
 {
     vicii.regs[addr] = value;
+    if (&c64u_turbo_div != NULL && c64u_turbo_div > 1) {
+
+
+        vicii_c64u_colore((uint8_t)(addr), value,
+                          &c64u_turbo_resto != NULL ? ((c64u_turbo_div - c64u_turbo_resto) * 8) / c64u_turbo_div : 0);
+        return;
+    }
     vicii.last_color_reg = (uint8_t)(addr);
     vicii.last_color_value = value;
 }
@@ -455,9 +475,19 @@ void vicii_store(uint16_t addr, uint8_t value)
             sprite_color_store(addr, value);
             break;
 
+        case 0x31:
+            if (c64u_turbo_scrivi_d031 != NULL) {
+                c64u_turbo_scrivi_d031(value);
+            }
+            break;
+
+        case 0x30:
+            if (c64u_turbo_scrivi_d030 != NULL) {
+                c64u_turbo_scrivi_d030(value);
+            }
+            break;
+
         case 0x2f:                /* $D02F: Unused */
-        case 0x30:                /* $D030: Unused */
-        case 0x31:                /* $D031: Unused */
         case 0x32:                /* $D032: Unused */
         case 0x33:                /* $D033: Unused */
         case 0x34:                /* $D034: Unused */
@@ -556,6 +586,30 @@ inline static uint8_t d01f_read(void)
 #endif
 
     return vicii.regs[0x1f];
+}
+
+
+
+
+
+
+
+static int vicii_c64u_d0bc = -1;
+void c64u_turbo_scpu(int on);
+int c64u_turbo_scpu_leggi(void);
+void c64u_turbo_scpu(int on)
+{
+    vicii_c64u_d0bc = on ? 0x07 : -1;
+}
+
+
+int c64u_turbo_scpu_leggi(void)
+{
+    if (vicii_c64u_d0bc < 0) {
+        return -1;
+    }
+    vicii.last_bus_phi2 = (uint8_t)vicii_c64u_d0bc;
+    return vicii_c64u_d0bc;
 }
 
 /* Read a value from a VIC-II register.  */
@@ -713,9 +767,21 @@ uint8_t vicii_read(uint16_t addr)
             value = vicii.regs[addr] | 0xf0;
             break;
 
+        case 0x31:
+            value = 0xff;
+            if (c64u_turbo_leggi_d031 != NULL && c64u_turbo_leggi_d031() >= 0) {
+                value = (uint8_t)c64u_turbo_leggi_d031();
+            }
+            break;
+
+        case 0x30:
+            value = 0xff;
+            if (c64u_turbo_leggi_d030 != NULL && c64u_turbo_leggi_d030() >= 0) {
+                value = (uint8_t)c64u_turbo_leggi_d030();
+            }
+            break;
+
         case 0x2f:                /* $D02F: Unused */
-        case 0x30:                /* $D030: Unused */
-        case 0x31:                /* $D031: Unused */
         case 0x32:                /* $D032: Unused */
         case 0x33:                /* $D033: Unused */
         case 0x34:                /* $D034: Unused */
@@ -772,4 +838,122 @@ uint8_t vicii_peek(uint16_t addr)
 void vicii_init_colorram(uint8_t *colorram)
 {
     memcpy(colorram, colorram_data, 0x400);
+}
+
+
+
+
+
+
+
+
+extern int c64u_turbo_io __attribute__((weak));
+extern void c64u_turbo_lettura_vic(void) __attribute__((weak));
+extern void c64u_turbo_aspetta_cia(void) __attribute__((weak));
+extern void c64u_turbo_cia_scritta(int chip, int reg) __attribute__((weak));
+extern void c64u_turbo_cia_letta(int chip) __attribute__((weak));
+extern void c64u_turbo_d07x(int b) __attribute__((weak));
+extern void cia1_store(uint16_t addr, uint8_t value);
+extern void c64io_dd00_store(uint16_t addr, uint8_t value);
+extern uint8_t c64io_d000_read(uint16_t addr);
+extern uint8_t c64io_d100_read(uint16_t addr);
+extern uint8_t c64io_d200_read(uint16_t addr);
+extern uint8_t c64io_d300_read(uint16_t addr);
+extern uint8_t c64io_dd00_read(uint16_t addr);
+extern uint8_t cia1_read(uint16_t addr);
+extern void c64io_d000_store(uint16_t addr, uint8_t value);
+
+static inline void c64u_io_vic(void)
+{
+    if (&c64u_turbo_io != NULL && c64u_turbo_io && c64u_turbo_lettura_vic != NULL) {
+        c64u_turbo_lettura_vic();
+    }
+}
+
+static inline void c64u_io_cia(int chip)
+{
+    if (&c64u_turbo_io != NULL && c64u_turbo_io && c64u_turbo_aspetta_cia != NULL) {
+        c64u_turbo_aspetta_cia();
+        if (c64u_turbo_cia_letta != NULL) {
+            c64u_turbo_cia_letta(chip);
+        }
+    }
+}
+
+static inline void c64u_io_cia_scritta(int chip, uint16_t addr)
+{
+    if (&c64u_turbo_io != NULL && c64u_turbo_io && c64u_turbo_cia_scritta != NULL) {
+        c64u_turbo_cia_scritta(chip, addr & 0x0f);
+    }
+}
+
+
+
+
+
+
+
+int vicii_c64u_solo_vic = 0;
+
+uint8_t c64u_io_d000_read(uint16_t addr)
+{
+    c64u_io_vic();
+    if (vicii_c64u_solo_vic && (addr & 0xff00) == 0xd000 && addr != 0xd0bc) {
+        return vicii_read((uint16_t)(addr & 0x3f));
+    }
+    return c64io_d000_read(addr);
+}
+
+uint8_t c64u_io_d100_read(uint16_t addr)
+{
+    c64u_io_vic();
+    return c64io_d100_read(addr);
+}
+
+uint8_t c64u_io_d200_read(uint16_t addr)
+{
+    c64u_io_vic();
+    return c64io_d200_read(addr);
+}
+
+uint8_t c64u_io_d300_read(uint16_t addr)
+{
+    c64u_io_vic();
+    return c64io_d300_read(addr);
+}
+
+uint8_t c64u_io_dc00_read(uint16_t addr)
+{
+    c64u_io_cia(0);
+    return cia1_read(addr);
+}
+
+uint8_t c64u_io_dd00_read(uint16_t addr)
+{
+    c64u_io_cia(1);
+    return c64io_dd00_read(addr);
+}
+
+void c64u_io_dc00_store(uint16_t addr, uint8_t value)
+{
+    cia1_store(addr, value);
+    c64u_io_cia_scritta(0, addr);
+}
+
+void c64u_io_dd00_store(uint16_t addr, uint8_t value)
+{
+    c64io_dd00_store(addr, value);
+    c64u_io_cia_scritta(1, addr);
+}
+
+void c64u_io_d000_store(uint16_t addr, uint8_t value)
+{
+    if (vicii_c64u_solo_vic && addr >= 0xd000 && addr < 0xd030) {
+        vicii_store((uint16_t)(addr & 0x3f), value);
+        return;
+    }
+    if ((addr == 0xd07a || addr == 0xd07b) && c64u_turbo_d07x != NULL) {
+        c64u_turbo_d07x(addr & 1);
+    }
+    c64io_d000_store(addr, value);
 }

@@ -839,6 +839,14 @@ void sort_layers(FrameBufferLayer **layers, unsigned count) {
 }
 
 unsigned kms_back_buffer_index() {
+#if RASPPI == 5
+
+
+
+  if (g_kms_active) {
+    (void)pi5kms::SynchronizePreviousPresent();
+  }
+#endif
   return g_kms_front_buffer_index ^ 1U;
 }
 
@@ -2149,6 +2157,42 @@ bool g_bmc_doppio_avvio = false;
 
 
 bool g_bmc_fw_per_scelta = false;
+#if RASPPI >= 4
+
+
+
+pi5kms::Mode g_bmc_modo_avvio = {};
+pi5kms::Mode g_bmc_modo_ora = {};
+bool g_bmc_modo_valido = false;
+
+unsigned bmc_hz_cea(const pi5kms::Mode &m) {
+  if (m.width == 1280U && m.height == 720U && m.pixel_clock == 74250000U) {
+    return m.h_front_porch == 440U ? 50U : (m.h_front_porch == 110U ? 60U : 0U);
+  }
+  if (m.width == 1920U && m.height == 1080U && m.pixel_clock == 148500000U) {
+    return m.h_front_porch == 528U ? 50U : (m.h_front_porch == 88U ? 60U : 0U);
+  }
+  return 0U;
+}
+
+bool bmc_modo_gemello(const pi5kms::Mode &m, unsigned hz, pi5kms::Mode *g) {
+  *g = m;
+  if (m.width == 1280U && m.height == 720U) {
+    g->h_front_porch = static_cast<uint16_t>(hz == 50U ? 440U : 110U);
+  } else if (m.width == 1920U && m.height == 1080U) {
+    g->h_front_porch = static_cast<uint16_t>(hz == 50U ? 528U : 88U);
+  } else {
+    return false;
+  }
+  return bmc_hz_cea(*g) == hz;
+}
+
+bool bmc_modo_uguale(const pi5kms::Mode &a, const pi5kms::Mode &b) {
+  return a.width == b.width && a.height == b.height && a.pixel_clock == b.pixel_clock &&
+         a.h_front_porch == b.h_front_porch && a.h_sync == b.h_sync && a.h_back_porch == b.h_back_porch &&
+         a.v_front_porch == b.v_front_porch && a.v_sync == b.v_sync && a.v_back_porch == b.v_back_porch;
+}
+#endif
 
 bool g_bmc_composito = false;
 CBcmFrameBuffer *s_fb2 = nullptr;
@@ -4493,6 +4537,14 @@ bool FrameBufferLayer::Initialize() {
     g_kms_active = true;
 
     g_bmc_display_primo = pi5kms::ActiveHdmiPort();
+#if RASPPI >= 4
+
+    if (kms_mode_resolved) {
+      g_bmc_modo_avvio = kms_mode;
+      g_bmc_modo_ora = kms_mode;
+      g_bmc_modo_valido = bmc_hz_cea(kms_mode) != 0U;
+    }
+#endif
     if (hdmi1_chiesta && g_bmc_display_primo != 1U) {
       printf("boot: fb_display=1, ma all'avvio il firmware la HDMI 1 non "
              "l'ha accesa (nessun monitor?): resto sulla HDMI 0\r\n");
@@ -5597,6 +5649,12 @@ size_t FrameBufferLayer::CaptureSnapshotBytes() {
     if (l && l->allocated_ && l->pixels_)
       snapshot_bytes +=
           (size_t)l->fb_width_ * l->fb_height_ * l->bytes_per_pixel_ + 2U;
+
+
+    if (l && l->allocated_ && l->pixels_ && g_bmc_pixfilter != 0 &&
+        l->src_w_ > 0 && l->src_h_ > 0)
+      snapshot_bytes +=
+          (size_t)(2 * l->src_w_) * (size_t)(2 * l->src_h_) * 2U + 2U;
   }
   return snapshot_bytes;
 }
@@ -5628,9 +5686,112 @@ bool FrameBufferLayer::CaptureSnapshotScreen(
   for (unsigned i = 0; i < count; ++i) {
     FrameBufferLayer *l = active[i];
     if (l->dst_w_ <= 0 || l->dst_h_ <= 0 || l->src_w_ <= 0 || l->src_h_ <= 0) continue;
-    if (!l->CaptureSnapshotLayer(snapshot, SCREENSHOT_SCREEN, 0, 0, 0, 0, true)) return false;
+
+
+    if (!BmcFotoFiltrata(l)->CaptureSnapshotLayer(snapshot, SCREENSHOT_SCREEN, 0, 0, 0, 0, true)) return false;
   }
   return true;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+static uint16_t *s_bmc_foto_pf = nullptr;
+static size_t s_bmc_foto_pf_punti = 0;
+alignas(FrameBufferLayer) static unsigned char s_bmc_foto_strato[sizeof(FrameBufferLayer)];
+
+FrameBufferLayer *FrameBufferLayer::BmcFotoFiltrata(FrameBufferLayer *layer) {
+  if (layer == nullptr || !layer->allocated_ || layer->pixels_ == nullptr ||
+      g_bmc_pixfilter == 0 || g_bmc_composito || layer->transparency_ ||
+      layer->pixelmode_ != 0 || layer->bytes_per_pixel_ != 1 ||
+      (layer->layer_ != FB_LAYER_VIC && layer->layer_ != FB_LAYER_VDC)) {
+    return layer;
+  }
+  bmc_v3d_aspetta();
+  const unsigned slot = (unsigned)layer->layer_;
+  int modo = 0;
+  const unsigned quanti = g_kms_active ? (unsigned)g_bmc_quanti_piani : 0U;
+  for (unsigned p = 0; modo == 0 && p < quanti && p < (unsigned)FB_NUM_LAYERS; ++p) {
+    for (unsigned i = 0; i < kKmsBufferCount; ++i) {
+      const pi5kms::Framebuffer &fb = g_kms_hwscale_framebuffers[slot][i];
+      if (fb.pixels != nullptr && s_bmc_pf_copiato[slot][i] != 0 &&
+          g_bmc_piani[p].framebuffer_bus_address == (u32)(uintptr)fb.pixels) {
+        modo = s_bmc_pf_copiato[slot][i];
+        break;
+      }
+    }
+  }
+#if RASPPI == 3
+
+
+  if (modo == 0 && layer->dst_w_ > 0 && layer->dst_h_ > 0) {
+    modo = g_bmc_pixfilter;
+  }
+#endif
+
+  const int cx = max_int(layer->src_x_, 0);
+  const int cy = max_int(layer->src_y_, 0);
+  const int cw = min_int(layer->src_w_, layer->fb_width_ - cx);
+  const int ch = min_int(layer->src_h_, layer->fb_height_ - cy);
+  if (modo == 0 || cw <= 0 || ch <= 0) {
+    return layer;
+  }
+  const size_t punti = (size_t)(2 * cw) * (size_t)(2 * ch);
+  if (punti > s_bmc_foto_pf_punti) {
+    uint16_t *nuovo = static_cast<uint16_t *>(malloc(punti * sizeof(uint16_t)));
+    if (nuovo == nullptr) {
+      printf("screenshot: niente memoria per lo strato filtrato %dx%d: la tela "
+             "com'e'\r\n", 2 * cw, 2 * ch);
+      return layer;
+    }
+    free(s_bmc_foto_pf);
+    s_bmc_foto_pf = nuovo;
+    s_bmc_foto_pf_punti = punti;
+  }
+
+  const uint32_t firma = palette_signature_rgb565(layer->pal_565_);
+  if (!s_bmc_pf_pronto || firma != s_bmc_pf_firma) {
+    bmc_pixfilter_prepara(layer->pal_565_, 256);
+    s_bmc_pf_firma = firma;
+    s_bmc_pf_pronto = true;
+  }
+  if (modo == BMC_PIXFILTER_HQ2X) {
+    bmc_pixfilter_hq2x(layer->pixels_, layer->fb_width_, layer->fb_height_,
+                       layer->fb_pitch_, cx, cy, cw, ch, s_bmc_foto_pf, 2 * cw);
+  } else {
+    bmc_pixfilter_scale2x(layer->pixels_, layer->fb_width_, layer->fb_height_,
+                          layer->fb_pitch_, cx, cy, cw, ch, s_bmc_foto_pf, 2 * cw);
+  }
+  memcpy(static_cast<void *>(s_bmc_foto_strato),
+         static_cast<const void *>(layer), sizeof(FrameBufferLayer));
+  FrameBufferLayer *d = reinterpret_cast<FrameBufferLayer *>(s_bmc_foto_strato);
+  d->pixels_ = reinterpret_cast<uint8_t *>(s_bmc_foto_pf);
+  d->pixelmode_ = 1;
+  d->bytes_per_pixel_ = 2;
+  d->fb_width_ = 2 * cw;
+  d->fb_height_ = 2 * ch;
+  d->fb_pitch_ = 2 * cw * 2;
+  d->src_x_ = 0;
+  d->src_y_ = 0;
+  d->src_w_ = 2 * cw;
+  d->src_h_ = 2 * ch;
+  d->uses_shader_ = false;
+  printf("screenshot: strato %d col filtro %s: tela %d,%d %dx%d, al doppio %dx%d, "
+         "a schermo %d,%d %dx%d\r\n", layer->layer_,
+         modo == BMC_PIXFILTER_HQ2X ? "HQ2X" : "Scale2x", cx, cy, cw, ch,
+         2 * cw, 2 * ch, layer->dst_x_, layer->dst_y_, layer->dst_w_, layer->dst_h_);
+  return d;
 }
 
 bool FrameBufferLayer::CaptureRgb888(uint8_t *output, int width, int height,
@@ -5925,3 +6086,87 @@ void FrameBufferLayer::SetShaderParams(
 
 
 unsigned long bmc_fw_quadro_misurato_us(void) { return g_bmc_fw_quadro_us; }
+
+
+
+
+
+
+extern "C" int circle_hz_schermo(int *e_avvio) {
+#if RASPPI >= 4
+  if (g_kms_active && g_bmc_modo_valido) {
+    if (e_avvio != nullptr) {
+      *e_avvio = bmc_modo_uguale(g_bmc_modo_ora, g_bmc_modo_avvio) ? 1 : 0;
+    }
+    return static_cast<int>(bmc_hz_cea(g_bmc_modo_ora));
+  }
+#endif
+  if (e_avvio != nullptr) {
+    *e_avvio = 1;
+  }
+  return 0;
+}
+
+
+extern "C" int circle_hz_gemello(int hz) {
+#if RASPPI >= 4
+  pi5kms::Mode g;
+  if (!g_kms_active || !g_bmc_modo_valido || g_bmc_composito || s_fb2 != nullptr || (hz != 50 && hz != 60)) {
+    return 1;
+  }
+  if (bmc_hz_cea(g_bmc_modo_ora) == static_cast<unsigned>(hz)) {
+    return 2;
+  }
+  return bmc_modo_gemello(g_bmc_modo_ora, static_cast<unsigned>(hz), &g) ? 0 : 1;
+#else
+  (void)hz;
+  return 1;
+#endif
+}
+
+#if RASPPI >= 4
+static bool bmc_metti_modo(const pi5kms::Mode &m) {
+  if (!pi5kms::SetMode(m)) {
+    return false;
+  }
+#if RASPPI == 5
+
+  const unsigned quanti = g_bmc_quanti_piani;
+  if (quanti > 0U && !pi5kms::ConfigureScanout(g_bmc_piani, quanti, m.width, m.height)) {
+    return false;
+  }
+#endif
+  g_bmc_modo_ora = m;
+  return true;
+}
+#endif
+
+
+extern "C" int circle_cambia_hz(int hz) {
+#if RASPPI >= 4
+  pi5kms::Mode g;
+  const pi5kms::Mode prima = g_bmc_modo_ora;
+  const int si = circle_hz_gemello(hz);
+  if (si == 2) {
+    return 0;
+  }
+  if (si != 0 || !bmc_modo_gemello(prima, static_cast<unsigned>(hz), &g)) {
+    return 1;
+  }
+  bmc_v3d_aspetta();
+  if (bmc_metti_modo(g)) {
+    printf("[403] lo schermo a %d Hz: %ux%u, portico anteriore %u\r\n", hz, static_cast<unsigned>(g.width),
+           static_cast<unsigned>(g.height), static_cast<unsigned>(g.h_front_porch));
+    return 0;
+  }
+  printf("[403] lo schermo a %d Hz non riesce: torno al modo di prima\r\n", hz);
+  if (bmc_metti_modo(prima)) {
+    return -1;
+  }
+  printf("[403] nemmeno il modo di prima riesce\r\n");
+  return -2;
+#else
+  (void)hz;
+  return 1;
+#endif
+}

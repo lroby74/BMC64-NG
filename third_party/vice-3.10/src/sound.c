@@ -1873,6 +1873,69 @@ static int sound_coda_si_puo(void)
 }
 
 
+
+
+
+
+
+
+
+static sound_chip_t *coda_fianco_chip = NULL;
+static int (*coda_fianco_mescola)(int16_t *pbuf, int nr, int soc) = NULL;
+static void (*coda_fianco_avviso)(int accesa) = NULL;
+
+void sound_coda_fianco_registra(sound_chip_t *chip, int (*mescola)(int16_t *pbuf, int nr, int soc), void (*avviso)(int accesa))
+{
+    coda_fianco_chip = chip;
+    coda_fianco_mescola = mescola;
+    coda_fianco_avviso = avviso;
+}
+
+static int sound_354_mescola(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc)
+{
+    int n = sid_coda_mescola(psid, pbuf, nr, soc, scc);
+
+    if (n > 0 && coda_nativo < 0 && coda_fianco_mescola != NULL) {
+        coda_fianco_mescola(pbuf, n, soc);
+    }
+    return n;
+}
+
+static void sound_354_spegni(void)
+{
+    sid_coda_spegni();
+    if (coda_fianco_avviso != NULL) {
+        coda_fianco_avviso(0);
+    }
+}
+
+static void sound_354_avvia(void)
+{
+    sound_coda_avvia();
+    if (coda_fianco_avviso != NULL && coda_nativo < 0) {
+        coda_fianco_avviso(1);
+    }
+}
+
+static int sound_354_si_puo(void)
+{
+    int r = sound_coda_si_puo();
+
+    if (!r && !sid_coda_accesa && coda_fianco_chip != NULL && coda_fianco_chip->chip_enabled && coda_fianco_avviso != NULL) {
+        coda_fianco_chip->chip_enabled = 0;
+        r = sound_coda_si_puo();
+        coda_fianco_chip->chip_enabled = 1;
+    }
+    return r;
+}
+
+#define sid_coda_mescola(psid, pbuf, nr, soc, scc) sound_354_mescola(psid, pbuf, nr, soc, scc)
+#define sid_coda_spegni() sound_354_spegni()
+#define sound_coda_avvia() sound_354_avvia()
+#define sound_coda_si_puo() sound_354_si_puo()
+
+
+
 static void sound_coda_raccogli(void)
 {
     int i, nr;
@@ -1919,6 +1982,43 @@ void sound_coda_ferma(void)
     sid_coda_spegni();
 }
 
+#endif
+
+#ifdef RASPI_COMPILE
+
+
+
+
+
+
+
+
+
+#define SOUND_CODA_PASSO 2048
+void sound_coda_riga(void)
+{
+    CLOCK fino, delta_t;
+
+    if (!sid_coda_accesa || coda_nativo >= 0 || !playback_enabled || !snddata.playdev || !cycle_based) {
+        return;
+    }
+    if ((sound_emulation_enabled_on_warp == 0) && warp_mode_enabled) {
+        return;
+    }
+    if (maincpu_clk < 2) {
+        return;
+    }
+    fino = maincpu_clk - 2;
+    if (fino <= snddata.lastclk) {
+        return;
+    }
+    delta_t = fino - snddata.lastclk;
+    if (delta_t < SOUND_CODA_PASSO || delta_t > (CLOCK)0x7fffffff) {
+        return;
+    }
+    sid_coda_tratto(delta_t);
+    snddata.lastclk = fino;
+}
 #endif
 
 static int sound_run_sound(void)

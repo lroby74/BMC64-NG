@@ -28,6 +28,7 @@
 
 
 #include "e8b.h"
+#include "macchine.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -82,6 +83,13 @@ int circle_http_get(const char *host, const char *percorso, char *dati, unsigned
 static const char *const console_sito[3] = {"c64", "c16", "vic20"};
 static const char *const console_cartella[3] = {"C64", "C16", "VIC20"};
 
+
+static const int console_mac[3] = {MAC_C64, MAC_PLUS4, MAC_VIC20};
+
+static int console_di_mac(int m) {
+  return m == MAC_C64 ? 0 : (m == MAC_PLUS4 ? 1 : (m == MAC_VIC20 ? 2 : -1));
+}
+
 static const char *const tipo_visto[3] = {".tap", ".prg", "_orig.prg"};
 static const char *const tipo_sito[3] = {".tap.zip", ".prg", "_orig.prg"};
 
@@ -123,6 +131,7 @@ struct e8b_cartella {
 
 struct e8b_dove {
   int livello;
+  int filtro;
   int console;
   int collana;
   unsigned numero;
@@ -981,6 +990,7 @@ static int trova(const char *percorso, struct e8b_dove *d) {
 
   memset(d, 0, sizeof(*d));
   d->console = d->collana = d->gioco = d->tipo = -1;
+  d->filtro = -1;
   if (percorso == NULL || (n = parti_di(percorso, parti)) < 0) {
     return -ENOENT;
   }
@@ -991,6 +1001,19 @@ static int trova(const char *percorso, struct e8b_dove *d) {
 
 
   d->ricerca = -1;
+
+
+  if (n >= 1) {
+    int c = console_di_mac(mac_di(parti[0]));
+    if (c >= 0) {
+      snprintf(parti[0], E8B_NOME, "%s", console_cartella[c]);
+      if (n >= 2 && (strcmp(parti[1], E8B_VOCE_CERCA) == 0 || strncmp(parti[1], E8B_RISULTATI, strlen(E8B_RISULTATI)) == 0)) {
+        d->filtro = c;
+        memmove(parti[0], parti[1], (size_t)(n - 1) * sizeof(parti[0]));
+        n--;
+      }
+    }
+  }
   if (n == 1 && strcmp(parti[0], E8B_VOCE_CERCA) == 0) {
     d->livello = 1;
     d->ricerca = -2;
@@ -1364,7 +1387,9 @@ void *e8b_apri_cartella(const char *percorso) {
     const struct e8b_ricerca *s = &cercate[d.ricerca];
     c = cartella_nuova(s->n);
     for (i = 0; c != NULL && i < s->n; i++) {
-      cartella_metti(c, s->voci[i].nome, 1);
+      if (d.filtro < 0 || collane[s->voci[i].collana].console == d.filtro) {
+        cartella_metti(c, s->voci[i].nome, 1);
+      }
     }
     if (c == NULL) {
       errno = ENOMEM;
@@ -1402,16 +1427,30 @@ void *e8b_apri_cartella(const char *percorso) {
   switch (d.livello) {
   case 0:
     c = cartella_nuova(3 + 1 + E8B_CERCATE);
-    for (i = 0; c != NULL && i < 3; i++) {
-      int k;
-      for (k = 0; k < n_collane && collane[k].console != i; k++) {
+    {
+      unsigned quali = 0;
+      int ordine[MAC_N], q, k;
+      for (i = 0; i < 3; i++) {
+        for (k = 0; k < n_collane && collane[k].console != i; k++) {
+        }
+        if (k < n_collane) {
+          quali |= 1u << console_mac[i];
+        }
       }
-      if (k < n_collane) {
-        cartella_metti(c, console_cartella[i], 1);
+      q = mac_ordine(quali, ordine);
+      if (!mac_attive()) {
+        for (q = 0, i = 0; i < 3; i++) {
+          if (quali & (1u << console_mac[i])) {
+            ordine[q++] = console_mac[i];
+          }
+        }
+      }
+      for (i = 0; c != NULL && i < q; i++) {
+        cartella_metti(c, mac_attive() ? mac_cartella(ordine[i]) : console_cartella[console_di_mac(ordine[i])], 1);
       }
     }
 
-    if (c != NULL && n_giochi > 0) {
+    if (c != NULL && n_giochi > 0 && !mac_attive()) {
       cartella_metti(c, E8B_VOCE_CERCA, 1);
       for (i = 0; i < n_cercate; i++) {
         cartella_metti(c, cercate[i].cartella, 1);
@@ -1419,11 +1458,24 @@ void *e8b_apri_cartella(const char *percorso) {
     }
     break;
   case 1:
-    c = cartella_nuova(n_collane);
+    c = cartella_nuova(n_collane + 1 + E8B_CERCATE);
     for (i = 0; c != NULL && i < n_collane; i++) {
       if (collane[i].console == d.console) {
         cartella_metti(c, collane[i].nome, 1);
       }
+    }
+    if (c != NULL && mac_attive() && n_giochi > 0) {
+      cartella_ordina(c);
+      cartella_metti(c, E8B_VOCE_CERCA, 1);
+      for (i = 0; i < n_cercate; i++) {
+        int k;
+        for (k = 0; k < cercate[i].n && collane[cercate[i].voci[k].collana].console != d.console; k++) {
+        }
+        if (k < cercate[i].n) {
+          cartella_metti(c, cercate[i].cartella, 1);
+        }
+      }
+      return c;
     }
     break;
   case 2:
@@ -1497,4 +1549,31 @@ void e8b_riavvolgi_cartella(void *cp) {
   if (cp != NULL) {
     ((struct e8b_cartella *)cp)->i = 0;
   }
+}
+
+
+int e8b_cerca_in(const char *dove, const char *termine, char *cartella, int max) {
+  char parti[E8B_LIVELLI][E8B_NOME], nome[E8B_NOME];
+  const struct e8b_ricerca *s;
+  int n, c = -1, k;
+
+  if (dove != NULL && (n = parti_di(dove, parti)) > 0) {
+    c = console_di_mac(mac_di(parti[0]));
+  }
+  if (e8b_cerca(termine, nome, sizeof(nome)) != 0) {
+    return -1;
+  }
+  if (c < 0 || !mac_attive()) {
+    snprintf(cartella, (size_t)max, "%s", nome);
+    return 0;
+  }
+  s = ricerca_di(nome);
+  for (k = 0; s != NULL && k < s->n && collane[s->voci[k].collana].console != c; k++) {
+  }
+  if (s == NULL || k == s->n) {
+    sbaglio("Nothing found for '%s' on %s", nome + strlen(E8B_RISULTATI), mac_cartella(console_mac[c]));
+    return -1;
+  }
+  snprintf(cartella, (size_t)max, "%s/%s", mac_cartella(console_mac[c]), nome);
+  return 0;
 }

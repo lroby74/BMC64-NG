@@ -201,6 +201,7 @@ int fsimage_create_dxm(const char *name, const char *diskname, unsigned int type
         default:
             log_error(createdisk_log,
                       "Wrong image type.  Cannot create disk image.");
+            fclose(fd);
             return -1;
     }
 
@@ -235,7 +236,9 @@ int fsimage_create_dxm(const char *name, const char *diskname, unsigned int type
                 block[0x00] = 0x01;
                 block[0x01] = 0x22;
                 block[0x02] = 0x48;
-                for (j = 0; dname[j]; j++) {
+
+
+                for (j = 0; j < 16 && dname[j] != '\0'; j++) {
                     block[0x04 + j] = dname[j];
                 }
                 for (;j < 18; j++) {
@@ -412,6 +415,7 @@ int fsimage_create_dhd(const char *name, const char *diskname, unsigned int type
         default:
             log_error(createdisk_log,
                       "Wrong image type.  Cannot create hard disk image.");
+            fclose(fd);
             return -1;
     }
 
@@ -604,6 +608,15 @@ int fsimage_create(const char *name, unsigned int type)
     fsimage_t *fsimage;
     int rc = -1;
 
+
+
+
+    if (type == DISK_IMAGE_TYPE_D1M
+        || type == DISK_IMAGE_TYPE_D2M
+        || type == DISK_IMAGE_TYPE_D4M) {
+        return fsimage_create_dxm(name, "", type);
+    }
+
     image = lib_malloc(sizeof(disk_image_t));
     fsimage = lib_malloc(sizeof(fsimage_t));
 
@@ -633,9 +646,6 @@ int fsimage_create(const char *name, unsigned int type)
         case DISK_IMAGE_TYPE_D81:
         case DISK_IMAGE_TYPE_D80:
         case DISK_IMAGE_TYPE_D82:
-        case DISK_IMAGE_TYPE_D1M:
-        case DISK_IMAGE_TYPE_D2M:
-        case DISK_IMAGE_TYPE_D4M:
         case DISK_IMAGE_TYPE_D90:
             rc = fsimage_create_dxx(image);
             break;

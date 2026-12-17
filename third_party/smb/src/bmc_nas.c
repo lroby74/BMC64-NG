@@ -139,6 +139,21 @@ const char *bmc_nas_versione_usata(void)
 
 
 
+
+
+extern void sid_preload_rete_entra(void) __attribute__((weak));
+extern void sid_preload_rete_esci(void) __attribute__((weak));
+static void rete_del_lettore_esci(int *tenuta)
+{
+	if (*tenuta && sid_preload_rete_esci) {
+		sid_preload_rete_esci();
+	}
+}
+#define RETE_DEL_LETTORE() \
+  int rete_del_lettore_tenuta __attribute__((cleanup(rete_del_lettore_esci), unused)) = \
+      (sid_preload_rete_entra ? (sid_preload_rete_entra(), 1) : 0)
+
+
 static void spiega(const char *msg, int err)
 {
 	if (msg == NULL) {
@@ -163,6 +178,7 @@ static void spiega(const char *msg, int err)
 
 void bmc_nas_scollega(void)
 {
+	RETE_DEL_LETTORE();
 	if (g_smb2 != NULL) {
 		smb2_disconnect_share(g_smb2);
 		smb2_destroy_context(g_smb2);
@@ -172,6 +188,7 @@ void bmc_nas_scollega(void)
 
 int bmc_nas_collega(void)
 {
+	RETE_DEL_LETTORE();
 	struct smb2_context *s;
 	int r;
 
@@ -289,6 +306,7 @@ static void forse_caduta(int r)
 
 int bmc_nas_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione)
 {
+	RETE_DEL_LETTORE();
 	char p[1024];
 	struct smb2_stat_64 st;
 	struct smb2fh *fh;
@@ -376,6 +394,7 @@ int bmc_nas_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione)
 
 int bmc_nas_scrivi(const char *percorso, const char *dati, unsigned da, unsigned quanti, int crea)
 {
+	RETE_DEL_LETTORE();
 	char p[1024];
 	struct smb2fh *fh;
 	uint32_t pezzo;
@@ -423,6 +442,7 @@ int bmc_nas_scrivi(const char *percorso, const char *dati, unsigned da, unsigned
 
 int bmc_nas_stat(const char *percorso, unsigned long long *dimensione, int *cartella)
 {
+	RETE_DEL_LETTORE();
 	char p[1024];
 	struct smb2_stat_64 st;
 	int r;
@@ -449,6 +469,7 @@ struct cartella_nas {
 
 void *bmc_nas_apri_cartella(const char *percorso)
 {
+	RETE_DEL_LETTORE();
 	char p[1024];
 	struct cartella_nas *c;
 	struct smb2dir *d;
@@ -473,6 +494,7 @@ void *bmc_nas_apri_cartella(const char *percorso)
 
 int bmc_nas_leggi_cartella(void *cp, char *nome, int max, int *cartella)
 {
+	RETE_DEL_LETTORE();
 	struct cartella_nas *c = cp;
 	struct smb2dirent *e;
 
@@ -492,6 +514,7 @@ int bmc_nas_leggi_cartella(void *cp, char *nome, int max, int *cartella)
 
 void bmc_nas_riavvolgi_cartella(void *cp)
 {
+	RETE_DEL_LETTORE();
 	struct cartella_nas *c = cp;
 
 	if (c != NULL && g_smb2 != NULL) {
@@ -501,6 +524,7 @@ void bmc_nas_riavvolgi_cartella(void *cp)
 
 void bmc_nas_chiudi_cartella(void *cp)
 {
+	RETE_DEL_LETTORE();
 	struct cartella_nas *c = cp;
 
 	if (c == NULL) {
@@ -514,6 +538,7 @@ void bmc_nas_chiudi_cartella(void *cp)
 
 int bmc_nas_cancella(const char *percorso)
 {
+	RETE_DEL_LETTORE();
 	char p[1024];
 	int r;
 
@@ -530,6 +555,7 @@ int bmc_nas_cancella(const char *percorso)
 
 int bmc_nas_rinomina(const char *da, const char *a)
 {
+	RETE_DEL_LETTORE();
 	char p[1024], q[1024];
 	int r;
 
@@ -547,6 +573,7 @@ int bmc_nas_rinomina(const char *da, const char *a)
 
 int bmc_nas_cancella_cartella(const char *percorso)
 {
+	RETE_DEL_LETTORE();
 	char p[1024];
 	int r;
 

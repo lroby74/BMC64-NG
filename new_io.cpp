@@ -39,6 +39,7 @@ extern int errno;
 #include "third_party/common/archivi.h"
 
 #include "third_party/common/hvsc.h"
+#include "third_party/common/zipsd.h"
 #include <strings.h>
 
 extern "C" unsigned long bmc_tempo_us(void);
@@ -351,6 +352,9 @@ struct CircleFile {
   int nas_crea;
   unsigned nas_da;
   unsigned nas_a;
+
+
+  int zip;
 };
 
 struct CircleDir {
@@ -363,6 +367,7 @@ struct CircleDir {
     modland = nullptr;
     archivi = nullptr;
     hvsc = nullptr;
+    zip = nullptr;
   }
 
   DIR dir;
@@ -374,6 +379,7 @@ struct CircleDir {
   void *modland;
   void *archivi;
   void *hvsc;
+  void *zip;
 };
 
 CircleFile fileTab[MAX_OPEN_FILES];
@@ -795,6 +801,282 @@ static void stream_setup(CircleFile &file) {
 
 
 
+
+
+
+
+
+
+
+
+
+static int e_in_zip(const char *p) {
+  return zipsd_volume_locale(p) && zipsd_di(p) == 1;
+}
+
+static int zip_open(int slot, const char *percorso, int masked_flags, int flags) {
+  CircleFile &f = fileTab[slot];
+  char *dati = nullptr;
+  unsigned dim = 0;
+  int crea = 0;
+
+  f.in_use = 1;
+  f.nas = 1;
+  f.zip = 1;
+  f.contents = nullptr;
+  if ((masked_flags == O_WRONLY && !(flags & O_APPEND)) || (masked_flags == O_RDWR && (flags & O_TRUNC))) {
+    crea = 1;
+  } else {
+    int r = zipsd_leggi_tutto(percorso, &dati, &dim);
+    if (r == -ENOENT && (flags & O_CREAT) && masked_flags != O_RDONLY) {
+      crea = 1;
+    } else if (r < 0) {
+      f.in_use = 0;
+      f.nas = 0;
+      f.zip = 0;
+      errno = r == -EFBIG ? EFBIG : (r == -ENOENT ? ENOENT : (r == -ENOMEM ? ENOMEM : (r == -EISDIR ? EISDIR :
+              (r == -EACCES ? EACCES : EIO))));
+      printf("[ZIPSD] %s non si apre: %s\n", percorso, zipsd_errore());
+      return -1;
+    }
+  }
+  if (dati == nullptr) {
+    dati = (char *)malloc(WRITE_BUF_SIZE);
+    if (dati == nullptr) {
+      f.in_use = 0;
+      f.nas = 0;
+      f.zip = 0;
+      errno = ENOMEM;
+      return -1;
+    }
+    f.allocated = WRITE_BUF_SIZE;
+    dim = 0;
+  } else {
+    f.allocated = (int)dim + 1;
+  }
+  f.contents = dati;
+  f.size = dim;
+  f.position = (flags & O_APPEND) ? dim : 0;
+  f.mode = masked_flags;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = (flags & O_APPEND) ? 1 : 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.zip = 1;
+  f.nas_crea = crea;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  snprintf(f.fname, sizeof(f.fname), "%s", percorso);
+  f.in_use = 1;
+  printf("[ZIPSD] aperto %s, %u byte%s\n", percorso, dim, masked_flags == O_RDONLY ? ", sola lettura" : "");
+  return slot;
+}
+
+
+static int zip_riversa(CircleFile &file, int chiusura) {
+  if (file.mode == O_RDONLY || (!file.nas_crea && file.nas_a <= file.nas_da)) {
+    file.nas_da = file.nas_a = 0;
+    file.da_sincronizzare = 0;
+    return 0;
+  }
+  if (!chiusura && zipsd_misura_contenitore(file.fname) > ZIPSD_SUBITO) {
+    return 0;
+  }
+  if (zipsd_scrivi(file.fname, file.contents, file.size) != 0) {
+    printf("[ZIPSD] %s non e' tornato nell'archivio: %s\n", file.fname, zipsd_errore());
+    return -1;
+  }
+  printf("[ZIPSD] %s riscritto nell'archivio, %u byte\n", file.fname, file.size);
+  file.nas_crea = 0;
+  file.nas_da = file.nas_a = 0;
+  file.da_sincronizzare = 0;
+  return 0;
+}
+
+
+static void zip_in_salvo(CircleFile &file) {
+  const char *nome = strrchr(file.fname, '/');
+  char dove[CIRCLE_PATH_MAX];
+  UINT scritti = 0;
+  FIL f;
+
+  nome = nome != nullptr ? nome + 1 : file.fname;
+  f_mkdir("SD:/ARCHIVI-NON-SALVATI");
+  snprintf(dove, sizeof(dove), "SD:/ARCHIVI-NON-SALVATI/%s", nome);
+  if (f_open(&f, dove, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+    f_write(&f, file.contents, file.size, &scritti);
+    f_close(&f);
+  }
+  printf("[ZIPSD] %s non e' tornato nell'archivio (%s): copia in %s, %u byte\n", file.fname, zipsd_errore(), dove,
+         (unsigned)scritti);
+}
+
+static struct dirent *zip_readdir(CircleDir *c, struct dirent *de) {
+  int cartella = 0;
+
+  if (zipsd_leggi_cartella(c->zip, de->d_name, (int)sizeof(de->d_name), &cartella) != 1) {
+    return nullptr;
+  }
+  de->d_ino = 0;
+  de->d_type = cartella ? DT_DIR : DT_REG;
+  return de;
+}
+
+
+static int zip_del_nas(const char *p) {
+  return strncasecmp(p, "NAS:", 4) == 0;
+}
+
+extern "C" int bmc_zipsd_firma(const char *c, unsigned long long *firma, int *cartella) {
+  *firma = 0;
+  *cartella = 0;
+  if (zip_del_nas(c)) {
+    unsigned long long dim = 0;
+    int cart = 0;
+    if (bmc_nas_stat(c, &dim, &cart) != 0) {
+      return -ENOENT;
+    }
+    *cartella = cart;
+    *firma = dim;
+    return 0;
+  }
+  SchedaInUso guardia("bmc_zipsd_firma");
+  FILINFO fno;
+  if (f_stat(c, &fno) != FR_OK) {
+    return -ENOENT;
+  }
+  *cartella = (fno.fattrib & AM_DIR) ? 1 : 0;
+  *firma = ((unsigned long long)fno.fsize << 32) ^ ((unsigned long long)fno.fdate << 16) ^ (unsigned long long)fno.ftime;
+  return 0;
+}
+
+extern "C" int bmc_zipsd_carica(const char *c, char **dati, unsigned *dim, unsigned long long *firma) {
+  int cart = 0;
+
+  *dati = nullptr;
+  *dim = 0;
+  if (zip_del_nas(c)) {
+    int r = bmc_nas_leggi_tutto(c, dati, dim);
+    if (r < 0) {
+      return r;
+    }
+    bmc_zipsd_firma(c, firma, &cart);
+    return 0;
+  }
+  SchedaInUso guardia("bmc_zipsd_carica");
+  FIL f;
+  if (f_open(&f, c, FA_READ) != FR_OK) {
+    return -ENOENT;
+  }
+  FSIZE_t n = f_size(&f);
+  if (n > ZIPSD_MASSIMO) {
+    f_close(&f);
+    return -EFBIG;
+  }
+  char *d = (char *)malloc((size_t)n + 1);
+  if (d == nullptr) {
+    f_close(&f);
+    return -ENOMEM;
+  }
+  FSIZE_t fatto = 0;
+  while (fatto < n) {
+    UINT pezzo = (n - fatto) > SLURP_CHUNK ? SLURP_CHUNK : (UINT)(n - fatto);
+    UINT letti = 0;
+    if (f_read(&f, d + fatto, pezzo, &letti) != FR_OK || letti == 0) {
+      free(d);
+      f_close(&f);
+      return -EIO;
+    }
+    fatto += letti;
+  }
+  f_close(&f);
+  d[n] = '\0';
+  *dati = d;
+  *dim = (unsigned)n;
+  bmc_zipsd_firma(c, firma, &cart);
+  return 0;
+}
+
+static int zip_scrivi_file(const char *p, const char *dati, unsigned dim) {
+  if (zip_del_nas(p)) {
+    return bmc_nas_scrivi(p, dati, 0, dim, 1) < 0 ? -EIO : 0;
+  }
+  SchedaInUso guardia("zip_scrivi_file");
+  FIL f;
+  UINT scritti = 0;
+  if (f_open(&f, p, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) {
+    return -EIO;
+  }
+  if (dim > 0 && (f_write(&f, dati, dim, &scritti) != FR_OK || scritti != dim)) {
+    f_close(&f);
+    f_unlink(p);
+    return -EIO;
+  }
+  if (f_close(&f) != FR_OK) {
+    f_unlink(p);
+    return -EIO;
+  }
+  return 0;
+}
+
+static void zip_togli(const char *p) {
+  if (zip_del_nas(p)) {
+    bmc_nas_cancella(p);
+    return;
+  }
+  SchedaInUso guardia("zip_togli");
+  f_unlink(p);
+}
+
+static int zip_rinomina(const char *da, const char *a) {
+  if (zip_del_nas(da)) {
+    return bmc_nas_rinomina(da, a) < 0 ? -EIO : 0;
+  }
+  SchedaInUso guardia("zip_rinomina");
+  return f_rename(da, a) == FR_OK ? 0 : -EIO;
+}
+
+extern "C" int bmc_zipsd_salva(const char *c, const char *dati, unsigned dim, unsigned long long *firma) {
+  char nuovo[CIRCLE_PATH_MAX];
+  char vecchio[CIRCLE_PATH_MAX];
+  char *letti = nullptr;
+  unsigned ln = 0;
+  unsigned long long f2 = 0;
+  int cart = 0;
+
+  if (snprintf(nuovo, sizeof(nuovo), "%s.NEW", c) >= (int)sizeof(nuovo) ||
+      snprintf(vecchio, sizeof(vecchio), "%s.BAK", c) >= (int)sizeof(vecchio)) {
+    return -ENAMETOOLONG;
+  }
+  if (zip_scrivi_file(nuovo, dati, dim) != 0) {
+    zip_togli(nuovo);
+    return -EIO;
+  }
+  if (bmc_zipsd_carica(nuovo, &letti, &ln, &f2) != 0 || ln != dim || (dim > 0 && memcmp(letti, dati, dim) != 0)) {
+    free(letti);
+    zip_togli(nuovo);
+    return -EIO;
+  }
+  free(letti);
+  zip_togli(vecchio);
+  if (zip_rinomina(c, vecchio) != 0) {
+    zip_togli(nuovo);
+    return -EIO;
+  }
+  if (zip_rinomina(nuovo, c) != 0) {
+    zip_rinomina(vecchio, c);
+    return -EIO;
+  }
+  zip_togli(vecchio);
+  bmc_zipsd_firma(c, firma, &cart);
+  return 0;
+}
+
 static int e_del_nas(const char *p) {
   return p != nullptr && strncasecmp(p, "NAS:", 4) == 0;
 }
@@ -863,6 +1145,9 @@ static int nas_open(int slot, const char *percorso, int masked_flags,
 
 
 static int nas_riversa(CircleFile &file) {
+  if (file.zip) {
+    return zip_riversa(file, 0);
+  }
   if (file.mode == O_RDONLY) {
     file.nas_da = file.nas_a = 0;
     file.da_sincronizzare = 0;
@@ -906,9 +1191,14 @@ static void nas_in_salvo(CircleFile &file) {
 }
 
 static int nas_close(CircleFile &file) {
-  int esito = nas_riversa(file);
+
+  int esito = file.zip ? zip_riversa(file, 1) : nas_riversa(file);
   if (esito != 0 && file.mode != O_RDONLY) {
-    nas_in_salvo(file);
+    if (file.zip) {
+      zip_in_salvo(file);
+    } else {
+      nas_in_salvo(file);
+    }
   }
   free(file.contents);
   file.contents = nullptr;
@@ -924,6 +1214,7 @@ static int nas_close(CircleFile &file) {
   file.in_coda = 0;
   file.coda_da = 0;
   file.nas = 0;
+  file.zip = 0;
   file.nas_crea = 0;
   file.nas_da = 0;
   file.nas_a = 0;
@@ -1312,6 +1603,71 @@ static struct dirent *e8b_readdir(CircleDir *c, struct dirent *de) {
   return de;
 }
 
+
+
+
+
+extern "C" int sid_preload_prendi(const char *percorso, char **dati, unsigned *dim) __attribute__((weak));
+
+extern "C" int bmc_e_di_rete(const char *p) {
+  if (zipsd_nel_nome(p)) {
+    return 0;
+  }
+  return e_del_hvsc(p) || e_del_archivi(p) || e_del_modland(p) || e_del_p4w(p) || e_del_csdb(p) || e_del_e8b(p) || e_del_nas(p);
+}
+
+extern "C" int bmc_rete_leggi_tutto(const char *p, char **dati, unsigned *dim) {
+  *dati = nullptr;
+  *dim = 0;
+  if (e_del_hvsc(p)) {
+    return hvsc_leggi_tutto(p, dati, dim);
+  }
+  if (e_del_archivi(p)) {
+    return archivi_leggi_tutto(p, dati, dim);
+  }
+  if (e_del_modland(p)) {
+    return modland_leggi_tutto(p, dati, dim);
+  }
+  if (e_del_p4w(p)) {
+    return p4w_leggi_tutto(p, dati, dim);
+  }
+  if (e_del_csdb(p)) {
+    return csdb_leggi_tutto(p, dati, dim);
+  }
+  if (e_del_e8b(p)) {
+    return e8b_leggi_tutto(p, dati, dim);
+  }
+  if (e_del_nas(p)) {
+    return bmc_nas_leggi_tutto(p, dati, dim);
+  }
+  return -ENOENT;
+}
+
+static int preso_prima(int slot, const char *percorso, char *dati, unsigned dim) {
+  CircleFile &f = fileTab[slot];
+
+  f.allocated = (int)dim + 1;
+  f.contents = dati;
+  f.size = dim;
+  f.position = 0;
+  f.mode = O_RDONLY;
+  f.written_to = 0;
+  f.riversato_fino_a = 0;
+  f.da_sincronizzare = 0;
+  f.fopen_called = 0;
+  f.streamed = 0;
+  f.cltbl = nullptr;
+  f.in_coda = 0;
+  f.coda_da = 0;
+  f.nas = 1;
+  f.nas_crea = 0;
+  f.nas_da = 0;
+  f.nas_a = 0;
+  strcpy(f.fname, percorso);
+  f.in_use = 1;
+  return slot;
+}
+
 extern "C" int _open(char *file, int flags, int mode) {
   SchedaInUso guardia("_open");
   bmc_scheda_file = file;
@@ -1343,6 +1699,20 @@ extern "C" int _open(char *file, int flags, int mode) {
       return -1;
     }
 
+
+
+    if (masked_flags == O_RDONLY && sid_preload_prendi != nullptr && bmc_e_di_rete(circlePath.path)) {
+      char *pre_dati = nullptr;
+      unsigned pre_dim = 0;
+      newFile.in_use = 1;
+      newFile.nas = 1;
+      newFile.contents = nullptr;
+      if (sid_preload_prendi(circlePath.path, &pre_dati, &pre_dim) == 1) {
+        return preso_prima(slot, circlePath.path, pre_dati, pre_dim);
+      }
+      newFile.in_use = 0;
+      newFile.nas = 0;
+    }
     if (e_del_hvsc(circlePath.path)) {
       return hvsc_open(slot, circlePath.path, masked_flags);
     }
@@ -1360,6 +1730,9 @@ extern "C" int _open(char *file, int flags, int mode) {
     }
     if (e_del_e8b(circlePath.path)) {
       return e8b_open(slot, circlePath.path, masked_flags);
+    }
+    if (e_in_zip(circlePath.path)) {
+      return zip_open(slot, circlePath.path, masked_flags, flags);
     }
     if (e_del_nas(circlePath.path)) {
       return nas_open(slot, circlePath.path, masked_flags, flags);
@@ -1546,6 +1919,29 @@ extern "C" int circle_file_da_sincronizzare(int fildes) {
   CircleFile &file = fileTab[fildes];
   return file.in_use && (file.fopen_called || file.nas) &&
          file.da_sincronizzare;
+}
+
+
+
+
+
+
+extern "C" int bmc_sincronizza_file_scritti(void) {
+  int n = 0;
+  for (unsigned i = 0; i < MAX_OPEN_FILES; i++) {
+    CircleFile &file = fileTab[i];
+    if (!file.in_use || file.nas || file.mode != O_RDWR || !file.da_sincronizzare) {
+      continue;
+    }
+    SchedaInUso guardia("bmc_sincronizza_file_scritti");
+    bmc_scheda_file = file.fname;
+    if (f_sync(&file.file) != FR_OK) {
+      return -1;
+    }
+    file.da_sincronizzare = 0;
+    n++;
+  }
+  return n;
 }
 
 extern "C" int fsync(int fildes) {
@@ -2185,6 +2581,11 @@ extern "C" int _fcntl(int fildes, int cmd, int arg) {
   }
 }
 
+
+
+
+
+#define opendir bmc_opendir_vero
 extern "C" DIR *opendir(const char *name) {
   SchedaInUso guardia("opendir");
   bmc_scheda_file = name;
@@ -2297,6 +2698,22 @@ extern "C" DIR *opendir(const char *name) {
     slot.dir.mFirstRead = 1;
     return &slot.dir;
   }
+  slot.zip = nullptr;
+  if (zipsd_volume_locale(circlePath.path) && zipsd_di(circlePath.path) != 0) {
+    slot.in_use = 1;
+    slot.nas = nullptr;
+    slot.dir.mOpen = 0;
+    void *c = zipsd_apri_cartella(circlePath.path);
+    if (c == nullptr) {
+      slot.in_use = 0;
+      errno = ENOENT;
+      return 0;
+    }
+    slot.zip = c;
+    slot.dir.mOpen = 1;
+    slot.dir.mFirstRead = 1;
+    return &slot.dir;
+  }
   if (e_del_nas(circlePath.path)) {
 
     slot.in_use = 1;
@@ -2314,15 +2731,38 @@ extern "C" DIR *opendir(const char *name) {
     return &slot.dir;
   }
   slot.nas = nullptr;
-  if (f_opendir(&slot.dir.mCurrentEntry, circlePath.path) != FR_OK) {
-    errno = ENFILE;
-    return 0;
+  {
+
+
+
+
+    const FRESULT fr_dir = f_opendir(&slot.dir.mCurrentEntry, circlePath.path);
+    if (fr_dir != FR_OK) {
+      FILINFO fi_dir;
+      if (fr_dir == FR_NO_PATH || fr_dir == FR_NO_FILE || fr_dir == FR_INVALID_NAME) {
+        errno = (f_stat(circlePath.path, &fi_dir) == FR_OK && !(fi_dir.fattrib & AM_DIR)) ? ENOTDIR : ENOENT;
+      } else if (fr_dir == FR_TOO_MANY_OPEN_FILES) {
+        errno = ENFILE;
+      } else {
+        errno = EIO;
+      }
+      return 0;
+    }
   }
 
   slot.dir.mOpen = 1;
   slot.dir.mFirstRead = 1;
   slot.in_use = 1;
   return &slot.dir;
+}
+#undef opendir
+
+extern "C" DIR *opendir(const char *name) {
+  DIR *d = bmc_opendir_vero(name);
+  if (d == nullptr) {
+    *__errno() = errno;
+  }
+  return d;
 }
 
 static bool read_next_entry(FATFS_DIR *currentEntry, FILINFO *filinfo) {
@@ -2380,6 +2820,9 @@ extern "C" struct dirent *readdir(DIR *dir) {
     return nullptr;
   }
 
+  if (c_dir->zip) {
+    return zip_readdir(c_dir, &dir->mEntry);
+  }
   if (c_dir->hvsc) {
     return hvsc_readdir(c_dir, &dir->mEntry);
   }
@@ -2413,6 +2856,9 @@ extern "C" int readdir_r(DIR *__restrict dir, dirent *__restrict de,
   } else if (!dir->mOpen) {
     *ode = nullptr;
     result = EBADF;
+  } else if (c_dir->zip) {
+    *ode = zip_readdir(c_dir, de);
+    result = 0;
   } else if (c_dir->hvsc) {
     *ode = hvsc_readdir(c_dir, de);
     result = 0;
@@ -2441,6 +2887,9 @@ extern "C" int readdir_r(DIR *__restrict dir, dirent *__restrict de,
 
 extern "C" void rewinddir(DIR *dir) {
   CircleDir *c_dir = FindCircleDirFromDIR(dir);
+  if (c_dir != nullptr && c_dir->zip) {
+    zipsd_riavvolgi_cartella(c_dir->zip);
+  }
   if (c_dir != nullptr && c_dir->hvsc) {
     hvsc_riavvolgi_cartella(c_dir->hvsc);
   }
@@ -2478,6 +2927,13 @@ extern "C" int closedir(DIR *dir) {
     return -1;
   }
 
+  if (c_dir->zip) {
+    zipsd_chiudi_cartella(c_dir->zip);
+    c_dir->zip = nullptr;
+    c_dir->in_use = 0;
+    dir->mOpen = 0;
+    return 0;
+  }
   if (c_dir->hvsc) {
     hvsc_chiudi_cartella(c_dir->hvsc);
     c_dir->hvsc = nullptr;
@@ -2609,6 +3065,17 @@ extern "C" int _stat(const char *file, struct stat *st) {
     int cartella = 0;
     if (e8b_stat(circlePath.path, &dim, &cartella) == 0) {
       st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR;
+      st->st_size = (off_t)dim;
+      return 0;
+    }
+    errno = ENOENT;
+    return -1;
+  }
+  if (e_in_zip(circlePath.path)) {
+    unsigned long long dim = 0;
+    int cartella = 0;
+    if (zipsd_stat(circlePath.path, &dim, &cartella) == 0) {
+      st->st_mode = (cartella ? S_IFDIR : S_IFREG) | S_IRUSR | S_IWUSR;
       st->st_size = (off_t)dim;
       return 0;
     }
@@ -2871,6 +3338,10 @@ extern "C" int _link(char *existing, char *newname) {
     errno = EROFS;
     return -1;
   }
+  if (e_in_zip(existing) || e_in_zip(newname)) {
+    errno = EROFS;
+    return -1;
+  }
   if (e_del_nas(existing) || e_del_nas(newname)) {
     if (!e_del_nas(existing) || !e_del_nas(newname)) {
       errno = EXDEV;
@@ -2918,6 +3389,10 @@ extern "C" int _unlink(char *name) {
     errno = EROFS;
     return -1;
   }
+  if (e_in_zip(name)) {
+    errno = EROFS;
+    return -1;
+  }
   if (e_del_nas(name)) {
     bmc_nas_cancella(name);
     return 0;
@@ -2955,14 +3430,15 @@ extern "C" int bmc_file_in_uso(const char *path, int is_dir) {
     return 0;
   }
   for (int i = 3; i < MAX_OPEN_FILES; i++) {
-    if (!fileTab[i].in_use || fileTab[i].nas) {
+
+    if (!fileTab[i].in_use || (fileTab[i].nas && !fileTab[i].zip) || (fileTab[i].zip && e_del_nas(fileTab[i].fname))) {
       continue;
     }
     const char *aperto = senza_volume(fileTab[i].fname);
     if (strcasecmp(aperto, cercato) == 0) {
       return 1;
     }
-    if (is_dir && strncasecmp(aperto, cercato, n) == 0 &&
+    if ((is_dir || fileTab[i].zip) && strncasecmp(aperto, cercato, n) == 0 &&
         (aperto[n] == '/' || aperto[n] == '\\')) {
       return 1;
     }
@@ -3020,7 +3496,12 @@ static int fop_aperto(const char *percorso) {
     return 0;
   }
   for (int i = 3; i < MAX_OPEN_FILES; i++) {
-    if (!fileTab[i].in_use || (fileTab[i].nas != 0) != (nas != 0)) {
+    if (!fileTab[i].in_use) {
+      continue;
+    }
+
+
+    if (fileTab[i].zip ? (e_del_nas(fileTab[i].fname) != 0) != (nas != 0) : (fileTab[i].nas != 0) != (nas != 0)) {
       continue;
     }
     const char *aperto = senza_volume(fileTab[i].fname);
@@ -3162,6 +3643,9 @@ extern "C" int bmc_fop_verifica(const char *percorso, int e_cartella) {
   (void)e_cartella;
   if (percorso == nullptr || !(fop_su_sd(percorso) || fop_su_usb(percorso) || e_del_nas(percorso))) {
     return BMC_FOP_VOLUME;
+  }
+  if (e_in_zip(percorso)) {
+    return BMC_FOP_NEGATO;
   }
   if (fop_protetto(percorso)) {
     return BMC_FOP_PROTETTO;

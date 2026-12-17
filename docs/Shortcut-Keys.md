@@ -140,6 +140,7 @@ With 8-SID tunes also **ALT + 5**, **ALT + 6**, **ALT + 7** and **ALT + 8**: fro
 | **S** without ALT | SID player: switches between reSID and reSIDfp (the name for a second in the volume line) |
 | **← →** in the Radio SID | the previous and the next station, like left and right of the joystick |
 | **P** in the Radio SID | pause, like Fire of the joystick, and pressing it again restarts |
+| **S** in the Radio SID | (V1.8) on the SID stations the sound engine, reSID or reSIDfp, as in the SID Player; the radio keeps it also after an MP3 station |
 | **ALT + S** in the Radio SID | the window of the stations: RETURN turns on the chosen one |
 | **ALT + C** in the Radio SID | the list of the capitals for the temperature |
 
@@ -151,6 +152,7 @@ keypad, on the Italian keyboard as well as on the American one.
 | keys | what it does |
 |---|---|
 | **ALT + W** | warp: the machine is sped up (useful to skip boring parts) |
+| **ALT + H** | System Mode: PAL 50 Hz or NTSC 60 Hz on the fly (C64 Cycle Exact) |
 | **ALT + J** | swaps the two joystick ports |
 | **ALT + E** | turns the REU on and off |
 | **ALT + SHIFT + E** | changes the size of the REU (512 KB ↔ 16 MB) |

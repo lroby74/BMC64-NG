@@ -67,6 +67,17 @@
 
 #define CYCLE_EXACT_ALARM
 
+
+
+
+
+
+#ifndef SCPU_PROVA_MHZ
+#define SCPU_PROVA_MHZ 20
+#endif
+#define SCPU_SOGLIA ((CLOCK)SCPU_PROVA_MHZ * 1000000)
+#define SCPU_FASE(x) ((CLOCK)((x) / 20) * SCPU_PROVA_MHZ)
+
 uint8_t scpu64_fastmode = 1;
 static CLOCK buffer_finish, buffer_finish_half;
 static CLOCK maincpu_diff, maincpu_accu;
@@ -87,7 +98,7 @@ static CLOCK vicii_bus_fino_a = 0;
 CLOCK scpu64_get_half_cycle(void)
 {
     if (scpu64_fastmode) {
-        return maincpu_accu / 1000000;
+        return maincpu_accu / (SCPU_SOGLIA / 20);
     }
     return -1;
 }
@@ -142,8 +153,8 @@ static inline void scpu64_clock_inc(int write)
 {
     if (scpu64_fastmode) {
         maincpu_accu += maincpu_diff;
-        if (maincpu_accu > 20000000) {
-            maincpu_accu -= 20000000;
+        if (maincpu_accu > SCPU_SOGLIA) {
+            maincpu_accu -= SCPU_SOGLIA;
             scpu64_maincpu_inc();
         }
     } else {
@@ -169,8 +180,8 @@ void scpu64_clock_read_stretch_eprom(void)
 {
     if (scpu64_fastmode) {
         maincpu_accu += maincpu_diff * 3;
-        if (maincpu_accu > 20000000) {
-            maincpu_accu -= 20000000;
+        if (maincpu_accu > SCPU_SOGLIA) {
+            maincpu_accu -= SCPU_SOGLIA;
             scpu64_maincpu_inc();
         }
     } else {
@@ -184,8 +195,8 @@ void scpu64_clock_write_stretch_eprom(void)
 {
     if (scpu64_fastmode) {
         maincpu_accu += maincpu_diff * 3;
-        if (maincpu_accu > 20000000) {
-            maincpu_accu -= 20000000;
+        if (maincpu_accu > SCPU_SOGLIA) {
+            maincpu_accu -= SCPU_SOGLIA;
             scpu64_maincpu_inc();
         }
     }
@@ -202,11 +213,11 @@ void scpu64_clock_read_stretch_io(void)
     }
     if (scpu64_fastmode) {
         wait_buffer();
-        if (maincpu_accu >= 0 + SHIFT + 20000000) {
+        if (maincpu_accu >= SCPU_FASE(0 + SHIFT + 20000000)) {
             scpu64_maincpu_inc();
         }
         scpu64_maincpu_inc();
-        maincpu_accu = 11500000 + SHIFT;
+        maincpu_accu = SCPU_FASE(11500000 + SHIFT);
     }
 }
 
@@ -214,7 +225,7 @@ void scpu64_clock_write_stretch_io_start(void)
 {
     if (scpu64_fastmode) {
         wait_buffer();
-        if (maincpu_accu >= 0 + SHIFT + 20000000) {
+        if (maincpu_accu >= SCPU_FASE(0 + SHIFT + 20000000)) {
             scpu64_maincpu_inc();
         }
     }
@@ -230,7 +241,7 @@ void scpu64_clock_write_stretch_io_start_cia(void)
 {
     if (scpu64_fastmode) {
         wait_buffer();
-        if (maincpu_accu >= 0 + SHIFT + 20000000) {
+        if (maincpu_accu >= SCPU_FASE(0 + SHIFT + 20000000)) {
             scpu64_maincpu_inc();
         }
         scpu64_maincpu_inc();
@@ -244,7 +255,7 @@ void scpu64_clock_write_stretch_io_start_cia(void)
 void scpu64_clock_write_stretch_io_cia(void)
 {
     if (scpu64_fastmode) {
-        maincpu_accu = 16800000 + SHIFT;
+        maincpu_accu = SCPU_FASE(16800000 + SHIFT);
         scpu64_maincpu_inc();
     }
 }
@@ -252,7 +263,7 @@ void scpu64_clock_write_stretch_io_cia(void)
 void scpu64_clock_write_stretch_io(void)
 {
     if (scpu64_fastmode) {
-        maincpu_accu = 11500000 + SHIFT;
+        maincpu_accu = SCPU_FASE(11500000 + SHIFT);
         scpu64_maincpu_inc();
     }
 }
@@ -260,7 +271,7 @@ void scpu64_clock_write_stretch_io(void)
 void scpu64_clock_write_stretch_io_long(void)
 {
     if (scpu64_fastmode) {
-        maincpu_accu = 17600000 + SHIFT;
+        maincpu_accu = SCPU_FASE(17600000 + SHIFT);
         scpu64_maincpu_inc();
     }
 }
@@ -270,10 +281,10 @@ void scpu64_clock_write_stretch(void)
     if (scpu64_fastmode) {
         wait_buffer();
         buffer_finish = maincpu_clk + 1;
-        if (maincpu_accu >= 0 + SHIFT + 20000000) {
+        if (maincpu_accu >= SCPU_FASE(0 + SHIFT + 20000000)) {
             buffer_finish++;
         }
-        buffer_finish_half = 11500000 + SHIFT;
+        buffer_finish_half = SCPU_FASE(11500000 + SHIFT);
     }
 }
 
@@ -282,7 +293,7 @@ void scpu64_set_fastmode(int mode)
     if (scpu64_fastmode != mode) {
         if (!mode) {
             scpu64_maincpu_inc();
-            maincpu_accu = 17700000 + SHIFT;
+            maincpu_accu = SCPU_FASE(17700000 + SHIFT);
         }
         scpu64_fastmode = mode;
         maincpu_resync_limits();
@@ -321,8 +332,8 @@ void scpu64_clock_read_stretch_simm(uint32_t addr)
             maincpu_accu += maincpu_diff;
         }
         simm_cell = addr;
-        if (maincpu_accu > 20000000) {
-            maincpu_accu -= 20000000;
+        if (maincpu_accu > SCPU_SOGLIA) {
+            maincpu_accu -= SCPU_SOGLIA;
             scpu64_maincpu_inc();
         }
     } else {
@@ -341,8 +352,8 @@ void scpu64_clock_write_stretch_simm(uint32_t addr)
             maincpu_accu += maincpu_diff;
         }
         simm_cell = addr;
-        if (maincpu_accu > 20000000) {
-            maincpu_accu -= 20000000;
+        if (maincpu_accu > SCPU_SOGLIA) {
+            maincpu_accu -= SCPU_SOGLIA;
             scpu64_maincpu_inc();
         }
     }

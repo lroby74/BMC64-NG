@@ -435,6 +435,28 @@ static inline void io_store(io_source_list_t *list, uint16_t addr, uint8_t value
 
 /* ---------------------------------------------------------------------------------------------------------- */
 
+
+
+
+extern int vicii_c64u_solo_vic __attribute__((weak));
+extern uint8_t vicii_read(uint16_t addr) __attribute__((weak));
+extern void vicii_store(uint16_t addr, uint8_t value) __attribute__((weak));
+
+static void c64io_d000_solo_vic_rifai(void)
+{
+    io_source_list_t *l = c64io_d000_head.next;
+
+    if (&vicii_c64u_solo_vic == NULL) {
+        return;
+    }
+    vicii_c64u_solo_vic = l != NULL && l->next == NULL && l->device != NULL
+                          && vicii_read != NULL && l->device->read == vicii_read
+                          && vicii_store != NULL && l->device->store == vicii_store
+                          && l->device->start_address == 0xd000 && l->device->end_address == 0xd0ff
+                          && l->device->address_mask == 0x3f && l->device->io_source_valid
+                          && l->device->io_source_prio == IO_PRIO_HIGH;
+}
+
 io_source_list_t *io_source_register(io_source_t *device)
 {
     io_source_list_t *current = NULL;
@@ -505,6 +527,7 @@ io_source_list_t *io_source_register(io_source_t *device)
     retval->device = device;
     retval->next = NULL;
     retval->device->order = order++;
+    c64io_d000_solo_vic_rifai();
 
     return retval;
 }
@@ -533,6 +556,7 @@ void io_source_unregister(io_source_list_t *device)
             order--;
         }
     }
+    c64io_d000_solo_vic_rifai();
 
     lib_free(device);
 }
@@ -615,9 +639,27 @@ void cartio_set_highest_order(unsigned int nr)
 
 /* ---------------------------------------------------------------------------------------------------------- */
 
+
+
+
+
+
+extern int emux_c64u __attribute__((weak));
+int c64u_led_mappa = 0;
+
 uint8_t c64io_d000_read(uint16_t addr)
 {
+
+
+    extern int c64u_turbo_scpu_leggi(void) __attribute__((weak));
+
     DBGRW(("IO: io-d000 r %04x", addr));
+    if (addr == 0xd0bc && c64u_turbo_scpu_leggi != NULL) {
+        int v = c64u_turbo_scpu_leggi();
+        if (v >= 0) {
+            return (uint8_t)v;
+        }
+    }
     return io_read(&c64io_d000_head, addr);
 }
 
@@ -630,7 +672,14 @@ uint8_t c64io_d000_peek(uint16_t addr)
 void c64io_d000_store(uint16_t addr, uint8_t value)
 {
     DBGRW(("IO: io-d000 w %04x %02x", addr, value));
+    if (addr == 0xd037 && &emux_c64u != NULL && emux_c64u) {
+        c64u_led_mappa = (value == 0x11);
+    }
     io_store(&c64io_d000_head, addr, value);
+    if ((addr == 0xd036 || addr == 0xd038) && &emux_c64u != NULL && emux_c64u) {
+        extern void c64u_uci_sblocco(uint16_t addr, uint8_t value);
+        c64u_uci_sblocco(addr, value);
+    }
 }
 
 uint8_t c64io_d100_read(uint16_t addr)
@@ -654,36 +703,54 @@ void c64io_d100_store(uint16_t addr, uint8_t value)
 uint8_t c64io_d200_read(uint16_t addr)
 {
     DBGRW(("IO: io-d200 r %04x", addr));
+    if (c64u_led_mappa) {
+        return 0xff;
+    }
     return io_read(&c64io_d200_head, addr);
 }
 
 uint8_t c64io_d200_peek(uint16_t addr)
 {
     DBGRW(("IO: io-d200 p %04x", addr));
+    if (c64u_led_mappa) {
+        return 0xff;
+    }
     return io_peek(&c64io_d200_head, addr);
 }
 
 void c64io_d200_store(uint16_t addr, uint8_t value)
 {
     DBGRW(("IO: io-d200 w %04x %02x", addr, value));
+    if (c64u_led_mappa) {
+        return;
+    }
     io_store(&c64io_d200_head, addr, value);
 }
 
 uint8_t c64io_d300_read(uint16_t addr)
 {
     DBGRW(("IO: io-d300 r %04x", addr));
+    if (c64u_led_mappa) {
+        return 0xff;
+    }
     return io_read(&c64io_d300_head, addr);
 }
 
 uint8_t c64io_d300_peek(uint16_t addr)
 {
     DBGRW(("IO: io-d300 p %04x", addr));
+    if (c64u_led_mappa) {
+        return 0xff;
+    }
     return io_peek(&c64io_d300_head, addr);
 }
 
 void c64io_d300_store(uint16_t addr, uint8_t value)
 {
     DBGRW(("IO: io-d300 w %04x %02x", addr, value));
+    if (c64u_led_mappa) {
+        return;
+    }
     io_store(&c64io_d300_head, addr, value);
 }
 
@@ -886,4 +953,1876 @@ static const cmdline_option_t cmdline_options[] =
 int cartio_cmdline_options_init(void)
 {
     return cmdline_register_options(cmdline_options);
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+#include <stdio.h>
+#include <string.h>
+#include <time.h>
+
+#define C64U_UCI_CMD 896
+#define C64U_UCI_RISP 896
+#define C64U_UCI_ST 256
+static uint8_t c64u_uci_cmd[C64U_UCI_CMD];
+static uint8_t c64u_uci_risp[C64U_UCI_RISP];
+static uint8_t c64u_uci_st[C64U_UCI_ST];
+static int c64u_uci_ncmd = 0;
+static int c64u_uci_nrisp = 0;
+static int c64u_uci_nst = 0;
+static int c64u_uci_prisp = 0;
+static int c64u_uci_pst = 0;
+static uint8_t c64u_uci_stato = 0x00;
+static uint8_t c64u_uci_errore = 0x00;
+static io_source_list_t *c64u_uci_io = NULL;
+
+static void c64u_uci_risposta(const uint8_t *dati, int n, const char *stato)
+{
+    if (n > C64U_UCI_RISP) {
+        n = C64U_UCI_RISP;
+    }
+    c64u_uci_nrisp = (n > 0 && dati != NULL) ? n : 0;
+    if (c64u_uci_nrisp > 0) {
+        memcpy(c64u_uci_risp, dati, (size_t)c64u_uci_nrisp);
+    }
+    c64u_uci_nst = (int)strlen(stato);
+    if (c64u_uci_nst > C64U_UCI_ST) {
+        c64u_uci_nst = C64U_UCI_ST;
+    }
+    memcpy(c64u_uci_st, stato, (size_t)c64u_uci_nst);
+    c64u_uci_prisp = 0;
+    c64u_uci_pst = 0;
+}
+
+static void c64u_uci_testo(const char *t, const char *stato)
+{
+    c64u_uci_risposta((const uint8_t *)t, (int)strlen(t), stato);
+}
+
+
+
+static int c64u_uci_dos(int target, int codice);
+static int c64u_uci_controllo(int codice);
+static int c64u_uci_dopo(void);
+static void c64u_uci_dos_abort(void);
+static int c64u_uci_ancora = 0;
+
+static void c64u_uci_esegui(void)
+{
+    int target = c64u_uci_cmd[0] & 0x0f;
+    int senza = (c64u_uci_cmd[0] & 0x80) != 0;
+    int codice = c64u_uci_ncmd > 1 ? c64u_uci_cmd[1] : -1;
+    char ora[32];
+
+    c64u_uci_ancora = 0;
+    if (c64u_uci_ncmd == 0) {
+        c64u_uci_risposta(NULL, 0, "");
+        c64u_uci_stato = 0x20;
+        return;
+    }
+    switch (target) {
+        case 4:
+            if (codice == 0x01) {
+                c64u_uci_testo("CONTROL TARGET V1.1", "00,OK");
+            } else if (codice == 0x28 && (c64u_uci_ncmd < 3 || c64u_uci_cmd[2] == 0)) {
+                c64u_uci_testo("C64 Ultimate", "00,OK");
+            } else if (!c64u_uci_controllo(codice)) {
+                c64u_uci_testo("", "21,UNKNOWN COMMAND");
+            }
+            break;
+        case 1:
+        case 2:
+            if (codice == 0x01) {
+                c64u_uci_testo("ULTIMATE-II DOS V1.2", "00,OK");
+            } else if (codice == 0x26 && (c64u_uci_ncmd < 3 || c64u_uci_cmd[2] == 0)) {
+                time_t t = time(NULL);
+                struct tm *l = localtime(&t);
+                if (l != NULL) {
+                    snprintf(ora, sizeof(ora), "%04d/%02d/%02d %02d:%02d:%02d", l->tm_year + 1900, l->tm_mon + 1, l->tm_mday,
+                             l->tm_hour, l->tm_min, l->tm_sec);
+                } else {
+                    snprintf(ora, sizeof(ora), "1980/01/01 00:00:00");
+                }
+                c64u_uci_testo(ora, "00,OK");
+            } else if (codice == 0xf0) {
+                c64u_uci_risposta(c64u_uci_cmd, c64u_uci_ncmd, "00,OK");
+            } else if (!c64u_uci_dos(target, codice)) {
+                c64u_uci_testo("", "21,UNKNOWN COMMAND");
+            }
+            break;
+        case 3:
+            if (codice == 0x01) {
+                c64u_uci_testo("ULTIMATE-II NETWORK INTERFACE V1.0", "00,OK");
+            } else {
+                c64u_uci_testo("", "21,UNKNOWN COMMAND");
+            }
+            break;
+        default:
+            if (codice == 0x01) {
+                c64u_uci_testo("NO TARGET", "00,OK");
+            } else {
+                c64u_uci_testo("", "21,UNKNOWN COMMAND");
+            }
+            break;
+    }
+    if (senza) {
+        c64u_uci_risposta(NULL, 0, "");
+        c64u_uci_stato = 0x00;
+        return;
+    }
+    c64u_uci_stato = c64u_uci_ancora ? 0x30 : 0x20;
+}
+
+static uint8_t c64u_uci_registro(void)
+{
+    uint8_t s = (uint8_t)(c64u_uci_stato | c64u_uci_errore);
+
+    if ((c64u_uci_stato & 0x20) && c64u_uci_prisp < c64u_uci_nrisp) {
+        s |= 0x80;
+    }
+    if ((c64u_uci_stato & 0x20) && c64u_uci_pst < c64u_uci_nst) {
+        s |= 0x40;
+    }
+    return s;
+}
+
+static uint8_t c64u_uci_guarda(uint16_t a)
+{
+    switch (a & 7) {
+        case 3:
+            return 0x00;
+        case 4:
+            return c64u_uci_registro();
+        case 5:
+            return 0xc9;
+        case 6:
+            return ((c64u_uci_stato & 0x20) && c64u_uci_prisp < c64u_uci_nrisp) ? c64u_uci_risp[c64u_uci_prisp] : 0x00;
+        case 7:
+            return ((c64u_uci_stato & 0x20) && c64u_uci_pst < c64u_uci_nst) ? c64u_uci_st[c64u_uci_pst] : 0x00;
+        default:
+            return 0xff;
+    }
+}
+
+static uint8_t c64u_uci_leggi(uint16_t a)
+{
+    uint8_t v = c64u_uci_guarda(a);
+
+    if ((a & 7) == 6 && (c64u_uci_stato & 0x20) && c64u_uci_prisp < c64u_uci_nrisp) {
+        c64u_uci_prisp++;
+    }
+    if ((a & 7) == 7 && (c64u_uci_stato & 0x20) && c64u_uci_pst < c64u_uci_nst) {
+        c64u_uci_pst++;
+    }
+    return v;
+}
+
+void c64u_uci_reset(void)
+{
+    c64u_uci_stato = 0x00;
+    c64u_uci_errore = 0x00;
+    c64u_uci_ncmd = 0;
+    c64u_uci_risposta(NULL, 0, "");
+}
+
+static void c64u_uci_scrivi(uint16_t a, uint8_t v)
+{
+    if ((a & 7) == 5) {
+        c64u_uci_cmd[c64u_uci_ncmd < C64U_UCI_CMD ? c64u_uci_ncmd++ : C64U_UCI_CMD - 1] = v;
+        return;
+    }
+    if ((a & 7) != 4) {
+        return;
+    }
+    if (v & 0x08) {
+        c64u_uci_errore = 0x00;
+    }
+    if (v & 0x01) {
+        if (c64u_uci_stato == 0x00) {
+            c64u_uci_esegui();
+            c64u_uci_ncmd = 0;
+        } else {
+            c64u_uci_errore = 0x08;
+        }
+    }
+    if ((v & 0x02) && c64u_uci_stato == 0x30) {
+        c64u_uci_stato = c64u_uci_dopo() ? 0x30 : 0x20;
+    } else if ((v & 0x02) && (c64u_uci_stato & 0x20)) {
+        c64u_uci_stato = 0x00;
+        c64u_uci_risposta(NULL, 0, "");
+    }
+    if (v & 0x04) {
+        c64u_uci_dos_abort();
+        c64u_uci_stato = 0x00;
+        c64u_uci_ncmd = 0;
+        c64u_uci_risposta(NULL, 0, "");
+    }
+}
+
+static io_source_t c64u_uci_dispositivo = {
+    "C64U Command Interface",
+    IO_DETACH_NEVER,
+    IO_DETACH_NO_RESOURCE,
+    0xdf18, 0xdf1f, 0x07,
+    1,
+    c64u_uci_scrivi,
+    NULL,
+    c64u_uci_leggi,
+    c64u_uci_guarda,
+    NULL,
+    IO_CART_ID_NONE,
+    IO_PRIO_HIGH,
+    0,
+    IO_MIRROR_NONE
+};
+
+
+int c64u_uci_accendi(int on)
+{
+    if (on && c64u_uci_io == NULL) {
+        c64u_uci_reset();
+        c64u_uci_io = io_source_register(&c64u_uci_dispositivo);
+    } else if (!on && c64u_uci_io != NULL) {
+        io_source_unregister(c64u_uci_io);
+        c64u_uci_io = NULL;
+    }
+    return c64u_uci_io != NULL;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#include "alarm.h"
+#include "interrupt.h"
+#include "machine.h"
+#include "maincpu.h"
+#include "sound.h"
+
+#define C64U_AU_VOCI 8
+
+typedef struct c64u_au_voce_s {
+    int enable, repeat, interrupt, interleave, mono16;
+    uint32_t start, rep_a, rep_b, len;
+    unsigned int rate, vol, pan;
+    int stato;
+    uint32_t pos;
+    int16_t out;
+    int16_t dati;
+    uint8_t reg_l;
+    double resto;
+} c64u_au_voce_t;
+
+static c64u_au_voce_t c64u_au_v[C64U_AU_VOCI];
+static uint8_t c64u_au_irq = 0;
+static int c64u_au_linea = 0;
+static io_source_list_t *c64u_au_io = NULL;
+static int c64u_au_pronto = 0;
+static double c64u_au_ora = 0.0;
+static double c64u_au_visite = 12.687 ;
+static double c64u_au_cicli_sec = 985248.0;
+static int c64u_au_velocita = 48000;
+static double c64u_au_hpf_a = 0.99935;
+static double c64u_au_x1[2] = {0.0, 0.0}, c64u_au_y1[2] = {0.0, 0.0};
+static int c64u_au_picco[2] = {0, 0};
+static unsigned int c64u_au_int_num = 0;
+static alarm_t *c64u_au_allarme = NULL;
+static uint16_t c64u_au_offset = 0;
+static int c64u_au_chip_ok = 0;
+
+
+
+
+
+
+
+
+
+#define C64U_AU_ANELLO 8192
+static int32_t c64u_au_anello[C64U_AU_ANELLO][3];
+static int c64u_au_testa = 0, c64u_au_n = 0;
+static int c64u_au_su = 0;
+static double c64u_au_prossimo = 0.0;
+static CLOCK c64u_au_allarme_clk = 0;
+static unsigned long c64u_au_n_sincro = 0, c64u_au_n_letture = 0, c64u_au_n_libere = 0, c64u_au_n_persi = 0;
+#ifdef RASPI_COMPILE
+extern int sid_coda_accesa;
+extern void sound_coda_ferma(void);
+extern void sound_coda_fianco_registra(sound_chip_t *chip, int (*mescola)(int16_t *pbuf, int nr, int soc),
+                                       void (*avviso)(int accesa));
+#endif
+
+static int c64u_au_a_cicli(void)
+{
+    return 0;
+}
+
+static int c64u_au_canali(void)
+{
+    return 1;
+}
+
+static int c64u_au_chip_init(sound_t *psid, int speed, int cycles_per_sec)
+{
+    c64u_au_velocita = speed > 0 ? speed : 48000;
+    if (cycles_per_sec > 0) {
+        c64u_au_cicli_sec = (double)cycles_per_sec;
+        c64u_au_visite = 12500000.0 / c64u_au_cicli_sec;
+    }
+    c64u_au_hpf_a = 1.0 - 2.0 * 3.14159265358979 * 5.0 / (double)c64u_au_velocita;
+    return 1;
+}
+
+static int c64u_au_chip_calcola(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t);
+
+static sound_chip_t c64u_audio_chip = {
+    NULL,
+    c64u_au_chip_init,
+    NULL,
+    c64u_au_chip_calcola,
+    NULL,
+    NULL,
+    NULL,
+    c64u_au_a_cicli,
+    c64u_au_canali,           /* one channel (the stereo is written by the chip itself) */
+    0
+};
+
+
+extern int reu_c64u_byte(unsigned int ind);
+static uint8_t c64u_au_byte(uint32_t a)
+{
+    a &= 0x3ffffff;
+    if (a < 0x1000000) {
+        return 0;
+    }
+    return (uint8_t)reu_c64u_byte(a - 0x1000000);
+}
+
+
+static void c64u_au_leggi_dati(c64u_au_voce_t *v)
+{
+    if (!v->mono16) {
+        uint8_t h = c64u_au_byte(v->start + v->pos);
+        v->pos = (v->pos + (v->interleave ? 2 : 1)) & 0xffffff;
+        v->dati = (int16_t)(((unsigned int)h << 8) | v->reg_l);
+    } else {
+        uint8_t l = c64u_au_byte(v->start + v->pos);
+        uint8_t h;
+        v->pos = (v->pos + 1) & 0xffffff;
+        h = c64u_au_byte(v->start + v->pos);
+        v->pos = (v->pos + (v->interleave ? 3 : 1)) & 0xffffff;
+        v->reg_l = l;
+        v->dati = (int16_t)(((unsigned int)h << 8) | l);
+    }
+}
+
+
+static double c64u_au_periodo(const c64u_au_voce_t *v)
+{
+    return (double)(v->mono16 ? 2 : 1) + 2.0 * ((double)v->rate + 1.0);
+}
+
+
+static void c64u_au_esce(int n)
+{
+    c64u_au_voce_t *v = &c64u_au_v[n];
+
+    v->out = v->dati;
+    if (v->pos == v->rep_b) {
+        if (v->enable && v->repeat) {
+            v->pos = v->rep_a;
+        }
+    } else if (v->pos == v->len) {
+        v->stato = v->enable ? 2 : 0;
+        if (v->interrupt) {
+            c64u_au_irq |= (uint8_t)(1 << n);
+        }
+        return;
+    }
+    c64u_au_leggi_dati(v);
+}
+
+static void c64u_au_avanza_voce(int n, double visite)
+{
+    c64u_au_voce_t *v = &c64u_au_v[n];
+    long giri = 0;
+
+    while (v->stato == 1 && visite >= v->resto) {
+        visite -= v->resto;
+        c64u_au_esce(n);
+        v->resto = c64u_au_periodo(v);
+        if (++giri > 200000) {
+            visite = 0.0;
+            break;
+        }
+    }
+    if (v->stato == 1) {
+        v->resto -= visite;
+    }
+}
+
+
+static void c64u_au_linea_irq(void)
+{
+    int l = (c64u_au_irq != 0 && c64u_au_io != NULL) ? 1 : 0;
+
+    if (l != c64u_au_linea && c64u_au_chip_ok) {
+        c64u_au_linea = l;
+        maincpu_set_irq(c64u_au_int_num, l);
+    }
+}
+
+
+static void c64u_au_avanza(double t)
+{
+    double vis;
+    int n;
+
+    if (t <= c64u_au_ora) {
+        if (t < c64u_au_ora - 4000000.0) {
+            c64u_au_ora = t;
+        }
+        return;
+    }
+    vis = (t - c64u_au_ora) * c64u_au_visite;
+    c64u_au_ora = t;
+    for (n = 0; n < C64U_AU_VOCI; n++) {
+        if (c64u_au_v[n].stato == 1) {
+            c64u_au_avanza_voce(n, vis);
+        }
+    }
+    c64u_au_linea_irq();
+}
+
+
+static void c64u_au_prevedi(void)
+{
+    double meglio = -1.0;
+    int n;
+
+    if (c64u_au_allarme == NULL) {
+        return;
+    }
+    for (n = 0; n < C64U_AU_VOCI; n++) {
+        const c64u_au_voce_t *v = &c64u_au_v[n];
+        uint32_t passo, dl, db, kl;
+        double t;
+
+        if (v->stato != 1 || !v->interrupt || (c64u_au_irq & (1 << n))) {
+            continue;
+        }
+        passo = v->mono16 ? (v->interleave ? 4 : 2) : (v->interleave ? 2 : 1);
+        dl = (v->len - v->pos) & 0xffffff;
+        if (v->rep_b == v->len || (dl % passo) != 0) {
+            continue;
+        }
+        kl = dl / passo;
+        db = (v->rep_b - v->pos) & 0xffffff;
+        if (v->enable && v->repeat && (db % passo) == 0 && db / passo < kl) {
+            continue;
+        }
+        t = c64u_au_ora + (v->resto + (double)kl * c64u_au_periodo(v)) / c64u_au_visite;
+        if (meglio < 0.0 || t < meglio) {
+            meglio = t;
+        }
+    }
+    if (meglio < 0.0) {
+        alarm_unset(c64u_au_allarme);
+        c64u_au_allarme_clk = 0;
+    } else {
+        CLOCK c = (CLOCK)meglio + 1;
+        if (c <= maincpu_clk) {
+            c = maincpu_clk + 1;
+        }
+        alarm_set(c64u_au_allarme, c);
+        c64u_au_allarme_clk = c;
+    }
+}
+
+static int32_t c64u_au_sat21(int32_t x);
+
+
+
+static void c64u_au_un_campione(double t, double *y)
+{
+    int32_t acl = 0, acr = 0;
+    double l, r;
+    int n, k;
+
+    c64u_au_avanza(t);
+    for (n = 0; n < C64U_AU_VOCI; n++) {
+        const c64u_au_voce_t *v = &c64u_au_v[n];
+        int32_t sc = ((int32_t)v->out * (int32_t)v->vol) >> 5;
+        int32_t pl = (v->pan & 8) ? (int32_t)((~v->pan) & 7) : 7;
+        int32_t pr = (v->pan & 8) ? 7 : (int32_t)(v->pan & 7);
+        if (n == 0) {
+            acl = sc * pl;
+            acr = sc * pr;
+        } else {
+            acl = c64u_au_sat21(acl + sc * pl);
+            acr = c64u_au_sat21(acr + sc * pr);
+        }
+    }
+    acl >>= 3;
+    acr >>= 3;
+    l = ((double)acl * 121.0 + (double)acr * 39.0) / 360.0;
+    r = ((double)acl * 39.0 + (double)acr * 121.0) / 360.0;
+    y[0] = l - c64u_au_x1[0] + c64u_au_hpf_a * c64u_au_y1[0];
+    y[1] = r - c64u_au_x1[1] + c64u_au_hpf_a * c64u_au_y1[1];
+    c64u_au_x1[0] = l;
+    c64u_au_x1[1] = r;
+    c64u_au_y1[0] = y[0];
+    c64u_au_y1[1] = y[1];
+    for (k = 0; k < 2; k++) {
+        int a = (int)(y[k] < 0 ? -y[k] : y[k]);
+        if (a > c64u_au_picco[k]) {
+            c64u_au_picco[k] = a;
+        }
+    }
+}
+
+
+static int c64u_au_zitto(void)
+{
+    int n;
+
+    for (n = 0; n < C64U_AU_VOCI; n++) {
+        if (c64u_au_v[n].stato == 1) {
+            return 0;
+        }
+    }
+    return c64u_au_y1[0] < 1.0 && c64u_au_y1[0] > -1.0 && c64u_au_y1[1] < 1.0 && c64u_au_y1[1] > -1.0;
+}
+
+
+
+static void c64u_au_coda(int accesa)
+{
+    int n;
+
+    if (accesa) {
+        c64u_au_su = 1;
+        c64u_au_testa = 0;
+        c64u_au_n = 0;
+        c64u_au_prossimo = (double)maincpu_clk + c64u_au_cicli_sec / (double)c64u_au_velocita;
+        if (c64u_au_pronto) {
+            c64u_au_avanza((double)maincpu_clk);
+        }
+        c64u_audio_chip.chip_enabled = 0;
+        return;
+    }
+    if (!c64u_au_su) {
+        return;
+    }
+    c64u_au_su = 0;
+    c64u_au_n = 0;
+    for (n = 0; n < C64U_AU_VOCI; n++) {
+        if (c64u_au_v[n].stato == 1 && c64u_au_chip_ok) {
+            c64u_audio_chip.chip_enabled = 1;
+        }
+    }
+}
+
+
+static int c64u_au_a_fianco(void)
+{
+#ifdef RASPI_COMPILE
+    if (c64u_au_su && !sid_coda_accesa) {
+        c64u_au_coda(0);
+    }
+    return c64u_au_su && c64u_au_pronto;
+#else
+    return 0;
+#endif
+}
+
+
+static void c64u_au_rendi_fino(double t)
+{
+    double passo = c64u_au_cicli_sec / (double)c64u_au_velocita;
+
+    if (t < c64u_au_prossimo - 4000000.0) {
+        c64u_au_prossimo = t + passo;
+    }
+    while (c64u_au_prossimo <= t) {
+        int32_t *c;
+        double y[2];
+
+        if (c64u_au_n >= C64U_AU_ANELLO) {
+            c64u_au_testa = (c64u_au_testa + 1) % C64U_AU_ANELLO;
+            c64u_au_n--;
+            c64u_au_n_persi++;
+        }
+        c = c64u_au_anello[(c64u_au_testa + c64u_au_n) % C64U_AU_ANELLO];
+        if (c64u_au_zitto()) {
+            c64u_au_y1[0] = c64u_au_y1[1] = 0.0;
+            c[0] = c[1] = c[2] = 0;
+        } else {
+            c64u_au_un_campione(c64u_au_prossimo, y);
+            c[0] = (int32_t)(int)y[0];
+            c[1] = (int32_t)(int)y[1];
+            c[2] = (int32_t)(int)((y[0] + y[1]) / 2.0);
+        }
+        c64u_au_n++;
+        c64u_au_prossimo += passo;
+    }
+    c64u_au_avanza(t);
+}
+
+
+
+static int c64u_au_mescola(int16_t *pbuf, int nr, int soc)
+{
+    int i, m;
+
+    if (nr <= 0 || !c64u_au_a_fianco()) {
+        return 0;
+    }
+    c64u_au_rendi_fino((double)maincpu_clk);
+    m = nr < c64u_au_n ? nr : c64u_au_n;
+    for (i = 0; i < m; i++) {
+        const int32_t *c = c64u_au_anello[(c64u_au_testa + i) % C64U_AU_ANELLO];
+        if (soc >= 2) {
+            pbuf[i * soc] = sound_audio_mix(pbuf[i * soc], (int)c[0]);
+            pbuf[i * soc + 1] = sound_audio_mix(pbuf[i * soc + 1], (int)c[1]);
+        } else {
+            pbuf[i] = sound_audio_mix(pbuf[i], (int)c[2]);
+        }
+    }
+    c64u_au_testa = (c64u_au_testa + m) % C64U_AU_ANELLO;
+    c64u_au_n -= m;
+    if (c64u_au_n > C64U_AU_ANELLO / 2) {
+        int via = c64u_au_n - C64U_AU_ANELLO / 2;
+        c64u_au_testa = (c64u_au_testa + via) % C64U_AU_ANELLO;
+        c64u_au_n -= via;
+        c64u_au_n_persi += (unsigned long)via;
+    }
+    return m;
+}
+
+
+
+
+
+int c64u_354_dato(int quale)
+{
+    switch (quale) {
+        case 0:
+#ifdef RASPI_COMPILE
+            return sid_coda_accesa;
+#else
+            return 0;
+#endif
+        case 1:
+            return c64u_au_su;
+        case 2:
+            return c64u_au_n;
+        case 3:
+            return (int)c64u_au_n_persi;
+        case 4:
+            return (int)c64u_au_n_sincro;
+        case 5:
+            return (int)c64u_au_n_letture;
+        case 6:
+            return (int)c64u_au_n_libere;
+        case 7:
+            return c64u_au_pronto;
+        case 8:
+            return c64u_au_v[0].stato;
+        case 9:
+            return (int)(c64u_au_v[0].pos & 0xffffff);
+        case 10:
+            return c64u_au_picco[0];
+        case 11:
+            return c64u_au_picco[1];
+        case 12:
+            return c64u_audio_chip.chip_enabled;
+        default:
+            return -1;
+    }
+}
+
+static void c64u_au_suona_allarme(CLOCK offset, void *data)
+{
+    alarm_unset(c64u_au_allarme);
+    c64u_au_allarme_clk = 0;
+    if (c64u_au_a_fianco()) {
+        c64u_au_rendi_fino((double)(maincpu_clk - offset));
+    } else {
+        c64u_au_avanza((double)(maincpu_clk - offset));
+    }
+    c64u_au_prevedi();
+}
+
+
+static void c64u_au_sincro(int forza)
+{
+    c64u_au_n_sincro++;
+    if (c64u_au_a_fianco()) {
+        c64u_au_rendi_fino((double)maincpu_clk);
+        return;
+    }
+    if (c64u_au_chip_ok && (c64u_audio_chip.chip_enabled || forza)) {
+        sound_read(c64u_au_offset, 0);
+    }
+    c64u_au_avanza((double)maincpu_clk);
+}
+
+static uint8_t c64u_au_guarda(uint16_t addr)
+{
+    return (addr & 1) ? 0x10 : c64u_au_irq;
+}
+
+static uint8_t c64u_au_leggi(uint16_t addr)
+{
+    c64u_au_n_letture++;
+    if ((addr & 1) || c64u_au_allarme_clk == 0 || maincpu_clk + 1 < c64u_au_allarme_clk) {
+        c64u_au_n_libere++;
+        return c64u_au_guarda(addr);
+    }
+    c64u_au_sincro(0);
+    return c64u_au_guarda(addr);
+}
+
+static void c64u_au_avvia(c64u_au_voce_t *v)
+{
+    c64u_au_sincro(1);
+    v->stato = 1;
+    v->pos = 0;
+    v->out = 0;
+    c64u_au_leggi_dati(v);
+    v->resto = 1.0 + c64u_au_periodo(v);
+    c64u_au_picco[0] = c64u_au_picco[1] = 0;
+    if (c64u_au_chip_ok && !c64u_au_a_fianco()) {
+        c64u_audio_chip.chip_enabled = 1;
+    }
+}
+
+static void c64u_au_scrivi(uint16_t addr, uint8_t val)
+{
+    int a = (int)(addr & 0xff) - 0x20;
+    int n = a >> 5;
+    c64u_au_voce_t *v;
+
+    if (a < 0 || n >= C64U_AU_VOCI) {
+        return;
+    }
+    c64u_au_sincro(0);
+    v = &c64u_au_v[n];
+    switch (a & 0x1f) {
+        case 0x00:
+            v->enable = val & 1;
+            v->repeat = (val >> 1) & 1;
+            v->interrupt = (val >> 2) & 1;
+            v->interleave = (val >> 6) & 1;
+            v->mono16 = (val & 0x30) ? 1 : 0;
+            if ((v->stato == 1 && !v->enable && !v->repeat) || (v->stato == 2 && !v->enable)) {
+                v->stato = 0;
+            }
+            if (v->stato == 0 && v->enable) {
+                c64u_au_avvia(v);
+            }
+            break;
+        case 0x01:
+            v->vol = val & 0x3f;
+            break;
+        case 0x02:
+            v->pan = val & 0x0f;
+            break;
+        case 0x04:
+            v->start = (v->start & 0x00ffffff) | ((uint32_t)(val & 3) << 24);
+            break;
+        case 0x05:
+            v->start = (v->start & 0x0300ffff) | ((uint32_t)val << 16);
+            break;
+        case 0x06:
+            v->start = (v->start & 0x03ff00ff) | ((uint32_t)val << 8);
+            break;
+        case 0x07:
+            v->start = (v->start & 0x03ffff00) | val;
+            break;
+        case 0x09:
+            v->len = (v->len & 0x00ffff) | ((uint32_t)val << 16);
+            break;
+        case 0x0a:
+            v->len = (v->len & 0xff00ff) | ((uint32_t)val << 8);
+            break;
+        case 0x0b:
+            v->len = (v->len & 0xffff00) | val;
+            break;
+        case 0x0e:
+            v->rate = (v->rate & 0x00ff) | ((unsigned int)val << 8);
+            break;
+        case 0x0f:
+            v->rate = (v->rate & 0xff00) | val;
+            break;
+        case 0x11:
+            v->rep_a = (v->rep_a & 0x00ffff) | ((uint32_t)val << 16);
+            break;
+        case 0x12:
+            v->rep_a = (v->rep_a & 0xff00ff) | ((uint32_t)val << 8);
+            break;
+        case 0x13:
+            v->rep_a = (v->rep_a & 0xffff00) | val;
+            break;
+        case 0x15:
+            v->rep_b = (v->rep_b & 0x00ffff) | ((uint32_t)val << 16);
+            break;
+        case 0x16:
+            v->rep_b = (v->rep_b & 0xff00ff) | ((uint32_t)val << 8);
+            break;
+        case 0x17:
+            v->rep_b = (v->rep_b & 0xffff00) | val;
+            break;
+        case 0x1f:
+            if (val & 1) {
+                c64u_au_irq &= (uint8_t)~(1 << n);
+            }
+            if (val == 0xff) {
+                c64u_au_irq = 0;
+            }
+            break;
+        default:
+            break;
+    }
+    c64u_au_prevedi();
+    c64u_au_linea_irq();
+}
+
+
+static int32_t c64u_au_sat21(int32_t x)
+{
+    return x > 1048575 ? 1048575 : (x < -1048576 ? -1048576 : x);
+}
+
+static int c64u_au_chip_calcola(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t)
+{
+    double passo = c64u_au_cicli_sec / (double)c64u_au_velocita;
+    double t0 = (double)maincpu_clk - passo * (double)nr;
+    int i, n, suona = 0;
+
+    for (i = 0; i < nr; i++) {
+        double y[2];
+
+        c64u_au_un_campione(t0 + passo * (double)(i + 1), y);
+        if (soc >= 2) {
+            pbuf[i * soc] = sound_audio_mix(pbuf[i * soc], (int)y[0]);
+            pbuf[i * soc + 1] = sound_audio_mix(pbuf[i * soc + 1], (int)y[1]);
+        } else {
+            pbuf[i] = sound_audio_mix(pbuf[i], (int)((y[0] + y[1]) / 2.0));
+        }
+    }
+    for (n = 0; n < C64U_AU_VOCI; n++) {
+        if (c64u_au_v[n].stato == 1) {
+            suona = 1;
+        }
+    }
+    if (!suona && c64u_au_y1[0] < 1.0 && c64u_au_y1[0] > -1.0 && c64u_au_y1[1] < 1.0 && c64u_au_y1[1] > -1.0) {
+        c64u_audio_chip.chip_enabled = 0;
+        c64u_au_y1[0] = c64u_au_y1[1] = 0.0;
+    }
+    return nr;
+}
+
+static io_source_t c64u_au_dispositivo = {
+    "C64U Ultimate Audio",
+    IO_DETACH_NEVER,
+    IO_DETACH_NO_RESOURCE,
+    0xdf20, 0xdfff, 0xff,
+    1,
+    c64u_au_scrivi,
+    NULL,
+    c64u_au_leggi,
+    c64u_au_guarda,
+    NULL,
+    IO_CART_ID_NONE,
+    IO_PRIO_HIGH,
+    0,
+    IO_MIRROR_NONE
+};
+
+
+void c64u_audio_sound_chip_init(void)
+{
+    c64u_au_offset = sound_chip_register(&c64u_audio_chip);
+    c64u_au_int_num = interrupt_cpu_status_int_new(maincpu_int_status, "C64U Ultimate Audio");
+    c64u_au_allarme = alarm_new(maincpu_alarm_context, "C64U Ultimate Audio", c64u_au_suona_allarme, NULL);
+    c64u_au_chip_ok = 1;
+#ifdef RASPI_COMPILE
+    sound_coda_fianco_registra(&c64u_audio_chip, c64u_au_mescola, c64u_au_coda);
+#endif
+}
+
+
+void c64u_audio_reset_c64(void)
+{
+    int n;
+
+    if (!c64u_au_pronto) {
+        return;
+    }
+    if (c64u_au_a_fianco()) {
+        c64u_au_rendi_fino((double)maincpu_clk);
+    } else {
+        c64u_au_avanza((double)maincpu_clk);
+    }
+    for (n = 0; n < C64U_AU_VOCI; n++) {
+        if (c64u_au_v[n].stato != 0) {
+            c64u_au_v[n].stato = c64u_au_v[n].enable ? 2 : 0;
+        }
+    }
+    c64u_au_irq = 0;
+    if (c64u_au_allarme != NULL) {
+        alarm_unset(c64u_au_allarme);
+    }
+    c64u_au_allarme_clk = 0;
+    c64u_au_linea_irq();
+    c64u_au_ora = (double)maincpu_clk;
+}
+
+
+
+int c64u_audio_accendi(int on)
+{
+    if (!c64u_au_chip_ok) {
+        return 0;
+    }
+    if (!c64u_au_pronto) {
+        int n;
+        long c = machine_get_cycles_per_second();
+        memset(c64u_au_v, 0, sizeof(c64u_au_v));
+        for (n = 0; n < C64U_AU_VOCI; n++) {
+            c64u_au_v[n].vol = 32;
+            c64u_au_v[n].pan = 8;
+        }
+        if (c > 0) {
+            c64u_au_cicli_sec = (double)c;
+            c64u_au_visite = 12500000.0 / c64u_au_cicli_sec;
+        }
+        c64u_au_ora = (double)maincpu_clk;
+        c64u_au_pronto = 1;
+#ifdef RASPI_COMPILE
+        if (sid_coda_accesa) {
+            sound_coda_ferma();
+        }
+#endif
+    }
+    if (on && c64u_au_io == NULL) {
+        if (c64u_au_a_fianco()) {
+            c64u_au_rendi_fino((double)maincpu_clk);
+        } else {
+            c64u_au_avanza((double)maincpu_clk);
+        }
+        c64u_au_io = io_source_register(&c64u_au_dispositivo);
+    } else if (!on && c64u_au_io != NULL) {
+        io_source_unregister(c64u_au_io);
+        c64u_au_io = NULL;
+    }
+    c64u_au_linea_irq();
+    return c64u_au_io != NULL;
+}
+
+
+
+int c64u_audio_dato(int quale)
+{
+    switch (quale) {
+        case 0:
+            return c64u_au_io != NULL;
+        case 1:
+            return c64u_au_v[0].stato;
+        case 2:
+            return (int)c64u_au_v[0].pos;
+        case 3:
+            return c64u_au_v[0].out;
+        case 4:
+            return c64u_au_irq;
+        case 5:
+            return c64u_au_linea;
+        case 6:
+            return c64u_au_picco[0];
+        case 7:
+            return c64u_au_picco[1];
+        case 8:
+            return c64u_audio_chip.chip_enabled;
+        case 9:
+            return (int)c64u_au_cicli_sec;
+        default:
+            return -1;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#include <ctype.h>
+#include <dirent.h>
+#include <stdlib.h>
+#include <strings.h>
+#include <sys/stat.h>
+
+
+
+#define C64U_DOS_EL 16
+#define C64U_DOS_VOCI 512
+
+typedef struct c64u_dos_voce_s {
+    char nome[96];
+    uint8_t attr;
+} c64u_dos_voce_t;
+
+typedef struct c64u_dos_s {
+    char el[C64U_DOS_EL][64];
+    int nel;
+    FILE *f;
+    char fnome[64];
+    long resta;
+    int in_corso;
+    c64u_dos_voce_t *voci;
+    int nvoci, pvoce;
+} c64u_dos_t;
+
+static c64u_dos_t c64u_dos[2];
+static int c64u_dos_target = 0;
+static uint8_t c64u_dos_buf[65536];
+static int c64u_uci_sbloccata = 0, c64u_uci_armata = 0;
+
+
+static int c64u_dos_volume(const char *v)
+{
+    if (strcasecmp(v, "SD") == 0) {
+        return 1;
+    }
+    if ((v[0] == 'U' || v[0] == 'u') && (v[1] == 'S' || v[1] == 's') && (v[2] == 'B' || v[2] == 'b') && v[3] >= '0' && v[3] <= '9'
+        && v[4] == '\0') {
+        return 1;
+    }
+    return 0;
+}
+
+
+static void c64u_dos_cd_el(char el[][64], int *nel, const char *arg)
+{
+    char pezzo[64];
+    int n = 0;
+    const char *p = arg;
+
+    if (*p == '/' || *p == '\\') {
+        *nel = 0;
+    }
+    for (;;) {
+        if (*p == '/' || *p == '\\' || *p == '\0') {
+            pezzo[n] = '\0';
+            if (n > 0 && strcmp(pezzo, ".") != 0) {
+                if (strcmp(pezzo, "..") == 0) {
+                    if (*nel > 0) {
+                        (*nel)--;
+                    }
+                } else if (*nel < C64U_DOS_EL) {
+                    strcpy(el[*nel], pezzo);
+                    (*nel)++;
+                }
+            }
+            n = 0;
+            if (*p == '\0') {
+                break;
+            }
+        } else if (n < 63) {
+            pezzo[n++] = *p;
+        }
+        p++;
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+static const char *const c64u_volume_di_serie[4] = {"SD:/C64U/SD", "USB:", "SD:/C64U/USB1", "USB2:"};
+static const char *const c64u_volume_nome[4] = {"SD", "USB0", "USB1", "USB2"};
+static char c64u_volume_dove[4][256] = {"SD:/C64U/SD", "USB:", "SD:/C64U/USB1", "USB2:"};
+
+
+
+void c64u_dos_volume_metti(int n, const char *dove)
+{
+    size_t l;
+
+    if (n < 0 || n > 3) {
+        return;
+    }
+    snprintf(c64u_volume_dove[n], sizeof(c64u_volume_dove[n]), "%s",
+             (dove != NULL && dove[0] != '\0') ? dove : c64u_volume_di_serie[n]);
+    l = strlen(c64u_volume_dove[n]);
+    while (l > 1 && c64u_volume_dove[n][l - 1] == '/') {
+        c64u_volume_dove[n][--l] = '\0';
+    }
+    if (strcmp(c64u_volume_dove[n], c64u_volume_di_serie[n]) == 0 && strncmp(c64u_volume_dove[n], "SD:/C64U/", 9) == 0) {
+        f_mkdir("SD:/C64U");
+        f_mkdir(c64u_volume_dove[n]);
+    }
+    printf("[C64U] volume %s: %s\n", c64u_volume_nome[n], c64u_volume_dove[n]);
+}
+
+const char *c64u_dos_volume_dove(int n)
+{
+    return (n >= 0 && n <= 3) ? c64u_volume_dove[n] : "";
+}
+
+
+static const char *c64u_dos_prefisso(const char *v)
+{
+    char p[260];
+    DIR *d;
+    int n;
+
+    if (strcasecmp(v, "SD") == 0) {
+        n = 0;
+    } else {
+        n = v[3] - '0' + 1;
+        if (n < 1 || n > 3) {
+            return "";
+        }
+    }
+    snprintf(p, sizeof(p), "%s/", c64u_volume_dove[n]);
+    d = opendir(p);
+    if (d != NULL) {
+        closedir(d);
+        return c64u_volume_dove[n];
+    }
+    return "";
+}
+
+
+static int c64u_dos_ospite(char el[][64], int nel, char *out, size_t max)
+{
+    int k;
+    size_t l;
+
+    if (nel == 0) {
+        snprintf(out, max, "/");
+        return 0;
+    }
+    if (!c64u_dos_volume(el[0])) {
+        return -1;
+    }
+    snprintf(out, max, "%s/", c64u_dos_prefisso(el[0]));
+    for (k = 1; k < nel; k++) {
+        l = strlen(out);
+        snprintf(out + l, max - l, "%s%s", k > 1 ? "/" : "", el[k]);
+    }
+    return 1;
+}
+
+static int c64u_dos_cartella_c_e(char el[][64], int nel)
+{
+    char h[512];
+    DIR *d;
+    int r = c64u_dos_ospite(el, nel, h, sizeof(h));
+
+    if (r == 0) {
+        return 1;
+    }
+    if (r < 0) {
+        return 0;
+    }
+    d = opendir(h);
+    if (d == NULL) {
+        return 0;
+    }
+    closedir(d);
+    return 1;
+}
+
+static void c64u_dos_percorso(c64u_dos_t *d, char *out, size_t max)
+{
+    int k;
+    size_t l;
+
+    snprintf(out, max, "/");
+    for (k = 0; k < d->nel; k++) {
+        l = strlen(out);
+        snprintf(out + l, max - l, "%s/", d->el[k]);
+    }
+}
+
+static void c64u_dos_butta_elenco(c64u_dos_t *d)
+{
+    if (d->voci != NULL) {
+        free(d->voci);
+        d->voci = NULL;
+    }
+    d->nvoci = d->pvoce = 0;
+    if (d->in_corso == 2) {
+        d->in_corso = 0;
+    }
+}
+
+
+
+static int c64u_dos_file(c64u_dos_t *d, const char *nome, char *out, size_t max)
+{
+    char el[C64U_DOS_EL][64];
+    int nel = d->nel, k;
+
+    for (k = 0; k < nel; k++) {
+        strcpy(el[k], d->el[k]);
+    }
+    c64u_dos_cd_el(el, &nel, nome);
+    if (nel < 2) {
+        return nel == 1 && !c64u_dos_volume(el[0]) ? 1 : 2;
+    }
+    if (!c64u_dos_cartella_c_e(el, nel - 1)) {
+        return 1;
+    }
+    c64u_dos_ospite(el, nel, out, max);
+    return 0;
+}
+
+static uint32_t c64u_dos_le32(int da)
+{
+    return (uint32_t)c64u_uci_cmd[da] | ((uint32_t)c64u_uci_cmd[da + 1] << 8) | ((uint32_t)c64u_uci_cmd[da + 2] << 16)
+           | ((uint32_t)c64u_uci_cmd[da + 3] << 24);
+}
+
+
+static void c64u_dos_nome(int da, char *out, size_t max)
+{
+    int n = c64u_uci_ncmd - da;
+
+    if (n < 0) {
+        n = 0;
+    }
+    if ((size_t)n >= max) {
+        n = (int)max - 1;
+    }
+    memcpy(out, c64u_uci_cmd + da, (size_t)n);
+    out[n] = '\0';
+}
+
+
+static int c64u_dos_blocco(c64u_dos_t *d)
+{
+    long n = d->resta > 512 ? 512 : d->resta;
+    size_t letti = 0;
+    int ultimo;
+
+    if (d->f != NULL && n > 0) {
+        letti = fread(c64u_dos_buf, 1, (size_t)n, d->f);
+    }
+    d->resta -= (long)letti;
+    ultimo = ((long)letti != n) || d->resta <= 0;
+    c64u_uci_risposta(c64u_dos_buf, (int)letti, (d->f != NULL && ferror(d->f)) ? "DISK ERROR" : "");
+    if (ultimo) {
+        d->in_corso = 0;
+    }
+    return !ultimo;
+}
+
+
+static int c64u_dos_voce(c64u_dos_t *d)
+{
+    int l, ultimo;
+
+    if (d->voci == NULL || d->pvoce >= d->nvoci) {
+        c64u_uci_risposta(NULL, 0, "00,OK");
+        d->in_corso = 0;
+        return 0;
+    }
+    c64u_dos_buf[0] = d->voci[d->pvoce].attr;
+    l = (int)strlen(d->voci[d->pvoce].nome);
+    memcpy(c64u_dos_buf + 1, d->voci[d->pvoce].nome, (size_t)l);
+    d->pvoce++;
+    ultimo = d->pvoce >= d->nvoci;
+    c64u_uci_risposta(c64u_dos_buf, l + 1, ultimo ? "00,OK" : "");
+    if (ultimo) {
+        d->in_corso = 0;
+    }
+    return !ultimo;
+}
+
+static int c64u_dos_ordine(const void *a, const void *b)
+{
+    const c64u_dos_voce_t *x = (const c64u_dos_voce_t *)a, *y = (const c64u_dos_voce_t *)b;
+
+    if ((x->attr & 0x10) != (y->attr & 0x10)) {
+        return (x->attr & 0x10) ? -1 : 1;
+    }
+    return strcasecmp(x->nome, y->nome);
+}
+
+
+static const char *c64u_dos_apri_cartella(c64u_dos_t *d)
+{
+    char h[512], p[640];
+    DIR *dir;
+    struct dirent *e;
+    struct stat st;
+    int r;
+
+    c64u_dos_butta_elenco(d);
+    r = c64u_dos_ospite(d->el, d->nel, h, sizeof(h));
+    d->voci = (c64u_dos_voce_t *)malloc(sizeof(c64u_dos_voce_t) * C64U_DOS_VOCI);
+    if (d->voci == NULL) {
+        return "87,INTERNAL ERROR";
+    }
+    if (r == 0) {
+        static const char *usb[3] = {"USB0", "USB1", "USB2"};
+        int n;
+        snprintf(d->voci[0].nome, sizeof(d->voci[0].nome), "SD");
+        d->voci[0].attr = 0x10;
+        d->nvoci = 1;
+        for (n = 0; n < 3; n++) {
+            if (c64u_dos_prefisso(usb[n])[0] != '\0') {
+                snprintf(d->voci[d->nvoci].nome, sizeof(d->voci[d->nvoci].nome), "%s", usb[n]);
+                d->voci[d->nvoci].attr = 0x10;
+                d->nvoci++;
+            }
+        }
+        return "00,OK";
+    }
+    dir = r > 0 ? opendir(h) : NULL;
+    if (dir == NULL) {
+        c64u_dos_butta_elenco(d);
+        return "86,CAN'T READ DIRECTORY";
+    }
+    while ((e = readdir(dir)) != NULL && d->nvoci < C64U_DOS_VOCI) {
+        if (e->d_name[0] == '.' || e->d_name[0] == '\0') {
+            continue;
+        }
+        snprintf(d->voci[d->nvoci].nome, sizeof(d->voci[d->nvoci].nome), "%s", e->d_name);
+        d->voci[d->nvoci].attr = e->d_type == DT_DIR ? 0x10 : 0x20;
+        d->nvoci++;
+    }
+    (void)p;
+    (void)st;
+    closedir(dir);
+    qsort(d->voci, (size_t)d->nvoci, sizeof(c64u_dos_voce_t), c64u_dos_ordine);
+    return d->nvoci == 0 ? "01,DIRECTORY EMPTY" : "00,OK";
+}
+
+
+static void c64u_dos_info(const char *nome, long dim, int cartella)
+{
+    const char *punto = strrchr(nome, '.');
+    int l = (int)strlen(nome), k;
+
+    if (l > 63) {
+        l = 63;
+    }
+    c64u_dos_buf[0] = (uint8_t)dim;
+    c64u_dos_buf[1] = (uint8_t)(dim >> 8);
+    c64u_dos_buf[2] = (uint8_t)(dim >> 16);
+    c64u_dos_buf[3] = (uint8_t)(dim >> 24);
+    memset(c64u_dos_buf + 4, 0, 4);
+    for (k = 0; k < 3; k++) {
+        c64u_dos_buf[8 + k] = (uint8_t)((punto != NULL && (int)strlen(punto + 1) > k) ? toupper((unsigned char)punto[1 + k]) : ' ');
+    }
+    c64u_dos_buf[11] = cartella ? 0x10 : 0x20;
+    memcpy(c64u_dos_buf + 12, nome, (size_t)l);
+    c64u_uci_risposta(c64u_dos_buf, 12 + l, "00,OK");
+}
+
+static const char *c64u_dos_errore_file(void)
+{
+    return "DISK ERROR";
+}
+
+
+static int c64u_uci_dos(int target, int codice)
+{
+    c64u_dos_t *d = &c64u_dos[target == 2 ? 1 : 0];
+    char nome[256], h[512], h2[512], via[1024];
+    struct stat st;
+    int r, k, nel;
+    char el[C64U_DOS_EL][64];
+
+    c64u_dos_target = target == 2 ? 1 : 0;
+    switch (codice) {
+        case 0x02: {
+            int fl = c64u_uci_ncmd > 2 ? c64u_uci_cmd[2] : 0;
+            int c_e;
+            const char *modo;
+            if (d->f != NULL) {
+                fclose(d->f);
+                d->f = NULL;
+            }
+            d->in_corso = 0;
+            c64u_dos_nome(3, nome, sizeof(nome));
+            r = c64u_dos_file(d, nome, h, sizeof(h));
+            if (r == 1) {
+                c64u_uci_testo("", "PATH DOESN'T EXIST");
+                return 1;
+            }
+            if (r == 2) {
+                c64u_uci_testo("", "FILE DOESN'T EXIST");
+                return 1;
+            }
+            c_e = stat(h, &st) == 0;
+            if (c_e && S_ISDIR(st.st_mode)) {
+                c64u_uci_testo("", "ACCESS DENIED");
+                return 1;
+            }
+            if (fl & 0x04) {
+                if (c_e) {
+                    c64u_uci_testo("", "FILE EXISTS");
+                    return 1;
+                }
+                modo = "w+b";
+            } else if (fl & 0x08) {
+                modo = "w+b";
+            } else if (fl & 0x10) {
+                modo = c_e ? "r+b" : "w+b";
+            } else {
+                if (!c_e) {
+                    c64u_uci_testo("", "FILE DOESN'T EXIST");
+                    return 1;
+                }
+                modo = (fl & 0x02) ? "r+b" : "rb";
+            }
+            d->f = fopen(h, modo);
+            if (d->f == NULL) {
+                c64u_uci_testo("", c64u_dos_errore_file());
+                return 1;
+            }
+            snprintf(d->fnome, sizeof(d->fnome), "%s", strrchr(h, '/') != NULL ? strrchr(h, '/') + 1 : h);
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        }
+        case 0x03:
+            d->in_corso = d->in_corso == 1 ? 0 : d->in_corso;
+            if (d->f == NULL) {
+                c64u_uci_testo("", "84,NO FILE TO CLOSE");
+                return 1;
+            }
+            fclose(d->f);
+            d->f = NULL;
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        case 0x04:
+            if (d->f == NULL) {
+                c64u_uci_testo("", "85,NO FILE OPEN");
+                return 1;
+            }
+            d->resta = c64u_uci_ncmd > 3 ? (long)(c64u_uci_cmd[2] | (c64u_uci_cmd[3] << 8)) : 0;
+            d->in_corso = 1;
+            c64u_uci_ancora = c64u_dos_blocco(d);
+            return 1;
+        case 0x05:
+            if (c64u_uci_ncmd < 4 || c64u_uci_ncmd > 896) {
+                c64u_uci_testo("", "02,REQUEST TRUNCATED");
+                return 1;
+            }
+            if (d->f == NULL) {
+                c64u_uci_testo("", "85,NO FILE OPEN");
+                return 1;
+            }
+            if (fwrite(c64u_uci_cmd + 4, 1, (size_t)(c64u_uci_ncmd - 4), d->f) != (size_t)(c64u_uci_ncmd - 4)) {
+                c64u_uci_testo("", "DISK ERROR");
+                return 1;
+            }
+            fflush(d->f);
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        case 0x06:
+            if (d->f == NULL) {
+                c64u_uci_testo("", "85,NO FILE OPEN");
+                return 1;
+            }
+            c64u_uci_testo("", fseek(d->f, (long)(c64u_uci_ncmd > 5 ? c64u_dos_le32(2) : 0), SEEK_SET) == 0 ? "00,OK" : "DISK ERROR");
+            return 1;
+        case 0x07: {
+            long qui, dim;
+            if (d->f == NULL) {
+                c64u_uci_testo("", "85,NO FILE OPEN");
+                return 1;
+            }
+            qui = ftell(d->f);
+            fseek(d->f, 0, SEEK_END);
+            dim = ftell(d->f);
+            fseek(d->f, qui, SEEK_SET);
+            c64u_dos_info(d->fnome, dim, 0);
+            return 1;
+        }
+        case 0x08:
+            c64u_dos_nome(2, nome, sizeof(nome));
+            if (c64u_dos_file(d, nome, h, sizeof(h)) != 0 || stat(h, &st) != 0) {
+                c64u_uci_testo("", "82,FILE NOT FOUND");
+                return 1;
+            }
+            c64u_dos_info(strrchr(h, '/') != NULL ? strrchr(h, '/') + 1 : h, (long)st.st_size, S_ISDIR(st.st_mode));
+            return 1;
+        case 0x09:
+            c64u_dos_nome(2, nome, sizeof(nome));
+            r = c64u_dos_file(d, nome, h, sizeof(h));
+            if (r != 0) {
+                c64u_uci_testo("", r == 1 ? "PATH DOESN'T EXIST" : "FILE DOESN'T EXIST");
+                return 1;
+            }
+            if (stat(h, &st) != 0) {
+                c64u_uci_testo("", "FILE DOESN'T EXIST");
+                return 1;
+            }
+            c64u_uci_testo("", remove(h) == 0 ? "00,OK" : "ACCESS DENIED");
+            return 1;
+        case 0x0a:
+        case 0x0b: {
+            int l;
+            c64u_dos_nome(2, nome, sizeof(nome));
+            l = (int)strlen(nome);
+            snprintf(via, sizeof(via), "%s", (2 + l + 1 < c64u_uci_ncmd) ? (const char *)c64u_uci_cmd + 2 + l + 1 : "");
+            if (2 + l + 1 < c64u_uci_ncmd) {
+                int n = c64u_uci_ncmd - (2 + l + 1);
+                if (n > (int)sizeof(via) - 1) {
+                    n = (int)sizeof(via) - 1;
+                }
+                memcpy(via, c64u_uci_cmd + 2 + l + 1, (size_t)n);
+                via[n] = '\0';
+            }
+            r = c64u_dos_file(d, nome, h, sizeof(h));
+            if (r != 0 || stat(h, &st) != 0) {
+                c64u_uci_testo("", r == 1 ? "PATH DOESN'T EXIST" : "FILE DOESN'T EXIST");
+                return 1;
+            }
+            if (codice == 0x0a) {
+                r = c64u_dos_file(d, via, h2, sizeof(h2));
+                if (r != 0) {
+                    c64u_uci_testo("", r == 1 ? "PATH DOESN'T EXIST" : "INVALID NAME");
+                    return 1;
+                }
+                if (stat(h2, &st) == 0) {
+                    c64u_uci_testo("", "FILE EXISTS");
+                    return 1;
+                }
+                c64u_uci_testo("", rename(h, h2) == 0 ? "00,OK" : "ACCESS DENIED");
+                return 1;
+            } else {
+                FILE *a, *b;
+                size_t n;
+                const char *solo = strrchr(h, '/') != NULL ? strrchr(h, '/') + 1 : h;
+                nel = d->nel;
+                for (k = 0; k < nel; k++) {
+                    strcpy(el[k], d->el[k]);
+                }
+                c64u_dos_cd_el(el, &nel, via);
+                if (!c64u_dos_cartella_c_e(el, nel) || c64u_dos_ospite(el, nel, h2, sizeof(h2)) <= 0) {
+                    c64u_uci_testo("", "PATH DOESN'T EXIST");
+                    return 1;
+                }
+                k = (int)strlen(h2);
+                snprintf(h2 + k, sizeof(h2) - (size_t)k, "%s%s", strcmp(h2, "/") == 0 ? "" : "/", solo);
+                if (stat(h2, &st) == 0) {
+                    c64u_uci_testo("", "FILE EXISTS");
+                    return 1;
+                }
+                a = fopen(h, "rb");
+                b = a != NULL ? fopen(h2, "wb") : NULL;
+                if (a == NULL || b == NULL) {
+                    if (a != NULL) {
+                        fclose(a);
+                    }
+                    c64u_uci_testo("", "DISK ERROR");
+                    return 1;
+                }
+                while ((n = fread(c64u_dos_buf, 1, sizeof(c64u_dos_buf), a)) > 0) {
+                    fwrite(c64u_dos_buf, 1, n, b);
+                }
+                fclose(a);
+                fclose(b);
+                c64u_uci_testo("", "00,OK");
+                return 1;
+            }
+        }
+        case 0x11:
+            c64u_dos_nome(2, nome, sizeof(nome));
+            nel = d->nel;
+            for (k = 0; k < nel; k++) {
+                strcpy(el[k], d->el[k]);
+            }
+            c64u_dos_cd_el(el, &nel, nome);
+            c64u_dos_butta_elenco(d);
+            if (!c64u_dos_cartella_c_e(el, nel)) {
+                c64u_uci_testo("", "83,NO SUCH DIRECTORY");
+                return 1;
+            }
+            for (k = 0; k < nel; k++) {
+                strcpy(d->el[k], el[k]);
+            }
+            d->nel = nel;
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        case 0x17:
+            d->nel = 0;
+            c64u_dos_butta_elenco(d);
+
+        case 0x12:
+            c64u_dos_percorso(d, via, sizeof(via));
+            c64u_uci_testo(via, "00,OK");
+            return 1;
+        case 0x13:
+            c64u_uci_testo("", c64u_dos_apri_cartella(d));
+            return 1;
+        case 0x14:
+            if (d->voci == NULL || d->nvoci == 0) {
+                c64u_uci_testo("", "87,INTERNAL ERROR");
+                return 1;
+            }
+            d->pvoce = 0;
+            d->in_corso = 2;
+            c64u_uci_ancora = c64u_dos_voce(d);
+            return 1;
+        case 0x15:
+            c64u_uci_testo("", "99,FUNCTION NOT IMPLEMENTED");
+            return 1;
+        case 0x16: {
+            c64u_dos_nome(2, nome, sizeof(nome));
+            r = c64u_dos_file(d, nome, h, sizeof(h));
+            if (r != 0) {
+                c64u_uci_testo("", r == 1 ? "PATH DOESN'T EXIST" : "INVALID NAME");
+                return 1;
+            }
+            if (stat(h, &st) == 0) {
+                c64u_uci_testo("", "FILE EXISTS");
+                return 1;
+            }
+            snprintf(via, sizeof(via), "%s%s", h[0] == '/' ? "SD:" : "", h);
+            c64u_uci_testo("", f_mkdir(via) == 0 ? "00,OK" : "DISK ERROR");
+            return 1;
+        }
+        case 0x21:
+        case 0x22: {
+            extern void reu_c64u_scrivi(unsigned int ind, const uint8_t *dati, unsigned int n);
+            extern void reu_c64u_leggi(unsigned int ind, uint8_t *dati, unsigned int n);
+            uint32_t ind, quanti, fatti = 0;
+            const char *stato = "00,OK";
+            char testo[48];
+            if (c64u_uci_ncmd < 10) {
+                c64u_uci_testo("", "02,REQUEST TRUNCATED");
+                return 1;
+            }
+            if (d->f == NULL) {
+                c64u_uci_testo("", "85,NO FILE OPEN");
+                return 1;
+            }
+            ind = c64u_dos_le32(2) & 0x00ffffff;
+            quanti = c64u_dos_le32(6) & 0x01ffffff;
+            if (ind + quanti > 0x1000000) {
+                quanti = 0x1000000 - ind;
+                stato = "02,REQUEST TRUNCATED";
+            }
+            while (fatti < quanti) {
+                uint32_t n = quanti - fatti > sizeof(c64u_dos_buf) ? (uint32_t)sizeof(c64u_dos_buf) : quanti - fatti;
+                size_t m;
+                if (codice == 0x21) {
+                    m = fread(c64u_dos_buf, 1, n, d->f);
+                    if (m > 0) {
+                        reu_c64u_scrivi(ind + fatti, c64u_dos_buf, (unsigned int)m);
+                    }
+                } else {
+                    reu_c64u_leggi(ind + fatti, c64u_dos_buf, n);
+                    m = fwrite(c64u_dos_buf, 1, n, d->f);
+                }
+                fatti += (uint32_t)m;
+                if (m < n) {
+                    break;
+                }
+            }
+            if (ferror(d->f)) {
+                stato = "DISK ERROR";
+            }
+            if (codice == 0x22) {
+                fflush(d->f);
+            }
+            snprintf(testo, sizeof(testo), codice == 0x21 ? "$%6x BYTES LOADED TO REU $%6x" : "$%6x BYTES SAVED FROM REU $%6x",
+                     (unsigned int)fatti, (unsigned int)ind);
+            c64u_uci_risposta((const uint8_t *)testo, codice == 0x21 ? 35 : 36, stato);
+            printf("[C64U] UCI: %s %u byte REU $%06x (%s)\n", codice == 0x21 ? "LOAD_REU" : "SAVE_REU", (unsigned int)fatti,
+                   (unsigned int)ind, stato);
+            return 1;
+        }
+        default:
+            return 0;
+    }
+}
+
+
+extern int c64u_tavolozza_uci(int cosa, int indice, uint8_t *rgb) __attribute__((weak));
+static int c64u_uci_controllo(int codice)
+{
+    uint8_t rgb[48];
+    char nome[256], h[512];
+    c64u_dos_t *d = &c64u_dos[0];
+    FILE *f;
+    int r;
+
+    switch (codice) {
+        case 0x50:
+            c64u_dos_nome(2, nome, sizeof(nome));
+            if (nome[0] == '\0') {
+                snprintf(nome, sizeof(nome), "/temp/uci_config.cfg");
+            }
+            {
+                char el[C64U_DOS_EL][64];
+                int nel = 0;
+                c64u_dos_cd_el(el, &nel, nome);
+                r = (nel >= 2 && c64u_dos_ospite(el, nel, h, sizeof(h)) > 0) ? 0 : 1;
+            }
+            f = r == 0 ? fopen(h, "rb") : NULL;
+            if (f == NULL) {
+                c64u_uci_testo("", "88,CANNOT OPEN CONFIG FILE");
+                return 1;
+            }
+            fclose(f);
+            printf("[C64U] UCI: LOAD_CONFIG %s (le impostazioni del firmware qui non ci sono)\n", nome);
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        case 0x51:
+            if (c64u_uci_ncmd != 2 || c64u_tavolozza_uci == NULL || !c64u_tavolozza_uci(3, 0, rgb)) {
+                c64u_uci_testo("", "81,INVALID PARAMS");
+                return 1;
+            }
+            c64u_uci_risposta(rgb, 48, "00,OK");
+            return 1;
+        case 0x52:
+            if (c64u_uci_ncmd != 50 || c64u_tavolozza_uci == NULL || !c64u_tavolozza_uci(0, 0, c64u_uci_cmd + 2)) {
+                c64u_uci_testo("", "81,INVALID PARAMS");
+                return 1;
+            }
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        case 0x53:
+            if (c64u_uci_ncmd != 6 || c64u_uci_cmd[2] > 15 || c64u_tavolozza_uci == NULL
+                || !c64u_tavolozza_uci(1, c64u_uci_cmd[2], c64u_uci_cmd + 3)) {
+                c64u_uci_testo("", "81,INVALID PARAMS");
+                return 1;
+            }
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        case 0x54:
+            if (c64u_uci_ncmd != 2 || c64u_tavolozza_uci == NULL || !c64u_tavolozza_uci(2, 0, rgb)) {
+                c64u_uci_testo("", "81,INVALID PARAMS");
+                return 1;
+            }
+            c64u_uci_testo("", "00,OK");
+            return 1;
+        default:
+            (void)d;
+            return 0;
+    }
+}
+
+
+static int c64u_uci_dopo(void)
+{
+    c64u_dos_t *d = &c64u_dos[c64u_dos_target];
+
+    if (d->in_corso == 1) {
+        return c64u_dos_blocco(d);
+    }
+    if (d->in_corso == 2) {
+        return c64u_dos_voce(d);
+    }
+    c64u_uci_risposta(NULL, 0, "");
+    return 0;
+}
+
+static void c64u_uci_dos_abort(void)
+{
+    c64u_dos[0].in_corso = c64u_dos[1].in_corso = 0;
+}
+
+
+
+void c64u_uci_sblocco(uint16_t addr, uint8_t value)
+{
+    if (addr == 0xd038) {
+        c64u_uci_armata = (value == 0xab);
+        return;
+    }
+    if (addr == 0xd036 && value == 0xcd && c64u_uci_armata) {
+        c64u_uci_armata = 0;
+        if (c64u_uci_io == NULL) {
+            c64u_uci_accendi(1);
+            c64u_uci_sbloccata = 1;
+        }
+        printf("[C64U] UCI: sbloccata da $D038/$D036 (la Command Interface a $DF1C)\n");
+        return;
+    }
+    if (addr == 0xd036) {
+        c64u_uci_armata = 0;
+    }
+}
+
+
+void c64u_uci2_reset_c64(void)
+{
+    int k;
+
+    for (k = 0; k < 2; k++) {
+        if (c64u_dos[k].f != NULL) {
+            fclose(c64u_dos[k].f);
+            c64u_dos[k].f = NULL;
+        }
+        c64u_dos_butta_elenco(&c64u_dos[k]);
+        c64u_dos[k].in_corso = 0;
+    }
+    c64u_uci_armata = 0;
+    if (c64u_uci_sbloccata) {
+        c64u_uci_sbloccata = 0;
+        c64u_uci_accendi(0);
+        printf("[C64U] UCI: il reset toglie lo sblocco (la Command Interface come dice il menu: spenta)\n");
+    }
 }

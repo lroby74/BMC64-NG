@@ -165,7 +165,9 @@ void ui_init_with_args(int *argc, char **argv)
 
 
 
-static void bmc_kernal_dello_standard(void)
+void bmc_kernal_dello_standard(void);
+
+void bmc_kernal_dello_standard(void)
 {
     const char *pal;
     const char *ntsc;

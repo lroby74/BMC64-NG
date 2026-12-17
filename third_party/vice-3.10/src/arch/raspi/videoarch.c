@@ -137,6 +137,125 @@ const unsigned long video_tick_inc = 10000;
 unsigned long video_freq;
 unsigned long video_frame_count;
 
+
+int bmc_standard_evento = 0;
+extern int circle_cambia_hz(int hz) __attribute__((weak));
+extern void menu_standard_fatto(int hz, int esito) __attribute__((weak));
+
+
+
+
+
+
+
+
+
+
+
+extern void circle_set_machine_timing_al_volo(int timing, int cicli);
+extern int circle_machine_timing_avvio(void);
+extern int circle_cycles_per_sec_avvio(void);
+
+static int std_r_armato = 0;
+static int std_r_ntsc = 0;
+static int std_r_hz_quadro = 0;
+static int std_r_schermo = 0;
+static long std_r_quadro_pal = 0;
+static long std_r_quadro_ntsc = 0;
+static void (*std_r_applica)(int sync, long cicli) = NULL;
+
+static int std_r_timing_ntsc(int t) {
+  return t == MACHINE_TIMING_NTSC_HDMI || t == MACHINE_TIMING_NTSC_COMPOSITE || t == MACHINE_TIMING_NTSC_CUSTOM_HDMI ||
+         t == MACHINE_TIMING_NTSC_DPI || t == MACHINE_TIMING_NTSC_CUSTOM_DPI;
+}
+
+
+static int std_r_timing_gemello(int t, int ntsc) {
+  switch (t) {
+  case MACHINE_TIMING_NTSC_HDMI:
+  case MACHINE_TIMING_PAL_HDMI:
+    return ntsc ? MACHINE_TIMING_NTSC_HDMI : MACHINE_TIMING_PAL_HDMI;
+  case MACHINE_TIMING_NTSC_COMPOSITE:
+  case MACHINE_TIMING_PAL_COMPOSITE:
+    return ntsc ? MACHINE_TIMING_NTSC_COMPOSITE : MACHINE_TIMING_PAL_COMPOSITE;
+  case MACHINE_TIMING_NTSC_CUSTOM_HDMI:
+  case MACHINE_TIMING_PAL_CUSTOM_HDMI:
+    return ntsc ? MACHINE_TIMING_NTSC_CUSTOM_HDMI : MACHINE_TIMING_PAL_CUSTOM_HDMI;
+  case MACHINE_TIMING_NTSC_DPI:
+  case MACHINE_TIMING_PAL_DPI:
+    return ntsc ? MACHINE_TIMING_NTSC_DPI : MACHINE_TIMING_PAL_DPI;
+  default:
+    return ntsc ? MACHINE_TIMING_NTSC_CUSTOM_DPI : MACHINE_TIMING_PAL_CUSTOM_DPI;
+  }
+}
+
+
+
+
+long bmc_standard_tempi_al_volo(int ntsc, int hz_quadro, long quadro_pal, long quadro_ntsc);
+
+long bmc_standard_tempi_al_volo(int ntsc, int hz_quadro, long quadro_pal, long quadro_ntsc) {
+  const int t_avvio = circle_machine_timing_avvio();
+  const int ntsc_avvio = std_r_timing_ntsc(t_avvio);
+  const long quadro_avvio = ntsc_avvio ? quadro_ntsc : quadro_pal;
+  const long quadro = ntsc ? quadro_ntsc : quadro_pal;
+  long cicli;
+
+  if (hz_quadro < 0 && (ntsc ? 1 : 0) == ntsc_avvio) {
+    circle_set_machine_timing_al_volo(-1, 0);
+    return circle_cycles_per_sec_avvio();
+  }
+  if (hz_quadro > 0) {
+    cicli = (long)hz_quadro * quadro;
+  } else {
+    cicli = (long)((long long)circle_cycles_per_sec_avvio() * quadro / quadro_avvio);
+  }
+  circle_set_machine_timing_al_volo(std_r_timing_gemello(t_avvio, ntsc), (int)cicli);
+  return cicli;
+}
+
+
+static void std_r_fatto(void *param) {
+  const int ntsc = std_r_ntsc;
+  const int sync = ntsc ? MACHINE_SYNC_NTSC : MACHINE_SYNC_PAL;
+  long cicli;
+
+  (void)param;
+  cicli = bmc_standard_tempi_al_volo(ntsc, std_r_hz_quadro, std_r_quadro_pal, std_r_quadro_ntsc);
+  std_r_applica(sync, cicli);
+  if (vic_canvas != NULL) {
+    set_refresh_rate(vic_canvas);
+    video_freq = vic_canvas->refreshrate * video_tick_inc;
+  }
+  printf("[403] la macchina e' %s col reset: timing %d, %ld cicli al secondo, %ld per quadro, schermo a %d Hz%s\n",
+         ntsc ? "NTSC" : "PAL", circle_get_machine_timing(), (long)machine_get_cycles_per_second(),
+         ntsc ? std_r_quadro_ntsc : std_r_quadro_pal, std_r_hz_quadro, std_r_schermo ? " (lo schermo cambia)" : "");
+  std_r_armato = 0;
+  bmc_standard_evento = std_r_schermo ? (ntsc ? 60 : 50) : -1;
+}
+
+
+
+
+int bmc_standard_col_reset(int ntsc, int hz_quadro, int cambia_schermo, long quadro_pal, long quadro_ntsc,
+                           void (*applica)(int sync, long cicli));
+
+int bmc_standard_col_reset(int ntsc, int hz_quadro, int cambia_schermo, long quadro_pal, long quadro_ntsc,
+                           void (*applica)(int sync, long cicli)) {
+  if (std_r_armato || bmc_standard_evento != 0 || applica == NULL) {
+    return -1;
+  }
+  std_r_armato = 1;
+  std_r_ntsc = ntsc ? 1 : 0;
+  std_r_hz_quadro = hz_quadro;
+  std_r_schermo = cambia_schermo ? 1 : 0;
+  std_r_quadro_pal = quadro_pal;
+  std_r_quadro_ntsc = quadro_ntsc;
+  std_r_applica = applica;
+  vsync_on_vsync_do(std_r_fatto, NULL);
+  return 0;
+}
+
 static int raspi_boot_warp = 1;
 
 
@@ -186,16 +305,134 @@ void emux_video_color_setting_changed(int display_num) {
   set_filter(display_num, current_filter);
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 int video_canvas_set_palette(struct video_canvas_s *canvas, palette_t *p) {
   canvas->palette = p;
   int layer;
 
+
+
+
+
+
+
+
+
+
+
+
+
   if (is_vic(canvas)) {
+    const unsigned int *cruda = NULL;
+
     layer = FB_LAYER_VIC;
+
+
+
+
+
+
+
+
+
+
+    {
+      extern int emux_c64u;
+      extern unsigned int *raspi_get_palette(int display, int index);
+      const int ix = canvas_state[VIC_INDEX].palette_index;
+
+      if (emux_c64u && (ix == 17 || ix == 18)) {
+        cruda = raspi_get_palette(0, ix);
+      }
+    }
+
+
+
+
+
+
+
+
     for (int i = 0; i < p->num_entries; i++) {
-      circle_set_palette_fbl(layer, i,
-                     COLOR16(p->entries[i].red, p->entries[i].green,
-                             p->entries[i].blue));
+      if (cruda != NULL && i < 16) {
+        circle_set_palette_fbl(layer, i,
+                       COLOR16(cruda[i * 3] & 0xff, cruda[i * 3 + 1] & 0xff, cruda[i * 3 + 2] & 0xff));
+      } else {
+        circle_set_palette_fbl(layer, i,
+                       COLOR16(p->entries[i].red, p->entries[i].green,
+                               p->entries[i].blue));
+      }
     }
   } else {
     layer = FB_LAYER_VDC;
@@ -513,6 +750,56 @@ static unsigned meter_late = 0;
 
 
 
+static unsigned long carico_n = 0, carico_lunghi = 0;
+static unsigned long long carico_emu = 0, carico_cedi = 0, carico_pres = 0, carico_pav = 0, carico_quadro = 0;
+static unsigned long carico_emu_max = 0, carico_cedi_max = 0, carico_pres_max = 0, carico_quadro_max = 0;
+static unsigned long carico_q_emu = 0, carico_q_cedi = 0, carico_q_pres = 0, carico_q_pav = 0;
+
+
+
+
+static unsigned long carico_distanti = 0, carico_pres_fine = 0, carico_pres_fine_prima = 0;
+static int carico_q_presentato = 0;
+
+static void carico_quadro_fatto(unsigned long quadro_us) {
+  const unsigned long periodo = pace_period_us ? pace_period_us : 20000UL;
+  if (carico_q_presentato) {
+    if (carico_pres_fine_prima != 0) {
+      const unsigned long fra = carico_pres_fine - carico_pres_fine_prima;
+      if (fra > periodo + periodo / 2 && fra < periodo * 10) {
+        carico_distanti++;
+      }
+    }
+    carico_pres_fine_prima = carico_pres_fine;
+  }
+  carico_n++;
+  carico_emu += carico_q_emu;
+  carico_cedi += carico_q_cedi;
+  carico_pres += carico_q_pres;
+  carico_pav += carico_q_pav;
+  carico_quadro += quadro_us;
+  if (carico_q_emu > carico_emu_max) {
+    carico_emu_max = carico_q_emu;
+  }
+  if (carico_q_cedi > carico_cedi_max) {
+    carico_cedi_max = carico_q_cedi;
+  }
+  if (carico_q_pres > carico_pres_max) {
+    carico_pres_max = carico_q_pres;
+  }
+  if (quadro_us > carico_quadro_max) {
+    carico_quadro_max = quadro_us;
+  }
+  if (quadro_us > periodo + periodo / 10) {
+    carico_lunghi++;
+  }
+}
+
+
+
+
+
+
 
 volatile int bmc_misura_sospesa = 0;
 
@@ -602,6 +889,85 @@ static void meter_sospeso(void) {
   raspi_meter_fps_x10 = pace_period_us ? (unsigned)(10000000UL / pace_period_us) : 500;
 }
 
+
+
+
+
+
+
+extern volatile unsigned long sid_coda_tratti[4];
+extern volatile unsigned long sid_coda_core1;
+extern volatile unsigned long sid_coda_fermate;
+extern int sid_coda_accesa;
+extern unsigned bmc_arm_misurata_mhz_ultima(void) __attribute__((weak));
+extern unsigned bmc_alimentazione_ultima(void) __attribute__((weak));
+
+void raspi_carico_diag(void) {
+  static int righe = 0;
+  static unsigned long tratti_prima[4] = {0, 0, 0, 0};
+  static unsigned long core1_prima = 0, fermate_prima = 0;
+  static char riga[960];
+  const unsigned long n = carico_n;
+  unsigned long t[4], c1, fe;
+  unsigned arm_mis = 0, alim = 0xFFFFFFFFu;
+  int i;
+  FILE *fp;
+
+  if (n < 250) {
+    return;
+  }
+  for (i = 0; i < 4; i++) {
+    const unsigned long ora = sid_coda_tratti[i];
+    t[i] = ora - tratti_prima[i];
+    tratti_prima[i] = ora;
+  }
+  c1 = sid_coda_core1 - core1_prima;
+  core1_prima = sid_coda_core1;
+  fe = sid_coda_fermate - fermate_prima;
+  fermate_prima = sid_coda_fermate;
+  if (bmc_arm_misurata_mhz_ultima != NULL) {
+    arm_mis = bmc_arm_misurata_mhz_ultima();
+  }
+  if (bmc_alimentazione_ultima != NULL) {
+    alim = bmc_alimentazione_ultima();
+  }
+  snprintf(riga, sizeof(riga),
+           "%lu quadri (%lu lunghi), velocita' %u%%; per quadro: emulazione %lu us (max %lu), compiti di Circle %lu us (max %lu), "
+           "presentazione %lu us (max %lu), pavimento %lu us, quadro %lu us (max %lu), presentazioni distanti %lu; SID in coda %s, "
+           "tratti dei core 2/0/3/1 %lu/%lu/%lu/%lu, il core 1 ha calcolato %lu volte, fermate %lu; CPU %u MHz (misurata %u), "
+           "GPU %u MHz, %u C, alimentazione 0x%x",
+           n, carico_lunghi, raspi_meter_speed_pct,
+           (unsigned long)(carico_emu / n), carico_emu_max,
+           (unsigned long)(carico_cedi / n), carico_cedi_max,
+           (unsigned long)(carico_pres / n), carico_pres_max,
+           (unsigned long)(carico_pav / n),
+           (unsigned long)(carico_quadro / n), carico_quadro_max, carico_distanti,
+           sid_coda_accesa ? "accesa" : "spenta", t[2], t[0], t[3], t[1], c1, fe,
+           circle_get_arm_clock() / 1000000U, arm_mis, circle_get_gpu_mhz(), circle_get_temperature(), alim);
+  printf("[CARICO] %s\n", riga);
+  if (righe < 12) {
+    fp = fopen("/BMC64-DIAG.TXT", "a");
+    if (fp != NULL) {
+      fprintf(fp, "\n-- il carico dei core (voce 429), apertura del menu %d --\n   %s\n", righe + 1, riga);
+      fclose(fp);
+      righe++;
+    }
+  }
+  carico_n = 0;
+  carico_lunghi = 0;
+  carico_distanti = 0;
+  carico_pres_fine_prima = 0;
+  carico_emu = 0;
+  carico_cedi = 0;
+  carico_pres = 0;
+  carico_pav = 0;
+  carico_quadro = 0;
+  carico_emu_max = 0;
+  carico_cedi_max = 0;
+  carico_pres_max = 0;
+  carico_quadro_max = 0;
+}
+
 void vsyncarch_init(void) {
 }
 
@@ -655,6 +1021,66 @@ void vsyncarch_presync(void) {
 
   emux_real_drive_tick();
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -920,6 +1346,13 @@ void vsyncarch_postsync(void) {
   uint32_t ready_mask = 0;
   bmc_dove = DOVE_DOPO;
 
+  carico_q_emu = meter_emu_start != 0 ? circle_get_ticks() - meter_emu_start : 0;
+  carico_q_cedi = 0;
+  carico_q_pres = 0;
+  carico_q_pav = 0;
+  carico_q_presentato = 0;
+
+
 
 
 
@@ -955,7 +1388,11 @@ void vsyncarch_postsync(void) {
   video_ticks += video_tick_inc;
 
   // This yield is important to let the fake kernel 'threads' run.
-  circle_yield();
+  {
+    const unsigned long carico_t = circle_get_ticks();
+    circle_yield();
+    carico_q_cedi = circle_get_ticks() - carico_t;
+  }
 
   video_frame_count++;
   if (video_frame_count == 1) {
@@ -1021,13 +1458,32 @@ void vsyncarch_postsync(void) {
       ready_mask |= bmc_maschera_rimandata;
       bmc_maschera_rimandata = 0;
     }
+
+
+    if (bmc_standard_evento != 0) {
+      int hz = bmc_standard_evento;
+      int esito = 1;
+      bmc_standard_evento = 0;
+      if (hz > 0 && circle_cambia_hz != NULL) {
+        esito = circle_cambia_hz(hz);
+      }
+      if (menu_standard_fatto != NULL) {
+        menu_standard_fatto(hz, esito);
+      }
+    }
     if (ready_mask != 0) {
       int sync = !raspi_boot_warp && !raspi_warp;
       if (ready_mask & (FB_LAYER_MASK(FB_LAYER_UI) |
                         FB_LAYER_MASK(FB_LAYER_STATUS))) {
         sync = 1;
       }
-      circle_present_fbl(ready_mask, sync);
+      {
+        const unsigned long carico_t = circle_get_ticks();
+        circle_present_fbl(ready_mask, sync);
+        carico_pres_fine = circle_get_ticks();
+        carico_q_pres = carico_pres_fine - carico_t;
+        carico_q_presentato = 1;
+      }
     }
   }
 
@@ -1102,10 +1558,12 @@ void vsyncarch_postsync(void) {
     if (pace_next_us == 0) {
       pace_next_us = circle_get_ticks() + period;
     } else {
+      const unsigned long carico_t = circle_get_ticks();
       while ((long)(pace_next_us - circle_get_ticks()) > 0) {
 
         circle_yield();
       }
+      carico_q_pav = circle_get_ticks() - carico_t;
       pace_next_us += period;
 
 
@@ -1133,6 +1591,9 @@ void vsyncarch_postsync(void) {
       meter_sospeso();
     } else if (meter_emu_start != 0 && !raspi_boot_warp) {
       meter_frame_done(meter_emu_end - meter_emu_start, now - meter_frame_start);
+      if (!raspi_warp) {
+        carico_quadro_fatto(now - meter_frame_start);
+      }
     }
     meter_emu_start = now;
     meter_frame_start = now;
@@ -1346,6 +1807,12 @@ void vsyncarch_sleep(unsigned long delay) {
 // Called by our special hook in vice to load palettes from
 // memory.
 palette_t *raspi_video_load_palette(int num_entries, char *name) {
+
+
+
+  if (machine_class == VICE_MACHINE_C64DTV) {
+    return NULL;
+  }
   palette_t *palette = palette_create(num_entries, NULL);
   unsigned int *pal;
   // RASPI2 is for VDC
@@ -1366,4 +1833,326 @@ palette_t *raspi_video_load_palette(int num_entries, char *name) {
 void set_raster_lines(int v, int v2) {
   raster_lines = v;
   raster2_lines = v2;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#include "alarm.h"
+#include "interrupt.h"
+
+extern int c64u_turbo_scelto __attribute__((weak));
+extern int c64u_turbo_div __attribute__((weak));
+extern int c64u_turbo_resto __attribute__((weak));
+extern int c64u_turbo_uno __attribute__((weak));
+extern int maincpu_ba_low_flags __attribute__((weak));
+extern int vicii_cycle(void) __attribute__((weak));
+extern void vicii_steal_cycles(void) __attribute__((weak));
+extern int vicii_c64u_senza_blocchi __attribute__((weak));
+extern int vicii_c64u_perde __attribute__((weak));
+extern int autostart_in_progress(void);
+static const int c64u_turbo_tabella[16] = {1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48, 64};
+static int c64u_turbo_menu = 1;
+static int c64u_turbo_modo = 0;
+static int c64u_turbo_bt = 1;
+static int c64u_turbo_d031 = 0;
+static int c64u_turbo_d030 = 0;
+static int c64u_turbo_lento = 0;
+static alarm_t *c64u_turbo_allarme = NULL;
+static CLOCK c64u_turbo_reset_clk = 0;
+static int c64u_turbo_vic_costo = 0;
+static int c64u_turbo_vic_conto = 0;
+int c64u_turbo_io = 0;
+static CLOCK c64u_turbo_cia_clk[2] = { 0, 0 };
+static int c64u_turbo_cia_dopo[2] = { 0, 0 };
+
+static int c64u_turbo_c_e(void)
+{
+    static int c_e = -1;
+
+    if (c_e < 0) {
+        c_e = &c64u_turbo_scelto != NULL && &c64u_turbo_div != NULL && &c64u_turbo_resto != NULL && &c64u_turbo_uno != NULL;
+    }
+    return c_e;
+}
+
+
+
+
+static int c64u_turbo_fase_ora(void)
+{
+    return c64u_turbo_uno ? 1 : (c64u_turbo_resto > 0 ? c64u_turbo_div - c64u_turbo_resto : 0);
+}
+
+
+
+static int c64u_turbo_sottocicli(int mhz)
+{
+    return mhz == 64 ? 63 : (mhz == 48 ? 47 : mhz);
+}
+
+static int c64u_turbo_indice(int mhz)
+{
+    int i = 15;
+
+    while (i > 0 && c64u_turbo_tabella[i] > mhz) {
+        i--;
+    }
+    return i;
+}
+
+
+static int c64u_turbo_preferito(void)
+{
+    return c64u_turbo_indice(c64u_turbo_menu) | (c64u_turbo_bt ? 0x00 : 0x80);
+}
+
+static void c64u_turbo_ricalcola(void)
+{
+    int mhz = 1;
+    int senza = 0;
+    int fase;
+
+    if (!c64u_turbo_c_e()) {
+        return;
+    }
+    switch (c64u_turbo_modo) {
+        case 1:
+            mhz = c64u_turbo_menu;
+            senza = !c64u_turbo_bt;
+            break;
+        case 2:
+            mhz = c64u_turbo_tabella[c64u_turbo_d031 & 0x0f];
+            senza = (c64u_turbo_d031 & 0x80) != 0;
+            break;
+        case 3:
+            mhz = (c64u_turbo_d030 & 1) ? c64u_turbo_tabella[c64u_turbo_d031 & 0x0f] : 1;
+            senza = (c64u_turbo_d031 & 0x80) != 0;
+            break;
+        default:
+            break;
+    }
+    if (c64u_turbo_lento) {
+        mhz = 1;
+    }
+    fase = c64u_turbo_fase_ora();
+    c64u_turbo_scelto = c64u_turbo_sottocicli(mhz);
+    c64u_turbo_div = autostart_in_progress() ? 1 : c64u_turbo_scelto;
+    if (fase >= c64u_turbo_div) {
+        fase = 0;
+    }
+    c64u_turbo_resto = c64u_turbo_scelto > 1 ? c64u_turbo_div - fase : 0;
+    c64u_turbo_uno = 0;
+    c64u_turbo_io = c64u_turbo_scelto > 1;
+    c64u_turbo_vic_costo = mhz == 64 ? 1010 : (mhz == 48 ? 957 : (mhz == 40 ? 498 : (mhz == 32 ? 54 : 0)));
+    if (&vicii_c64u_senza_blocchi != NULL && &vicii_c64u_perde != NULL) {
+        vicii_c64u_senza_blocchi = senza;
+        vicii_c64u_perde = senza && (mhz == 48 || mhz == 64);
+    }
+}
+
+
+static void c64u_turbo_fine_lento(CLOCK offset, void *data)
+{
+    alarm_unset(c64u_turbo_allarme);
+    c64u_turbo_lento = 0;
+    c64u_turbo_ricalcola();
+    printf("[C64U] turbo: 1 MHz per %lu cicli dopo il reset, poi %d sottocicli per ciclo\n",
+           (unsigned long)(maincpu_clk - c64u_turbo_reset_clk), c64u_turbo_scelto);
+}
+
+
+void c64u_turbo_menu_scelto(int mhz)
+{
+    c64u_turbo_menu = (mhz >= 1 && mhz <= 64) ? mhz : 1;
+    c64u_turbo_d031 = c64u_turbo_preferito();
+    c64u_turbo_ricalcola();
+}
+
+
+void c64u_turbo_controllo(int modo)
+{
+    c64u_turbo_modo = (modo >= 0 && modo <= 3) ? modo : 0;
+    c64u_turbo_ricalcola();
+}
+
+
+void c64u_turbo_badline(int on)
+{
+    c64u_turbo_bt = on ? 1 : 0;
+    c64u_turbo_d031 = c64u_turbo_preferito();
+    c64u_turbo_ricalcola();
+}
+
+
+int c64u_turbo_leggi_d031(void)
+{
+    return c64u_turbo_c_e() && c64u_turbo_modo >= 2 ? c64u_turbo_d031 : -1;
+}
+
+void c64u_turbo_scrivi_d031(uint8_t value)
+{
+    if (c64u_turbo_modo >= 2) {
+        c64u_turbo_d031 = value;
+        c64u_turbo_ricalcola();
+    }
+}
+
+int c64u_turbo_leggi_d030(void)
+{
+    return c64u_turbo_c_e() && c64u_turbo_modo == 3 ? (0xfe | (c64u_turbo_d030 & 1)) : -1;
+}
+
+void c64u_turbo_scrivi_d030(uint8_t value)
+{
+    if (c64u_turbo_modo == 3) {
+        c64u_turbo_d030 = value & 1;
+        c64u_turbo_ricalcola();
+    }
+}
+
+
+void c64u_turbo_d07x(int b)
+{
+    if (c64u_turbo_modo >= 2) {
+        c64u_turbo_d031 = b ? c64u_turbo_preferito() : 0x00;
+        c64u_turbo_ricalcola();
+    }
+}
+
+
+
+void c64u_turbo_reset(void)
+{
+    if (!c64u_turbo_c_e()) {
+        return;
+    }
+    if (c64u_turbo_modo >= 2) {
+        c64u_turbo_d031 = 0x00;
+        c64u_turbo_d030 = 0;
+    }
+    c64u_turbo_cia_dopo[0] = c64u_turbo_cia_dopo[1] = 0;
+    if (maincpu_alarm_context != NULL) {
+        if (c64u_turbo_allarme == NULL) {
+            c64u_turbo_allarme = alarm_new(maincpu_alarm_context, "C64UTurbo", c64u_turbo_fine_lento, NULL);
+        }
+        if (c64u_turbo_allarme != NULL) {
+            c64u_turbo_lento = 1;
+            c64u_turbo_reset_clk = maincpu_clk;
+            alarm_set(c64u_turbo_allarme, maincpu_clk + (CLOCK)(machine_get_cycles_per_second() * 417 / 100));
+        }
+    }
+    c64u_turbo_ricalcola();
+}
+
+
+int c64u_turbo_posto(void)
+{
+    if (!c64u_turbo_c_e() || c64u_turbo_div < 1) {
+        return 0;
+    }
+    return (c64u_turbo_fase_ora() * 8) / c64u_turbo_div;
+}
+
+
+
+static void c64u_turbo_phi2(void)
+{
+    while (maincpu_clk >= alarm_context_next_pending_clk(maincpu_alarm_context)) {
+        alarm_context_dispatch(maincpu_alarm_context, maincpu_clk);
+    }
+    if (maincpu_int_status->irq_clk <= maincpu_clk) {
+        maincpu_int_status->irq_delay_cycles++;
+    }
+    if (maincpu_int_status->nmi_clk <= maincpu_clk) {
+        maincpu_int_status->nmi_delay_cycles++;
+    }
+    maincpu_clk++;
+    maincpu_ba_low_flags &= ~1;
+    maincpu_ba_low_flags |= vicii_cycle();
+    if (maincpu_ba_low_flags & 1) {
+        vicii_steal_cycles();
+        maincpu_ba_low_flags &= ~1;
+        while (maincpu_clk >= alarm_context_next_pending_clk(maincpu_alarm_context)) {
+            alarm_context_dispatch(maincpu_alarm_context, maincpu_clk);
+        }
+    }
+}
+
+
+void c64u_turbo_aspetta_cia(void)
+{
+    if (c64u_turbo_c_e() && c64u_turbo_div > 1 && c64u_turbo_resto != c64u_turbo_div) {
+        c64u_turbo_resto = c64u_turbo_div;
+        c64u_turbo_phi2();
+    }
+}
+
+
+void c64u_turbo_lettura_vic(void)
+{
+    if (c64u_turbo_c_e() && c64u_turbo_div > 1 && c64u_turbo_vic_costo > 0) {
+        c64u_turbo_vic_conto += c64u_turbo_vic_costo;
+        while (c64u_turbo_vic_conto >= 1000) {
+            c64u_turbo_vic_conto -= 1000;
+            if (--c64u_turbo_resto <= 0) {
+                c64u_turbo_resto = c64u_turbo_div;
+                c64u_turbo_phi2();
+            }
+        }
+    }
+}
+
+
+
+
+
+
+
+
+
+
+void c64u_turbo_cia_scritta(int chip, int reg)
+{
+    if (c64u_turbo_c_e() && c64u_turbo_div > 1 && (reg & 0x0e) == 0x0e) {
+        c64u_turbo_cia_clk[chip & 1] = maincpu_clk;
+        c64u_turbo_cia_dopo[chip & 1] = 1;
+    }
+}
+
+void c64u_turbo_cia_letta(int chip)
+{
+    if (c64u_turbo_cia_dopo[chip & 1]) {
+        c64u_turbo_cia_dopo[chip & 1] = 0;
+        if (c64u_turbo_c_e() && c64u_turbo_div > 1 && maincpu_clk >= c64u_turbo_cia_clk[chip & 1]
+            && maincpu_clk < c64u_turbo_cia_clk[chip & 1] + 2) {
+            c64u_turbo_resto = c64u_turbo_div;
+            c64u_turbo_phi2();
+        }
+    }
 }

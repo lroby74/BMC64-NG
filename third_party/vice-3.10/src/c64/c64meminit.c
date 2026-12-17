@@ -126,6 +126,21 @@ const unsigned int c64meminit_romh_mapping[32] = {
     0x00, 0x00, 0xa0, 0xa0, 0x00, 0x00, 0xa0, 0xa0
 };
 
+
+
+
+
+extern uint8_t c64u_io_d000_read(uint16_t addr) __attribute__((weak));
+extern uint8_t c64u_io_d100_read(uint16_t addr) __attribute__((weak));
+extern uint8_t c64u_io_d200_read(uint16_t addr) __attribute__((weak));
+extern uint8_t c64u_io_d300_read(uint16_t addr) __attribute__((weak));
+extern uint8_t c64u_io_dc00_read(uint16_t addr) __attribute__((weak));
+extern uint8_t c64u_io_dd00_read(uint16_t addr) __attribute__((weak));
+extern void c64u_io_d000_store(uint16_t addr, uint8_t value) __attribute__((weak));
+extern void c64u_io_dc00_store(uint16_t addr, uint8_t value) __attribute__((weak));
+extern void c64u_io_dd00_store(uint16_t addr, uint8_t value) __attribute__((weak));
+#define C64U_IO(f, g) ((f) != NULL ? (f) : (g))
+
 void c64meminit(unsigned int base)
 {
     unsigned int i, j;
@@ -166,13 +181,13 @@ void c64meminit(unsigned int base)
     /* Setup I/O at $D000-$DFFF (memory configs 5, 6, 7).  */
     for (j = 0; j < 32; j++) {
         if (c64meminit_io_config[j] == 1) {
-            mem_read_tab_set(base + j, 0xd0, c64io_d000_read);
-            mem_set_write_hook(base + j, 0xd0, c64io_d000_store);
-            mem_read_tab_set(base + j, 0xd1, c64io_d100_read);
+            mem_read_tab_set(base + j, 0xd0, C64U_IO(c64u_io_d000_read, c64io_d000_read));
+            mem_set_write_hook(base + j, 0xd0, C64U_IO(c64u_io_d000_store, c64io_d000_store));
+            mem_read_tab_set(base + j, 0xd1, C64U_IO(c64u_io_d100_read, c64io_d100_read));
             mem_set_write_hook(base + j, 0xd1, c64io_d100_store);
-            mem_read_tab_set(base + j, 0xd2, c64io_d200_read);
+            mem_read_tab_set(base + j, 0xd2, C64U_IO(c64u_io_d200_read, c64io_d200_read));
             mem_set_write_hook(base + j, 0xd2, c64io_d200_store);
-            mem_read_tab_set(base + j, 0xd3, c64io_d300_read);
+            mem_read_tab_set(base + j, 0xd3, C64U_IO(c64u_io_d300_read, c64io_d300_read));
             mem_set_write_hook(base + j, 0xd3, c64io_d300_store);
             mem_read_tab_set(base + j, 0xd4, c64io_d400_read);
             mem_set_write_hook(base + j, 0xd4, c64io_d400_store);
@@ -187,11 +202,11 @@ void c64meminit(unsigned int base)
                 mem_set_write_hook(base + j, i, colorram_store);
             }
 
-            mem_read_tab_set(base + j, 0xdc, cia1_read);
-            mem_set_write_hook(base + j, 0xdc, cia1_store);
+            mem_read_tab_set(base + j, 0xdc, C64U_IO(c64u_io_dc00_read, cia1_read));
+            mem_set_write_hook(base + j, 0xdc, C64U_IO(c64u_io_dc00_store, cia1_store));
 
-            mem_read_tab_set(base + j, 0xdd, c64io_dd00_read);
-            mem_set_write_hook(base + j, 0xdd, c64io_dd00_store);
+            mem_read_tab_set(base + j, 0xdd, C64U_IO(c64u_io_dd00_read, c64io_dd00_read));
+            mem_set_write_hook(base + j, 0xdd, C64U_IO(c64u_io_dd00_store, c64io_dd00_store));
 
             mem_read_tab_set(base + j, 0xde, c64io_de00_read);
             mem_set_write_hook(base + j, 0xde, c64io_de00_store);

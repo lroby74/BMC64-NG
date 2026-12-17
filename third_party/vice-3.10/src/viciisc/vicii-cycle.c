@@ -199,6 +199,10 @@ static inline void check_hborder(unsigned int cycle_flags)
     }
 }
 
+
+
+void (*vicii_gancio_inizio_quadro)(void) = NULL;
+
 static inline void vicii_cycle_start_of_frame(void)
 {
     vicii.start_of_frame = 0;
@@ -215,10 +219,25 @@ static inline void vicii_cycle_start_of_frame(void)
         vicii.light_pen.x_extra_bits = (vicii.color_latency ? 2 : 1);
         vicii_trigger_light_pen_internal(1);
     }
+
+
+    if (vicii_gancio_inizio_quadro != NULL) {
+        void (*gancio)(void) = vicii_gancio_inizio_quadro;
+        vicii_gancio_inizio_quadro = NULL;
+        gancio();
+    }
 }
+
+#ifdef RASPI_COMPILE
+
+extern void sound_coda_riga(void);
+#endif
 
 static inline void vicii_cycle_end_of_line(void)
 {
+#ifdef RASPI_COMPILE
+    sound_coda_riga();
+#endif
     vicii_raster_draw_handler();
     if (vicii.raster_line == vicii.screen_height - 1) {
         vicii.start_of_frame = 1;
@@ -370,6 +389,17 @@ static inline void vicii_handle_vsp_bug(void)
         }
     }
 }
+
+
+
+
+
+
+int vicii_c64u_senza_blocchi = 0;
+int vicii_c64u_perde = 0;
+extern int c64u_turbo_div __attribute__((weak));
+extern int c64u_turbo_resto __attribute__((weak));
+extern int c64u_turbo_uno __attribute__((weak));
 
 int vicii_cycle(void)
 {
@@ -612,6 +642,20 @@ int vicii_cycle(void)
         vicii_trigger_light_pen_internal(0);
     }
 
+
+    if (vicii_c64u_senza_blocchi) {
+        if (vicii_c64u_perde
+            && ((vicii.bad_line && cycle_may_fetch_c(vicii.cycle_flags))
+                || ((cycle_is_sprite_ptr_dma0(vicii.cycle_flags) || cycle_is_sprite_dma1_dma2(vicii.cycle_flags))
+                    && (vicii.sprite_dma & (1 << cycle_get_sprite_num(vicii.cycle_flags)))))) {
+            if (c64u_turbo_div > 1) {
+                c64u_turbo_resto = c64u_turbo_div - 1;
+            } else {
+                c64u_turbo_uno = 1;
+            }
+        }
+        return 0;
+    }
     return ba_low;
 }
 
@@ -621,16 +665,25 @@ int vicii_cycle(void)
 int vicii_cycle_reu(void)
 {
     int check = vicii.raster_cycle == VICII_PAL_CYCLE(54) && (vicii.regs[0x15] & 1) && (vicii.regs[1] == (vicii.raster_line & 0xff)) && !(vicii.sprite_dma & 1);
-    return vicii_cycle() && !check;
+    int senza = vicii_c64u_senza_blocchi;
+    int ba;
+
+    vicii_c64u_senza_blocchi = 0;
+    ba = vicii_cycle();
+    vicii_c64u_senza_blocchi = senza;
+    return ba && !check;
 }
 
 /* Steal cycles from CPU  */
 void vicii_steal_cycles(void)
 {
     int ba_low;
+    int senza = vicii_c64u_senza_blocchi;
 
+    vicii_c64u_senza_blocchi = 0;
     do {
         maincpu_clk++;
         ba_low = vicii_cycle();
     } while (ba_low);
+    vicii_c64u_senza_blocchi = senza;
 }

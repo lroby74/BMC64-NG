@@ -33,6 +33,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "alarm.h"
 #include "attach.h"
 #include "autostart.h"
 #include "bbrtc.h"
@@ -785,6 +786,42 @@ int machine_specific_init(void)
 }
 
 /* C64DTV-specific reset sequence.  */
+#ifdef RASPI_COMPILE
+
+
+
+
+
+
+#define DTV_CTRL_CICLI 3000000
+#define DTV_CTRL_PASSO 20000
+static alarm_t *dtv_ctrl_alarm = NULL;
+static CLOCK dtv_ctrl_fino = 0;
+
+static void dtv_ctrl_tick(CLOCK offset, void *data)
+{
+    if (maincpu_clk < dtv_ctrl_fino) {
+        keyboard_set_keyarr(7, 2, 1);
+        alarm_set(dtv_ctrl_alarm, maincpu_clk + DTV_CTRL_PASSO);
+    } else {
+        alarm_unset(dtv_ctrl_alarm);
+        keyboard_set_keyarr(7, 2, 0);
+        log_message(LOG_DEFAULT, "AUTOSTART: DTV, CTRL su dopo il reset (voce 330)");
+    }
+}
+
+static void dtv_ctrl_al_reset(void)
+{
+    if (dtv_ctrl_alarm == NULL) {
+        dtv_ctrl_alarm = alarm_new(maincpu_alarm_context, "DTVCtrl", dtv_ctrl_tick, NULL);
+    }
+    dtv_ctrl_fino = maincpu_clk + DTV_CTRL_CICLI;
+    keyboard_set_keyarr(7, 2, 1);
+    alarm_set(dtv_ctrl_alarm, maincpu_clk + DTV_CTRL_PASSO);
+    log_message(LOG_DEFAULT, "AUTOSTART: DTV, CTRL giu' al reset: la flash coi giochi va nel BASIC (voce 330)");
+}
+#endif
+
 void machine_specific_reset(void)
 {
     serial_traps_reset();
@@ -805,6 +842,11 @@ void machine_specific_reset(void)
     c64dtvmem_reset();
 
     sampler_reset();
+#ifdef RASPI_COMPILE
+    if (autostart_in_progress()) {
+        dtv_ctrl_al_reset();
+    }
+#endif
 }
 
 void machine_specific_powerup(void)

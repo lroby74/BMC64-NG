@@ -670,6 +670,11 @@ static int cart_bin_attach(int type, const char *filename, uint8_t *rawcart)
         case CARTRIDGE_VIC20_16KB_2000:
         case CARTRIDGE_VIC20_16KB_4000:
         case CARTRIDGE_VIC20_16KB_6000:
+
+
+        case CARTRIDGE_VIC20_4KB_3000:
+        case CARTRIDGE_VIC20_4KB_5000:
+        case CARTRIDGE_VIC20_4KB_7000:
             ret = generic_bin_attach(type, filename);
             break;
         case CARTRIDGE_VIC20_BEHRBONZ:
@@ -798,6 +803,9 @@ int cartridge_attach_image(int type, const char *filename)
         case CARTRIDGE_VIC20_16KB_2000:
         case CARTRIDGE_VIC20_16KB_4000:
         case CARTRIDGE_VIC20_16KB_6000:
+        case CARTRIDGE_VIC20_4KB_3000:
+        case CARTRIDGE_VIC20_4KB_5000:
+        case CARTRIDGE_VIC20_4KB_7000:
             vic20cart_type = CARTRIDGE_VIC20_GENERIC;
             break;
     }

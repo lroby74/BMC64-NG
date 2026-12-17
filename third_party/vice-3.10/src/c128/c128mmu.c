@@ -82,6 +82,20 @@ static int mmu_column4080_key = -1;
 static int force_c64_mode_res = 0;
 static int force_c64_mode = 0;
 
+
+
+
+
+
+static int go64_autostart = -1;
+
+void mmu_go64_autostart(int modo);
+
+void mmu_go64_autostart(int modo)
+{
+    go64_autostart = (modo < 0) ? -1 : (modo ? 1 : 0);
+}
+
 static int mmu_config64 = 0;
 
 /* Logging goes here.  */
@@ -701,6 +715,10 @@ void mmu_reset(void)
                                  &key_ctrl_column4080, &key_flags_column4080);
 
     force_c64_mode = force_c64_mode_res;
+
+    if (go64_autostart >= 0) {
+        force_c64_mode = go64_autostart;
+    }
     /* tell carts we are in c128 mode, or c64 if forced */
     c128cartridge_switch_mode(force_c64_mode);
 

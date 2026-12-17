@@ -43,9 +43,8 @@ bool TakeoverReady();
 bool TakeoverActive();
 bool FirmwareDisplayClaimed();
 bool NativeScanoutCommitted();
-#if BMX_V3D_RENDER_TEST_KERNEL
+
 bool ReconfigureCommittedNativeMode(const Mode &mode);
-#endif
 bool SynchronizePreviousPresent(bool wait_for_vblank);
 bool PresentPlanes(const Plane *planes, uint32_t plane_count,
                    uint32_t display_width, uint32_t display_height,

@@ -182,6 +182,11 @@ int sysfile_cmdline_options_init(void)
 
 extern void passo_nota_c0(const char *cosa);
 
+
+
+
+extern int emux_c64u __attribute__((weak));
+
 FILE *sysfile_open(const char *name, const char *subpath, char **complete_path_return,
                    const char *open_mode)
 {
@@ -204,7 +209,12 @@ FILE *sysfile_open(const char *name, const char *subpath, char **complete_path_r
      * expanded_system_path  - list of search path(es), separated by target specific separator
      * subpath  - path tail component, will be appended to the resulting path
      */
-    p = findpath(name, expanded_system_path, subpath, ARCHDEP_ACCESS_R_OK);
+    if (subpath != NULL && strcmp(subpath, "C64") == 0 && &emux_c64u != NULL && emux_c64u) {
+        p = findpath(name, expanded_system_path, "C64U", ARCHDEP_ACCESS_R_OK);
+    }
+    if (p == NULL) {
+        p = findpath(name, expanded_system_path, subpath, ARCHDEP_ACCESS_R_OK);
+    }
 
     if (p == NULL) {
         if (complete_path_return != NULL) {

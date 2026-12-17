@@ -111,6 +111,25 @@ int sid_lettore_lati[8][8] = {
     { 0, 2, 0, 2, 0, 2, 1 },
     { 0, 2, 0, 2, 0, 2, 0, 2 },
 };
+
+
+
+int sid_c64u_lati_attivo = 0;
+int sid_c64u_lati[8] = { 1, 1, 1, 1, 1, 1, 1, 1 };
+
+void sid_c64u_lati_imposta(const int *lati)
+{
+    int s;
+
+    if (lati == NULL) {
+        sid_c64u_lati_attivo = 0;
+        return;
+    }
+    for (s = 0; s < 8; s++) {
+        sid_c64u_lati[s] = (lati[s] >= 0 && lati[s] <= 2) ? lati[s] : 1;
+    }
+    sid_c64u_lati_attivo = 1;
+}
 #endif
 
 #ifdef HAVE_MOUSE
@@ -1655,10 +1674,10 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
 
 
 
-    if (soc == SOUND_OUTPUT_STEREO && sid_lettore_attivo &&
+    if (soc == SOUND_OUTPUT_STEREO && (sid_lettore_attivo || sid_c64u_lati_attivo) &&
         scc >= SOUND_1_DEVICE && scc <= SOUND_3_DEVICES) {
         int16_t *lb[4];
-        const int *lati = sid_lettore_lati[scc - 1];
+        const int *lati = sid_lettore_attivo ? sid_lettore_lati[scc - 1] : sid_c64u_lati;
         int n = nr;
         int s;
         int sul_core2 = 0;
@@ -1757,10 +1776,10 @@ int sid_sound_machine_calculate_samples(sound_t **psid, int16_t *pbuf, int nr, i
 
 
 
-    if (soc == SOUND_OUTPUT_STEREO && sid_lettore_attivo &&
+    if (soc == SOUND_OUTPUT_STEREO && (sid_lettore_attivo || sid_c64u_lati_attivo) &&
         scc >= SOUND_4_DEVICES && scc <= SOUND_8_DEVICES) {
         int16_t *lb[8];
-        const int *lati = sid_lettore_lati[scc - 1];
+        const int *lati = sid_lettore_attivo ? sid_lettore_lati[scc - 1] : sid_c64u_lati;
         int n = nr;
         int s;
         int con_core3;

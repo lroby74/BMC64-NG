@@ -30,6 +30,9 @@
 #include "resources.h"
 #include "c64/c64.h"
 #include "c64/c64mem.h"
+#include "circle.h"
+#include "machine.h"
+#include "vicii.h"
 
 static unsigned int vice_color_palette[] = {
     0x00, 0x00, 0x00, 0xFD, 0xFE, 0xFC, 0xBE, 0x1A, 0x24, 0x30, 0xE6, 0xC6,
@@ -151,6 +154,18 @@ static unsigned int community_colors_color_palette[] = {
 };
 
 
+
+
+
+static unsigned int c64u_color_palette[] = {
+    0x00, 0x00, 0x00, 0xF7, 0xF7, 0xF7, 0x8D, 0x2F, 0x34, 0x6A, 0xD4, 0xCD,
+    0x98, 0x35, 0xA4, 0x4C, 0xB4, 0x42, 0x2C, 0x29, 0xB1, 0xEF, 0xEF, 0x5D,
+    0x98, 0x4E, 0x20, 0x5B, 0x38, 0x00, 0xD1, 0x67, 0x6D, 0x4A, 0x4A, 0x4A,
+    0x7B, 0x7B, 0x7B, 0x9F, 0xEF, 0x93, 0x6D, 0x6A, 0xEF, 0xB2, 0xB2, 0xB2,
+};
+unsigned int c64u_vpl_palette[48];
+
+
 void set_refresh_rate(struct video_canvas_s *canvas) {
   if (is_ntsc()) {
     canvas->refreshrate = C64_NTSC_RFSH_PER_SEC;
@@ -158,6 +173,203 @@ void set_refresh_rate(struct video_canvas_s *canvas) {
     canvas->refreshrate = C64_PAL_RFSH_PER_SEC;
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+extern void (*vicii_gancio_inizio_quadro)(void) __attribute__((weak));
+extern int c64_cambio_senza_reset __attribute__((weak));
+extern void circle_set_machine_timing_al_volo(int timing, int cicli);
+extern int circle_machine_timing_avvio(void);
+extern int circle_cycles_per_sec_avvio(void);
+extern struct video_canvas_s *vic_canvas;
+extern const unsigned long video_tick_inc;
+extern unsigned long video_freq;
+extern int bmc_standard_evento;
+
+static int std_ntsc_voluto = 0;
+static int std_hz_quadro = 0;
+static int std_schermo = 0;
+
+static int std_timing_ntsc(int t) {
+  return t == MACHINE_TIMING_NTSC_HDMI || t == MACHINE_TIMING_NTSC_COMPOSITE || t == MACHINE_TIMING_NTSC_CUSTOM_HDMI ||
+         t == MACHINE_TIMING_NTSC_DPI || t == MACHINE_TIMING_NTSC_CUSTOM_DPI;
+}
+
+
+static int std_timing_gemello(int t, int ntsc) {
+  switch (t) {
+  case MACHINE_TIMING_NTSC_HDMI:
+  case MACHINE_TIMING_PAL_HDMI:
+    return ntsc ? MACHINE_TIMING_NTSC_HDMI : MACHINE_TIMING_PAL_HDMI;
+  case MACHINE_TIMING_NTSC_COMPOSITE:
+  case MACHINE_TIMING_PAL_COMPOSITE:
+    return ntsc ? MACHINE_TIMING_NTSC_COMPOSITE : MACHINE_TIMING_PAL_COMPOSITE;
+  case MACHINE_TIMING_NTSC_CUSTOM_HDMI:
+  case MACHINE_TIMING_PAL_CUSTOM_HDMI:
+    return ntsc ? MACHINE_TIMING_NTSC_CUSTOM_HDMI : MACHINE_TIMING_PAL_CUSTOM_HDMI;
+  case MACHINE_TIMING_NTSC_DPI:
+  case MACHINE_TIMING_PAL_DPI:
+    return ntsc ? MACHINE_TIMING_NTSC_DPI : MACHINE_TIMING_PAL_DPI;
+  default:
+    return ntsc ? MACHINE_TIMING_NTSC_CUSTOM_DPI : MACHINE_TIMING_PAL_CUSTOM_DPI;
+  }
+}
+
+
+static int std_modello(int modello, int ntsc) {
+  if (modello == VICII_MODEL_8565 || modello == VICII_MODEL_8562) {
+    return ntsc ? VICII_MODEL_8562 : VICII_MODEL_8565;
+  }
+  return ntsc ? VICII_MODEL_6567 : VICII_MODEL_6569;
+}
+
+
+static void std_gancio(void) {
+  const int t_avvio = circle_machine_timing_avvio();
+  const int ntsc_avvio = std_timing_ntsc(t_avvio);
+  const long quadro_avvio = ntsc_avvio ? C64_NTSC_CYCLES_PER_RFSH : C64_PAL_CYCLES_PER_RFSH;
+  const long quadro = std_ntsc_voluto ? C64_NTSC_CYCLES_PER_RFSH : C64_PAL_CYCLES_PER_RFSH;
+  const int sync = std_ntsc_voluto ? MACHINE_SYNC_NTSC : MACHINE_SYNC_PAL;
+  long cicli;
+  int modello = -1;
+  int video = -1;
+  int potenza = 50;
+  int bordi = 0;
+
+  if (std_hz_quadro < 0 && std_ntsc_voluto == ntsc_avvio) {
+    circle_set_machine_timing_al_volo(-1, 0);
+    cicli = circle_cycles_per_sec_avvio();
+  } else {
+    if (std_hz_quadro > 0) {
+      cicli = (long)std_hz_quadro * quadro;
+    } else {
+      cicli = (long)((long long)circle_cycles_per_sec_avvio() * quadro / quadro_avvio);
+    }
+    circle_set_machine_timing_al_volo(std_timing_gemello(t_avvio, std_ntsc_voluto), (int)cicli);
+  }
+
+  c64_cambio_senza_reset = 1;
+  if (resources_get_int("VICIIModel", &modello) == 0 && std_modello(modello, std_ntsc_voluto) != modello) {
+    resources_set_int("VICIIModel", std_modello(modello, std_ntsc_voluto));
+  }
+  if (resources_get_int("MachineVideoStandard", &video) == 0 && video != sync) {
+    resources_set_int("MachineVideoStandard", sync);
+  }
+  if (machine_get_cycles_per_second() != cicli) {
+
+    resources_get_int("MachinePowerFrequency", &potenza);
+    resources_get_int("VICIIBorderMode", &bordi);
+    machine_change_timing(sync, potenza, bordi);
+  }
+  c64_cambio_senza_reset = 0;
+
+  if (vic_canvas != NULL) {
+    set_refresh_rate(vic_canvas);
+    video_freq = vic_canvas->refreshrate * video_tick_inc;
+  }
+  printf("[403] la macchina e' %s: timing %d, %ld cicli al secondo, %ld per quadro, schermo a %d Hz%s\n",
+         std_ntsc_voluto ? "NTSC" : "PAL", circle_get_machine_timing(), machine_get_cycles_per_second(), quadro,
+         std_hz_quadro, std_schermo ? " (lo schermo cambia)" : "");
+  bmc_standard_evento = std_schermo ? (std_ntsc_voluto ? 60 : 50) : -1;
+}
+
+
+
+
+extern int bmc_standard_col_reset(int ntsc, int hz_quadro, int cambia_schermo, long quadro_pal, long quadro_ntsc,
+                                  void (*applica)(int sync, long cicli));
+
+
+static int std_senza_reset(void) {
+  return &vicii_gancio_inizio_quadro != NULL && &c64_cambio_senza_reset != NULL;
+}
+
+
+
+
+static void std_applica_c64(int sync, long cicli) {
+  const int ntsc = sync == MACHINE_SYNC_NTSC;
+  int modello = -1;
+  int video = -1;
+  int potenza = 50;
+  int bordi = 0;
+
+
+  if (&vicii_gancio_inizio_quadro != NULL && resources_get_int("VICIIModel", &modello) == 0 &&
+      std_modello(modello, ntsc) != modello) {
+    resources_set_int("VICIIModel", std_modello(modello, ntsc));
+  }
+  if (resources_get_int("MachineVideoStandard", &video) == 0 && video != sync) {
+    resources_set_int("MachineVideoStandard", sync);
+  }
+  if (machine_get_cycles_per_second() != cicli) {
+    resources_get_int("MachinePowerFrequency", &potenza);
+    resources_get_int("VICIIBorderMode", &bordi);
+    machine_change_timing(sync, potenza, bordi);
+  }
+}
+
+
+int emux_standard_al_volo(void) {
+  return 1;
+}
+
+
+
+int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo) {
+  if (!std_senza_reset()) {
+    return bmc_standard_col_reset(ntsc, hz_quadro, cambia_schermo, C64_PAL_CYCLES_PER_RFSH, C64_NTSC_CYCLES_PER_RFSH,
+                                  std_applica_c64);
+  }
+  if (vicii_gancio_inizio_quadro != NULL || bmc_standard_evento != 0) {
+    return -1;
+  }
+  std_ntsc_voluto = ntsc ? 1 : 0;
+  std_hz_quadro = hz_quadro;
+  std_schermo = cambia_schermo ? 1 : 0;
+  vicii_gancio_inizio_quadro = std_gancio;
+  return 0;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 void set_video_font(void) {
   int i;
@@ -220,6 +432,12 @@ unsigned int *raspi_get_palette(int display, int index) {
     break;
   case 16:
     return community_colors_color_palette;
+    break;
+  case 17:
+    return c64u_color_palette;
+    break;
+  case 18:
+    return c64u_vpl_palette;
     break;
   default:
     return NULL;

@@ -127,7 +127,16 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
   passo_nota("il VICE parte");
   printf("Starting emulator main loop\n");
 
-#if defined(RASPI_SCPU64)
+#if defined(RASPI_C64DTV)
+
+  int argc = 5;
+  char *argv[] = {
+      (char *)"vice", timing_option_, (char *)"-sounddev", (char *)"raspi",
+      // Unless we disable the video cache, vsync is messed up
+      (char *)"+VICIIvcache",
+      nullptr,
+  };
+#elif defined(RASPI_SCPU64)
 
 
 
@@ -143,6 +152,7 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
       (char *)"-trapdevice10", (char *)"-trapdevice11",
   };
 #elif defined(RASPI_C64)
+  extern int emux_c64u;
   int argc = 5;
   char *argv[] = {
       (char *)"vice", timing_option_, (char *)"-sounddev", (char *)"raspi",
@@ -164,6 +174,18 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
     argv[2] = (char *)"/vicerc-sidplayer";
     argc += 2;
     printf("[SID] il lettore di SID ha il suo vicerc: /vicerc-sidplayer\n");
+  } else if (emux_c64u) {
+
+
+
+
+    for (int k = argc - 1; k >= 1; --k) {
+      argv[k + 2] = argv[k];
+    }
+    argv[1] = (char *)"-config";
+    argv[2] = (char *)"/vicerc-c64u";
+    argc += 2;
+    printf("[C64U] il C64 Ultimate ha il suo vicerc: /vicerc-c64u\n");
   }
 #elif defined(RASPI_C128)
   int argc = 8;

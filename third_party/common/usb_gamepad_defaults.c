@@ -17,7 +17,9 @@ static const struct usb_gamepad_vendor_default_profile
   { "ven45e-2a9", USB_GAMEPAD_DEFAULT_PROFILE_XBOX360 },
   { "ven2dc8-3106", USB_GAMEPAD_DEFAULT_PROFILE_XBOX360 },
   { "ven2dc8-310b", USB_GAMEPAD_DEFAULT_PROFILE_XBOX360 },
+  { "ven2f24-91", USB_GAMEPAD_DEFAULT_PROFILE_XBOX360 },
   { "venca3-24", USB_GAMEPAD_DEFAULT_PROFILE_8BITDO_M30_2_4G },
+  { "ven57e-2009", USB_GAMEPAD_DEFAULT_PROFILE_SWITCHPRO },
 };
 
 #define USB_GAMEPAD_DISPLAY_NAME_MAX 32
@@ -68,6 +70,31 @@ static const struct usb_gamepad_button_default usb_gamepad_8bitdo_m30_2_4g_butto
   { 8, BTN_ASSIGN_MENU },
 };
 
+
+
+
+
+
+
+
+
+
+
+static const struct usb_gamepad_button_default usb_gamepad_switchpro_button_defaults[] = {
+  { 0, BTN_ASSIGN_MENU },
+  { 5, BTN_ASSIGN_RUN_STOP_BACK },
+  { 7, BTN_ASSIGN_FIRE },
+  { 8, BTN_ASSIGN_FIRE },
+  { 9, BTN_ASSIGN_FIRE },
+  { 10, BTN_ASSIGN_FIRE },
+  { 11, BTN_ASSIGN_MENU },
+  { 15, BTN_ASSIGN_UP },
+  { 16, BTN_ASSIGN_RIGHT },
+  { 17, BTN_ASSIGN_DOWN },
+  { 18, BTN_ASSIGN_LEFT },
+  { 20, BTN_ASSIGN_MENU },
+};
+
 static const struct usb_gamepad_default_profile usb_gamepad_default_profiles[] = {
   {
     USB_GAMEPAD_DEFAULT_PROFILE_XBOX360,
@@ -92,6 +119,18 @@ static const struct usb_gamepad_default_profile usb_gamepad_default_profiles[] =
     usb_gamepad_8bitdo_m30_2_4g_button_defaults,
     sizeof(usb_gamepad_8bitdo_m30_2_4g_button_defaults) /
       sizeof(usb_gamepad_8bitdo_m30_2_4g_button_defaults[0]),
+  },
+  {
+    USB_GAMEPAD_DEFAULT_PROFILE_SWITCHPRO,
+    "Nintendo Switch Pro Controller",
+    USB_PREF_ANALOG,
+    0,
+    1,
+    .50,
+    .50,
+    usb_gamepad_switchpro_button_defaults,
+    sizeof(usb_gamepad_switchpro_button_defaults) /
+      sizeof(usb_gamepad_switchpro_button_defaults[0]),
   },
 };
 
@@ -141,6 +180,18 @@ unsigned usb_gamepad_default_profile_for_vendor(const char *vendor) {
   }
 
   return USB_GAMEPAD_DEFAULT_PROFILE_NONE;
+}
+
+
+
+
+
+unsigned usb_gamepad_profilo_di_ripiego(unsigned profile, int known_mapping,
+                                        int nhats) {
+  if (profile == USB_GAMEPAD_DEFAULT_PROFILE_NONE && known_mapping && nhats == 0) {
+    return USB_GAMEPAD_DEFAULT_PROFILE_XBOX360;
+  }
+  return profile;
 }
 
 const struct usb_gamepad_default_profile *usb_gamepad_default_profile_for_device(

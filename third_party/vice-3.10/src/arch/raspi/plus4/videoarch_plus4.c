@@ -30,6 +30,9 @@
 
 #include "emux_api.h"
 #include "resources.h"
+#include "machine.h"
+#include "circle.h"
+#include <stdio.h>
 #include "plus4/plus4.h"
 #include "plus4/plus4memrom.h"
 #include "plus4/tedtypes.h"
@@ -145,6 +148,76 @@ void set_refresh_rate(struct video_canvas_s *canvas) {
   } else {
     canvas->refreshrate = PLUS4_PAL_RFSH_PER_SEC;
   }
+}
+
+
+
+
+
+
+
+
+
+
+extern void (*ted_gancio_dopo_vsync)(void) __attribute__((weak));
+extern int plus4_cambio_senza_reset __attribute__((weak));
+extern void ted_bmc_riga_del_vsync(void) __attribute__((weak));
+extern long bmc_standard_tempi_al_volo(int ntsc, int hz_quadro, long quadro_pal, long quadro_ntsc);
+extern struct video_canvas_s *vic_canvas;
+extern const unsigned long video_tick_inc;
+extern unsigned long video_freq;
+extern int bmc_standard_evento;
+
+static int std_ntsc_voluto = 0;
+static int std_hz_quadro = 0;
+static int std_schermo = 0;
+
+
+static void std_gancio_plus4(void) {
+  const int sync = std_ntsc_voluto ? MACHINE_SYNC_NTSC : MACHINE_SYNC_PAL;
+  const long cicli = bmc_standard_tempi_al_volo(std_ntsc_voluto, std_hz_quadro, PLUS4_PAL_CYCLES_PER_RFSH,
+                                                PLUS4_NTSC_CYCLES_PER_RFSH);
+  int video = -1;
+  int bordi = 0;
+
+  plus4_cambio_senza_reset = 1;
+  if (resources_get_int("MachineVideoStandard", &video) == 0 && video != sync) {
+    resources_set_int("MachineVideoStandard", sync);
+  } else if (machine_get_cycles_per_second() != cicli) {
+
+    resources_get_int("TEDBorderMode", &bordi);
+    machine_change_timing(sync, std_ntsc_voluto ? 60 : 50, bordi);
+  }
+  plus4_cambio_senza_reset = 0;
+  ted_bmc_riga_del_vsync();
+
+  if (vic_canvas != NULL) {
+    set_refresh_rate(vic_canvas);
+    video_freq = vic_canvas->refreshrate * video_tick_inc;
+  }
+  printf("[403] la macchina e' %s senza il reset (Plus/4): timing %d, %ld cicli al secondo, %ld per quadro, schermo a %d Hz%s\n",
+         std_ntsc_voluto ? "NTSC" : "PAL", circle_get_machine_timing(), (long)machine_get_cycles_per_second(),
+         (long)(std_ntsc_voluto ? PLUS4_NTSC_CYCLES_PER_RFSH : PLUS4_PAL_CYCLES_PER_RFSH), std_hz_quadro,
+         std_schermo ? " (lo schermo cambia)" : "");
+  bmc_standard_evento = std_schermo ? (std_ntsc_voluto ? 60 : 50) : -1;
+}
+
+
+int emux_standard_al_volo(void) {
+  return &ted_gancio_dopo_vsync != NULL && &plus4_cambio_senza_reset != NULL && ted_bmc_riga_del_vsync != NULL;
+}
+
+
+
+int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo) {
+  if (!emux_standard_al_volo() || ted_gancio_dopo_vsync != NULL || bmc_standard_evento != 0) {
+    return -1;
+  }
+  std_ntsc_voluto = ntsc ? 1 : 0;
+  std_hz_quadro = hz_quadro;
+  std_schermo = cambia_schermo ? 1 : 0;
+  ted_gancio_dopo_vsync = std_gancio_plus4;
+  return 0;
 }
 
 void set_video_font(void) {

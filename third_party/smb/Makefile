@@ -27,6 +27,11 @@ OWNOBJ = obj/bmc_smb.o obj/bmc_sock.o obj/bmc_nomi.o obj/bmc_wsd.o obj/bmc_nas.o
 
 OWNOBJ += obj/bmc_ftp.o
 
+OWNOBJ += obj/bmc_web.o
+
+
+OWNOBJ += obj/bmc_web_pagine.o
+
 all: libbmcsmb.a
 
 obj:
@@ -51,6 +56,12 @@ obj/bmc_nas.o: src/bmc_nas.c src/bmc_nas.h | obj
 	$(CC_FOR_TARGET) $(INCLUDES) $(DEFS) -Wall -c -O2 -o $@ $< $(CFLAGS_FOR_TARGET)
 
 obj/bmc_ftp.o: src/bmc_ftp.c src/bmc_ftp.h src/bmc_sock.h | obj
+	$(CC_FOR_TARGET) $(INCLUDES) $(DEFS) -Wall -c -O2 -o $@ $< $(CFLAGS_FOR_TARGET)
+
+obj/bmc_web.o: src/bmc_web.c src/bmc_web.h src/bmc_web_ponte.h src/bmc_sock.h | obj
+	$(CC_FOR_TARGET) $(INCLUDES) $(DEFS) -Wall -c -O2 -o $@ $< $(CFLAGS_FOR_TARGET)
+
+obj/bmc_web_pagine.o: src/bmc_web_pagine.c src/bmc_web.h src/bmc_web_ponte.h | obj
 	$(CC_FOR_TARGET) $(INCLUDES) $(DEFS) -Wall -c -O2 -o $@ $< $(CFLAGS_FOR_TARGET)
 
 libbmcsmb.a: $(LIBOBJ) $(OWNOBJ)

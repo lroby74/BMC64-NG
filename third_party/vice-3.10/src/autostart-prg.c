@@ -62,6 +62,10 @@ extern log_t autostart_log;
 static autostart_prg_t *inject_prg;
 
 
+
+static uint32_t load_prg_fine_max = 0xffff;
+
+
 static autostart_prg_t * load_prg(const char *file_name, fileio_info_t *finfo, log_t log)
 {
     uint32_t ptr;
@@ -90,7 +94,7 @@ static autostart_prg_t * load_prg(const char *file_name, fileio_info_t *finfo, l
 
     /* check range */
     end = prg->start_addr + prg->size - 1;
-    if (end > 0xffff) {
+    if (end > load_prg_fine_max) {
         log_error(log, "Invalid size of '%s': %" PRIu32, file_name, prg->size);
         lib_free(prg);
         return NULL;
@@ -192,7 +196,10 @@ int autostart_prg_with_ram_injection(const char *file_name,
     }
 
     /* load program file into memory */
+
+    load_prg_fine_max = (machine_class == VICE_MACHINE_C64DTV) ? 0x1fffff : 0xffff;
     inject_prg = load_prg(file_name, fh, log);
+    load_prg_fine_max = 0xffff;
     return (inject_prg == NULL) ? -1 : 0;
 }
 
@@ -375,7 +382,11 @@ int autostart_prg_perform_injection(log_t log)
 
     /* store data in emu memory */
     for (i = 0; i < prg->size; i++) {
-        mem_inject((uint16_t)(prg->start_addr + i), prg->data[i]);
+        if (machine_class == VICE_MACHINE_C64DTV) {
+            mem_inject((uint32_t)prg->start_addr + i, prg->data[i]);
+        } else {
+            mem_inject((uint16_t)(prg->start_addr + i), prg->data[i]);
+        }
     }
 
     /* now simulate a basic load */

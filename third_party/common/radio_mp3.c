@@ -90,6 +90,17 @@ static int ris_pronto;
 
 static volatile int picco_sx, picco_dx;
 
+
+
+
+
+static volatile int muto_canale[2];
+
+
+
+#define radio_mp3_banco_muto_finto 0
+
+
 static unsigned long c_quadri, c_campioni, c_buttati, c_saltati;
 static unsigned c_vuoti;
 
@@ -867,6 +878,14 @@ int radio_mp3_riempi(int16_t *out, unsigned campioni, int canali, int frequenza)
     }
     l = taglia((l * RADIO_MP3_GUADAGNO) / 256);
     r = taglia((r * RADIO_MP3_GUADAGNO) / 256);
+    if (!radio_mp3_banco_muto_finto) {
+      if (muto_canale[0]) {
+        l = 0;
+      }
+      if (muto_canale[1]) {
+        r = 0;
+      }
+    }
     rb_campione(l, r);
     if (canali == 2) {
       out[2 * i] = (int16_t)l;
@@ -910,6 +929,15 @@ void radio_mp3_picchi(int *sx, int *dx) {
   }
   picco_sx = 0;
   picco_dx = 0;
+}
+
+
+void radio_mp3_muta(int canale, int si) {
+  muto_canale[canale ? 1 : 0] = si ? 1 : 0;
+}
+
+int radio_mp3_muto(int canale) {
+  return muto_canale[canale ? 1 : 0];
 }
 
 

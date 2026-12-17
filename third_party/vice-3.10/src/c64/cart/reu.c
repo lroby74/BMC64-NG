@@ -1726,3 +1726,42 @@ fail:
     reu_enabled = 0;
     return -1;
 }
+
+
+
+
+
+int reu_c64u_byte(unsigned int ind)
+{
+    if (reu_ram == NULL || ind >= reu_size) {
+        return 0;
+    }
+    return reu_ram[ind];
+}
+
+void reu_c64u_senza_specchi(int si)
+{
+    reu_io2_device.end_address = si ? 0xdf1f : 0xdfff;
+}
+
+
+
+void reu_c64u_scrivi(unsigned int ind, const uint8_t *dati, unsigned int n)
+{
+    unsigned int k;
+
+    for (k = 0; k < n; k++) {
+        if (reu_ram != NULL && ind + k < reu_size) {
+            reu_ram[ind + k] = dati[k];
+        }
+    }
+}
+
+void reu_c64u_leggi(unsigned int ind, uint8_t *dati, unsigned int n)
+{
+    unsigned int k;
+
+    for (k = 0; k < n; k++) {
+        dati[k] = (reu_ram != NULL && ind + k < reu_size) ? reu_ram[ind + k] : 0;
+    }
+}

@@ -554,6 +554,8 @@ static DRAW_INLINE void draw_sprites8(unsigned int cycle_flags)
  *
  ******/
 
+
+
 static DRAW_INLINE void draw_border8(void)
 {
     uint8_t csel = vicii.regs[0x16] & 0x8;
@@ -565,7 +567,7 @@ static DRAW_INLINE void draw_border8(void)
     }
     /* early exit for the continuous border case */
     if (border_state && vicii.main_border) {
-        memset(render_buffer, COL_D020, 8);
+        __builtin_memset(render_buffer, COL_D020, 8);
         return;
     }
 #endif
@@ -576,12 +578,12 @@ static DRAW_INLINE void draw_border8(void)
      */
     if (csel) {
         if (border_state) {
-            memset(render_buffer, COL_D020, 8);
+            __builtin_memset(render_buffer, COL_D020, 8);
         }
         border_state = vicii.main_border;
     } else {
         if (border_state) {
-            memset(render_buffer, COL_D020, 7);
+            __builtin_memset(render_buffer, COL_D020, 7);
         }
         border_state = vicii.main_border;
         if (border_state) {
@@ -597,12 +599,41 @@ static DRAW_INLINE void draw_border8(void)
  *
  ******/
 
+
+
+
+
+
+
+#define C64U_COLORI 64
+static uint8_t c64u_reg[2][C64U_COLORI];
+static uint8_t c64u_val[2][C64U_COLORI];
+static uint8_t c64u_posto[2][C64U_COLORI];
+static int c64u_n[2] = {0, 0};
+static int c64u_in = 0;
+
+void vicii_c64u_colore(uint8_t reg, uint8_t value, int posto)
+{
+    int n = c64u_n[c64u_in];
+
+    if (n < C64U_COLORI) {
+        c64u_reg[c64u_in][n] = reg;
+        c64u_val[c64u_in][n] = value;
+        c64u_posto[c64u_in][n] = (uint8_t)(posto & 7);
+        c64u_n[c64u_in] = n + 1;
+    }
+}
+
 /* used by draw_colors8() */
 static DRAW_INLINE void update_cregs(void)
 {
     last_color_reg = vicii.last_color_reg;
     last_color_value = vicii.last_color_value;
     vicii.last_color_reg = 0xff;
+    if (c64u_n[0] | c64u_n[1]) {
+        c64u_n[c64u_in ^ 1] = 0;
+        c64u_in ^= 1;
+    }
 }
 
 static DRAW_INLINE void draw_colors_6569(int offs, int i)
@@ -639,6 +670,43 @@ static DRAW_INLINE void draw_colors_8565(int offs, int i)
     pixel_buffer[i] = render_buffer[i];
 }
 
+
+
+
+
+
+
+static void draw_colors8_c64u(int offs)
+{
+    const int f = c64u_in ^ 1;
+    const int n = c64u_n[f];
+    const uint8_t *posto = c64u_posto[f];
+    const uint8_t *reg = c64u_reg[f];
+    const uint8_t *val = c64u_val[f];
+    int i, k = 0;
+    int prossimo = (n > 0) ? posto[0] : 8;
+
+    if (vicii.color_latency) {
+        for (i = 0; i < 8; i++) {
+            while (prossimo <= i) {
+                cregs[reg[k]] = val[k];
+                k++;
+                prossimo = (k < n) ? posto[k] : 8;
+            }
+            draw_colors_6569(offs, i);
+        }
+    } else {
+        for (i = 0; i < 8; i++) {
+            while (prossimo <= i) {
+                cregs[reg[k]] = val[k];
+                k++;
+                prossimo = (k < n) ? posto[k] : 8;
+            }
+            draw_colors_8565(offs, i);
+        }
+    }
+}
+
 static DRAW_INLINE void draw_colors8(void)
 {
     int offs = vicii.dbuf_offset;
@@ -654,7 +722,9 @@ static DRAW_INLINE void draw_colors8(void)
     }
 
     /* render pixels */
-    if (vicii.color_latency) {
+    if (c64u_n[c64u_in ^ 1] != 0) {
+        draw_colors8_c64u(offs);
+    } else if (vicii.color_latency) {
         draw_colors_6569(offs, 0);
         draw_colors_6569(offs, 1);
         draw_colors_6569(offs, 2);
@@ -722,6 +792,7 @@ void vicii_draw_cycle_init(void)
     }
     vicii.last_color_reg = 0xff;
     last_color_reg = 0xff;
+    c64u_n[0] = c64u_n[1] = 0;
 
     cycle_flags_pipe = 0;
 }

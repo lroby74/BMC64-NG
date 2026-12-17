@@ -43,6 +43,9 @@
 #include "ui.h"
 #include "keycodes.h"
 
+
+extern void emux_maxi_segui_tastiera(void);
+
 extern struct video_canvas_s *vic_canvas;
 
 static const char* model_labels[] = { "2001-NB", "3008", "3016", "3032", "3032B", "4016", "4032","4032B","8032","8096","8296","SUPERPET" };
@@ -92,6 +95,7 @@ static void menu_value_changed(struct menu_item *item) {
      case MENU_MODEL_PET_8296:
      case MENU_MODEL_PET_SUPERPET:
         petmodel_set(item->sub_id);
+        emux_maxi_segui_tastiera();
         update_model_label();
         ui_pop_all_and_toggle();
         break;
@@ -271,7 +275,20 @@ void emux_reu_image_loaded(int size_kb) {
 }
 
 void emux_machine_load_settings_done(void) {
+
+  emux_maxi_segui_tastiera();
 }
+
+
+
+
+
+
+
+
+
+
+
 
 void machine_keymap_changed(int row, int col, signed long sym) {
   if (row == 0 && col == 0) {

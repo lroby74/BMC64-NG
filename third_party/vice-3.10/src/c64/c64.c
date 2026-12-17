@@ -338,16 +338,146 @@ static io_source_t vicii_d300_device = {
     IO_MIRROR_OTHER               /* this is a mirror of another registered device */
 };
 
+
+
+
+
+
+
+
+
+static signed char c64u_sid_mappa[32];
+static int c64u_sid_mappa_attiva = 0;
+extern uint8_t vicii_read_phi1(void);
+
+void c64u_sid_mappa_imposta(const signed char *mappa)
+{
+    int w;
+
+    if (mappa == NULL) {
+        c64u_sid_mappa_attiva = 0;
+        return;
+    }
+    for (w = 0; w < 32; w++) {
+        c64u_sid_mappa[w] = (mappa[w] >= 0 && mappa[w] <= 7) ? mappa[w] : -1;
+    }
+    c64u_sid_mappa_attiva = 1;
+}
+
+static uint8_t c64u_sid_leggi(int w, uint16_t a, int guarda)
+{
+    uint16_t r = (uint16_t)(a & 0x1f);
+
+    switch (c64u_sid_mappa[w & 31]) {
+        case 0:
+            return guarda ? sid_peek(r) : sid_read(r);
+        case 1:
+            return guarda ? sid2_peek(r) : sid2_read(r);
+        case 2:
+            return guarda ? sid3_peek(r) : sid3_read(r);
+        case 3:
+            return guarda ? sid4_peek(r) : sid4_read(r);
+        case 4:
+            return guarda ? sid5_peek(r) : sid5_read(r);
+        case 5:
+            return guarda ? sid6_peek(r) : sid6_read(r);
+        case 6:
+            return guarda ? sid7_peek(r) : sid7_read(r);
+        case 7:
+            return guarda ? sid8_peek(r) : sid8_read(r);
+        default:
+            return vicii_read_phi1();
+    }
+}
+
+static void c64u_sid_scrivi(int w, uint16_t a, uint8_t v)
+{
+    uint16_t r = (uint16_t)(a & 0x1f);
+
+    switch (c64u_sid_mappa[w & 31]) {
+        case 0:
+            sid_store(r, v);
+            break;
+        case 1:
+            sid2_store(r, v);
+            break;
+        case 2:
+            sid3_store(r, v);
+            break;
+        case 3:
+            sid4_store(r, v);
+            break;
+        case 4:
+            sid5_store(r, v);
+            break;
+        case 5:
+            sid6_store(r, v);
+            break;
+        case 6:
+            sid7_store(r, v);
+            break;
+        case 7:
+            sid8_store(r, v);
+            break;
+        default:
+            break;
+    }
+}
+
+static void sid_d400_store(uint16_t a, uint8_t v)
+{
+    if (c64u_sid_mappa_attiva) {
+        c64u_sid_scrivi(0, a, v);
+    } else {
+        sid_store(a, v);
+    }
+}
+
+static uint8_t sid_d400_read(uint16_t a)
+{
+    return c64u_sid_mappa_attiva ? c64u_sid_leggi(0, a, 0) : sid_read(a);
+}
+
+static uint8_t sid_d400_peek(uint16_t a)
+{
+    return c64u_sid_mappa_attiva ? c64u_sid_leggi(0, a, 1) : sid_peek(a);
+}
+
+
+#define C64U_SID_PAGINA(nome, prima)                                               \
+    static void nome##_store(uint16_t a, uint8_t v)                                \
+    {                                                                              \
+        if (c64u_sid_mappa_attiva) {                                               \
+            c64u_sid_scrivi((prima) + ((a >> 5) & 7), a, v);                       \
+        } else {                                                                   \
+            sid_store((uint16_t)(a & 0x1f), v);                                    \
+        }                                                                          \
+    }                                                                              \
+    static uint8_t nome##_read(uint16_t a)                                         \
+    {                                                                              \
+        return c64u_sid_mappa_attiva ? c64u_sid_leggi((prima) + ((a >> 5) & 7), a, 0) \
+                                     : sid_read((uint16_t)(a & 0x1f));             \
+    }                                                                              \
+    static uint8_t nome##_peek(uint16_t a)                                         \
+    {                                                                              \
+        return c64u_sid_mappa_attiva ? c64u_sid_leggi((prima) + ((a >> 5) & 7), a, 1) \
+                                     : sid_peek((uint16_t)(a & 0x1f));             \
+    }
+C64U_SID_PAGINA(sid_d4xx, 0)
+C64U_SID_PAGINA(sid_d5xx, 8)
+C64U_SID_PAGINA(sid_d6xx, 16)
+C64U_SID_PAGINA(sid_d7xx, 24)
+
 static io_source_t sid_d400_device = {
     "SID",                 /* name of the chip */
     IO_DETACH_NEVER,       /* chip is never involved in collisions, so no detach */
     IO_DETACH_NO_RESOURCE, /* does not use a resource for detach */
     0xd400, 0xd41f, 0x1f,  /* main registers */
     1,                     /* read is always valid */
-    sid_store,             /* store function */
+    sid_d400_store,
     NULL,                  /* NO poke function */
-    sid_read,              /* read function */
-    sid_peek,              /* peek function */
+    sid_d400_read,         /* read function */
+    sid_d400_peek,         /* peek function */
     sid_dump,              /* chip state information dump function */
     IO_CART_ID_NONE,       /* not a cartridge */
     IO_PRIO_HIGH,          /* high priority, chip never involved in collisions */
@@ -359,12 +489,12 @@ static io_source_t sid_d420_device = {
     "SID $D420-$D4FF mirrors", /* name of the chip */
     IO_DETACH_NEVER,           /* chip is never involved in collisions, so no detach */
     IO_DETACH_NO_RESOURCE,     /* does not use a resource for detach */
-    0xd420, 0xd4ff, 0x1f,      /* mirrors of $d400-$d41f */
+    0xd420, 0xd4ff, 0xff,
     1,                         /* read is always valid */
-    sid_store,                 /* store function */
+    sid_d4xx_store,            /* store function */
     NULL,                      /* NO poke function */
-    sid_read,                  /* read function */
-    sid_peek,                  /* peek function */
+    sid_d4xx_read,             /* read function */
+    sid_d4xx_peek,             /* peek function */
     sid_dump,                  /* chip state information dump function */
     IO_CART_ID_NONE,           /* not a cartridge */
     IO_PRIO_LOW,               /* low priority, chip never involved in collisions, this is to allow additional SID chips in the same range */
@@ -376,12 +506,12 @@ static io_source_t sid_d500_device = {
     "SID $D500-$D5FF mirrors", /* name of the chip */
     IO_DETACH_NEVER,           /* chip is never involved in collisions, so no detach */
     IO_DETACH_NO_RESOURCE,     /* does not use a resource for detach */
-    0xd500, 0xd5ff, 0x1f,      /* mirrors of $d400-$d41f */
+    0xd500, 0xd5ff, 0xff,
     1,                         /* read is always valid */
-    sid_store,                 /* store function */
+    sid_d5xx_store,            /* store function */
     NULL,                      /* NO poke function */
-    sid_read,                  /* read function */
-    sid_peek,                  /* peek function */
+    sid_d5xx_read,             /* read function */
+    sid_d5xx_peek,             /* peek function */
     sid_dump,                  /* chip state information dump function */
     IO_CART_ID_NONE,           /* not a cartridge */
     IO_PRIO_LOW,               /* low priority, chip never involved in collisions, this is to allow additional SID chips in the same range */
@@ -393,12 +523,12 @@ static io_source_t sid_d600_device = {
     "SID $D600-$D6FF mirrors", /* name of the chip */
     IO_DETACH_NEVER,           /* chip is never involved in collisions, so no detach */
     IO_DETACH_NO_RESOURCE,     /* does not use a resource for detach */
-    0xd600, 0xd6ff, 0x1f,      /* mirrors of $d400-$d41f */
+    0xd600, 0xd6ff, 0xff,
     1,                         /* read is always valid */
-    sid_store,                 /* store function */
+    sid_d6xx_store,            /* store function */
     NULL,                      /* NO poke function */
-    sid_read,                  /* read function */
-    sid_peek,                  /* peek function */
+    sid_d6xx_read,             /* read function */
+    sid_d6xx_peek,             /* peek function */
     sid_dump,                  /* chip state information dump function */
     IO_CART_ID_NONE,           /* not a cartridge */
     IO_PRIO_LOW,               /* low priority, chip never involved in collisions, this is to allow additional SID chips in the same range */
@@ -410,12 +540,12 @@ static io_source_t sid_d700_device = {
     "SID $D700-$D7FF mirrors", /* name of the chip */
     IO_DETACH_NEVER,           /* chip is never involved in collisions, so no detach */
     IO_DETACH_NO_RESOURCE,     /* does not use a resource for detach */
-    0xd700, 0xd7ff, 0x1f,      /* mirrors of $d400-$d41f */
+    0xd700, 0xd7ff, 0xff,
     1,                         /* read is always valid */
-    sid_store,                 /* store function */
+    sid_d7xx_store,            /* store function */
     NULL,                      /* NO poke function */
-    sid_read,                  /* read function */
-    sid_peek,                  /* peek function */
+    sid_d7xx_read,             /* read function */
+    sid_d7xx_peek,             /* peek function */
     sid_dump,                  /* chip state information dump function */
     IO_CART_ID_NONE,           /* not a cartridge */
     IO_PRIO_LOW,               /* low priority, chip never involved in collisions, this is to allow additional SID chips in the same range */
@@ -1126,6 +1256,11 @@ int machine_specific_init(void)
     drive_sound_init();
     datasette_sound_init();
     video_sound_init();
+    {
+
+        extern void c64u_audio_sound_chip_init(void);
+        c64u_audio_sound_chip_init();
+    }
 
     /* Initialize sound.  Notice that this does not really open the audio
        device yet.  */
@@ -1194,6 +1329,44 @@ static int reset_poweron = 1;
 void machine_specific_reset(void)
 {
     int iecreset = 1;
+    {
+        extern int c64u_led_mappa;
+        if (c64u_led_mappa) {
+            printf("[C64U] reset: $D200-$D3FF di nuovo al VIC (i LED via)\n");
+            c64u_led_mappa = 0;
+        }
+    }
+    {
+
+        extern void c64u_uci_reset(void) __attribute__((weak));
+        if (c64u_uci_reset != NULL) {
+            c64u_uci_reset();
+        }
+    }
+    {
+
+        extern void c64u_audio_reset_c64(void) __attribute__((weak));
+        if (c64u_audio_reset_c64 != NULL) {
+            c64u_audio_reset_c64();
+        }
+    }
+    {
+
+        extern void c64u_uci2_reset_c64(void) __attribute__((weak));
+        if (c64u_uci2_reset_c64 != NULL) {
+            c64u_uci2_reset_c64();
+        }
+    }
+    {
+
+
+
+
+        extern int c64u_tavolozza_uci(int cosa, int indice, uint8_t *rgb) __attribute__((weak));
+        if (c64u_tavolozza_uci != NULL) {
+            c64u_tavolozza_uci(4, 0, NULL);
+        }
+    }
     resources_get_int("IECReset", &iecreset);
 
     serial_traps_reset();
@@ -1333,6 +1506,10 @@ void machine_get_line_cycle(unsigned int *line, unsigned int *cycle, int *half_c
     *half_cycle = (int)-1;
 }
 
+
+
+int c64_cambio_senza_reset = 0;
+
 void machine_change_timing(int timeval, int powerfreq, int border_mode)
 {
     switch (timeval) {
@@ -1395,7 +1572,9 @@ void machine_change_timing(int timeval, int powerfreq, int border_mode)
 
     rsuser_change_timing(machine_timing.cycles_per_sec);
 
-    machine_trigger_reset(MACHINE_RESET_MODE_POWER_CYCLE);
+    if (!c64_cambio_senza_reset) {
+        machine_trigger_reset(MACHINE_RESET_MODE_POWER_CYCLE);
+    }
 }
 
 /* ------------------------------------------------------------------------- */

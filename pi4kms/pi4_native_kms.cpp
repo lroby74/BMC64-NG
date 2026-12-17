@@ -105,11 +105,11 @@ bool ResolveBmcMode(unsigned hdmi_group, unsigned hdmi_mode,
 }
 
 bool SetMode(const Mode &mode) {
-#if BMX_V3D_RENDER_TEST_KERNEL
+
+
   if (pi4kms::NativeScanoutCommitted()) {
     return pi4kms::ReconfigureCommittedNativeMode(mode);
   }
-#endif
   if (!pi4kms::ProbeFirmwareScanout() ||
       !pi4kms::ConfigureNativeMode(mode)) {
     return false;

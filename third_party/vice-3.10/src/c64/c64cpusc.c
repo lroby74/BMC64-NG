@@ -31,6 +31,7 @@
 #include "cpmcart.h"
 #include "monitor.h"
 #include "vicii-cycle.h"
+#include "autostart.h"
 
 /* ------------------------------------------------------------------------- */
 
@@ -44,11 +45,61 @@ CLOCK maincpu_clk_limit = 0L;
 /* Mask: BA low */
 int maincpu_ba_low_flags = 0;
 
-#define CLK_INC()                                  \
-    interrupt_delay();                             \
-    maincpu_clk++;                                 \
-    maincpu_ba_low_flags &= ~MAINCPU_BA_LOW_VICII; \
-    maincpu_ba_low_flags |= vicii_cycle()
+
+
+
+
+
+
+int c64u_turbo_div = 1;
+
+
+
+
+
+
+
+
+int c64u_turbo_resto = 0;
+int c64u_turbo_uno = 0;
+
+
+
+int c64u_turbo_scelto = 1;
+static int c64u_turbo_conto = 0;
+
+void c64u_turbo_imposta(int mhz)
+{
+    c64u_turbo_scelto = (mhz >= 1 && mhz <= 64) ? mhz : 1;
+    c64u_turbo_div = autostart_in_progress() ? 1 : c64u_turbo_scelto;
+    c64u_turbo_resto = c64u_turbo_scelto > 1 ? c64u_turbo_div : 0;
+    c64u_turbo_uno = 0;
+    c64u_turbo_conto = 0;
+}
+
+static void c64u_turbo_controlla(void)
+{
+    c64u_turbo_conto = 0;
+    c64u_turbo_div = autostart_in_progress() ? 1 : c64u_turbo_scelto;
+}
+
+#define CLK_INC()                                                  \
+    do {                                                           \
+        if (c64u_turbo_resto) { \
+            if (--c64u_turbo_resto) {                              \
+                break;                                             \
+            }                                                      \
+            c64u_turbo_uno = 0;                                    \
+            if (++c64u_turbo_conto >= 20000) {                     \
+                c64u_turbo_controlla();                            \
+            }                                                      \
+            c64u_turbo_resto = c64u_turbo_div;                     \
+        }                                                          \
+        interrupt_delay();                                         \
+        maincpu_clk++;                                             \
+        maincpu_ba_low_flags &= ~MAINCPU_BA_LOW_VICII;             \
+        maincpu_ba_low_flags |= vicii_cycle();                     \
+    } while (0)
 
 
 /* Skip cycle implementation */
@@ -149,6 +200,14 @@ int maincpu_ba_low_flags = 0;
     } while (0)
 
 #else /* WORDS_BIGENDIAN || !ALLOW_UNALIGNED_ACCESS */
+
+
+
+
+
+
+
+
 #define FETCH_OPCODE(o)                                          \
     do {                                                         \
         if (((int)reg_pc) < bank_limit) {                        \
@@ -156,14 +215,27 @@ int maincpu_ba_low_flags = 0;
             (o).ins = *(bank_base + reg_pc);                     \
             MEMMAP_UPDATE(reg_pc);                               \
             SET_LAST_OPCODE(p0);                                 \
-            CLK_INC();                                           \
-            check_ba();                                          \
-            (o).op.op16 = *(bank_base + reg_pc + 1);             \
-            CLK_INC();                                           \
-            if (fetch_tab[(o).ins]) {                            \
-                check_ba();                                      \
-                (o).op.op16 |= (*(bank_base + reg_pc + 2) << 8); \
+            if (c64u_turbo_resto > 3                             \
+                && maincpu_ba_low_flags == 0) {                  \
+                (o).op.op16 = *(bank_base + reg_pc + 1);         \
+                if (fetch_tab[(o).ins]) {                        \
+                    (o).op.op16 |=                               \
+                        (*(bank_base + reg_pc + 2) << 8);        \
+                    c64u_turbo_resto -= 3;                       \
+                } else {                                         \
+                    c64u_turbo_resto -= 2;                       \
+                }                                                \
+            } else {                                             \
                 CLK_INC();                                       \
+                check_ba();                                      \
+                (o).op.op16 = *(bank_base + reg_pc + 1);         \
+                CLK_INC();                                       \
+                if (fetch_tab[(o).ins]) {                        \
+                    check_ba();                                  \
+                    (o).op.op16 |=                               \
+                        (*(bank_base + reg_pc + 2) << 8);        \
+                    CLK_INC();                                   \
+                }                                                \
             }                                                    \
         } else {                                                 \
             (o).ins = LOAD(reg_pc);                              \
@@ -180,9 +252,15 @@ int maincpu_ba_low_flags = 0;
 
 #endif /* WORDS_BIGENDIAN || !ALLOW_UNALIGNED_ACCESS */
 
+
+
+extern int cpmcart_z80_started;
+
 static void check_and_run_alternate_cpu(void)
 {
-    cpmcart_check_and_run_z80();
+    if (cpmcart_z80_started) {
+        cpmcart_check_and_run_z80();
+    }
 }
 
 #define CHECK_AND_RUN_ALTERNATE_CPU check_and_run_alternate_cpu();

@@ -81,7 +81,19 @@ static int https_ricevi(void *ctx, char *buf, unsigned max) {
   }
 }
 
+
+
+extern "C" void sid_preload_rete_entra(void) __attribute__((weak));
+extern "C" void sid_preload_rete_esci(void) __attribute__((weak));
+namespace {
+struct ReteDelLettore {
+  ReteDelLettore() { if (sid_preload_rete_entra != nullptr) sid_preload_rete_entra(); }
+  ~ReteDelLettore() { if (sid_preload_rete_esci != nullptr) sid_preload_rete_esci(); }
+};
+}
+
 extern "C" int circle_https_get(const char *host, const char *percorso, char *dati, unsigned *lunghezza) {
+  ReteDelLettore rete_del_lettore;
   CNetSubSystem *rete = ViceNetworkGetSubsystem();
   char ip[32], domanda[1200];
   int r, st, n;

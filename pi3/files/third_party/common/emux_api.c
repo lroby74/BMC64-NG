@@ -62,6 +62,24 @@ const uint8_t ascii_to_petscii[256] = {
     0x60, 0x61, 0x62, 0x63, 0x64, 0x65, 0x66, 0x67, 0x68, 0x69, 0x6a, 0x6b, 0x6c, 0x6d, 0x6e, 0x6f,
     0x70, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x78, 0x79, 0x7a, 0x7b, 0x7c, 0x7d, 0x7e, 0x5e};
 int emux_machine_class = BMC64_MACHINE_CLASS_UNKNOWN;
+
+int emux_mega65 = 0;
+
+
+
+#ifdef BMC64_C64U
+int emux_c64u = 1;
+const char emux_c64u_firma[] = "[C64U] il kernel del C64 Ultimate (kernel*.img.c64u): le impostazioni in /settings-c64u.txt";
+#else
+int emux_c64u = 0;
+const char emux_c64u_firma[] = "";
+#endif
+int emux_classe_voci(void) {
+  if (emux_c64u && emux_machine_class == BMC64_MACHINE_CLASS_C64) {
+    return BMC64_MACHINE_CLASS_C64U;
+  }
+  return emux_mega65 ? BMC64_MACHINE_CLASS_MEGA65 : emux_machine_class;
+}
 int vic_showing;
 int vdc_showing;
 int vic_enabled = 1;
@@ -370,11 +388,14 @@ void emux_apply_video_adjustments(int layer,
 
     // For the UI, we inherit the same cutout as the VIC (but take
     // in account raster_skip)
+
+
+    const int m65_f = emux_mega65 ? 2 : 1;
     circle_set_src_rect_fbl(layer,
-           canvas_state[VIC_INDEX].left,
-           ui_top,
-           canvas_state[VIC_INDEX].vis_w,
-           canvas_state[VIC_INDEX].vis_h / raster_skip);
+           canvas_state[VIC_INDEX].left / m65_f,
+           ui_top / m65_f,
+           canvas_state[VIC_INDEX].vis_w / m65_f,
+           canvas_state[VIC_INDEX].vis_h / raster_skip / m65_f);
   }
 
   circle_set_center_offset(layer,
@@ -477,10 +498,54 @@ void emu_spinner_alza(int j) {
                      JOYDEV_SPINNER, spinner_paddle[j] << 5);
 }
 
+
+
+
+
+
+
+
+
+static unsigned long menu_vel_giri, menu_vel_ms, menu_vel_lenti, menu_vel_max_us, menu_vel_quadro_tot_us,
+    menu_vel_quadro_max_us, menu_vel_ascolti, menu_vel_ascolto_max_us, menu_vel_ascolti_ora, menu_vel_ascolto_max_ora;
+int menu_vel_lento = 0;
+
+
+
+
+void menu_vel_ascolto(unsigned long us) {
+  menu_vel_ascolti_ora++;
+  if (us > menu_vel_ascolto_max_ora) {
+    menu_vel_ascolto_max_ora = us;
+  }
+}
+
+void menu_velocita_diag(char *buf, unsigned n) {
+  if (buf == NULL || n == 0) {
+    return;
+  }
+  if (menu_vel_giri == 0) {
+    snprintf(buf, n, "non ancora aperto");
+    return;
+  }
+  snprintf(buf, n, "l'ultima volta %lu giri in %lu ms (%lu al secondo), %lu oltre 30 ms, il piu' lungo %lu us; "
+           "disegno e presentazione: media %lu us, il piu' lungo %lu us; ascoltatore del cursore: %lu volte, il piu' "
+           "lungo %lu us",
+           menu_vel_giri, menu_vel_ms, menu_vel_ms ? menu_vel_giri * 1000UL / menu_vel_ms : 0UL, menu_vel_lenti,
+           menu_vel_max_us, menu_vel_quadro_tot_us / menu_vel_giri, menu_vel_quadro_max_us, menu_vel_ascolti,
+           menu_vel_ascolto_max_us);
+}
+
+void menu_web_azioni(void);
+
 void emu_pause_trap(uint16_t addr, void *data) {
+  unsigned long vel_da, vel_prima, vel_giri = 0, vel_lenti = 0, vel_max = 0, vel_q_tot = 0, vel_q_max = 0;
   menu_about_to_activate();
   circle_usb_nota_menu();
   circle_show_fbl(FB_LAYER_UI);
+  menu_vel_ascolti_ora = 0;
+  menu_vel_ascolto_max_ora = 0;
+  vel_da = vel_prima = circle_get_ticks();
   while (ui_enabled) {
     bmc_giri[1]++;
     bmc_dove = DOVE_MENU;
@@ -502,14 +567,67 @@ void emu_pause_trap(uint16_t addr, void *data) {
 
     menu_poweroff_tick();
 
-    ui_render_single_frame();
+    {
+      unsigned long q = circle_get_ticks();
+      ui_render_single_frame();
+      q = circle_get_ticks() - q;
+      vel_q_tot += q;
+      if (q > vel_q_max) {
+        vel_q_max = q;
+      }
+    }
 
 
     if (bmc_condivisione_attiva) {
       circle_smb_giro(200000);
+
+
+      menu_web_azioni();
     }
     hdmi_timing_hook();
     emux_ensure_video();
+
+
+
+
+
+
+
+    {
+      unsigned long ora = circle_get_ticks(), us = ora - vel_prima;
+      vel_prima = ora;
+      if (!bmc_condivisione_attiva) {
+        vel_giri++;
+        if (us > 30000UL) {
+          vel_lenti++;
+        }
+        if (us > vel_max) {
+          vel_max = us;
+        }
+      }
+    }
+  }
+
+  if (vel_giri > 0) {
+    menu_vel_giri = vel_giri;
+    menu_vel_ms = (circle_get_ticks() - vel_da) / 1000UL;
+    menu_vel_lenti = vel_lenti;
+    menu_vel_max_us = vel_max;
+    menu_vel_quadro_tot_us = vel_q_tot;
+    menu_vel_quadro_max_us = vel_q_max;
+    menu_vel_ascolti = menu_vel_ascolti_ora;
+    menu_vel_ascolto_max_us = menu_vel_ascolto_max_ora;
+    if (vel_giri >= 100 && vel_lenti * 10 >= vel_giri) {
+      menu_vel_lento = 1;
+    }
+
+
+
+
+
+
+
+
   }
   menu_about_to_deactivate();
   circle_hide_fbl(FB_LAYER_UI);

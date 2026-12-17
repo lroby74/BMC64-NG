@@ -95,7 +95,24 @@ boolean CUSBGamePadXbox360Device::Configure (void)
 		return FALSE;
 	}
 
-	return StartRequest ();
+	if (!StartRequest ())
+	{
+		return FALSE;
+	}
+
+
+
+
+
+
+
+
+	DMA_BUFFER (u8, Response, 20);
+	GetHost ()->ControlMessage (GetEndpoint0 (),
+				    REQUEST_IN | REQUEST_VENDOR | REQUEST_TO_INTERFACE,
+				    0x01, 0x0100, GetInterfaceNumber (), Response, 20);
+
+	return TRUE;
 }
 
 void CUSBGamePadXbox360Device::ReportHandler (const u8 *pReport, unsigned nReportSize)

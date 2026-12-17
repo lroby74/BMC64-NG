@@ -22,6 +22,12 @@
 #include <circle/net/httpclient.h>
 #include <circle/net/ipaddress.h>
 
+#include <circle/net/in.h>
+#include <circle/net/socket.h>
+#include <circle/netdevice.h>
+#include <stdlib.h>
+#include <string.h>
+
 #include <stddef.h>
 
 static CNetSubSystem *network_subsystem;
@@ -277,7 +283,8 @@ static unsigned int CollectWifiScanResults(
 
 
 
-#if defined(RASPI_C64) || defined(RASPI_C128)
+
+#if (defined(RASPI_C64) && !defined(RASPI_C64DTV)) || defined(RASPI_C128)
 extern "C" {
 #include "third_party/vice-3.3/src/resources.h"
 }
@@ -403,8 +410,20 @@ extern "C" int circle_get_network_ip_address(char *address,
 
 
 
+
+
+extern "C" void sid_preload_rete_entra(void) __attribute__((weak));
+extern "C" void sid_preload_rete_esci(void) __attribute__((weak));
+namespace {
+struct ReteDelLettore {
+  ReteDelLettore() { if (sid_preload_rete_entra != nullptr) sid_preload_rete_entra(); }
+  ~ReteDelLettore() { if (sid_preload_rete_esci != nullptr) sid_preload_rete_esci(); }
+};
+}
+
 extern "C" int circle_http_get(const char *host, const char *percorso,
                                char *dati, unsigned *lunghezza) {
+  ReteDelLettore rete_del_lettore;
   char ip[32];
 
   if (network_subsystem == nullptr ||
@@ -418,6 +437,163 @@ extern "C" int circle_http_get(const char *host, const char *percorso,
   }
   CHTTPClient client(network_subsystem, indirizzo, 80, host);
   return (int)client.Get(percorso, (u8 *)dati, lunghezza);
+}
+
+
+
+
+
+
+
+
+
+static int csdb_stato_http(const char *riga) {
+  if (strncmp(riga, "HTTP/", 5) != 0) {
+    return HTTPInvalidResponseCode;
+  }
+  const char *s = strchr(riga, ' ');
+  if (s == nullptr) {
+    return HTTPInvalidResponseCode;
+  }
+  while (*s == ' ') {
+    s++;
+  }
+  char *fine = nullptr;
+  unsigned long v = strtoul(s, &fine, 10);
+  if (fine == s || (*fine != ' ' && *fine != '\0') || v < 100 || v > 999) {
+    return HTTPInvalidResponseCode;
+  }
+  return (int)v;
+}
+
+static bool csdb_comincia(const char *s, const char *p) {
+  for (; *p != '\0'; s++, p++) {
+    char a = *s;
+    if (a >= 'A' && a <= 'Z') {
+      a = (char)(a + 32);
+    }
+    if (a != *p) {
+      return false;
+    }
+  }
+  return true;
+}
+
+extern "C" int circle_http_get_ua(const char *host, const char *percorso, const char *ua,
+                                  char *dati, unsigned *lunghezza) {
+  ReteDelLettore rete_del_lettore;
+  char ip[32];
+
+  if (network_subsystem == nullptr ||
+      !circle_get_network_ip_address(ip, sizeof(ip))) {
+    return -1;
+  }
+  CIPAddress indirizzo;
+  CDNSClient dns(network_subsystem);
+  if (!dns.Resolve(host, &indirizzo)) {
+    return -2;
+  }
+  CSocket presa(network_subsystem, IPPROTO_TCP);
+  if (presa.Connect(indirizzo, 80) < 0) {
+    return HTTPRequestTimeout;
+  }
+  CString domanda;
+  domanda.Format("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nConnection: close\r\n\r\n", percorso, host, ua);
+  if (presa.Send((const char *)domanda, domanda.GetLength(), 0) < 0) {
+    return HTTPConnectionReset;
+  }
+
+  unsigned stato = 0, righe = 0, n = 0, preso = 0;
+  bool a_pezzi = false;
+  unsigned long pezzo = 0;
+  char buf[FRAME_BUFFER_SIZE];
+  char riga[HTTP_MAX_REQUEST_LINE];
+  u8 *p = (u8 *)dati;
+  int letti;
+
+  while (stato < 5 && (letti = presa.Receive(buf, sizeof buf, 0)) > 0) {
+    for (int i = 0; i < letti; i++) {
+      const char c = buf[i];
+      switch (stato) {
+      case 0:
+        if (c == '\r') {
+          continue;
+        }
+        if (c == '\n') {
+          if (n == 0) {
+            stato = a_pezzi ? 2 : 1;
+            break;
+          }
+          riga[n] = '\0';
+          n = 0;
+          if (righe++ == 0) {
+            const int s = csdb_stato_http(riga);
+            if (s != HTTPOK) {
+              return s;
+            }
+          } else if (csdb_comincia(riga, "transfer-encoding:")) {
+            for (const char *v = riga + 18; *v != '\0'; v++) {
+              if (csdb_comincia(v, "chunked")) {
+                a_pezzi = true;
+                break;
+              }
+            }
+          }
+        } else if (n < sizeof riga - 1) {
+          riga[n++] = c;
+        }
+        break;
+      case 1:
+        if (preso >= *lunghezza) {
+          return HTTPContentBufferTooSmall;
+        }
+        *p++ = (u8)c;
+        preso++;
+        break;
+      case 2:
+        if (c == '\r') {
+          continue;
+        }
+        if (c == '\n') {
+          char *fine = nullptr;
+          riga[n] = '\0';
+          n = 0;
+          pezzo = strtoul(riga, &fine, 16);
+          if (fine == riga || (*fine != '\0' && *fine != ';' && *fine != ' ')) {
+            return HTTPInvalidChunkHeader;
+          }
+          stato = pezzo != 0 ? 3 : 5;
+        } else if (n < sizeof riga - 1) {
+          riga[n++] = c;
+        }
+        break;
+      case 3:
+        if (preso >= *lunghezza) {
+          return HTTPContentBufferTooSmall;
+        }
+        *p++ = (u8)c;
+        preso++;
+        if (--pezzo == 0) {
+          stato = 4;
+        }
+        break;
+      case 4:
+        if (c == '\r') {
+          continue;
+        }
+        if (c != '\n') {
+          return HTTPInvalidChunkHeader;
+        }
+        stato = 2;
+        break;
+      }
+    }
+  }
+  if (stato < 5 && stato != 1) {
+    return HTTPConnectionReset;
+  }
+  *lunghezza = preso;
+  return HTTPOK;
 }
 
 

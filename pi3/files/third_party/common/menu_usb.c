@@ -208,6 +208,13 @@ static int button_assignment_available(int assignment) {
       emux_machine_class == BMC64_MACHINE_CLASS_SCPU64) {
     return 0;
   }
+
+
+  if (emux_mega65 &&
+      (assignment == BTN_ASSIGN_PAD_ATTACH_TAPE || assignment == BTN_ASSIGN_PAD_ATTACH_DISK_8 ||
+       assignment == BTN_ASSIGN_PAD_ATTACH_DISK_9)) {
+    return 0;
+  }
   if (assignment == BTN_ASSIGN_PAD_ATTACH_CART &&
       emux_machine_class == BMC64_MACHINE_CLASS_PET) {
     return 0;
@@ -453,6 +460,12 @@ static void scrivi_diagnosi_pad(int dev) {
           joy_num_pads > dev ? "detected" : "NOT detected");
   fprintf(fp, "gamepad %d: %d axes, %d hats, %d buttons\n", dev + 1,
           joy_num_axes[dev], joy_num_hats[dev], joy_num_buttons[dev]);
+  {
+
+    static char riga[640];
+    circle_pad_diag_uno(dev, riga, sizeof(riga));
+    fprintf(fp, "gamepad %d: %s\n", dev + 1, riga);
+  }
 
   n = circle_gamepad_descriptor(dev, desc, sizeof(desc));
   if (n <= 0) {

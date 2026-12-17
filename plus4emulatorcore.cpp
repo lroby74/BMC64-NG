@@ -44,6 +44,8 @@ extern "C" {
   extern uint32_t fbl_done;
   void fbl_worker_ready(void);
   void fbl_worker_run(void);
+
+  void bmc_m65_audio_lavoratore(void) __attribute__((weak));
 }
 
 void Plus4EmulatorCore::RunMainPlus4(bool wait) {
@@ -103,6 +105,13 @@ void Plus4EmulatorCore::Run(unsigned nCore) {
     // Core 3 will initialize 8580 filter data. Then sleep.
     ComputeResidFilter(1);
     break;
+  }
+
+
+
+
+  if (nCore == 2 && bmc_m65_audio_lavoratore != nullptr) {
+     bmc_m65_audio_lavoratore();
   }
 
   if (nCore == 3) {

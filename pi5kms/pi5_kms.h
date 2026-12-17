@@ -34,6 +34,9 @@ void FlushFramebufferRows(const Framebuffer &fb, u32 first_row,
                           u32 row_count);
 bool WaitForVBlank(unsigned timeout_us = 50000);
 bool WaitForNextVBlank(unsigned timeout_us = 50000);
+
+
+bool SynchronizePreviousPresent();
 bool ConfigureScanout(const Framebuffer &fb);
 bool ConfigureScanout(u32 framebuffer_bus_address, u32 pitch, u32 width,
                       u32 height, u32 depth);

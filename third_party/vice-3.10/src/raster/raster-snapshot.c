@@ -67,6 +67,25 @@ int raster_snapshot_write(snapshot_module_t *m, raster_t *raster)
                                   &padded_size,
                                   &unpadded_offset);
 
+#ifdef RASPI_COMPILE
+
+
+
+    if (raster->canvas->video_draw_buffer_callback) {
+        uint8_t *nero = lib_calloc(1, padded_size);
+        int esito = SMW_BA(m, nero, padded_size);
+
+        if (esito >= 0 && raster->canvas->videoconfig->cap->interlace_allowed) {
+            esito = SMW_BA(m, nero, padded_size);
+            if (esito >= 0) {
+                esito = SMW_DW(m, raster->canvas->videoconfig->interlace_field);
+            }
+        }
+        lib_free(nero);
+        return esito < 0 ? -1 : 0;
+    }
+#endif
+
     if (0
         || SMW_BA(m, draw_buffer->draw_buffer_padded_allocations[0], padded_size) < 0
         ) {
@@ -106,6 +125,44 @@ int raster_snapshot_read(snapshot_module_t *m, raster_t *raster)
         }
         return 0;
     }
+
+#ifdef RASPI_COMPILE
+
+
+
+
+
+
+    if (raster->canvas->video_draw_buffer_callback) {
+        uint32_t larghezza, altezza, passo;
+        unsigned int scarto_misura, scarto_inizio;
+        uint8_t *scarto;
+        int esito;
+
+        if (0
+            || SMR_DW(m, &raster->current_line) < 0
+            || SMR_DW(m, &larghezza) < 0
+            || SMR_DW(m, &altezza) < 0
+            || SMR_DW(m, &passo) < 0
+            ) {
+            return -1;
+        }
+        if (larghezza == 0 || altezza == 0 || larghezza > 4096 || altezza > 4096) {
+            return -1;
+        }
+        raster_calculate_padding_size(larghezza, altezza, &scarto_misura, &scarto_inizio);
+        scarto = lib_malloc(scarto_misura);
+        esito = SMR_BA(m, scarto, scarto_misura);
+        if (esito >= 0 && raster->canvas->videoconfig->cap->interlace_allowed) {
+            esito = SMR_BA(m, scarto, scarto_misura);
+            if (esito >= 0) {
+                esito = SMR_DW_INT(m, &raster->canvas->videoconfig->interlace_field);
+            }
+        }
+        lib_free(scarto);
+        return esito < 0 ? -1 : 0;
+    }
+#endif
 
     if (0
         || SMR_DW(m, &raster->current_line) < 0

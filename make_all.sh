@@ -275,7 +275,7 @@ echo "Configuring VICE for $BOARD ($VICE_CPU)..."
    export LDFLAGS="-nostdlib -Wl,-e,main -L$CIRCLE_HOME/install/aarch64-none-circle/lib"
    export CXXFLAGS="-I$VICE_HOME/src/arch/systemheaderoverride -O3 -std=c++11 -fno-exceptions -mcpu=$VICE_CPU -mlittle-endian -DAARCH=64 -ffreestanding -nostdlib -nostdinc++ $CIRCLE_PUBLIC_INCLUDES"
    export CFLAGS="-O3 -I$COMMON_HOME -I$CIRCLE_HOME/install/aarch64-none-circle/include/ $CIRCLE_PUBLIC_INCLUDES -I$CIRCLE_HOME/libs/circle/addon/fatfs -I$ARM_HOME/lib/gcc/aarch64-none-elf/$ARM_VERSION/include-fixed -I$ARM_HOME/lib/gcc/aarch64-none-elf/$ARM_VERSION/include -fno-exceptions -mcpu=$VICE_CPU -mlittle-endian -DAARCH=64 -ffreestanding -nostdlib"
-   configure_vice ./configure --host=aarch64-none-elf --enable-raspiui \
+   configure_vice ./configure --host=aarch64-none-elf --enable-raspiui --disable-cpuhistory \
       --without-zlib --without-libcurl --without-png --without-gif \
       --without-vorbis --without-flac --without-mpg123 --without-lame \
       --without-portaudio --without-oss --without-alsa --without-pulse \
@@ -303,7 +303,7 @@ echo "Building VICE (this takes a while)..."
    make -C src/video
    make -C src/drive
    make -C src/drive/iec
-   for d in c64 c128 vic20 plus4 pet
+   for d in c64 c64dtv c128 vic20 plus4 pet
    do
       make -C src/arch/raspi/$d
    done
@@ -312,7 +312,7 @@ echo "Building VICE (this takes a while)..."
 # What counts is what the kernels link: every VICE object and library named in
 # the Makefile-<machine> files must exist.
 missing=0
-for f in $(cd "$SRC_DIR" && grep -h -o '\$(VICE)/[^ ]*\.[ao]' Makefile-C64SC Makefile-C64 Makefile-SCPU64 Makefile-C128 Makefile-VIC20 Makefile-Plus4 Makefile-PET | grep -v teensy | sort -u)
+for f in $(cd "$SRC_DIR" && grep -h -o '\$(VICE)/[^ ]*\.[ao]' Makefile-C64SC Makefile-C64 Makefile-C64DTV Makefile-SCPU64 Makefile-C128 Makefile-VIC20 Makefile-Plus4 Makefile-PET | grep -v teensy | sort -u)
 do
    f="$VICE_HOME/src/$(echo "$f" | sed 's#^\$(VICE)/##')"
    if [ ! -f "$f" ]

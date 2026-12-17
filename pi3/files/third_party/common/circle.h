@@ -554,6 +554,7 @@ extern volatile unsigned long bmc_scheda_da;
 #define BTN_ASSIGN_SID_FILE_NEXT   1021
 #define BTN_ASSIGN_FAV_MACCHINE    1024
 #define BTN_ASSIGN_SID_CASO        1025
+#define BTN_ASSIGN_SYSTEM_MODE     1026
 
 
 
@@ -748,6 +749,9 @@ extern int circle_xum1541_present(void);
 
 
 extern int circle_gamepad_descriptor(int device, unsigned char *buf, int max);
+
+extern void circle_pad_diag_uno(int dev, char *riga, unsigned n);
+extern void circle_pad_diag(char *buf, unsigned n);
 extern int circle_xum1541_open(void);
 extern void circle_xum1541_close(void);
 extern int circle_xum1541_control_in(int request, unsigned char *buf, int len);

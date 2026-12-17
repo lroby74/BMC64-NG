@@ -120,6 +120,11 @@ void raspi_opencbm_dir_chiudi(void);
 
 
 
+int raspi_opencbm_dir_scrivi(int traccia, int settore, const unsigned char *buf,
+                             char *stato, int stato_max);
+
+
+
 
 
 

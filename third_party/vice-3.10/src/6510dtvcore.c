@@ -255,7 +255,8 @@
 
 #endif /* C64DTV */
 
-#if !defined(DRIVE_CPU)
+
+#if !defined(DRIVE_CPU) && !defined(BMC64_SENZA_PROFILO)
 #define CHECK_PROFILE_INTERRUPT(dest_addr, handler)                        \
     do {                                                                   \
             profile_int(dest_addr, handler, reg_sp + 1, CLK - profiling_clock_start); \
@@ -1722,7 +1723,7 @@ static const uint8_t fetch_tab[] = {
 #endif
 #endif
 
-#if !defined(DRIVE_CPU)
+#if !defined(DRIVE_CPU) && !defined(BMC64_SENZA_PROFILO)
     CLOCK profiling_clock_start;
 #endif
 
@@ -1746,6 +1747,11 @@ static const uint8_t fetch_tab[] = {
         }
     }
 
+#ifdef BMC64_SENZA_PROFILO
+
+
+    if (CPU_INT_STATUS->global_pending_int != IK_NONE)
+#endif
     {
         enum cpu_int pending_interrupt;
 
@@ -1757,7 +1763,7 @@ static const uint8_t fetch_tab[] = {
 
         pending_interrupt = CPU_INT_STATUS->global_pending_int;
         if (pending_interrupt != IK_NONE) {
-#if !defined(DRIVE_CPU)
+#if !defined(DRIVE_CPU) && !defined(BMC64_SENZA_PROFILO)
             profiling_clock_start = CLK;
 #endif
             DO_INTERRUPT(pending_interrupt);
@@ -1781,7 +1787,7 @@ static const uint8_t fetch_tab[] = {
         memmap_state |= (MEMMAP_STATE_INSTR | MEMMAP_STATE_OPCODE);
 #endif
 
-#if !defined(DRIVE_CPU)
+#if !defined(DRIVE_CPU) && !defined(BMC64_SENZA_PROFILO)
         profiling_clock_start = CLK;
         stolen_cycles = 0;
         if (maincpu_profiling) {
@@ -2789,7 +2795,7 @@ trap_skipped:
                 break;
         }
 
-#if !defined(DRIVE_CPU)
+#if !defined(DRIVE_CPU) && !defined(BMC64_SENZA_PROFILO)
         if (maincpu_profiling) {
             profile_sample_finish(CLK - profiling_clock_start - stolen_cycles, stolen_cycles);
         }

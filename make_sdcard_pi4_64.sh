@@ -39,7 +39,7 @@ done
 cp "$CIRCLE/boot/armstub/armstub8-rpi4.bin" "$OUT/"
 
 echo "== machine directories"
-for pair in c64:C64 c128:C128 vic20:VIC20 plus4:PLUS4 plus4emu:PLUS4EMU pet:PET
+for pair in c64:C64 c64dtv:C64DTV c128:C128 vic20:VIC20 plus4:PLUS4 plus4emu:PLUS4EMU pet:PET
 do
     src=${pair%%:*}
     dst=${pair##*:}
@@ -89,7 +89,7 @@ echo "== kernels"
 # Names as in BUILDING.md: the cycle exact C64 is the default kernel.
 cp "$SRC_DIR/kernel8-rpi4.img.c64sc" "$OUT/kernel8.img"
 cp "$SRC_DIR/kernel8-rpi4.img.c64" "$OUT/kernel8.img.c64-normale"
-for machine in c128 vic20 plus4 plus4emu pet
+for machine in c64dtv c128 vic20 plus4 plus4emu pet
 do
     cp "$SRC_DIR/kernel8-rpi4.img.$machine" "$OUT/kernel8.img.$machine"
 done
@@ -97,8 +97,8 @@ done
 missing=0
 for f in start4.elf fixup4.dat armstub8-rpi4.bin kernel8.img kernel8.img.vic20 \
          kernel8.img.c128 kernel8.img.plus4 kernel8.img.plus4emu kernel8.img.pet \
-         kernel8.img.c64-normale SCPU64/rpi_pos.vkm \
-         cmdline.txt machines.txt C64/PUT_ROMS_HERE
+         kernel8.img.c64-normale kernel8.img.c64dtv SCPU64/rpi_pos.vkm \
+         cmdline.txt machines.txt C64/PUT_ROMS_HERE C64DTV/PUT_ROMS_HERE.txt
 do
     if [ ! -f "$OUT/$f" ]
     then

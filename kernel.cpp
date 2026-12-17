@@ -385,13 +385,197 @@ static volatile unsigned kbd_rapporti_n = 0;
 static unsigned kbd_rapporti_ms[KBD_RAPPORTI];
 static unsigned char kbd_rapporti_dati[KBD_RAPPORTI][9];
 
+
+
+
+
+
+
+
+
+
+#define PAD_RAPPORTI 24
+#define PAD_RAPPORTI_ASSI 4
+struct pad_rapporto {
+  unsigned ms;
+  unsigned posto;
+  unsigned pulsanti;
+  int croce;
+  int nassi;
+  int assi[PAD_RAPPORTI_ASSI];
+};
+static volatile unsigned pad_rapporti_n = 0;
+static struct pad_rapporto pad_rapporti[PAD_RAPPORTI];
+static struct pad_rapporto pad_tenuto[MAX_USB_DEVICES];
+static int pad_tenuto_c[MAX_USB_DEVICES];
+struct pad_scheda {
+  int c;
+  int collegato;
+  unsigned volte;
+  unsigned tolti;
+  unsigned ms;
+  unsigned vid, pid, bcd;
+  unsigned cls, sub, proto;
+  unsigned proprieta;
+  unsigned profilo;
+  int assi, croci, pulsanti, desc;
+  char venditore[24];
+  char nome[48];
+  const char *driver;
+};
+static struct pad_scheda pad_schede[MAX_USB_DEVICES];
+
+
+
+
+
+
+static const struct {
+  const char *venditore;
+  const char *driver;
+} pad_driver_tabella[] = {
+    {"ven54c-268", "PS3"},
+    {"ven54c-5c4", "PS4"},
+    {"ven54c-9cc", "PS4"},
+    {"ven2dc8-310b", "8BitDo Pro"},
+    {"ven2dc8-3106", "8BitDo XInput"},
+    {"ven45e-28e", "Xbox 360"},
+    {"ven45e-28f", "Xbox 360"},
+    {"ven45e-719", "Xbox 360 PC Wireless"},
+    {"ven45e-2a9", "Xbox 360 PC Wireless"},
+    {"ven45e-2d1", "Xbox One"},
+    {"ven45e-2dd", "Xbox One"},
+    {"ven45e-2e3", "Xbox One"},
+    {"ven45e-2ea", "Xbox One"},
+    {"ven45e-b12", "Xbox One"},
+    {"ven57e-2009", "Switch Pro"},
+};
+
+static const char *pad_driver_di(const char *venditore, unsigned cls, unsigned sub, unsigned proto) {
+  for (unsigned i = 0; i < sizeof(pad_driver_tabella) / sizeof(pad_driver_tabella[0]); i++) {
+    if (venditore != NULL && strcmp(venditore, pad_driver_tabella[i].venditore) == 0) {
+      return pad_driver_tabella[i].driver;
+    }
+  }
+  if (cls == 0xFF && sub == 0x5D && proto == 0x01) {
+    return "Xbox 360 (XInput by class ff-5d-01)";
+  }
+  if (cls == 0xFF && sub == 0x5D && proto == 0x81) {
+    return "Xbox 360 PC Wireless (XInput by class ff-5d-81)";
+  }
+  if (cls == 0xFF && sub == 0x47 && proto == 0xD0) {
+    return "Xbox One (XInput by class ff-47-d0)";
+  }
+  if (cls == 0x03) {
+    return "HID standard";
+  }
+  return "?";
+}
+
+
+static void pad_scheda_metti(unsigned posto, unsigned vid, unsigned pid, unsigned bcd, unsigned cls, unsigned sub,
+                             unsigned proto, const char *venditore, int desc, unsigned proprieta, unsigned profilo, int assi,
+                             int croci, int pulsanti, const char *nome, unsigned ms) {
+  if (posto >= MAX_USB_DEVICES) {
+    return;
+  }
+  struct pad_scheda *p = &pad_schede[posto];
+  p->c = 1;
+  p->collegato = 1;
+  p->volte++;
+  p->ms = ms;
+  p->vid = vid;
+  p->pid = pid;
+  p->bcd = bcd;
+  p->cls = cls;
+  p->sub = sub;
+  p->proto = proto;
+  p->proprieta = proprieta;
+  p->profilo = profilo;
+  p->assi = assi;
+  p->croci = croci;
+  p->pulsanti = pulsanti;
+  p->desc = desc;
+  snprintf(p->venditore, sizeof(p->venditore), "%s", venditore != NULL ? venditore : "?");
+  snprintf(p->nome, sizeof(p->nome), "%s", nome != NULL ? nome : "");
+  p->driver = pad_driver_di(venditore, cls, sub, proto);
+}
+
+
+static void pad_scheda_tolto(unsigned posto) {
+  if (posto < MAX_USB_DEVICES) {
+    pad_schede[posto].collegato = 0;
+    pad_schede[posto].tolti++;
+  }
+}
+
+
+
+static void pad_rapporto_tieni(unsigned posto, const TGamePadState *s, unsigned ms) {
+  struct pad_rapporto r;
+  if (posto >= MAX_USB_DEVICES || s == NULL) {
+    return;
+  }
+  memset(&r, 0, sizeof r);
+  r.posto = posto;
+  r.pulsanti = s->buttons;
+  r.croce = s->nhats > 0 ? s->hats[0] : -1;
+  r.nassi = s->naxes < 0 ? 0 : (s->naxes > PAD_RAPPORTI_ASSI ? PAD_RAPPORTI_ASSI : s->naxes);
+  for (int i = 0; i < r.nassi; i++) {
+    r.assi[i] = s->axes[i].value;
+  }
+  if (pad_tenuto_c[posto]) {
+    const struct pad_rapporto *u = &pad_tenuto[posto];
+    int uguale = u->pulsanti == r.pulsanti && u->croce == r.croce && u->nassi == r.nassi;
+    for (int i = 0; uguale && i < r.nassi; i++) {
+      const long long corsa = (long long)s->axes[i].maximum - (long long)s->axes[i].minimum;
+      const long long soglia = corsa >= 32 ? corsa / 16 : 1;
+      const long long d = (long long)r.assi[i] - (long long)u->assi[i];
+      if (d >= soglia || d <= -soglia) {
+        uguale = 0;
+      }
+    }
+    if (uguale) {
+      return;
+    }
+  }
+  r.ms = ms;
+  pad_tenuto[posto] = r;
+  pad_tenuto_c[posto] = 1;
+  unsigned tot = pad_rapporti_n;
+  pad_rapporti[tot % PAD_RAPPORTI] = r;
+  pad_rapporti_n = tot + 1;
+}
+
+
 extern "C" {
 
 
 
 extern void menu_poweroff_key(void);
 
+
+
+static int s_timing_al_volo = -1;
+static int s_cicli_al_volo = 0;
+
+void circle_set_machine_timing_al_volo(int timing, int cicli) {
+  s_timing_al_volo = timing;
+  s_cicli_al_volo = cicli;
+}
+
+int circle_machine_timing_avvio() {
+  return static_kernel->circle_get_machine_timing();
+}
+
+int circle_cycles_per_sec_avvio() {
+  return static_kernel->circle_cycles_per_second();
+}
+
 int circle_get_machine_timing() {
+  if (s_timing_al_volo >= 0) {
+    return s_timing_al_volo;
+  }
   return static_kernel->circle_get_machine_timing();
 }
 
@@ -583,6 +767,9 @@ void circle_boot_complete() {
 
 int circle_cycles_per_sec() {
   // Always ok
+  if (s_timing_al_volo >= 0 && s_cicli_al_volo > 0) {
+    return s_cicli_al_volo;
+  }
   return static_kernel->circle_cycles_per_second();
 }
 
@@ -1772,6 +1959,9 @@ if (static_kernel->circle_get_ticks() - entry_start >= entry_delay) {
   if (nDeviceIndex >= MAX_USB_DEVICES)
     return;
 
+
+  pad_rapporto_tieni(nDeviceIndex, pState, (unsigned)(CTimer::GetClockTicks64() / 1000u));
+
   if (emu_wants_raw_usb()) {
     // Send the raw usb data and we're done.
     int axes[16];
@@ -1931,6 +2121,10 @@ if (static_kernel->circle_get_ticks() - entry_start >= entry_delay) {
       if (a_down)
         value |= 0x2;
       value |= emu_add_button_values(nDeviceIndex, b);
+
+
+
+
       emu_set_joy_usb_interrupt(nDeviceIndex, value);
     }
   } else {
@@ -1942,12 +2136,60 @@ if (static_kernel->circle_get_ticks() - entry_start >= entry_delay) {
       handle_button_function(ui_activated, nDeviceIndex, b);
 
       if (!ui_activated) {
+
+
+
+
+
         emu_set_joy_usb_interrupt(nDeviceIndex,
                                   emu_add_button_values(nDeviceIndex, b));
       }
     }
   }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -2025,6 +2267,7 @@ void CKernel::GamePadRemovedHandler(CDevice *pDevice, void *pContext) {
      for (int i=0; i<MAX_USB_DEVICES; i++) {
          if (static_kernel->m_pGamePad[i] == pDevice) {
              static_kernel->m_pGamePad[i] = 0;
+             pad_scheda_tolto(i);
              CLogger::Get()->Write("kernel", LogNotice, "Gamepad %d removed.", i);
          }
      }
@@ -2105,6 +2348,36 @@ extern "C" int circle_gamepad_descriptor(int device, unsigned char *buf,
   return n;
 }
 
+
+
+
+static void pad_scheda_segna(unsigned posto, CUSBGamePadDevice *pPad, unsigned profilo) {
+  if (pPad == nullptr) {
+    return;
+  }
+  unsigned vid = 0, pid = 0, bcd = 0;
+  CString *ven = nullptr;
+  CUSBDevice *dev = pPad->GetDevice();
+  if (dev != nullptr) {
+    const TUSBDeviceDescriptor *d = dev->GetDeviceDescriptor();
+    if (d != nullptr) {
+      vid = d->idVendor;
+      pid = d->idProduct;
+      bcd = d->bcdDevice;
+    }
+    ven = dev->GetName(DeviceNameVendor);
+  }
+  u16 lunghezza = 0;
+  const int desc = pPad->GetReportDescriptor(&lunghezza) != nullptr && lunghezza > 0;
+  const TGamePadState *s = pPad->GetInitialState();
+  pad_scheda_metti(posto, vid, pid, bcd, pPad->GetInterfaceClass(), pPad->GetInterfaceSubClass(),
+                   pPad->GetInterfaceProtocol(), ven != nullptr ? (const char *) *ven : nullptr, desc,
+                   pPad->GetProperties(), profilo, s != nullptr ? s->naxes : 0, s != nullptr ? s->nhats : 0,
+                   s != nullptr ? s->nbuttons : 0, pPad->GetProperty(CDevice::PropertyProduct),
+                   (unsigned)(CTimer::GetClockTicks64() / 1000u));
+  delete ven;
+}
+
 void CKernel::SetupUSBGamepads() {
   unsigned num_pads = 0;
   int num_buttons[MAX_USB_DEVICES] = {0, 0, 0, 0};
@@ -2135,6 +2408,20 @@ void CKernel::SetupUSBGamepads() {
                               (const char *) *vendor, profile);
         delete vendor;
       }
+      {
+
+
+        unsigned per_marca = profile;
+        profile = usb_gamepad_profilo_di_ripiego(
+            profile,
+            (m_pGamePad[nDevice-1]->GetProperties() & GamePadPropertyIsKnown) != 0,
+            m_pGamePad[nDevice-1]->GetInitialState()->nhats);
+        if (profile != per_marca) {
+          CLogger::Get()->Write("kernel", LogNotice,
+                                "Gamepad %u: known mapping, no hats: profile %u",
+                                nDevice, profile);
+        }
+      }
       emu_set_usb_gamepad_mapping_profile(
           nDevice - 1,
           profile);
@@ -2144,6 +2431,7 @@ void CKernel::SetupUSBGamepads() {
       m_pGamePad[nDevice-1]->RegisterRemovedHandler(GamePadRemovedHandler);
       m_pGamePad[nDevice-1]->RegisterStatusHandler(GamePadStatusHandler);
       CLogger::Get()->Write("kernel", LogNotice, "Gamepad %d connected and registered.", nDevice);
+      pad_scheda_segna(nDevice - 1, m_pGamePad[nDevice-1], profile);
 
       const TGamePadState *pState = m_pGamePad[nDevice-1]->GetInitialState();
       num_axes[num_pads] = pState->naxes;
@@ -2256,6 +2544,79 @@ extern "C" void circle_rapporti_usb_diag(char *buf, unsigned n) {
     }
   }
 }
+
+
+
+extern "C" void circle_pad_diag_uno(int dev, char *riga, unsigned n) {
+  if (riga == NULL || n == 0) {
+    return;
+  }
+  riga[0] = '\0';
+  if (dev < 0 || dev >= MAX_USB_DEVICES) {
+    return;
+  }
+  const struct pad_scheda *p = &pad_schede[dev];
+  if (!p->c) {
+    snprintf(riga, n, "posto %d: nessun pad registrato dall'avvio", dev + 1);
+    return;
+  }
+  snprintf(riga, n,
+           "posto %d: USB %04x:%04x versione %x.%02x (%s), interfaccia %02x-%02x-%02x, driver %s, descrittore HID %s, "
+           "proprieta' 0x%02x, profilo %u, %d assi, %d croci, %d pulsanti, \"%s\"; %s, registrato %u volte (l'ultima a "
+           "%u.%03u s), staccato %u volte",
+           dev + 1, p->vid, p->pid, p->bcd >> 8, p->bcd & 0xffu, p->venditore, p->cls, p->sub, p->proto,
+           p->driver != NULL ? p->driver : "?", p->desc ? "si'" : "no", p->proprieta, p->profilo, p->assi, p->croci,
+           p->pulsanti, p->nome, p->collegato ? "collegato" : "staccato", p->volte, p->ms / 1000u, p->ms % 1000u, p->tolti);
+}
+
+extern "C" void circle_pad_diag(char *buf, unsigned n) {
+  unsigned tot = pad_rapporti_n;
+  unsigned quanti = tot < PAD_RAPPORTI ? tot : PAD_RAPPORTI;
+  unsigned usato = 0;
+  int collegati = 0, usati = 0;
+  char pezzo[512];
+  if (buf == NULL || n == 0) {
+    return;
+  }
+  buf[0] = '\0';
+  for (int i = 0; i < MAX_USB_DEVICES; i++) {
+    usati += pad_schede[i].c != 0;
+    collegati += pad_schede[i].c != 0 && pad_schede[i].collegato != 0;
+  }
+  snprintf(pezzo, sizeof(pezzo), "%d collegati, %d posti usati dall'avvio", collegati, usati);
+  rapporti_accoda(buf, n, &usato, pezzo);
+  for (int i = 0; i < MAX_USB_DEVICES; i++) {
+    if (pad_schede[i].c) {
+      rapporti_accoda(buf, n, &usato, "\n     ");
+      circle_pad_diag_uno(i, pezzo, sizeof(pezzo));
+      rapporti_accoda(buf, n, &usato, pezzo);
+    }
+  }
+  snprintf(pezzo, sizeof(pezzo),
+           "\n     i rapporti: %u diversi in tutto, gli ultimi %u (secondi, posto, pulsanti, croce o - se non ce n'e', i primi "
+           "assi):",
+           tot, quanti);
+  rapporti_accoda(buf, n, &usato, pezzo);
+  for (unsigned j = tot - quanti; j < tot; j++) {
+    const struct pad_rapporto *r = &pad_rapporti[j % PAD_RAPPORTI];
+    if ((j - (tot - quanti)) % 4 == 0) {
+      rapporti_accoda(buf, n, &usato, "\n     ");
+    }
+    snprintf(pezzo, sizeof(pezzo), " %u.%03u %u %08x ", r->ms / 1000u, r->ms % 1000u, r->posto + 1, r->pulsanti);
+    rapporti_accoda(buf, n, &usato, pezzo);
+    if (r->croce < 0) {
+      rapporti_accoda(buf, n, &usato, "-");
+    } else {
+      snprintf(pezzo, sizeof(pezzo), "%d", r->croce);
+      rapporti_accoda(buf, n, &usato, pezzo);
+    }
+    for (int a = 0; a < r->nassi; a++) {
+      snprintf(pezzo, sizeof(pezzo), a ? ",%d" : " %d", r->assi[a]);
+      rapporti_accoda(buf, n, &usato, pezzo);
+    }
+  }
+}
+
 
 
 
@@ -2609,6 +2970,11 @@ extern "C" unsigned bmc_alimentazione_chiedi(void) {
 }
 
 
+
+
+extern "C" const char *bmc_web_modello_pi(void) { return CMachineInfo::Get()->GetMachineName(); }
+
+
 extern "C" unsigned bmc_firmware_versione(void) {
   if (s_bmc_firmware == 0) {
     CBcmPropertyTags Tags;
@@ -2788,6 +3154,25 @@ static unsigned bmc_v3d_misurata_mhz(void) {
 
 
 
+static volatile unsigned s_bmc_arm_misurata_mhz = 0;
+static unsigned bmc_arm_misurata_mhz(void) {
+  CBcmPropertyTags Tags;
+  TPropertyTagClockRate Tag;
+  Tag.nClockId = CLOCK_ID_ARM;
+  if (Tags.GetTag(PROPTAG_GET_CLOCK_RATE_MEASURED, &Tag, sizeof Tag, 4) &&
+      Tag.nRate != 0) {
+    return Tag.nRate / 1000000;
+  }
+  return 0;
+}
+extern "C" unsigned bmc_arm_misurata_mhz_ultima(void) { return s_bmc_arm_misurata_mhz; }
+extern "C" unsigned bmc_alimentazione_ultima(void) { return s_bmc_alimentazione; }
+
+
+
+
+
+
 
 
 
@@ -2944,6 +3329,7 @@ static void bmc_sensori_aggiorna(void) {
   if (v3d_giri++ % 10 == 0 || s_bmc_v3d_mhz == 0) {
     s_bmc_v3d_mhz = bmc_v3d_misurata_mhz();
     bmc_alimentazione_aggiorna();
+    s_bmc_arm_misurata_mhz = bmc_arm_misurata_mhz();
   }
 }
 
@@ -4982,7 +5368,14 @@ int CKernel::TakeScreenshot(int stage, int maximum_width, int layer, int x,
                             int y, int width, int height, int format,
                             char *name, int name_size) {
   if (layer != FB_LAYER_VIC && layer != FB_LAYER_VDC) return 0;
-  return bmx::screenshot::Take(fbl[layer], stage, maximum_width, x, y, width,
+
+
+
+
+  FrameBufferLayer *da = stage == SCREENSHOT_SCALED || stage == SCREENSHOT_CRT
+                             ? FrameBufferLayer::BmcFotoFiltrata(&fbl[layer])
+                             : &fbl[layer];
+  return bmx::screenshot::Take(*da, stage, maximum_width, x, y, width,
                                height, format, name,
                                name_size > 0 ? (size_t)name_size : 0);
 }

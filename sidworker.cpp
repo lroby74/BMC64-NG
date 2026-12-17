@@ -89,7 +89,10 @@ bool Prendi(uint32_t *contatore) {
 }
 
 bool MachineSupportsDualSIDWorker() {
-#if defined(RASPI_C64) || defined(RASPI_C64SC) || defined(RASPI_SCPU64) || \
+#if defined(RASPI_C64DTV)
+
+  return false;
+#elif defined(RASPI_C64) || defined(RASPI_C64SC) || defined(RASPI_SCPU64) || \
     defined(RASPI_C128)
   return true;
 #else
@@ -100,7 +103,9 @@ bool MachineSupportsDualSIDWorker() {
 
 
 bool MachineSupportsSidCoda() {
-#if defined(RASPI_C64) || defined(RASPI_C64SC) || defined(RASPI_SCPU64) || \
+#if defined(RASPI_C64DTV)
+  return false;
+#elif defined(RASPI_C64) || defined(RASPI_C64SC) || defined(RASPI_SCPU64) || \
     defined(RASPI_C128) || defined(RASPI_VIC20) || defined(RASPI_PLUS4) || defined(RASPI_PET)
   return true;
 #else
@@ -111,7 +116,9 @@ bool MachineSupportsSidCoda() {
 
 #if BMX_SID_DIAGNOSTICS
 const char *MachineName() {
-#if defined(RASPI_C64)
+#if defined(RASPI_C64DTV)
+  return "c64dtv";
+#elif defined(RASPI_C64)
   return "c64";
 #elif defined(RASPI_C64SC)
   return "c64sc";

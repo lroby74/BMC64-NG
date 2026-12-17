@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Links the BMC64-NG kernels for one 64-bit board: the VICE machines (C64SC,
-# C64, C128, VIC20, Plus4, PET; the Pi 3 has no C64SC) and the Plus4Emu one.
+# C64, C64DTV, C128, VIC20, Plus4, PET; the Pi 3 has no C64SC) and the Plus4Emu one.
 #
 #   ./make_machines.sh pi3-64     Raspberry Pi 3 (3 B, 3 B+ and 3 A+)
 #   ./make_machines.sh pi4-64     Raspberry Pi 4 and 400
@@ -22,19 +22,19 @@ pi3-64)
    KERNEL=kernel8.img
    OUT=kernel8-rpi3.img
    RASPBERRYPI=3
-   MACHINES="C64:c64 C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
+   MACHINES="C64:c64 C64DTV:c64dtv C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
    ;;
 pi4-64)
    KERNEL=kernel8-rpi4.img
    OUT=$KERNEL
    RASPBERRYPI=4
-   MACHINES="C64SC:c64sc C64:c64 C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
+   MACHINES="C64SC:c64sc C64:c64 C64DTV:c64dtv C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
    ;;
 pi5)
    KERNEL=kernel_2712.img
    OUT=$KERNEL
    RASPBERRYPI=5
-   MACHINES="C64SC:c64sc C64:c64 C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
+   MACHINES="C64SC:c64sc C64:c64 C64DTV:c64dtv C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
    ;;
 pi0|pi2|pi3|pi4)
    echo "$BOARD is a 32-bit target of the original BMC64: it cannot be built from this" >&2

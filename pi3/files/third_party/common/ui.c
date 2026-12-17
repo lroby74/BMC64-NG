@@ -47,6 +47,7 @@
 #include "overlay.h"
 #include "menu_usb.h"
 #include "radio_sid.h"
+#include "radio_mp3.h"
 
 
 
@@ -521,6 +522,14 @@ void ui_init_menu(void) {
   // canvases are created.
   build_menu(root);
   passo_nota("menu costruito");
+
+
+  {
+    extern void menu_c64u_memoria_come_sul_c64u(void);
+    extern void menu_c64u_una_cartella(void);
+    menu_c64u_memoria_come_sul_c64u();
+    menu_c64u_una_cartella();
+  }
 
   ui_key_action = ACTION_None;
   ui_key_ticks = 0;
@@ -2319,11 +2328,55 @@ static void radio_disegna_bande(void) {
     for (seg = 0; seg < let_seg; seg++) {
       const int y = let_y_basso - (seg + 1) * let_seg_passo;
       ui_draw_rect_buf(x, y, rb_col, let_seg_h,
+                       radio_mp3_muto(i / RADIO_BANDE) ? LET_GRIGIO_SCURO :
                        lettore_colore(seg, seg < lettore_acceso[i], lettore_picco[i] > 0 && seg == lettore_picco[i] - 1),
                        1, ui_fb, ui_fb_pitch);
     }
   }
 }
+
+
+
+
+
+
+
+
+static const char *const radio_tagli[RADIO_BANDE] = { "100", "250", "630", "1K6", "5K", "20K" };
+
+
+
+#define radio_tagli_spenti 0
+
+
+
+static int radio_tagli_si(void) {
+  return !radio_tagli_spenti && rb_col + rb_gap >= 3 * 8 + 2;
+}
+
+
+static int radio_y_lettere(void) {
+  return radio_tagli_si() ? let_y_basso + 14 : let_y_basso + 4;
+}
+
+static void radio_disegna_tagli(void) {
+  int i;
+
+  if (!radio_tagli_si()) {
+    return;
+  }
+  for (i = 0; i < RADIO_COLONNE_BANDE; i++) {
+    const char *t = radio_tagli[i % RADIO_BANDE];
+
+    lettore_testo(t, radio_x_banda(i) + rb_col / 2 - (int)strlen(t) * 4, let_y_basso + 4, LET_GRIGIO_SCURO);
+  }
+}
+
+
+static int radio_muti(void) {
+  return (radio_mp3_muto(0) ? 1 : 0) | (radio_mp3_muto(1) ? 2 : 0);
+}
+static int radio_muti_disegnati = 0;
 
 
 static int radio_colonne(int mp3) {
@@ -2332,7 +2385,8 @@ static int radio_colonne(int mp3) {
 
 static void radio_disegna_colonne(int mp3) {
   int s, v, seg;
-  const int spente = mp3 ? 0 : emux_sid_voci_mute();
+  const int spente = mp3 ? (radio_mp3_muto(0) ? 1 : 0) | (radio_mp3_muto(1) ? 4 : 0)
+                         : emux_sid_voci_mute();
 
   if (!let_mostra_vu) {
     return;
@@ -2657,6 +2711,96 @@ static void radio_disegna_titolo(const char *t) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 static void radio_disegna_ora(int mp3) {
   char t[12], d[40], f[24];
 
@@ -2745,11 +2889,13 @@ static void radio_disegna_tutto(int mp3) {
   radio_disegna_ora(mp3);
   if (let_mostra_vu && mp3 && !radio_bande_spente) {
     radio_bande_geometria();
-    lettore_testo("L", radio_mezzo_gruppo(0) - 4, let_y_basso + 4, LET_GRIGIO_SCURO);
-    lettore_testo("R", radio_mezzo_gruppo(1) - 4, let_y_basso + 4, LET_GRIGIO_SCURO);
+    radio_disegna_tagli();
+
+    lettore_testo("L", radio_mezzo_gruppo(0) - 4, radio_y_lettere(), radio_mp3_muto(0) ? LET_ROSSO : LET_GRIGIO_SCURO);
+    lettore_testo("R", radio_mezzo_gruppo(1) - 4, radio_y_lettere(), radio_mp3_muto(1) ? LET_ROSSO : LET_GRIGIO_SCURO);
   } else if (let_mostra_vu && mp3) {
-    lettore_testo("L", lettore_x(0, 0) + let_col / 2 - 4, let_y_basso + 4, LET_GRIGIO_SCURO);
-    lettore_testo("R", lettore_x(0, 2) + let_col / 2 - 4, let_y_basso + 4, LET_GRIGIO_SCURO);
+    lettore_testo("L", lettore_x(0, 0) + let_col / 2 - 4, let_y_basso + 4, radio_mp3_muto(0) ? LET_ROSSO : LET_GRIGIO_SCURO);
+    lettore_testo("R", lettore_x(0, 2) + let_col / 2 - 4, let_y_basso + 4, radio_mp3_muto(1) ? LET_ROSSO : LET_GRIGIO_SCURO);
   }
   for (s = 0; let_mostra_vu && !mp3 && s < lettore_sid; s++) {
     for (v = 0; v < 3; v++) {
@@ -2867,8 +3013,10 @@ static int ui_radio_tick(void) {
     }
   }
   if (!lettore_mostrato || let_ridisegna || radio_sid_versione() != radio_ver_disegnata ||
-      (!mp3 && lettore_brano != emux_sid_quale_brano())) {
+      (!mp3 && lettore_brano != emux_sid_quale_brano()) ||
+      (mp3 && radio_muti() != radio_muti_disegnati)) {
     let_ridisegna = 0;
+    radio_muti_disegnati = radio_muti();
     if (!lettore_mostrato) {
 
       let_volume_tasti = menu_tasti_volume;
@@ -3266,7 +3414,31 @@ static struct menu_item *ui_voce_prima_di_esc = NULL;
 static void ui_riporta_voce_prima_di_esc(void);
 static void ui_traverse(void);
 
+
+
+
+
+
+
+
+
+
+static void ui_tasti_del_menu_alzati(void) {
+  ui_key_action = ACTION_None;
+  ui_key_ticks = 0;
+  ui_key_ticks_next = 0;
+  ui_key_ticks_repeats = 0;
+  ui_key_ticks_repeats_next = 0;
+  keyboard_shift = 0;
+  ui_commodore_down = 0;
+}
+
 static void ui_toggle(void) {
+
+
+
+
+
   if (ui_enabled) {
     ui_riporta_voce_prima_di_esc();
   }
@@ -3276,7 +3448,14 @@ static void ui_toggle(void) {
 
   joy_alza_tutto();
   emux_alza_la_tastiera();
+  ui_tasti_del_menu_alzati();
   ui_enabled = 1 - ui_enabled;
+  {
+
+
+    extern void menu_standard_nel_menu(int aperto);
+    menu_standard_nel_menu(ui_enabled);
+  }
   if (!ui_enabled) {
     ui_esc_chiude_tutto = 0;
   }
@@ -3295,6 +3474,12 @@ static void ui_toggle(void) {
     ui_stato_normale();
     ui_voce_prima_di_esc = NULL;
     ui_alt = 0;
+    {
+
+
+      extern void voci_disco1_aggiorna_tutte(void);
+      voci_disco1_aggiorna_tutte();
+    }
     emux_trap_main_loop_ui();
   }
 }
@@ -3307,12 +3492,17 @@ static void ui_toggle(void) {
 int ui_esc_chiude_tutto = 0;
 
 void ui_pop_all_and_toggle() {
+
+
+
+
   while (current_menu > 0) {
     ui_pop_menu();
   }
   ui_toggle();
 }
 
+void menu_vel_ascolto(unsigned long us);
 static void cursor_pos_updated() {
 
   ui_voce_prima_di_esc = NULL;
@@ -3320,8 +3510,11 @@ static void cursor_pos_updated() {
   ui_invio_reset();
   // Tell listener
   if (menu_roots[current_menu].cursor_listener_func) {
+
+     unsigned long ascolto_da = circle_get_ticks();
      menu_roots[current_menu].cursor_listener_func(&menu_roots[current_menu],
                                                    menu_cursor[current_menu]);
+     menu_vel_ascolto(circle_get_ticks() - ascolto_da);
   }
 }
 
@@ -3894,6 +4087,320 @@ static const char *testo_della_voce(struct menu_item *node,
   nome_che_scorre(intero, ora - scorre_da, finestra, buf, n);
   return buf;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -7109,13 +7616,19 @@ struct menu_item *ui_pop_menu(void) {
   return &menu_roots[current_menu];
 }
 
+
+
+static int ui_m65_fattore(void) {
+  return emux_mega65 ? 2 : 1;
+}
+
 // left + border_w brings us to the left of gfx area
 // then we center the menu width inside the gfx_w area
 static int calc_root_menu_left() {
    return
-       canvas_state[VIC_INDEX].left +
+       (canvas_state[VIC_INDEX].left +
           canvas_state[VIC_INDEX].border_w +
-             canvas_state[VIC_INDEX].gfx_w / 2 -
+             canvas_state[VIC_INDEX].gfx_w / 2) / ui_m65_fattore() -
                 menu_width_chars * 8 / 2;
 }
 
@@ -7130,8 +7643,8 @@ static int calc_root_menu_top() {
    int ui_top = canvas_state[VIC_INDEX].first_displayed_line +
        canvas_state[VIC_INDEX].max_border_h / raster_skip;
 
-   return ui_top + canvas_state[VIC_INDEX].gfx_h / 2 /
-                      canvas_state[VIC_INDEX].raster_skip -
+   return (ui_top + canvas_state[VIC_INDEX].gfx_h / 2 /
+                      canvas_state[VIC_INDEX].raster_skip) / ui_m65_fattore() -
                          menu_height_chars * 8 / 2;
 }
 
@@ -7329,6 +7842,9 @@ void ui_error(const char *format, ...) {
      root->on_popped_off = glob_osd_popped;
   }
   a_capo_in_voci(buffer, root, MENU_ERROR_DIALOG);
+
+
+
   ui_render_single_frame();
 }
 
@@ -7551,23 +8067,77 @@ void ui_confirm_wrapped_labels_cancel_default(char *title, const char *txt,
 // These nav functions are really inefficient...but oh well.
 
 
-void ui_page_down() {
+
+
+
+
+
+
+
+
+
+static int ui_move_cursor_muto(int direction) {
+  int old_cursor = menu_cursor[current_menu];
+
+  do {
+    menu_cursor[current_menu] += direction;
+    if (menu_cursor[current_menu] < 0) {
+      menu_cursor[current_menu] = 0;
+      break;
+    }
+    if (menu_cursor[current_menu] >= max_index[current_menu]) {
+      menu_cursor[current_menu] = max_index[current_menu] - 1;
+      break;
+    }
+  } while (!ui_cursor_is_selectable(menu_cursor[current_menu]));
+
+  if (!ui_cursor_is_selectable(menu_cursor[current_menu])) {
+    menu_cursor[current_menu] = old_cursor;
+  }
+  return menu_cursor[current_menu] != old_cursor;
+}
+
+
+static void ui_salta_righe(int direction, int righe) {
   int menu_index = current_menu;
+  int prima = menu_cursor[current_menu];
+  int mosse = 0;
+
+  ui_action(direction < 0 ? ACTION_Up : ACTION_Down);
+  if (current_menu != menu_index || menu_cursor[current_menu] == prima) {
+    return;
+  }
+  while (righe <= 0 || mosse + 1 < righe) {
+    if (!ui_move_cursor_muto(direction)) {
+      break;
+    }
+    mosse++;
+  }
+  if (mosse > 0) {
+    cursor_pos_updated();
+    if (menu_cursor[current_menu] < menu_window_top[current_menu] ||
+        menu_cursor[current_menu] >= menu_window_bottom[current_menu]) {
+      ui_sync_cursor_item();
+    }
+  }
+}
+
+void ui_page_down() {
   int visible_rows = menu_window_bottom[current_menu] -
                      menu_window_top[current_menu];
-  for (int n=0;n<visible_rows && current_menu == menu_index;n++) {
-    ui_action(ACTION_Down);
+  if (visible_rows > 0) {
+    ui_salta_righe(1, visible_rows);
   }
 }
 
 void ui_page_up() {
-  int menu_index = current_menu;
   int visible_rows = menu_window_bottom[current_menu] -
                      menu_window_top[current_menu];
-  for (int n=0;n<visible_rows && current_menu == menu_index;n++) {
-    ui_action(ACTION_Up);
+  if (visible_rows > 0) {
+    ui_salta_righe(-1, visible_rows);
   }
 }
+
 
 
 
@@ -7587,18 +8157,14 @@ void ui_page_up() {
 
 
 void ui_to_top() {
-  while (menu_cursor[current_menu] != 0) {
-    int prima = menu_cursor[current_menu];
-    ui_action(ACTION_Up);
-    if (menu_cursor[current_menu] == prima) break;
+  if (menu_cursor[current_menu] != 0) {
+    ui_salta_righe(-1, 0);
   }
 }
 
 void ui_to_bottom() {
-  while (menu_cursor[current_menu] < max_index[current_menu] - 1) {
-    int prima = menu_cursor[current_menu];
-    ui_action(ACTION_Down);
-    if (menu_cursor[current_menu] == prima) break;
+  if (menu_cursor[current_menu] < max_index[current_menu] - 1) {
+    ui_salta_righe(1, 0);
   }
 }
 
@@ -7705,6 +8271,9 @@ void ui_enable_osd(void) {
 
   joy_alza_tutto();
   emux_alza_la_tastiera();
+  if (!ui_enabled) {
+    ui_tasti_del_menu_alzati();
+  }
   osd_active = 1;
   ui_enabled = 1;
 
@@ -7874,6 +8443,9 @@ void emu_exit(void) {
 
   int x = 0;
   int y = 3;
+  if (emux_mega65) {
+    ui_draw_text_buf("MEGA65 (Xemu)", x, y, 1, fb, fb_pitch, 1);
+  } else
   switch (emux_machine_class) {
     case BMC64_MACHINE_CLASS_VIC20:
       ui_draw_text_buf("VIC20 (Vice)", x, y, 1, fb, fb_pitch, 1);
@@ -7883,6 +8455,9 @@ void emu_exit(void) {
       break;
     case BMC64_MACHINE_CLASS_SCPU64:
       ui_draw_text_buf("SCPU64 (Vice)", x, y, 1, fb, fb_pitch, 1);
+      break;
+    case BMC64_MACHINE_CLASS_C64DTV:
+      ui_draw_text_buf("C64DTV (Vice)", x, y, 1, fb, fb_pitch, 1);
       break;
     case BMC64_MACHINE_CLASS_C128:
       ui_draw_text_buf("C128 (Vice)", x, y, 1, fb, fb_pitch, 1);
@@ -7937,6 +8512,26 @@ static void ui_update_children(struct menu_item *node,
     }
     node = node->next;
   }
+}
+
+
+
+
+
+
+
+void ui_menu_fit_height_centrato(int max_rows);
+void ui_menu_fit_height_centrato(int max_rows) {
+  int prima = menu_roots[current_menu].menu_height;
+
+  ui_menu_fit_height(max_rows);
+  if (current_menu <= 0 || menu_roots[current_menu].menu_height == prima) {
+    return;
+  }
+  menu_roots[current_menu].menu_top =
+      menu_roots[0].menu_top + (menu_roots[0].menu_height - menu_roots[current_menu].menu_height) / 2;
+  ui_update_children(menu_roots[current_menu].first_child, menu_roots[current_menu].menu_top,
+                     menu_roots[current_menu].menu_left);
 }
 
 
@@ -8037,6 +8632,8 @@ void ui_geometry_changed(int dpx, int dpy,
   // with the actual display, so we take raster_skip into account
   // here.
   fbh = fbh / canvas_state[VIC_INDEX].raster_skip;
+  fbw = fbw / ui_m65_fattore();
+  fbh = fbh / ui_m65_fattore();
 
   // When the ui geometry changes, we need to update some menu
   // fields to match.

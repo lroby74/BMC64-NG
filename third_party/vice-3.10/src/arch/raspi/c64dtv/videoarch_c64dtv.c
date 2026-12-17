@@ -28,6 +28,7 @@
 
 #include "emux_api.h"
 #include "resources.h"
+#include "machine.h"
 #include "c64/c64.h"
 #include "c64/c64mem.h"
 
@@ -157,6 +158,37 @@ void set_refresh_rate(struct video_canvas_s *canvas) {
   } else {
     canvas->refreshrate = C64_PAL_RFSH_PER_SEC;
   }
+}
+
+
+
+
+
+extern int bmc_standard_col_reset(int ntsc, int hz_quadro, int cambia_schermo, long quadro_pal, long quadro_ntsc,
+                                  void (*applica)(int sync, long cicli));
+
+static void std_applica_c64dtv(int sync, long cicli) {
+  int video = -1;
+  int bordi = 0;
+
+  if (resources_get_int("MachineVideoStandard", &video) == 0 && video != sync) {
+    resources_set_int("MachineVideoStandard", sync);
+    return;
+  }
+  if (machine_get_cycles_per_second() != cicli) {
+
+    resources_get_int("VICIIBorderMode", &bordi);
+    machine_change_timing(sync, 0, bordi);
+  }
+}
+
+int emux_standard_al_volo(void) {
+  return 1;
+}
+
+int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo) {
+  return bmc_standard_col_reset(ntsc, hz_quadro, cambia_schermo, C64_PAL_CYCLES_PER_RFSH, C64_NTSC_CYCLES_PER_RFSH,
+                                std_applica_c64dtv);
 }
 
 void set_video_font(void) {

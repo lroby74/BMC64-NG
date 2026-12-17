@@ -64,6 +64,9 @@ void radio_mp3_picchi(int *sx, int *dx);
 
 void radio_mp3_bande(int *picchi);
 
+void radio_mp3_muta(int canale, int si);
+int radio_mp3_muto(int canale);
+
 
 const char *radio_mp3_nome_icy(void);
 int radio_mp3_kbps(void);

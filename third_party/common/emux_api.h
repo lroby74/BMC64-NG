@@ -47,7 +47,25 @@ typedef enum {
 
 
   BMC64_MACHINE_CLASS_SCPU64,
+
+  BMC64_MACHINE_CLASS_C64DTV,
+
+
+  BMC64_MACHINE_CLASS_MEGA65,
+
+
+
+  BMC64_MACHINE_CLASS_C64U,
 } BMC64MachineClass;
+
+
+
+extern int emux_mega65;
+int emux_classe_voci(void);
+
+
+extern int emux_c64u;
+extern const char emux_c64u_firma[];
 
 typedef enum {
   EMUX_TAPE_STOP,
@@ -61,7 +79,7 @@ typedef enum {
 
 // For file type dialogs. Determines what dir we start in. Used
 // as index into default_dir_names and current_dir_names in menu.c
-#define NUM_DIR_TYPES 10
+#define NUM_DIR_TYPES 11
 typedef enum {
    DIR_ROOT,
    DIR_DISKS,
@@ -83,6 +101,9 @@ typedef enum {
 
 
    DIR_PRGS,
+
+
+   DIR_C64U,
 } DirType;
 
 typedef enum {
