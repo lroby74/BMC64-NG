@@ -76,8 +76,10 @@ then
    PI3_TREE="$SRC_DIR/build/pi3-64/tree"
    mkdir -p "$PI3_TREE" || fail "cannot create $PI3_TREE"
    echo "Copying the repository to build/pi3-64/tree, with the Pi 3 files on top..."
-   rsync -a --delete --exclude=/.git --exclude=/build/ --exclude=/pi3/ "$SRC_DIR/" "$PI3_TREE/" || fail "cannot copy the repository to $PI3_TREE"
-   rsync -a "$SRC_DIR/pi3/files/" "$PI3_TREE/" || fail "cannot copy pi3/files to $PI3_TREE"
+   # --checksum: in a fresh clone all the files have the same date, and a Pi 3 file of the same length as
+   # the one it replaces would be skipped
+   rsync -a --checksum --delete --exclude=/.git --exclude=/build/ --exclude=/pi3/ "$SRC_DIR/" "$PI3_TREE/" || fail "cannot copy the repository to $PI3_TREE"
+   rsync -a --checksum "$SRC_DIR/pi3/files/" "$PI3_TREE/" || fail "cannot copy pi3/files to $PI3_TREE"
    while IFS= read -r f
    do
       [ -n "$f" ] && rm -f "$PI3_TREE/$f"
