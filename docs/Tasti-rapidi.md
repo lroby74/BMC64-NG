@@ -1,176 +1,233 @@
-# BMC64-NG — Tasti rapidi
+# BMC64-NG V1.8 — Tutte le scorciatoie
 
-Tutte le scorciatoie di BMC64-NG, una per riga. Sono il modo più veloce di usarlo: quasi tutto quello che si fa dal menu ha il suo tasto.
+Sono le scorciatoie della [guida](BMC64-NG%20%E2%80%94%20Guida.md), da sole.
 
-Tutte le combinazioni usano il tasto **ALT**. Lo SHIFT, ove presente é per attivare la seconda funzione speciale
+Quasi tutte le scorciatoie sono **ALT** con un altro tasto; lo **SHIFT** in più dà la seconda funzione. Le altre sono in [I tasti senza ALT](#i-tasti-senza-alt). I tasti che non sono in questo capitolo arrivano al Commodore.
 
-## Il menu
+## Dove valgono
+
+Nelle tabelle la colonna **dove** dice le macchine. **Tutte** vuol dire C64 (anche con la SuperCPU), C64 DTV, C128, VIC-20, Plus/4, Plus4Emu e PET, con la macchina che gira e il menu chiuso. In tre posti valgono regole loro:
+
+| dove sei | che cosa va |
+|---|---|
+| nel menu e negli elenchi di file | i tasti di [Dentro il menu](#dentro-il-menu) e di [Negli elenchi di file](#negli-elenchi-di-file); con ALT solo il riavvio e lo spegnimento |
+| nel SID Player e nella Radio SID | solo le combinazioni della tabella [La stessa combinazione in tre posti](#la-stessa-combinazione-in-tre-posti) |
+| sul C64 GS | solo **ALT** con **C**, **R**, **O** ed **ESC**, anche con lo SHIFT. Le altre dicono **NOT ON C64 GS** |
+
+## La stessa combinazione in tre posti
+
+Vale sempre quella della schermata che hai davanti. Nel SID Player e nella Radio SID vanno **solo** le combinazioni di questa tabella: con le altre, e dove è scritto *non va*, compare **NOT IN SID PLAYER** o **NOT IN THE RADIO**.
+
+| tasti | a macchina che gira | nel SID Player | nella Radio SID |
+|---|---|---|---|
+| **ALT + 1**...**ALT + 4** | il modello del drive 8 | spengono e riaccendono un SID | lo stesso, sulle stazioni SID |
+| **ALT + 5**...**ALT + 7** | il modello del drive 8 | un SID, solo nei brani a più di quattro | come nel SID Player |
+| **ALT + 8** | monta un dischetto | l'ottavo SID, solo nei brani a più di quattro | come nel SID Player |
+| **ALT + sinistra** e **destra** | il nastro | il brano prima e dopo | non va |
+| **ALT + su** e **giù** | il nastro | non va | non va |
+| **ALT + ,** e **ALT + .** | niente | il brano prima e dopo | non va |
+| **ALT + P** | niente | pausa | pausa |
+| **ALT + C** | inserisce una cartuccia | non va | l'elenco delle capitali |
+| **ALT + S** | apre il SID Player, dal C64 | l'elenco dei file | l'elenco delle stazioni |
+| **ALT + SHIFT + S** | niente | ferma la musica | non va |
+| **ALT + +**, **ALT + −**, **ALT + M** | il volume e il silenzio | lo stesso | lo stesso |
+| **ALT + \\** | 4:3 o 16:9 | lo stesso | lo stesso |
+| **ALT + ESC**, **ALT + SHIFT + ESC** | riavvio e spegnimento | lo stesso | lo stesso |
+
+Attenzione a due tasti che si somigliano: **ALT + O** con la **lettera O** è la barra di stato, **ALT + 0** con lo **zero** è l'immagine della REU.
+
+## Dentro il menu
 
 | tasti | cosa fa |
 |---|---|
-| **F12** | apre e chiude il menu |
-| frecce, INVIO | dentro il menu: muoversi e scegliere |
-| **←** e **→** | dentro il menu: chiudono e aprono una cartella. In una lista di file **←** va alla cartella sopra e **→** entra in quella sotto il cursore; **→** su un'immagine (D64, T64, TAP...) mostra i programmi che ha dentro, coi caratteri del Commodore, e **INVIO** su uno lo fa partire; **←** o **ESC** tornano alla lista |
-| **INVIO** su un file di testo | in una lista di file lo mostra (.txt, .md, .nfo, .log, .ini, .cfg, .vkm e simili, fino a 8 KB); una freccia a destra dice se sopra o sotto c'è altro testo; **←** o **ESC** tornano alla lista |
-| **INVIO** tenuto | su un nome troppo lungo per la riga ne mostra la fine, e lasciandolo la voce non si apre. Il ritardo si sceglie in **Prefs**, **Enter shows name end** (Off, da 100 ms a 1 s) |
-| **↑** e **↓** su un campo di testo | lasciandolo, quello che hai scritto vale come con **INVIO** (non nella ricerca e nei nomi dei file da salvare) |
-| **Reboot?** e **Power Off?** | le domande partono su **CANCEL**: per riavviare o spegnere si sale su **OK** |
-| tasto **Super** (logo di Windows, lampone) | da solo apre e chiude il menu, come **F12**. Con la mappatura **Maxi Positional** resta il tasto Commodore |
-| i tasti **C=**, **CTRL** e **RESTORE** delle scorciatoie | sono quelli della mappatura scelta, come nel BMC64 di Randy: di fabbrica **CTRL** di sinistra fa da **C=**, **TAB** da **CTRL** e **Stamp** da **RESTORE**; con la **Maxi Positional** il **C=** è **Super**, con una tastiera vera (la Keyrah, l'interfaccia USB per la tastiera del C128) il suo tasto **C=**. Sul Plus/4 il RESTORE del joystick è **CLR/HOME**. Il `vice.log` dice quali sono (riga *tasti del menu dalla mappa*) |
-| **AltGr** | in un campo di testo, con la mappatura **Symbolic** e la tastiera italiana o tedesca: **[ ] { } @ # ~** come sul PC |
-| **SPAZIO** su una voce | nel menu principale (un interruttore, una scelta, un pulsante, un numero) la mette in uno dei dieci posti di **Quick Access...**, da **Slot 0** a **Slot 9**, in cima al menu: si sceglie il posto e **INVIO**. **INVIO** su un posto porta alla sua voce, aprendo le cartelle |
-| **ESC** nel menu principale | porta su **Quick Access...**; un secondo **ESC** chiude il menu. I posti si salvano con **Save settings** |
-| Riaprendo il menu (**F12**) | si torna sull'ultima voce toccata, con le cartelle aperte come le avevi lasciate, sia uscendo con **F12** sia con **ESC** (il salto su **Quick Access...** del primo **ESC** non conta) |
-| **ALT** + **↑** e **↓** | dentro il menu: su e giú a blocchi, come **PgUp** e **PgDn** (tenuti premuti, continuano). Con ogni tastiera, anche sul 500+, dove FN non arriva al computer. A menu chiuso sono PLAY e STOP del nastro |
-| **PgUp** e **PgDn**, **F3** e **F5** | dentro il menu: su e giú a blocchi. Sul 400 e sul 500 sono **FN** + **↑** e **↓** |
-| **Home** e **End**, **F1** e **F7** | dentro il menu: in cima e in fondo. Sul 400 e sul 500 **Home** e **End** sono **FN** + **←** e **→** |
-| lettere | in una lista di file: la ricerca per nome, già mentre scrivi; INVIO porta sul primo trovato (DEL cancella) |
-| una lettera | dentro il menu: porta alla voce successiva che comincia con quella lettera (S per Sound) |
-| mouse | dentro il menu: la freccia sceglie la riga, il tasto sinistro fa INVIO e il destro torna indietro; la rotella scorre la lista e, su una voce coi numeri, li cambia (anche tenendo premuto il sinistro e spostando). A menu chiuso il mouse è del C64. Si spegne in **Prefs**, voce **Mouse in Menu** |
+| **F12**, **SUPER** | aprono e chiudono il menu |
+| **su**, **giù**, **INVIO** | scelgono una voce e la aprono |
+| **destra**, **sinistra** | aprono e chiudono una cartella, cambiano un valore |
+| **,** e **.** | cambiano un numero a passi più piccoli |
+| **ESC** | torna indietro. Nel menu principale va a **Quick Access...**, anche quando è vuoto, e di nuovo chiude. Sulla tastiera del C64 è la **freccia a sinistra** |
+| **SPAZIO** | mette la voce in **Quick Access...** |
+| una lettera | la voce dopo che comincia con quella lettera; dopo l'ultima ricomincia dalla prima. Se non ce n'è nessuna, il cursore resta dov'è |
+| **PAG SU** e **PAG GIÙ**, **F3** e **F5**, **ALT + su** e **ALT + giù** | su e giù a blocchi |
+| **HOME** e **FINE**, **F1** e **F7** | in cima e in fondo |
+| **BACKSPACE** | in un campo di testo cancella l'ultimo carattere |
+| **AltGr** | in un campo di testo, i segni **[ ] { } @ # ~** delle tastiere italiana e tedesca, con **Symbolic** |
 
-## Il nastro (registratore)
+Sulle tastiere del Pi 400 e del 500 **PAG SU**, **PAG GIÙ**, **HOME** e **FINE** si fanno con **Fn** e le frecce. Sul 500+ le combinazioni con Fn non arrivano a BMC64-NG: usa **ALT + su** e **ALT + giù**, **F1** e **F7**, che vanno su ogni tastiera.
+
+## Negli elenchi di file
 
 | tasti | cosa fa |
 |---|---|
-| **ALT + ↑** | PLAY |
-| **ALT + ↓** | STOP |
-| **ALT + →** | avanti veloce |
-| **ALT + ←** | indietro |
-| **ALT + SHIFT + →** | avanti veloce **a doppia velocità** |
-| **ALT + SHIFT + ←** | indietro **a doppia velocità** |
-| **ALT + CANC** | azzera il contanastro |
-| **ALT + T** | monta un nastro |
-| **ALT + SHIFT + T** | smonta il nastro |
+| lettere e cifre | cercano per nome |
+| **BACKSPACE**, il tasto lungo sopra INVIO | cancella l'ultima lettera della ricerca |
+| **INVIO** | sceglie il file; tenuto premuto mostra la fine di un nome lungo |
+| **destra**, **sinistra** | entrano in una cartella o in un'immagine, e tornano indietro |
+| **F2** | rinomina |
+| **F4** | mette nei preferiti, o nella playlist se è un `.sid` |
+| **F8**, o **CANC** (**Del** sulle tastiere inglesi) | cancellano **il file**, dopo una conferma; nei preferiti e nella playlist tolgono solo la riga |
 
-Senza un nastro montato i comandi del registratore non fanno niente, né coi tasti qui sopra né dal menu o dai pulsanti del joystick: in basso compare **NO TAPE**. Sulla SuperCPU, che nel VICE il registratore non ce l'ha, compare **NO TAPE ON THIS MACHINE**.
+Sulla tastiera del C64 **F2**, **F4** e **F8** sono SHIFT con **F1**, **F3** e **F7**.
 
-## Dischi e cartucce
+## Programmi, dischi e cartucce
 
-| tasti | cosa fa |
-|---|---|
-| **ALT + 8** | monta un dischetto nell'unità 8 |
-| **ALT + SHIFT + 8** | smonta l'unità 8 |
-| **ALT + 9** | monta un dischetto nell'unità 9 |
-| **ALT + SHIFT + 9** | smonta l'unità 9 |
-| **ALT + C** | inserisce una cartuccia |
-| **ALT + SHIFT + C** | stacca la cartuccia |
-| **ALT + A** | autostart: scegli un file PRG o Disk e parte da solo |
-| **ALT + F** | i preferiti: apre direttamente la lista di **Favourites...** (INVIO fa partire, ESC torna a giocare) |
-| **ALT + 0** | carica un file .REU dalla cartella /REU |
-| **ALT + SHIFT + 0** | stacca il file .REU (la REU resta accesa) |
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + A** | autostart | tutte |
+| **ALT + F** | i preferiti | tutte |
+| **ALT + 8**, **ALT + SHIFT + 8** | monta e smonta il dischetto dell'unità 8 | tutte |
+| **ALT + 9**, **ALT + SHIFT + 9** | monta e smonta il dischetto dell'unità 9 | tutte |
+| **ALT + C**, **ALT + SHIFT + C** | inserisce e stacca la cartuccia | tutte, tranne il PET e il C64 DTV, che non hanno la porta; anche sul C64 GS |
+| **ALT + E** | accende e spegne la REU | C64 e C128 |
+| **ALT + SHIFT + E** | la REU da 512 KB o da 16 MB, dal prossimo reset | C64 e C128 |
+| **ALT + 0** (zero), **ALT + SHIFT + 0** | carica e stacca un'immagine della REU | C64 e C128 |
 
 ## Il modello del drive
 
-I numeri da 1 a 7 scelgono il modello. **Senza SHIFT vale per l'unità 8, con
-SHIFT per l'unità 9.**
+Senza SHIFT per l'unità 8, con SHIFT per l'unità 9. Per le unità 10 e 11, e sul PET, il modello si sceglie dal menu, con **Change Model...**
 
-| tasti | modello |
-|---|---|
-| **ALT + 1** | nessun drive |
-| **ALT + 2** | 1541 |
-| **ALT + 3** | 1541-II |
-| **ALT + 4** | 1570 |
-| **ALT + 5** | 1571 |
-| **ALT + 6** | 1581 |
-| **ALT + 7** | drive fisico (adattatore XUM1541) |
-| **ALT + SHIFT + 1…7** | le stesse sette scelte, ma per l'**unità 9** |
+| tasti | C64, C64 DTV, C128, VIC-20 | Plus/4 (VICE) | Plus4Emu |
+|---|---|---|---|
+| **ALT + 1** | nessuno | nessuno | nessuno |
+| **ALT + 2** | 1541 | 1541 | 1541, e apre l'elenco dei `.d64` |
+| **ALT + 3** | 1541-II | 1541-II | 1551, e apre l'elenco dei `.d64` |
+| **ALT + 4** | 1570 | 1551 | 1581, e apre l'elenco dei `.d81` |
+| **ALT + 5** | 1571 | 1571 | non c'è |
+| **ALT + 6** | 1581 | 1581 | non c'è |
+| **ALT + 7** | il drive vero sulla XUM1541 | il drive vero sulla XUM1541 | non c'è |
 
-Se l'adattatore XUM1541 non c'è, **ALT + 7** lo dice sullo schermo (NO XUM FOUND) e il drive resta quello di prima.
+## Il nastro
 
-**La ROM del drive** scelta dal menu (**Drives**, **Change ROM...**) arriva subito al drive acceso di quel modello, che riparte con quella nuova; prima serviva un riavvio. Se il file non va bene, resta quella di prima.
-
-Sul Plus/4 del VICE **ALT + 4** mette il 1551, il drive della macchina, al posto del 1570. In Plus4Emu i modelli sono tre: **ALT + 2** il 1541, **ALT + 3** il 1551 e **ALT + 4** il 1581, che apre subito l'elenco dei `.D81`.
-
-Nel lettore SID **ALT + 1**, **ALT + 2**, **ALT + 3** e **ALT + 4** non cambiano il drive: spengono e riaccendono i SID, dal primo al quarto.
-
-Coi brani a 8 SID anche **ALT + 5**, **ALT + 6**, **ALT + 7** e **ALT + 8**: dal quinto all'ottavo SID.
-
-## Reset e spegnimento
+Per le macchine col registratore: tutte, tranne il C64 DTV e il C64 con la SuperCPU accesa. Senza un nastro montato compare **NO TAPE**.
 
 | tasti | cosa fa |
 |---|---|
-| **ALT + R** | reset **duro** (svuota la memoria: è quello che fa ripartire un gioco) |
-| **ALT + SHIFT + R** | reset **dolce** (non cancella la memoria, ideale per modificare o analizzare un codice in memoria) |
-| **ALT + ESC** | riavvia il Raspberry — chiede conferma, si preme una seconda volta |
-| **ALT + SHIFT + ESC** | spegne il Raspberry — stessa conferma, sui Raspberry PI 500 e 500+ é possibile usare il pulsante apposito) |
-| **Fn + F10** (PI 400) | spegne il Raspberry, con la stessa conferma: si preme una seconda volta |
-| **C= + F7**, tenuti 5 secondi | modo video sicuro, per quando lo schermo non si vede: torna al C64 PAL in HDMI 720p, salva come il riavvio e riavvia (C= è il CTRL di sinistra) |
-| **ESC** da solo | annulla la conferma |
+| **ALT + T**, **ALT + SHIFT + T** | monta e smonta il nastro |
+| **ALT + su** | PLAY |
+| **ALT + giù** | STOP |
+| **ALT + destra**, **ALT + sinistra** | avanti e indietro veloce |
+| **ALT + SHIFT + destra**, **ALT + SHIFT + sinistra** | avanti e indietro, a doppia velocità |
+| **ALT + CANC** | azzera il contanastro |
 
-## Video
+## Reset, riavvio e spegnimento
 
-| tasti | cosa fa |
-|---|---|
-| **ALT + "\"** | passa fra 4:3 e 16:9 |
-| **ALT + SHIFT + "\"** | la stessa cosa sull'**altro** schermo (solo x C128 in dual DISPLAY) |
-| **ALT + SHIFT + "+"** | aumenta le scanline |
-| **ALT + SHIFT + "−"** | diminuisce le scanline |
-| **ALT + STAMP** | C128: passa fra lo schermo a 40 colonne e quello a 80 (simula il tastino dei monitor)|
-| **ALT + SHIFT + STAMP** | C128: il tasto **40/80 DISPLAY** della tastiera vera |
-| **ALT + F7** | C128: come sopra, il tasto 40/80 |
-| **ALT + O** | toglie la barra di stato, e ripremendolo la rimette com'era |
-| **ALT + SHIFT + O** | accende e spegne la seconda riga della barra di stato (temperatura, frequenza, velocità, ora) |
-| **SUPER + STAMP** | la fotografia dello schermo, nella cartella `/screenshots` della scheda (**Prefs** > **Screenshots**) |
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + R** | reset **duro**: svuota la memoria, è quello che fa ripartire un gioco | tutte, e il C64 GS |
+| **ALT + SHIFT + R** | reset **dolce**: la memoria resta, utile per guardare un programma | tutte, e il C64 GS |
+| **ALT + ESC** | riavvia il Raspberry | dappertutto, anche nel menu e nei lettori SID |
+| **ALT + SHIFT + ESC** | spegne il Raspberry | dappertutto, anche nel menu e nei lettori SID |
 
-## Suono
+I due reset chiedono conferma: la domanda si toglie con **Prefs** > **Confirm Reset from Emulator**. Riavvio e spegnimento si premono due volte: la tabella di [Spegnere e riavviare](BMC64-NG%20%E2%80%94%20Guida.md#spegnere-e-riavviare) ha anche i pulsanti e i tasti di accensione.
 
-| tasti | cosa fa |
-|---|---|
-| **ALT + +** | alza il volume |
-| **ALT + −** | abbassa il volume |
-| **ALT + M** | silenzia |
-| **ALT + S** | apre il lettore di file .SID; se cambi idea, ESC torna subito dov'eri, anche al brano che stava suonando |
-| **ALT + SHIFT + S** | ferma il brano e resetta |
-| **ALT + ,** | lettore SID: brano precedente |
-| **ALT + .** | lettore SID: brano successivo |
-| **ALT + P** | lettore SID: pausa, e ripremendolo riprende |
-| **← →** senza ALT | lettore SID: il file prima e dopo, come sinistra e destra del joystick (sulla tastiera del C64 CRSR e SHIFT + CRSR) |
-| **, .** senza ALT | lettore SID: 10 secondi indietro o avanti nel brano |
-| **ALT + ← →** | lettore SID: il brano prima e dopo nello stesso file, come Fire + sinistra e destra del joystick (sulla tastiera del C64 C= + CRSR) |
-| **↑ ↓** senza ALT | lettore SID: alza e abbassa il volume |
-| **1 … 9** senza ALT | lettore SID: spegne e riaccende una voce (1-3 primo SID, 4-6 secondo, 7-9 terzo) |
-| **0, −, +** senza ALT | lettore SID: spegne e riaccende una voce del quarto SID (10, 11, 12) |
-| **ALT + 1, 2, 3, 4** | lettore SID: spegne e riaccende il primo, il secondo, il terzo o il quarto SID |
-| **F1, F2, F3, F4** | lettore SID: il lato del primo, del secondo, del terzo o del quarto SID: L, C, R e di nuovo L |
-| **ALT + 5, 6, 7, 8** | lettore SID, coi brani a 8 SID: spegne e riaccende il quinto, il sesto, il settimo o l'ottavo SID |
-| **F5, F6, F7, F8** | lettore SID, coi brani a 8 SID: il lato del quinto, del sesto, del settimo o dell'ottavo SID: L, C, R e di nuovo L |
-| **V, T, N, R** senza ALT | lettore SID: VU meter, tempo, righe col nome del brano; R (V1.7) un file a caso, nella Radio SID una stazione a caso |
-| **P M** senza ALT | lettore SID: pausa e silenziatore, come con ALT (il volume con ↑ ↓, o con ALT + + e ALT + −) |
-| **"\"** senza ALT | lettore SID: passa fra 4:3 e 16:9, come ALT + "\" |
-| **S** senza ALT | lettore SID: passa fra reSID e reSIDfp (il nome per un secondo nella riga del volume) |
-| **← →** nella Radio SID | la stazione prima e dopo, come sinistra e destra del joystick |
-| **P** nella Radio SID | pausa, come Fire del joystick, e ripremendolo riprende |
-| **S** nella Radio SID | (V1.8) sulle stazioni SID il motore del suono, reSID o reSIDfp, come nel SID Player; la radio lo tiene anche dopo una stazione MP3 |
-| **ALT + S** nella Radio SID | la finestra delle stazioni: INVIO accende quella scelta |
-| **ALT + C** nella Radio SID | la lista delle capitali per la temperatura |
+## Video e barra di stato
 
-Il `+` e il `−` funzionano sia quelli della fila dei numeri sia quelli del
-tastierino, su tastiera italiana come su quella americana.
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + H** | PAL 50 Hz o NTSC 60 Hz, senza riavviare il Raspberry | tutte, tranne il PET. Sul C64 GS solo dal menu |
+| **ALT + \\** | 4:3 o 16:9 | tutte; non col composito |
+| **ALT + SHIFT + \\** | lo stesso, sull'altro schermo | C128 con **Dual HDMI** |
+| **ALT + SHIFT + +**, **ALT + SHIFT + −** | più e meno scanline | tutte, sul Pi 4 e sul Pi 5; non col composito |
+| **ALT + STAMP** | lo schermo a 40 o a 80 colonne | C128 |
+| **ALT + O** (lettera O) | la barra di stato | tutte, e il C64 GS |
+| **ALT + SHIFT + O** | la sua seconda riga | tutte, e il C64 GS |
+| **SUPER + STAMP** | una fotografia dello schermo | dappertutto; non con le mappe **Maxi Positional** e **Tynemouth**, dove SUPER è un tasto del Commodore |
 
-## Altro
+**Il tasto della barra rovesciata**, quello del 4:3 e 16:9, sulle tastiere italiana e tedesca è il tasto dei segni **< >**, accanto allo SHIFT sinistro. Sulla britannica è nello stesso posto, sull'americana è sopra INVIO. Per **+** e **−** vanno i tasti della tastiera e quelli del tastierino numerico: conta il tasto, non il segno che darebbe con lo SHIFT.
+
+## Suono, velocità e joystick
+
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + +**, **ALT + −** | il volume | tutte |
+| **ALT + M** | silenzio | tutte |
+| **ALT + S** | apre il SID Player; lì **ALT + SHIFT + S** lo ferma | C64 |
+| **ALT + W** | warp, la massima velocità | tutte |
+| **ALT + J** | scambia le porte joystick | C64, C64 DTV, C128, Plus/4 e Plus4Emu. Il VIC-20 ha una porta sola, il PET nessuna |
+
+## I tasti senza ALT
+
+| tasti | cosa fa | dove |
+|---|---|---|
+| **F12**, **SUPER** | il menu | dappertutto; SUPER non con **Maxi Positional** e **Tynemouth** |
+| **C= + F7**, **CTRL + F7** | il menu, per chi usa la tastiera del C64 | dappertutto. Questi e gli altri tasti rapidi si scelgono: [I tasti rapidi](BMC64-NG%20%E2%80%94%20Guida.md#i-tasti-rapidi) |
+| **C= + F7**, tenuti 5 secondi | il modo video sicuro: [Se lo schermo resta nero](BMC64-NG%20%E2%80%94%20Guida.md#se-lo-schermo-resta-nero) | dappertutto |
+| **ESC** | annulla la domanda di riavvio o di spegnimento; se non ce n'è, è RUN/STOP del Commodore | a macchina che gira |
+| **Fn + F10** sul Pi 400, il tasto di accensione del 500 e del 500+, il pulsante del Pi 5 | spengono il Raspberry: [Spegnere e riavviare](BMC64-NG%20%E2%80%94%20Guida.md#spegnere-e-riavviare) | dappertutto |
+| **F9**, **F10**, **F11**, **PAUSA**, **FINE**, **PAG GIÙ**, **BLOC SCORR** | i tasti in più del C128, nella tabella qui sotto | C128 |
+| il mouse | sceglie, apre, torna indietro e scorre: [Il menu](BMC64-NG%20%E2%80%94%20Guida.md#il-menu) | nel menu |
+| le frecce, le lettere, i numeri e i tasti F | i comandi della musica: [Suonare](#il-sid-player), [Le voci e i lati](#il-sid-player) e [I tasti della radio](#la-radio-sid) | SID Player e Radio SID |
+
+## Il SID Player
 
 | tasti | cosa fa |
 |---|---|
-| **ALT + W** | warp: la macchina viene accelerata (utile per saltare pari noiose) |
-| **ALT + H** | System Mode: PAL 50 Hz o NTSC 60 Hz al volo (C64 Cycle Exact) |
-| **ALT + J** | scambia le due porte joystick |
-| **ALT + E** | accende e spegne la REU |
-| **ALT + SHIFT + E** | cambia la misura della REU (512 KB ↔ 16 MB) |
+| **sinistra** e **destra** | il file prima e il file dopo, della playlist o della cartella |
+| **ALT + sinistra** e **ALT + destra**, o **ALT + ,** e **ALT + .** | il brano prima e il brano dopo, nello stesso file |
+| **,** (virgola) e **.** (punto) | 10 secondi indietro e 10 avanti nel brano; premuti più volte si sommano |
+| **su** e **giù**, o **ALT + +** e **ALT + −** | il volume |
+| **P** | pausa, e di nuovo per riprendere |
+| **M** | silenzio |
+| **R** | un file a caso |
+| **S** | passa fra reSID e reSIDfp (Pi 4 e Pi 5) |
+| **V** | mostra e nasconde i VU meter |
+| **T** | mostra e nasconde il tempo |
+| **N** | mostra e nasconde il nome del brano |
 
-## I tasti in più del Commodore 128
+Coi comandi del **joystick**: destra e sinistra cambiano file, Fire + destra e sinistra cambiano brano, su e giù regolano il volume, Fire da solo mette in pausa.
 
-Il C128 ha otto tasti che il C64 non ha e che una tastiera da PC non prevede.
-Stanno su **ALT + F1…F8**, nell'ordine in cui si trovano sulla macchina vera.
+**Con la tastiera del C64**, che ha due tasti CRSR invece di quattro frecce:
 
-| tasti | tasto del C128 |
+| tasti | cosa fa |
 |---|---|
-| **ALT + F1** | ESC |
-| **ALT + F2** | TAB |
-| **ALT + F3** | ALT |
-| **ALT + F4** | CAPS LOCK |
-| **ALT + F5** | HELP |
-| **ALT + F6** | LINE FEED |
-| **ALT + F7** | 40/80 DISPLAY |
-| **ALT + F8** | NO SCROLL |
+| **CRSR destra** | il file dopo |
+| **SHIFT + CRSR destra** | il file prima |
+| **C= + CRSR destra** | il brano dopo |
+| **C= + SHIFT + CRSR destra** | il brano prima |
+| **CRSR giù** | abbassa il volume |
+| **SHIFT + CRSR giù** | alza il volume |
 
-Sette di questi hanno anche un tasto da solo, come nel BMC64 di Randy: **F9** ESC, **F10** TAB, **F11** 40/80 DISPLAY, **FINE** HELP, **PAG GIÙ** LINE FEED, **BLOC SCORR** NO SCROLL, **PAUSA** CAPS LOCK.
+| tasti | cosa fa |
+|---|---|
+| da **1** a **9** | spengono e riaccendono una voce: 1-3 sono del primo SID, 4-6 del secondo, 7-9 del terzo |
+| **0**, **−** e **+** | le tre voci del quarto SID |
+| **ALT + 1**...**ALT + 4** | spengono e riaccendono un SID intero |
+| **F1**...**F4** | spostano un SID: a sinistra (**L**), al centro (**C**), a destra (**R**) |
+
+Coi brani a più di quattro SID le barre sono 24 e più strette. I tasti **ALT + 1**...**ALT + 8** e **F1**...**F8** valgono per tutti e otto i SID; le voci una per una non ci sono. Sulla tastiera del C64 F2, F4, F6 e F8 si fanno con lo SHIFT.
+
+## La Radio SID
+
+Le stazioni sono di due tipi, e alcuni tasti cambiano: le **stazioni MP3** mandano musica già pronta, le **stazioni SID** mandano file `.sid` che suona il SID del Raspberry.
+
+| tasti | sulle stazioni MP3 | sulle stazioni SID |
+|---|---|---|
+| **sinistra** e **destra** | la stazione prima e dopo | lo stesso |
+| **su** e **giù**, o **ALT + +** e **ALT + −** | il volume | lo stesso |
+| **P** | pausa, e di nuovo per riprendere | lo stesso |
+| **M** | silenzio | lo stesso |
+| **R** | una stazione a caso | lo stesso |
+| **ALT + S** | l'elenco delle stazioni | lo stesso |
+| **ALT + C** | l'elenco delle capitali, per la temperatura | lo stesso |
+| **1** e **2** | spengono e riaccendono il canale sinistro e il destro | spengono e riaccendono le prime due voci |
+| da **3** a **9**, **0**, **−** e **+** | non vanno | spengono e riaccendono le altre voci, come nel SID Player |
+| **ALT + 1**...**ALT + 4** (fino a **8**, coi brani a più di quattro SID) | non vanno | spengono e riaccendono un SID |
+| **S** | non va: **ENGINE: SID STATIONS ONLY** | passa fra reSID e reSIDfp |
+
+I tasti del lettore che cambiano brano qui dicono **NOT IN THE RADIO**.
+
+Col joystick: destra e sinistra cambiano stazione, su e giù il volume, Fire mette in pausa.
+
+## I tasti del Commodore 128
+
+Gli otto tasti in più del C128 stanno su **ALT + F1**...**ALT + F8**, nell'ordine della macchina vera. Sette hanno anche un tasto da solo. Sulle altre macchine **ALT** con un tasto F vale come il tasto F.
+
+| tasti | tasto del C128 | anche |
+|---|---|---|
+| **ALT + F1** | ESC | **F9** |
+| **ALT + F2** | TAB | **F10** |
+| **ALT + F3** | ALT | nessun altro |
+| **ALT + F4** | CAPS LOCK | **PAUSA** |
+| **ALT + F5** | HELP | **FINE** |
+| **ALT + F6** | LINE FEED | **PAG GIÙ** |
+| **ALT + F7**, o **ALT + SHIFT + STAMP** | 40/80 DISPLAY | **F11** |
+| **ALT + F8** | NO SCROLL | **BLOC SCORR** |

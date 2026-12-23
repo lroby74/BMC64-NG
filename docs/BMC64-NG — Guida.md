@@ -1,747 +1,1587 @@
-# BMC64-NG
+# BMC64-NG V1.8 — Guida
 
-### Un Commodore vero dentro un Raspberry Pi
+**Un computer Commodore dentro un Raspberry Pi**
+
+Guida alla versione 1.8 di BMC64-NG (17 dicembre 2026), aggiornata il 23 dicembre 2026.
+
+## Indice
+
+- [Che cos'è](#che-cosè)
+  - [Da dove viene](#da-dove-viene)
+  - [Che cosa offre](#che-cosa-offre)
+  - [Come si legge questa guida](#come-si-legge-questa-guida)
+- [Che cosa serve](#che-cosa-serve)
+  - [I Raspberry Pi](#i-raspberry-pi)
+  - [Le differenze fra i modelli](#le-differenze-fra-i-modelli)
+  - [Il resto](#il-resto)
+- [Come si comincia](#come-si-comincia)
+  - [1. Prepara la microSD](#1-prepara-la-microsd)
+  - [2. Copia BMC64-NG sulla scheda](#2-copia-bmc64-ng-sulla-scheda)
+  - [3. Aggiungi le ROM](#3-aggiungi-le-rom)
+  - [4. Aggiungi i tuoi file](#4-aggiungi-i-tuoi-file)
+  - [5. Accendi](#5-accendi)
+  - [Se lo schermo resta nero](#se-lo-schermo-resta-nero)
+  - [Spegnere e riavviare](#spegnere-e-riavviare)
+  - [Aggiornare](#aggiornare)
+- [Il menu](#il-menu)
+  - [Le righe in cima](#le-righe-in-cima)
+  - [Salvare le impostazioni](#salvare-le-impostazioni)
+  - [La barra di stato](#la-barra-di-stato)
+- [Le macchine](#le-macchine)
+  - [Cambiare macchina](#cambiare-macchina)
+  - [Il Safety timer](#il-safety-timer)
+  - [Le righe per il tuo schermo](#le-righe-per-il-tuo-schermo)
+  - [Le macchine preferite](#le-macchine-preferite)
+  - [Il Commodore 64](#il-commodore-64)
+  - [La SuperCPU 64](#la-supercpu-64)
+  - [Il Commodore 64 DTV](#il-commodore-64-dtv)
+  - [Il Commodore 128](#il-commodore-128)
+  - [Il VIC-20](#il-vic-20)
+  - [Il Plus/4 e Plus4Emu](#il-plus4-e-plus4emu)
+  - [Il PET](#il-pet)
+- [File, dischi, nastri e cartucce](#file-dischi-nastri-e-cartucce)
+  - [Trovare un file](#trovare-un-file)
+  - [I preferiti](#i-preferiti)
+  - [Far partire un programma](#far-partire-un-programma)
+  - [I dischetti](#i-dischetti)
+  - [Una cartella al posto del dischetto](#una-cartella-al-posto-del-dischetto)
+  - [DolphinDOS](#dolphindos)
+  - [I drive veri](#i-drive-veri)
+  - [I nastri](#i-nastri)
+  - [Le cartucce](#le-cartucce)
+  - [La REU](#la-reu)
+  - [Le istantanee](#le-istantanee)
+- [Il video](#il-video)
+  - [Risoluzione e porta HDMI](#risoluzione-e-porta-hdmi)
+  - [PAL e NTSC senza riavviare](#pal-e-ntsc-senza-riavviare)
+  - [L'immagine](#limmagine)
+  - [L'effetto del tubo catodico](#leffetto-del-tubo-catodico)
+  - [Il doppio schermo del C128](#il-doppio-schermo-del-c128)
+  - [Il video composito](#il-video-composito)
+  - [I monitor VGA](#i-monitor-vga)
+  - [Le fotografie dello schermo](#le-fotografie-dello-schermo)
+- [Il suono](#il-suono)
+  - [Uscita e volume](#uscita-e-volume)
+  - [Il SID](#il-sid)
+  - [La SID Card](#la-sid-card)
+  - [I rumori del drive e del registratore](#i-rumori-del-drive-e-del-registratore)
+- [Il SID Player](#il-sid-player)
+  - [Suonare](#suonare)
+  - [Le voci e i lati](#le-voci-e-i-lati)
+  - [La playlist](#la-playlist)
+- [La Radio SID](#la-radio-sid)
+  - [I tasti della radio](#i-tasti-della-radio)
+  - [Le stazioni](#le-stazioni)
+  - [Lo schermo](#lo-schermo)
+- [Joystick, mouse e tastiere](#joystick-mouse-e-tastiere)
+  - [I joystick e i gamepad](#i-joystick-e-i-gamepad)
+  - [La tastiera sullo schermo](#la-tastiera-sullo-schermo)
+  - [Il mouse e lo spinner](#il-mouse-e-lo-spinner)
+  - [La tastiera del PC](#la-tastiera-del-pc)
+  - [La tastiera vera del C64](#la-tastiera-vera-del-c64)
+  - [I tasti rapidi](#i-tasti-rapidi)
+- [La rete](#la-rete)
+  - [Accendere la rete](#accendere-la-rete)
+  - [L'ora e il meteo](#lora-e-il-meteo)
+  - [La scheda dal PC](#la-scheda-dal-pc)
+  - [Il NAS](#il-nas)
+  - [I volumi di Internet](#i-volumi-di-internet)
+  - [Il modem e il WiC64](#il-modem-e-il-wic64)
+- [Velocità e raffreddamento](#velocità-e-raffreddamento)
+  - [CPU e GPU](#cpu-e-gpu)
+  - [Il raffreddamento](#il-raffreddamento)
+  - [La ventola](#la-ventola)
+- [Se qualcosa non va](#se-qualcosa-non-va)
+  - [I problemi più comuni](#i-problemi-più-comuni)
+  - [I file di diagnosi](#i-file-di-diagnosi)
+  - [Segnalare un difetto](#segnalare-un-difetto)
+- [Le scorciatoie](#le-scorciatoie)
+  - [Dove valgono](#dove-valgono)
+  - [La stessa combinazione in tre posti](#la-stessa-combinazione-in-tre-posti)
+  - [Dentro il menu](#dentro-il-menu)
+  - [Negli elenchi di file](#negli-elenchi-di-file)
+  - [Programmi, dischi e cartucce](#programmi-dischi-e-cartucce)
+  - [Il modello del drive](#il-modello-del-drive)
+  - [Il nastro](#il-nastro)
+  - [Reset, riavvio e spegnimento](#reset-riavvio-e-spegnimento)
+  - [Video e barra di stato](#video-e-barra-di-stato)
+  - [Suono, velocità e joystick](#suono-velocità-e-joystick)
+  - [I tasti senza ALT](#i-tasti-senza-alt)
+  - [I tasti del Commodore 128](#i-tasti-del-commodore-128)
+- [Crediti e licenze](#crediti-e-licenze)
+  - [Il lavoro su cui si basa](#il-lavoro-su-cui-si-basa)
+  - [Gli archivi e le radio](#gli-archivi-e-le-radio)
+  - [Grazie](#grazie)
 
 ---
 
 ## Che cos'è
 
-BMC64-NG trasforma un Raspberry Pi delle generazioni piú recenti (dal 4 in poi) in un computer Commodore. 
-Non è un programma che gira dentro Linux: **è l'unica cosa che gira nel Raspberry**.
-Non c'è un sistema operativo sotto, non c'è un desktop, non c'è niente da
-avviare. Accendi, e dopo qualche secondo ** hai davanti lo schermo blu del C64 **.
+BMC64-NG trasforma un Raspberry Pi in un computer Commodore. Non è un programma che gira dentro Linux: **è l'unica cosa che gira nel Raspberry**. Non c'è un sistema operativo sotto, non c'è un desktop, non c'è niente da avviare. Accendi, e dopo una decina di secondi **hai davanti lo schermo blu del C64**.
 
-Quando hai finito, spegni togliendo la corrente. Come si faceva nel 1982.
-Ma se vuoi fare le cose in modo piú realistico e fedele, premi il o i tasti giusti (dipende dal modello di PI)
-e il Raspberry PI si spegnerá comodamente senza staccare la spina.
----
+Quando hai finito e il drive è fermo, togli la corrente, come si faceva nel 1982. Se preferisci non staccare la spina, il Raspberry si spegne anche dal menu, dalla tastiera e, dove c'è, dal pulsante di accensione: vedi [Spegnere e riavviare](#spegnere-e-riavviare).
 
-## Perché è nata questa versione specifica
+### Da dove viene
 
-Il progetto originale, **BMC64**, è di Randy Rossi, che ha avuto l'idea e l'ha
-fatta funzionare ma purtroppo ha dei limiti:
-1) È nato per i Raspberry fino al PI 3 e varianti, che si troveranno con sempre maggiore difficoltá sul mercato e comunque
-offrono prestazioni limitate rispetto ai modelli usciti in seguito. Solo dalla versione 5.4 (ottobre 2026) gira anche su PI 4 e PI 5, ancora in prova (beta).
-2) A causa di quanto detto al punto 1, non puó essere aggiornato alla versione piú recente del Vice 3.10, ed é tutt'ora legato alla 3.3 del 2018.
-3) Il C64 in modalità Cycle Exact, che dona maggiore fedeltà all'emulazione, lo fa solo su PI 4 e PI 5 dalla 5.4: sul PI 3 (e sui modelli ancora più 
-limitati) non c'è la potenza per farlo girare.
-4) Ci sono un sacco di feature e di comoditá che mancano sul BMC64 originale e che qui é stato possibile inserire, rendendo di fatto 
-l'esperienza utente molto piú piacevole e immersiva.
+BMC64-NG nasce dal **BMC64** di Randy Rossi, che ha avuto l'idea e l'ha fatta funzionare. Questa versione porta quell'idea sui Raspberry Pi più recenti, con un'emulazione aggiornata e molte comodità in più per chi lo usa tutti i giorni.
 
-BMC64-NG é tutto questo: é emulazione aggiornata, supporto ai Raspberry moderni, e parecchie cose nuove.
+### Che cosa offre
 
----
+- **L'emulazione è quella vera.** Sotto c'è **VICE 3.10**, l'emulatore Commodore che gli sviluppatori di demo usano come riferimento. Non una riscrittura semplificata: il VICE, intero.
+- **La fedeltà viene prima della comodità.** Se il Commodore vero faceva una cosa strana, qui la fa anche BMC64-NG. Un difetto che aveva anche la macchina originale non è un difetto da riparare: è come deve essere.
+- **Il ciclo esatto.** Dal Pi 4 in poi il C64 è *cycle exact*: riproduce il comportamento del VIC-II ciclo per ciclo. Serve per le demo e per i giochi che spingono il chip grafico oltre le sue specifiche, e un Pi 4 lo regge alla sua frequenza normale, senza overclock.
+- **Anche i drive veri.** Con un adattatore XUM1541 colleghi un **1541, un 1571 o un 1581 fisico**, anche più di uno in cascata se hanno numeri diversi, e leggi i tuoi dischetti originali. Va anche un Pi1541. Vedi [I drive veri](#i-drive-veri).
+- **Il SID in primo piano.** Il motore di emulazione reSID e, dal Pi 4 in poi, anche reSIDfp; un lettore di file `.sid`, compresa la musica scritta per più SID insieme, fino a otto; una radio che suona la musica del SID.
+- **La rete.** La scheda aperta al PC di casa, i giochi dal NAS, gli archivi Commodore di Internet dentro il navigatore dei file, il modem per le BBS.
 
-## Che cosa lo distingue dalla versione precedente BMC64
+### Come si legge questa guida
 
-**L'emulazione è quella vera.** Sotto c'è **VICE 3.10**, l'emulatore
-Commodore più accurato che esista, quello che gli sviluppatori di demo usano
-come riferimento. Non una riscrittura semplificata: il VICE, intero.
-
-**La fedeltà viene prima della comodità.** Se il Commodore vero faceva una
-cosa strana, qui la fa anche BMC64-NG. Un difetto che aveva anche la macchina
-originale non è un difetto da riparare: è come deve essere.
-
-**Il ciclo esatto.** Sul C64 l'emulazione é *cycle exact*, quella
-che riproduce il comportamento del VIC-II ciclo per ciclo — serve per le demo
-e per i giochi che spingono il chip grafico oltre le sue specifiche. 
-Anche su un Pi 4 a frequenza di serie regge senza problemi.
-
-**Anche il drive vero.** Con un adattatore XUM1541 puoi collegare un
-**Commodore 1541 fisico, un 1571 o un 1581 (anche piú di uno in cascata se impostati su diversi canali)** e leggere i tuoi dischetti originali.
-E' anche possibile usare un PI1541 che emula alla perfezione un 1541 e un 1581
-
-**Nota:** anche una XUM1541 fatta con un Arduino Pro Micro funziona: un utente la usa con un 1541 vero, anche dopo i cambi di macchina e i riavvii del Raspberry. BMC64-NG è provato con una ZoomFloppy.
-
-**XUM1541 per i drive veri.** Per collegare al Raspberry un drive Commodore vero (1541, 1571, 1581) serve un adattatore XUM1541. Papaxx, uno dei tester di BMC64-NG, ne costruisce uno provato con la V1.6: [annuncio su Subito.it](https://www.subito.it/informatica/cavo-adattatore-xum1541-pc-usb-per-commodore-64-milano-229598311.htm) (Milano). Il link è qui su richiesta di Papaxx. Non è un prodotto del progetto BMC64-NG e non ha garanzie da parte nostra. Si può usare anche un altro XUM1541: hardware e firmware sono aperti (progetto OpenCBM).
+- Le voci del menu, i messaggi e i tasti sono in **grassetto**, scritti come sullo schermo, dove il menu è in inglese. Per questo una stessa cosa può avere due grafie: il motore reSID nel menu è **ReSid**, il sito CSDb è il volume **CSDB**.
+- **Video** > **System Mode** vuol dire: la voce **System Mode** del menu **Video**.
+- I file, le cartelle e i testi da scrivere a mano sono `così`.
+- **Di fabbrica** è il valore che una voce ha su una scheda nuova.
 
 ---
 
-## Le macchine
+## Che cosa serve
 
-| macchina | note | 
-|---|---|
-| **Commodore 64** | nella versione *cycle exact* (massima precisione) |
-| **Commodore 64 Std** | la versione normale del VICE, non cycle exact: piú leggera. Nel menu **Switch** il C64 ha due cartelle: **Standard** è questa, **Cycle Exact** quella esatta |
-| **SuperCPU 64** | l'acceleratore della CMD a 20 MHz, con la ROM libera del VICE: è una cartuccia del C64 e del C128, nella cartella **SuperCPU 64** del menu principale, non una macchina a sé |
-| **Commodore 64 GS** | la console a sole cartucce, dal menu **Model...** del C64. Come sulla console vera funzionano solo i tasti "dell'interruttore": F12, ALT + R, ALT + SHIFT + R, ALT + ESC, ALT + SHIFT + ESC, piú ALT + C e ALT + SHIFT + C per cambiare cartuccia e ALT + O e ALT + SHIFT + O per la barra di stato. Gli altri dicono NOT ON C64 GS |
-| **Commodore 64 DTV** | (V1.8) il C64 Direct-to-TV, il joystick con dentro un C64 e i suoi giochi (il x64dtv del VICE). Nel menu **Switch** la cartella **C64DTV** ha le stesse voci video del C64 Std, PAL e NTSC. La ROM della flash, coi giochi, non c'è: si prende dal proprio DTV e va nella cartella `C64DTV` della scheda come `dtvrom.bin`, oppure si sceglie da **Machine > ROMs... > Load DTV Flash ROM...**. Senza la ROM il DTV parte come un C64, nel BASIC. Niente cartelle **Cartridge** e **Tape**: il DTV non ha la porta delle cartucce né il registratore |
-| **Commodore 128** | con entrambi gli schermi: il VIC-II a 40 colonne e il VDC a 80 |
-| **Commodore VIC 20** | 
-| **Commodore Plus/4** | con due motori diversi: quello del VICE e **Plus4Emu**, reputato piú fedele |
-| **Commodore PET** | 
-| **SID Player** | il lettore dei file .SID come macchina a sé: nel menu **Switch** la cartella **SID Player** ha le stesse voci video del C64. Parte con l'elenco dei brani e il BASIC non si vede mai |
-| **Radio SID** | (V1.7) il SID Player che suona la rete: nel menu **Switch** la cartella **Radio SID** ha le stesse voci video del C64. Le radio della musica del SID, coi VU meter, la data, l'ora e la temperatura; il BASIC non si vede mai |
+### I Raspberry Pi
 
-Dal menu **Model...** il Commodore 64 può essere anche un **C64C**, un **C64 old** o un **SX-64**, oltre al C64 GS. La SuperCPU va al 100% anche sul Pi 4 e sul Pi 400.
+In questa guida i nomi brevi valgono per famiglie di modelli. Quando una cosa riguarda un modello solo, il testo lo nomina per intero, per esempio «Pi 4 B» o «Pi 400».
 
-Sul **PET** e sul **Plus/4** la voce del modello dice quello che sta girando, per esempio **Model: 8032** o **Model: Plus/4 (PAL)**, e cambia appena se ne sceglie un altro (**Model: Custom** se le impostazioni non fanno nessun modello).
+| in questa guida | modelli | stato |
+|---|---|---|
+| **Pi 3** | Raspberry Pi 3 Model B, 3 Model B+ e 3 Model A+ | supportati, con qualche limite |
+| **Pi 4** | Raspberry Pi 4 Model B e Raspberry Pi 400 | certificati |
+| **Pi 5** | Raspberry Pi 5, 500 e 500+ | certificati |
 
----
+**Certificato** vuol dire provato con tutte le macchine di questa guida. Le differenze che restano fra un modello certificato e l'altro sono nella tabella qui sotto. **Supportato, con qualche limite** vuol dire che le macchine ci sono tutte, ma mancano il C64 Cycle Exact, il motore reSIDfp, il **CRT Shader** e le regolazioni di **Overclocking...** Per un acquisto nuovo il consiglio è dal Pi 4 in poi.
 
-## I modelli su cui è stato testato e certificato funzionante
+### Le differenze fra i modelli
 
-- Raspberry Pi 4 Model B
-- Raspberry Pi 400
-- Raspberry Pi 5
-- Raspberry Pi 500
-- Raspberry Pi 500+
+| che cosa | Pi 3 | Pi 4 | Pi 5 |
+|---|---|---|---|
+| C64 | Standard | Standard e Cycle Exact | Standard e Cycle Exact |
+| motore del SID | reSID | reSID e reSIDfp | reSID e reSIDfp |
+| effetto del tubo catodico | **Scanlines** | **CRT Shader** | **CRT Shader** |
+| porte HDMI | una, HDMI normale | due, micro-HDMI | due, micro-HDMI |
+| video composito e jack delle cuffie | sì | solo il Pi 4 B | no |
+| DAC USB | sperimentale | sì | sì |
+| rete | Ethernet e WiFi; il 3 A+ solo WiFi | Ethernet e WiFi | Ethernet e WiFi |
+| pulsante di accensione | no | no; il Pi 400 ha **Fn + F10** | sì |
+| **CPU Clock** | da -20% a +10% | da -20% a +20% | da -20% a +30% |
+| **Overclocking...** | no | sì | sì |
 
-Serve una microSD e una tastiera USB (solo per il 4 e il 5). Il resto è opzionale.
-
-**Il Raspberry Pi 3** (3 B, 3 B+ e 3 A+) dalla V1.6 è fra i sistemi supportati, coi suoi limiti: niente Cycle Exact: il C64, il lettore SID e la SuperCPU ci sono tutti nella versione **Std** (la SuperCPU del Pi 3 usa il VIC-II del C64 Std, e a 20 MHz aspetta il VIC-II come quella vera: righe cattive e sprite la rallentano quando le serve il bus del C64), e nel cambio di macchina i loro nomi non dicono Std, niente reSIDfp (il SID è il reSID), niente shader CRT (al loro posto **Scanlines** nel menu **Video**), un'uscita HDMI sola (il C128 quindi senza la doppia HDMI), niente **Overclocking...** (restano **CPU Clock** e **GPU Clock**; **CPU Clock** arriva a **+10%**: il **+20%** sul 3 B+ non è supportato); il DAC USB c'è, ma sulla USB del Pi 3 è sperimentale; il **Pixel Filter** (Scale2x e HQ2X) c'è anche qui. La USB del Pi 3 ha le cure di Circle a monte per il suo controllore (il recupero all'avvio, i canali che finiscono, i tempi degli split), e `USB-LOG.TXT` tiene anche le righe del driver delle chiavette. Il driver delle chiavette conta il primo comando come Circle: sul controllore del Pi 3 una chiavetta che lo accetta con *NYET* non è più data per muta. I suoi kernel si chiamano `kernel8-rpi3.img` (a 64 bit, per il 3 B, il 3 B+ e, dalla V1.8, anche il 3 A+) e stanno sulla stessa scheda del Pi 4 e del Pi 5: il `config.txt` li sceglie nella sezione `[pi3]`, con `include config-pi3.txt`, dove ci sono anche `temp_soft_limit=75` e `initial_turbo=60` (il turbo dell'avvio, finché il kernel non prende la CPU al massimo). Il **3 B** e il **3 B+** partono coi kernel a **64 bit** e, dalla V1.8, anche il **3 A+**: i kernel a 32 bit non ci sono più (le stesse macchine e lo stesso menu). Le righe del kernel del Pi 3 stanno in `config-pi3.txt`, e le riscrive il cambio di macchina: nella sezione `[pi3]` `kernel8-rpi3.img` col nome della macchina dopo (per esempio `kernel8-rpi3.img.c128`), la sezione `[board-type=0x0e]` del 3 A+, coi kernel a 32 bit, dalla V1.8 non c'è più: un `config-pi3.txt` di prima va sostituito con quello nuovo, se no il 3 A+ cerca i kernel a 32 bit e non parte. Da questa prova il 32 bit sul 3 B e sul 3 B+ non c'è più, nemmeno da scegliere: dopo la prova sul 3 B+ si torna al 64 bit, e un `config-pi3.txt` di prima col 32 bit lo riscrive a 64 il primo cambio di macchina. I SID li calcolano i core 2, 0 e 3 (i SID in coda), come sul Pi 4 e sul Pi 5. Col cavo la finestra di ricezione TCP è di 10 pacchetti, come nel BMC64 di Randy (l'Ethernet del Pi 3 sta sulla USB e perde la coda dei treni lunghi); col WiFi resta 44, come sul Pi 4. **Scaling Interpolation**: sul Pi 3 c'è solo il filtro morbido, quindi **Low** e **On** fanno la stessa cosa; **Off** lascia i pixel netti. La sfumatura la calcola il core 3 senza rallentare la macchina (V1.6: prima, con **Low** o **On**, tutte le macchine del Pi 3 andavano al 50%). Da questa prova anche **Off** ha la strada veloce e costa meno della sfumatura: prima, su un Pi 3 rallentato a 600 MHz, con **Off** si andava al 40% e con **Low** o **On** al 95%. Anche la sfumatura del **SID Player** è più leggera: prima, con **Low** o **On**, il lettore rallentava molto, da solo e dentro il C64. Col **SID Player** e tanti SID, sul Pi 3 **SID Resampling** va su **Fast** o **Interpolation**: con **Fast Resampling** il reSID calcola ogni SID ciclo per ciclo, più un filtro lungo per ogni campione, e con otto SID il Pi 3 rallenta.
-
----
-
-## Le funzioni
-
-### Dischi, nastri, cartucce
-
-- **Dischetti** fino a **quattro unità** contemporaneamente (8, 9, 10, 11).
-  Quindici formati: `.d64` `.d67` `.d71` `.d80` `.d81` `.d82` `.d1m` `.d2m`
-  `.d4m` `.g64` `.g71` `.g41` `.p64` `.x64` `.dhd`.
-- **I `.nib`**, le copie a basso livello fatte con nibtools, anche dei dischi protetti: si scelgono come gli altri dischetti, da **Attach Disk...** o da **Autostart Prg/Disk/Crt/Tape...**. BMC64-NG li converte in `.g64` col codice del nibconv di nibtools, nella cartella `/nib-g64` della scheda, e monta quello; il `.nib` non si tocca. Il `.g64` si rifà a ogni montaggio del `.nib`: per tenere quello che un gioco salva sul dischetto, si monta il `.g64` della cartella `/nib-g64`. Plus4Emu non li legge: non legge nemmeno i `.g64`.
-- **Modelli di drive** scelti uno per uno: 1541, 1541-II, 1570, 1571, 1581,
-  o nessuno. Ognuna delle quattro unità può essere un modello diverso.
-  Piú il 1551 sul C16 / Plus4
-- **I drive CMD FD-2000 e FD-4000** sono nell'elenco di **Change Model...** dei drive, ma le loro ROM non stanno nella cartella del VICE: vanno prese da una fonte legale e copiate nella cartella `DRIVES` della scheda con questi nomi esatti, `dos2000-cs-33cc6f.bin` e `dos4000-fd-350022.bin`; con quei nomi il drive le trova da solo.
-- **I drive del PET come nel VICE del PC** (V1.8): sul PET il modello del drive scelto con **Change Model...** non torna più al 2031 a ogni dischetto: come nel VICE del PC cambia solo se quel drive non legge l'immagine (una D64 porta al 2031, una D67 al 2040, una D80 all'8050, una D82 all'8250), e una D71 o una D81, che i drive del PET non leggono, non lo cambiano. Coi drive doppi (2040, 3040, 4040, 8050 e 8250) le cartelle **Drive 8**, **Drive 9**, **Drive 10** e **Drive 11** hanno anche **Attach Disk 8:1...** e **Detach Disk 8:1** (e così 9:1, 10:1 e 11:1), per il secondo dischetto, come nel VICE del PC; coi drive singoli sono grigie.
-- **Il 2040 del PET vuole il comando I** (V1.8): il 2040 (DOS 1), come quello vero, legge un dischetto solo dopo il comando I (inizializza), da dare dopo l'accensione e a ogni cambio di dischetto: `OPEN 15,8,15,"I":CLOSE 15` e poi `LOAD"$",8`; senza, la directory dà FILE NOT FOUND. Il 3040 e il 4040 non lo vogliono. Lo fa anche il VICE 3.10 del PC.
-- **I rumori del dischetto che entra e che esce**: con **Drive sound emulation** acceso (menu **Prefs**), montare e smontare un'immagine fa il rumore del dischetto che entra e che esce dal drive vero, insieme a quelli del motore e della testina. Vengono dalla Ultimate-II+. Il 1581 ha i suoi (motore, testina, dischetto dentro e fuori), presi anche loro dalla Ultimate-II+: è un 3,5 pollici e si sente molto meno.
-- **Plus4Emu, il drive senza dischetto**: un 1541 o un 1551 senza dischetto non trova niente, come quello vero. ALT + 2 (1541) e ALT + 3 (1551) fanno come ALT + 4 col 1581: mettono il drive e aprono subito l'elenco dei `.D64` da attaccare. I file della cartella della scheda si leggono con **IEC FileSystem** acceso (nel menu, Drive 8 o Drive 9), e la scelta resta salvata. In Plus4Emu non ci sono i suoni del drive e del registratore: il suo motore non li ha. Nel Plus/4 del VICE ci sono.
-- **Emulazione vera del 1541**: il drive ha il suo processore e il suo
-  programma, esattamente come l'originale. Serve per i caricatori veloci e per
-  le protezioni dei giochi d'epoca.
-- **I drive che parlano fra loro**: con due o più drive accesi, i programmi che fanno parlare due drive sul cavo seriale senza passare dal computer ora funzionano: prima di toccare il cavo un drive porta gli altri alla sua ora, come fa il computer coi drive. Con un drive solo non cambia niente; con due o più drive accesi il Raspberry fa un po' più di calcolo.
-- **Drive fisico** via adattatore XUM1541: colleghi un 1541 vero o altro drive Commodore e leggi i
-  tuoi dischetti.
-- **La XUM1541 fatta con un Arduino Pro Micro** funziona anche lei: un utente la usa con un 1541 vero, anche dopo i cambi di macchina e i riavvii del Raspberry. BMC64-NG è provato con una ZoomFloppy.
-- **Il drive vero si sceglie anche senza le ROM dei drive**: nel menu **Drives**, **Change Model...** di un'unità ha la voce **Real drive** (grigia se l'adattatore XUM1541 non c'è), come **ALT + 7**. I modelli emulati (1541, 1571, 1581...) si possono scegliere solo se nella cartella `DRIVES` della scheda ci sono le loro ROM. Fino al 6 novembre 2026, senza nessuna ROM dei drive, la voce **Real drive** mancava.
-- **I programmi col loro caricatore veloce, sul drive fisico**: molti giochi e i copiatori portano nel drive un caricatore loro, che parla col computer su fili che l'adattatore XUM1541 non porta: via adattatore non possono funzionare, ed è lo stesso col VICE sul PC. La macchina però non si ferma: il drive finisce il file da solo (sulla barra di stato **FAST STOP**), il programma resta ad aspettare e il Reset rimette tutto a posto, col dischetto del Pi1541 ancora montato. Quello che si carica dal BASIC senza un caricatore suo va, col caricatore veloce di BMC64-NG.
-- **Drive on XUM1541: Pi1541 o drive Commodore**: nel menu **Drives** scegli cosa c'è sull'adattatore XUM1541. Con **Commodore**, per un 1541 vero o un altro drive Commodore, il drive riceve il reset della linea come su un Commodore vero: a ogni accensione e cambio di macchina e a ogni reset. Così un drive rimasto bloccato dalla macchina di prima riparte da solo, senza spegnerlo. Con **Pi1541 + Commodore** tieni sullo stesso cavo un drive Commodore e un Pi1541, per esempio il 1541 sull'unità 8 e il Pi1541 sulla 9 (ognuno col suo numero, e tutte e due le unità su drive fisico): i reset fanno come col Pi1541, e all'accensione la linea si tira solo se un drive è rimasto bloccato. Con **Pi1541**, la scelta di fabbrica, i reset non toccano la linea, perché il Pi1541 smonterebbe il .D64. Un Pi1541 che al reset riparte come il drive vero, senza smontare il .D64, va con **Commodore**, anche insieme a un drive Commodore. La scelta è una sola per tutte le macchine e resta da sola, senza **Save settings**.
-- **Directory of Drive on XUM1541**: nel menu **Drives** mostra la directory del dischetto di ogni drive sull'adattatore XUM1541 (un Pi1541 o un drive Commodore vero; con più drive, una dopo l'altra), letta direttamente dai settori del dischetto, come fanno i programmi di copia. Fa vedere tutte le voci, anche quelle che il **LOAD"$"** del BASIC non mostra: alcuni dischetti hanno nei nomi dei caratteri che fermano il **LIST** a metà (il Super Kit 1541, per esempio), e il C64 vero fa lo stesso. I caratteri di controllo nei nomi si vedono in negativo, come sul C64. Le righe non fanno partire niente: **Sinistra** o **ESC** tornano indietro. Legge i dischetti del 1541, del 1570, del 1571 e del 1581; se il drive è occupato o non risponde, la pagina lo dice.
-- **Il caricamento veloce con due drive sul cavo**: il caricatore veloce di BMC64-NG usa un filo che sentono tutti i drive accesi, quindi va solo con un drive da solo sul cavo. Con un altro drive acceso il file si carica alla velocità normale, e la barra di stato lo dice: **FAST OFF: DRIVE 9 ON BUS TOO** (col numero dell'altro drive). Spegni l'altro drive e la velocità torna.
-- **Reset Drive on XUM1541**: nel menu **Drives** rimette in piedi l'adattatore e fa ripartire ogni drive che c'è sopra, e la pagina dice drive per drive com'è andata. Il Pi1541 riparte col comando UJ e l'immagine resta montata. Il drive Commodore riceve il reset della linea, tenuta finché il drive la prende (fino a 3 secondi); se non riparte, si manda UJ. **restarted (bus reset)** vuol dire che il reset della linea gli è arrivato, e il LED si è acceso per un attimo; **restarted with UJ** che la linea non gli arriva (il cavo, o l'ingresso del reset del drive) ed è ripartito col comando, senza accendere il LED, come fa un 1541 vero con UJ; **does not answer** che va spento e riacceso; **not on the bus** che a quel numero non c'è nessuno.
-- **Reset Drive on XUM1541, quanto ci mette il drive**: col drive Commodore la linea del reset resta tenuta finché il drive la prende (quando la prende tiene i fili DATA e CLOCK), fino a 3 secondi, e la pagina dice dopo quanto: **Bus reset taken, N ms**. **Bus reset not taken, 3 s** vuol dire che in 3 secondi nessun drive l'ha presa: il filo del reset non gli arriva (il cavo, o l'ingresso del reset del drive) e si prova col comando UJ; se il drive non risponde nemmeno a quello, va spento e riacceso. **Bus reset held N ms** vuol dire che il bus era già tenuto da un drive fermo: la linea si tiene un secondo, perché non si può vedere quando la prende. Dopo un reset o un comando UJ, BMC64-NG aspetta che il drive abbia finito di ripartire (lascia libero il filo DATA) prima di chiamarlo, perché un 1541 vero chiamato mentre riparte si ferma; e un drive fermo che tiene il bus costa 2 secondi, non 15 a ogni comando.
-- **La XUM1541 sul Pi 3** (V1.6): il controllore USB del Raspberry Pi 3 vuole i dati allineati, e la XUM1541 adesso passa sempre da un buffer allineato: il comando che prima fermava il Pi 3 (per esempio **Reset drive on XUM1541**) arriva al drive. Se la XUM si stacca a macchina accesa il Pi 3 non si ferma più: dice che la XUM non c'è (**NO XUM FOUND**) finché non la si riattacca. Da questa prova anche il Pi 4 e il Pi 5 si accorgono così della XUM staccata.
-- **La XUM1541 sul Pi 3 e i trasferimenti divisi** (V1.8): sul Raspberry Pi 3 B e 3 B+ la XUM1541 va a 12 Mbit dietro l'hub USB della scheda, e ogni trasferimento si fa in due tempi (start split e complete split). Il controllore USB adesso non lascia un trasferimento né quando l'hub non ha posto, né dopo pochi «non ancora», né a un errore di trasmissione, né a un pacchetto col bit di sequenza sbagliato (quello che il dispositivo rimanda quando non ha visto la risposta: dalla V1.8; col File Copier di The Servant del C128 si copiavano solo uno o due file di fila): riprova come fanno Linux e la USB 2.0 (prima un file lungo, 50 blocchi, non si scriveva: **no answer to a command** nel `vice.log` e DEVICE NOT PRESENT). Ogni guasto della XUM si scrive anche in `XUM-GUASTI.TXT` (la voce qui sotto). In `BMC64-DIAG.TXT` la riga **USB divisa** dice quante volte ha ripreso, quante volte il dispositivo ha detto di aspettare, quante volte ha scartato un pacchetto col bit di sequenza sbagliato e se un trasferimento è fallito.
-- **I guasti della XUM1541 in un file** (V1.8, sul Pi 3, sul Pi 4 e sul Pi 5): ogni guasto della XUM si scrive in `XUM-GUASTI.TXT`, che resta da un avvio all'altro (oltre i 64 KB passa a `XUM-GUASTI-PRIMA.TXT`), con l'ora dall'accensione, il perché, i conti della XUM e quelli della USB di quel momento. Sul Pi 4 e sul Pi 5 la USB è l'xHCI, senza trasferimenti divisi, e la riga della USB lo dice.
-- **Real Drive: Try the fast loader**: nel menu **Drives** carica due volte il primo file del dischetto nel drive sull'adattatore XUM1541, col caricatore veloce di BMC64-NG e nel modo di sempre, e dice quanto va ciascuno e se i byte sono gli stessi. Va solo con un 1541 da solo sul cavo: con un altro drive acceso, o con un 1570, un 1571 o un 1581, la pagina lo dice. Se il drive non risponde, la pagina dice **Drive 8 does not answer.** (col numero dell'unità) e consiglia **Reset Drive on XUM1541** o di spegnere e riaccendere il drive.
-- **La scrittura sul drive vero a blocchi** (V1.7): col drive sull'adattatore XUM1541 i byte che il computer salva (SAVE, PRINT#, i comandi del DOS) escono a blocchi di 64 con un solo trasferimento USB, invece di tre trasferimenti per ogni byte. Il drive riceve gli stessi byte nello stesso ordine, e l'ultimo col segnale di fine (EOI) come da un Commodore vero; prima il segnale arrivava con ogni byte.
-- **La velocità durante il drive vero** (V1.7): mentre il computer aspetta il drive sull'adattatore XUM1541 la barra di stato non conta il tempo passato fermo dentro la USB, come fa il VICE, e il ritmo dei quadri riparte da lì invece di rincorrere il tempo perso. Prima, durante una lettura o una scrittura, la barra scendeva verso il 30%.
-- **Creazione di dischetti vuoti** dal menu.
-- **Il dischetto a ogni accensione**: nel menu **Drives**, **Default disk**: **Disk image** sceglie un'immagine e **Drive** l'unità (8, 9, 10 o 11; con **None** non si usa). A ogni accensione quell'immagine si attacca da sola, se l'unità è vuota, e se l'unità è spenta si accende da sola. Di serie non c'è nessuna immagine e non succede niente. Si salva con **Save settings**. Con **PRG loading** su **Via disk image**, un `.prg` lanciato con l'autostart mette il suo dischetto sull'unità 8 al posto di questo; con **Direct to RAM** no.
-- **I dischi tenuti all'avvio** (V1.7): nel menu **Drives**, **Keep disks at boot** ha un **Yes** o **No** per ogni unità da 8 a 11. Con **Yes**, **Save settings** si ricorda l'immagine montata in quel momento su quell'unità, e alla prossima accensione la rimonta da sola, anche da una chiavetta USB. Se il file non c'è più l'unità resta vuota. Su un'unità con tutti e due vince il disco tenuto: **Default disk** riempie solo un'unità rimasta vuota. Di serie è **No** su tutte. Vale per tutte le macchine coi drive, anche il Plus/4 con Plus4Emu.
-- **DolphinDOS** (V1.7, provato coi file di Michele e sul ferro): il kernal e la ROM del drive devono andare d'accordo. **Suggerimento, la combinazione più veloce** (140 blocchi dal 1541-II in 4,4 secondi, contro 89,6 senza DolphinDOS e 15,3 con JiffyDOS): il kernal *DolphinDOS 3.0* (`dolphindos.bin`, nella cartella `C64`, scelto con **Load Kernal ROM...** in **Machine** > **ROMs...**) e la ROM del 1541 *DolphinDOS 2.0 patched* (quella che dice *with RAM at $6000*, nella cartella `DRIVES`), scelta nel menu **Drives** con **Change ROM...** per il **1541-II** se l'unità 8 è un 1541-II (o per il **1541** se è un 1541); in **Drive 8** > **Options** **True Drive Emulation** accesa, **Parallel Cable** su **Standard**, **RAM 6000** accesa e le altre RAM spente; poi **Save settings**. Quando va veloce, DolphinDOS scrive gli indirizzi del file che carica (per esempio *LOADING $1000-$9AE6*). La ROM del drive *DolphinDOS 3.0*, o il cavo **Dolphin DOS** al posto di **Standard**, caricano ma senza velocità (78 secondi); senza **RAM 6000** la ROM 3.0 si ferma a SEARCHING FOR e la 2.0 dice FILE NOT FOUND.
-- **I dischetti scritti arrivano da soli sulla scheda**: in **Prefs**, **Flush disk writes** sceglie quando quello che si scrive su un dischetto finisce nel file sulla scheda: **On write** (di fabbrica) poco dopo che il drive ha smesso di scrivere, **On detach** solo quando si stacca il dischetto o il drive passa a un'altra traccia, **On write (log)** come On write, e lo scrive nel registro. Se un gioco scatta subito dopo un salvataggio, prova **On detach**. Con Plus4Emu la voce non c'è. Fra le scelte dei tasti rapidi c'è anche **Flush Disks**, che lo fa subito.
-- **Due lettori di floppy USB**: nell'elenco dei file compaiono come **FLP1** e **FLP2**. I file e le immagini dei dischi si mettono sul floppy dal PC (dischetti FAT), e da BMC64-NG si usano come quelli della scheda.
-- **Nastri** `.tap` e `.t64`, con il contanastro, i comandi del registratore e
-  l'avanzamento veloce.
-- **Il suono del nastro**: in **Prefs**, **Tape sound emulation** (spento di fabbrica) fa sentire il nastro che carica, come col registratore vero, e **Tape sound emulation volume** ne regola il volume. Si sente anche insieme alla musica del SID.
-- **Cartucce** `.crt` e `.bin`.
-- **La cartuccia a ogni accensione**: sul C64 e sul C128, per ritrovare una cartuccia a ogni accensione bisogna renderla predefinita dal menu **Cartridge** con la voce **Set current cart default**, che salva da sola. Vale anche al contrario: se la stacchi e non la vuoi piú all'accensione, dopo averla staccata scegli di nuovo **Set current cart default**.
-- **Le cartucce EasyFlash salvano**: quello che il gioco scrive nella flash torna nel suo file .crt con la voce **Save EasyFlash Now** del menu **Cartridge**, da solo quando si stacca la cartuccia o se ne mette un'altra, e anche quando si spegne, si riavvia o si cambia macchina, se il gioco ci ha scritto.
-- **Le due voci dell'EasyFlash**: nel menu **Cartridge** (C64, SuperCPU e C128), dopo **Save EasyFlash Now**, **EasyFlash Write CRT** e **EasyFlash Optimize CRT** sono le due impostazioni del VICE per i file .crt (di fabbrica tutte e due accese). Con **EasyFlash Write CRT** acceso il .crt si riscrive da solo, ma solo se il gioco ha scritto nella flash: prima si riscriveva a ogni stacco anche senza scritture, e data, dimensione e controllo del file cambiavano. Spento, il file non si tocca mai da solo, e **Save EasyFlash Now** scrive sempre. Con **EasyFlash Optimize CRT** acceso il file salvato lascia fuori i blocchi vuoti; spento li ha tutti e arriva a circa 1 MB. **Save settings** le tiene, nel file **vicerc** della scheda.
-- **Le cartucce Magic Desk Plus** (C64 e C128): quello che il programma scrive nella SRAM e nella EEPROM della cartuccia resta in due file accanto al `.crt`, con lo stesso nome e le estensioni `.srm` e `.eep`, e alla volta dopo si ritrova. Nel menu **Cartridge**, **Save Magic Desk Plus Now** li scrive subito; **Auto-save Magic Desk Plus**, acceso di fabbrica perché la cartuccia vera tiene la memoria anche da spenta, li scrive da solo quando si stacca la cartuccia o se ne mette un'altra, e anche quando si spegne, si riavvia o si cambia macchina.
-- **Programmi** `.prg` caricati direttamente.
-- **Autostart**: scegli il file e parte da solo, senza scrivere niente.
-- **L'Autostart del PET**: anche sul PET c'è **Autostart Prg...**, solo coi `.prg`: la lista mostra soltanto quelli, e il programma scelto si carica e parte da solo.
-- **L'Autostart del PET come il LOAD vero**: un `.prg` avviato da **Autostart Prg...** trova la memoria come dopo un LOAD vero dal drive: l'avvio non tocca più i due byte `$C7`/`$C8`, che dopo l'accensione puntano alla tabella del CRTC dell'editor e che il LOAD vero lascia stare. Così la demo *No Pets Allowed* sul 4032, che rimette lo schermo normale leggendo quella tabella, va avanti. Fino al 9 novembre 2026 l'avvio ci scriveva l'indirizzo del programma, e quella demo, con A o con B, dopo quindici secondi perdeva lo schermo.
-- **La voce dell'Autostart dice anche CRT e TAPE** (V1.8): la voce si chiama ora **Autostart Prg/Disk/Crt/Tape...**, perché fa partire anche le cartucce `.crt` e i nastri `.tap`. Ogni macchina scrive i formati che fa partire davvero: il DTV e Plus4Emu **Autostart Prg/Disk...**, il PET **Autostart Prg...**.
-- **La chiave PetSpeed del PET**: nel menu **Machine** del PET la voce **PetSpeed dongle** mette sulla porta del nastro la chiave che il compilatore PetSpeed vuole per partire. Come sul ferro la chiave occupa la porta: finché c'è, il registratore non c'è. Si salva con **Save settings**.
-- **Il PET col CRTC senza sincronismo**: se un programma lascia il CRTC del PET senza sincronismo verticale, la macchina non si ferma: come il monitor vero, che senza sincronismo continua a girare, lo schermo si ridisegna da solo e il menu risponde. Fino all'8 novembre 2026 in quel caso la macchina sembrava bloccata, con un rumore continuo, e andava spenta.
-- **Il PET a piena velocità quando il quadro si accorcia**: se un programma riprogramma il CRTC e il quadro diventa più corto (la demo *No Pets Allowed* sul 4032 con la SID, due minuti e ventitré secondi dopo il tasto), l'immagine resta della stessa grandezza, le righe che mancano restano nere e l'emulazione va a piena velocità, anche dopo il reset. Fino al 9 novembre 2026 in quel caso ogni quadro lo componeva il processore invece del chip video, e l'emulazione scendeva al 20-25% fino al riavvio.
-- **Il PET col quadro sempre al suo posto**: se un programma riprogramma il CRTC (la demo *No Pets Allowed* sul 4032), l'immagine resta al centro dello schermo dall'inizio alla fine, e dopo un reset il BASIC torna dov'era all'accensione. Fino al 10 novembre 2026, una trentina di secondi dopo il tasto, l'immagine scendeva di 56 righe, tagliata in basso (alla fine della demo saliva invece di una trentina), e restava spostata anche dopo il reset, fino al riavvio o a un altro giro della demo.
-- **Il PET senza CRTC al 100% anche a 50 Hz** (V1.7): i PET dal **2001-NB** al **3032B** non hanno il CRTC e fanno 60 quadri al secondo, come quelli veri. Nei modi video a 50 Hz (il composito PAL, l'HDMI a 50 Hz) andavano all'83%; adesso vanno a piena velocità: lo schermo a 50 Hz ne mostra 5 su 6, un modo a 60 Hz li mostra tutti. Dal 4016 in su il quadro lo fa la ROM dell'editor e non cambia niente.
-- **Il PET a 80 colonne largo come a 40** (V1.7): sull'**8032**, l'**8096**, l'**8296** e il **SuperPET** il testo a 80 colonne prende la stessa larghezza di quello a 40, come sul PET vero (il 4032 e l'8032 hanno lo stesso monitor), col nero ai lati; **H Border** conta in punti da 40 colonne. Prima, a 80 colonne, il bordo era la metà e sul televisore a tubo i lati si perdevano.
-- **Il PET nel modo testo non più alto dello schermo** (V1.7): nel modo testo, quello con le righe da 10 punti (gli 80 colonne all'accensione, e ogni PET dopo `CHR$(14)`), il testo è alto 250 righe invece delle 200 del modo grafico e arrivava ai bordi dello schermo. Ora V Border si misura intorno alle righe vere del testo, lette dal CRTC: resta il margine del modo grafico e quello che manca diventa nero sopra e sotto; il testo resta un po' più alto di quello del modo grafico. Il modo grafico resta com'era. Nel `BMC64-DIAG.TXT` la riga `pet righe del testo` dice le righe e l'altezza.
-- **SID Player e Radio SID da qualunque macchina, anche sul Pi 3** (V1.7): sul Pi 3 lo Switch verso il SID Player o la Radio SID non riscriveva il kernel in `config-pi3.txt`: partendo da un'altra macchina (per esempio il PET) il Pi 3 ripartiva nella macchina di prima, e funzionavano solo dal C64. Ora lo Switch scrive sempre il kernel del C64 (`kernel8-rpi3.img`), da qualunque macchina.
-- **La risoluzione giusta nella prima riga del menu** (V1.7): la prima riga del menu diceva l'altezza della tela, che sul Pi 3 è la metà dello schermo (per esempio 544p a 1080p). Ora dice l'altezza dello schermo vero: 1080p o 720p in HDMI, 576p o 480p sul composito; sul Pi 3 la legge dal modo che lo scalatore della GPU manda allo schermo (fino al 6 dicembre, con lo scalatore acceso, diceva ancora 544p sia a 1080p sia a 720p). Sul Pi 4 e sul Pi 5 non cambia niente.
-- **Il Pi 3 non si blocca più col drive vero sulla XUM** (V1.7): sul Pi 3 uno scambio con la XUM non aveva un tempo massimo, e se la XUM non rispondeva più (per esempio col 1541 che esegue il caricatore di un gioco invece del suo DOS) il Pi 3 si fermava del tutto. Ora, come sul Pi 4 e sul Pi 5, dopo 15 secondi senza risposta lo scambio rinuncia, il drive vero si spegne e la macchina continua; nel registro resta la riga `xum1541: no answer`. Sul 3 A+, che non ha l'hub, resta come prima.
-- **Il Warp resta acceso col drive vero sulla XUM** (V1.7): mentre il drive vero sulla XUM lavora, BMC64-NG accende il **Warp** da solo e alla fine lo spegne. Se il **Warp** l'avevi già acceso tu (**ALT + W**, il menu o un tasto rapido), alla fine del caricamento si spegneva lo stesso; ora il **Warp** acceso da te resta acceso, anche se lo accendi mentre il drive lavora.
-- **Col drive spento sulla XUM la macchina non resta più ferma** (V1.7): se il drive Commodore attaccato alla XUM è spento quando la macchina parte, il primo accesso al drive (sul C128 subito, all'avvio) aspettava la risposta 15 secondi e poi la ripresa: una ventina di secondi di macchina ferma, e sembrava piantata finché non si staccava la XUM. Ora, se dopo la linea RESET nessun drive riparte e il drive spento tiene la linea DATA, BMC64-NG non lo cerca più: dopo qualche secondo, una volta sola, la macchina sente DEVICE NOT PRESENT a ogni accesso, subito, senza fermarsi e senza togliere il turno al Wi-Fi (sul 3B+ la rete ci metteva due minuti a partire). Una volta al secondo guarda la linea: quando accendi il drive, il primo LOAD lo trova.
-- **Le correzioni del VICE del 5 dicembre** (V1.7): il VIC-20 NTSC che accende l'interlacciato non si ferma più; le cartucce .crt rotte del VIC-20 e la Blackbox V8 del C64 si rifiutano invece di caricarsi a metà; Load Snapshot rimette giusto il drive; i file REL nelle cartelle (formato P00) si aprono in lettura e scrittura; nelle collisioni di I/O si staccano solo le cartucce che hanno risposto davvero; il VDC del C128 disegna senza scritture non allineate.
-- **La rete non si ferma più col Wi-Fi che perde pacchetti** (V1.7): quando il mittente ritrasmetteva un pacchetto perso tagliandolo in modo diverso dalla prima volta, il TCP di BMC64-NG smetteva di rimettere in fila i pacchetti arrivati fuori ordine e ogni pacchetto perso costava secondi; col Wi-Fi la copia da Windows sulla condivisione della scheda (SD Card Sharing) si fermava un minuto e finiva con `Errore 0x8007003B`. Ora la coda tiene il passo, e ne guadagnano anche la radio, il NAS e l'FTP. In `NET-LOG.TXT` la riga `tcp: contatori` dice quanti pacchetti fuori ordine sono stati rimessi in fila.
-- **Le correzioni del VICE del 5 dicembre sera** (V1.7): sul drive della scheda (il drive 8 sulla microSD) i comandi `CD`, `MD` e `RD` senza un nome si rifiutano con `30, SYNTAX ERROR` (prima il VICE prendeva il nome da un puntatore vuoto: sul Pi `CD` rispondeva `00, OK` e `MD` `62, FILE NOT FOUND` con un nome a caso letto dalla memoria, e `RD` poteva togliere la cartella in cui si era); lo scratch cancella il file giusto anche coi nomi lunghi; un file REL non si legge più come sequenziale; l'orologio TOD dei CIA non rallenta più; la SD della MMC64 e della MMC Replay non scrive più oltre i suoi buffer; la cartuccia GMod3 salva tutto il suo stato negli snapshot; la Double Quick Brown Box libera la memoria se non si accende.
-- **La copia da Windows sulla scheda va fino in fondo anche col Wi-Fi** (V1.7): quando il Wi-Fi perdeva qualche risposta del Raspberry, Windows teneva da parte solo una cinquantina di pacchetti arrivati fuori ordine e buttava gli altri; il TCP di BMC64-NG, scaduto il tempo, rimandava un pacchetto solo, aspettando ogni volta il doppio, e dopo un minuto Windows rinunciava con `Errore 0x8007003B`. Ora, come vogliono le regole del TCP (RFC 6582), a ogni conferma che arriva il Raspberry rimanda subito il pezzo che manca dopo, e la copia arriva in fondo. Nella finestra di **SD Card Sharing** c'è anche una riga nuova, **IF A COPY FAILS, RETRY IT**: se una copia si ferma lo stesso, basta rifarla. In `NET-LOG.TXT` la riga `tcp: contatori` dice anche quante volte è servito (`rimandati alla conferma`).
-- **La copia sulla scheda non si ferma più a metà col Wi-Fi** (V1.7): a volte, durante una copia lunga, il Wi-Fi del Raspberry smetteva di trasmettere per minuti (il chip non gli dava più il permesso di mandare) mentre continuava a ricevere, e Windows chiudeva la copia con «Errore di rete imprevisto». Ora il driver del Wi-Fi tiene il conto dei permessi come quello di Linux, e se il chip resta fermo per un secondo coi dati in coda gli manda un comando che lo fa ripartire; NET-LOG.TXT lo dice con una riga `ether4330:`. Vale per il Wi-Fi del Pi 3 (3B, 3A+, 3B+), del Pi 4 e del 400, del Pi 5 e del 500.
-- **Le correzioni del VICE del 6 dicembre** (V1.7): senza la vera emulazione del drive (il drive virtuale), leggere un blocco che sul dischetto non c'è dà `66, ILLEGAL TRACK OR SECTOR` come il drive vero, non più `74, DRIVE NOT READY`; sul VIC-20 le cartucce Super Expander e Mikro Assembler si staccano davvero; attaccando una cartuccia del VIC-20 al posto di un'altra, il nome di quella vecchia non si usa più dopo averla staccata. E quelle della sera: gli snapshot dei drive CMD si salvano e si rileggono con gli stessi valori, quelli delle cassette non lasciano più un file temporaneo e tengono anche i T64, gli eventi registrati si leggono tutti o niente; il VIC-20 non resta interlacciato passando da NTSC a PAL; gli sprite del VIC-II di misura zero, il CMD HD, la SD della MMC64 e il sincronismo dello schermo non fanno più conti indefiniti. E quella della notte: l'IRQ del CIA non tarda più quando il TOD o lo shift register scattano nello stesso ciclo di un timer.
-- **Le correzioni del VICE del 13 dicembre** (V1.8): negli snapshot i flag degli interrupt dei CIA si salvano come byte (prima al Load si perdevano) e il loro registro una volta sola, e c'è tutta la RAM dei drive CMD FD-2000 e FD-4000; le immagini D1M, D2M e D4M nuove nascono con la partizione di sistema e con un nome di al massimo 16 caratteri, e il file si chiude anche quando qualcosa va storto; sul VIC-20 staccare la cartuccia Minimon stacca quella attaccata. E quelle della sera: al Load di uno snapshot l'IRQ del raster del VIC-II e del C64 DTV arriva al punto giusto del quadro, la fase dei drive si salva negli snapshot, i file REL non leggono più fuori dal loro spazio, il reset del PET resetta anche il drive virtuale, staccando un'immagine prima si chiudono i suoi file (niente immagine rovinata) e un blocco della BAM che non si legge non si riscrive. E quella di Circle: una richiesta di memoria che trabocca non dà più un blocco troppo piccolo.
-- **La correzione di Circle del 14 dicembre** (V1.8): sul Pi 3 le tastiere, i mouse, i joystick e gli altri dispositivi USB lenti attaccati a un hub USB 2.0 con un solo traduttore (TT) non mandano più due trasferimenti divisi insieme: passano uno alla volta, come vuole quell'hub (prima due insieme potevano bloccare la tastiera o il mouse), e lo Start-Split non cade più nel micro-frame 6. È la correzione di Circle per la sua issue #756; sul Pi 4 e sul Pi 5 non cambia niente.
-- **R nel SID Player e nella Radio SID** (V1.7): col lettore a schermo R fa suonare un file a caso della play list, o della cartella del file che suona, mai quello di adesso; nella Radio SID sceglie una stazione a caso.
-- **Il salto alla lettera nel menu è di nuovo immediato** (V1.7): una lettera porta subito il cursore sulla prima voce che comincia con quella lettera, anche nelle liste lunghe; prima il cursore scendeva una riga alla volta e a ogni riga si interrogava la rete.
-- **I tasti dei Plus/4 con la tastiera vera del C64** (V1.7): sulla Keyrah V2 e sul GPIO ogni tasto dà quello che c'è scritto sopra, uguale sul Plus/4 del VICE e su Plus4Emu; SHIFT + CRSR, SHIFT + F1, F3, F5 e F7, le frecce in su e a sinistra e il pi greco come sul C64 (SHIFT + freccia a sinistra è **ESC**).
-- **ALT + C sul PET**: il PET la porta delle cartucce non ce l'ha: ALT + C e ALT + SHIFT + C, invece di non fare niente, dicono **NO CARTRIDGE SLOT** in basso.
-- **I colori del monitor del PET** (V1.6): nel menu **Video**, **Color Palette** sceglie il fosforo del monitor, **Green** (di serie) o **Amber**, e le scritte cambiano subito, anche dopo un cambio di modello (prima, dal primo cambio di modello in poi, restavano verdi); **Save settings** tiene la scelta.
-- **Il lettore della microSD che si riprende**: se un trasferimento dalla scheda si ferma a metà, BMC64-NG rimette a posto il lettore, riprende la scheda e rifà la lettura o la scrittura da capo, come fa Linux. Vale per tutto quello che usa la scheda, **SD Card Sharing** compresa. Quando succede, `SMB-LOG.TXT` sulla scheda dice quante volte il lettore si è ripreso da solo e dove si era fermato.
-- **Il dischetto dell'autostart**: con l'emulazione vera del drive, un `.prg` lanciato con l'autostart il VICE lo mette in un dischetto che scrive nella radice della scheda, `autostart-` e il nome della macchina, per esempio `autostart-PLUS4.d64`. Si può cancellare: alla volta dopo si rifà.
-- **PRG loading**: la voce **PRG loading** del menu principale, sotto **Autostart Warp** (sul PET sotto **Autostart Prg...**), dice come parte un `.prg` con l'autostart. **Via disk image** (di serie) fa come sopra: il dischetto dell'autostart se c'è il drive 8, e senza drive dritto in RAM. **Direct to RAM** lo mette sempre dritto in RAM, anche col drive acceso. Si salva con **Save settings**.
-- **La ROM della SuperCPU della CMD**: nella cartella **SuperCPU 64** del C64 e del C128 c'è **Load SuperCPU ROM...**, che carica la ROM vera della CMD (per esempio `scpu-dos-1.4.bin` o `scpu-dos-2.04.bin`, da mettere nella cartella `SCPU64` della scheda) al posto di quella libera del VICE; **Save settings** la tiene. Quella ROM ha dentro il JiffyDOS e il drive virtuale del VICE non le risponde: l'autostart allora mette i programmi dritti in RAM e accende l'emulazione vera dell'unità 8. Anche da un dischetto (`.d64`, `.d71`, `.d81`) il programma parte dritto in RAM, e il dischetto resta nell'unità 8 per quello che carica dopo.
-- **La SuperCPU 64 come cartuccia del C64** (V1.6): nel C64 (Cycle Exact e Standard, anche sul Pi 3) la SuperCPU è una cartuccia. Nel menu principale, nella cartella **SuperCPU 64** (dalla V1.8 fuori da **Cartridge**, subito sopra **Ram Expansion Unit (REU)**), la voce **SuperCPU 64** la mette o la toglie, e il C64 riparte da spento, come con quella vera, che si inserisce a computer spento. Accenderla stacca la cartuccia attaccata, come **Detach cartridge** (ALT + SHIFT + C); un'altra cartuccia si può attaccare dopo, dietro la sua porta passante. La sua ROM sta nella cartella `SCPU64` della scheda: di serie la `scpu64` libera del VICE, oppure quella della CMD con **Load SuperCPU ROM...** (per esempio `scpu-dos-2.04.bin`); senza ROM la voce non si accende e lo dice (**No SuperCPU ROM in /SCPU64**). **JiffyDOS Switch** e **Turbo Switch (20 MHz)** sono i due interruttori della cartuccia vera e valgono subito. Va come la macchina SuperCPU di prima, con le altre cartucce, la REU, il modem e i drive del C64 (la SuperCPU vera ha dietro una porta passante per un'altra cartuccia), e con la ROM della CMD l'autostart mette i programmi dritti in RAM come scritto qui sopra; il registratore con la SuperCPU accesa non va, come nella SuperCPU del VICE, e nemmeno le istantanee: **Save Snapshot...** e **Load Snapshot...** dicono di no, perché il 65816 non entra in quelle del C64. **Save settings** tiene la scelta. Per questo nel menu **Switch** non c'è più la cartella **SCPU64**, e dalla V1.8 non ci sono più nemmeno i kernel della SuperCPU a sé (`kernel8.img.scpu64`, `kernel_2712.img.scpu64` e `kernel8-rpi3.img.scpu64`): si possono cancellare dalla scheda.
-- **La SuperCPU e machines.txt** (V1.7): le sezioni `[SCPU64/...]` che un `machines.txt` di prima ha ancora non si usano più: lo **Switch** non le mostra, e commentarle non toglie niente dal menu. La cartella **SuperCPU 64** del menu principale è la cartuccia del C64 e del C128: con **SuperCPU 64** spenta (com'è di serie) la macchina resta il C64, o il C128.
-- **La SuperCPU 64 anche nel C128** (V1.6): sul C128 vero la SuperCPU 64 si monta, ma lavora solo nel modo C64 (la guida della CMD: il modo 128 c'è solo con la SuperCPU 128 e la sua schedina nello zoccolo della MMU, e per il modo 128 la SuperCPU 64 va spenta). Così anche qui: nel C128 la cartella **SuperCPU 64 (C64 mode)** del menu principale (dalla V1.8 fuori da **Cartridge**, subito sopra **Ram Expansion Unit (REU)**) ha le stesse quattro voci del C64. Accesa, il C128 riparte da spento e lavora nel modo C64 con la SuperCPU (si vede la sua schermata **C=64 SCPU64 ROM**); spenta, riparte come C128. Come sul ferro, con la SuperCPU 64 lo schermo a 80 colonne (il VDC) non si usa, e il CP/M vuole la SuperCPU spenta. **Save settings** tiene la scelta.
-- **La ROM della SuperCPU e il reset duro** (V1.6): caricare una ROM della SuperCPU (**Load SuperCPU ROM...**, nel C64 e nel C128) fa da solo un **reset duro**: la macchina riparte da spenta con la ROM nuova, come quando sul ferro la EPROM si cambia a macchina spenta. Prima, cambiata la ROM, la macchina poteva fermarsi finché non si faceva il reset a mano.
-- **La SuperCPU e i giochi** (V1.6): come quella vera, con la SuperCPU accesa (anche a 1 MHz) molti giochi e i freezer come l'Action Replay non vanno: il 65816 non ha le istruzioni non documentate del 6510 e i tempi sono diversi. Con l'Action Replay 6 e con Sonic the Hedgehog la nostra SuperCPU fa esattamente come quella del VICE 3.10. Per i giochi normali la SuperCPU si spegne (cartella **SuperCPU 64**, voce **SuperCPU 64**: è come staccarla), e si accende per i programmi fatti per lei.
-- **L'autostart del C128 nel modo del programma**: sul C128 l'autostart guarda il file prima di partire e sceglie da solo il modo C64 o il modo C128. Un `.prg` che si carica a `$0801` (il BASIC del C64) parte in modo C64, uno a `$1C01` o a `$4001` (il BASIC 7.0) in modo C128; un dischetto col settore di avvio del C128 parte in modo C128, se no decide il primo programma della directory; i nastri partono in modo C64. Se il file non dice niente resta il modo di adesso. Finito l'autostart, il tasto di reset torna al C128 come sul ferro, e dalla V1.8 anche l'accensione: un modo C64 rimasto nelle impostazioni salvate dalle versioni di prima (lo lasciava acceso l'autostart di un programma del C64, e **Save settings** lo scriveva) all'avvio si toglie da solo, e il C128 parte nel modo C128 come quello vero.
-- **I preferiti**: nelle liste dei file **F4** (sulla tastiera del C64 SHIFT + F3) mette fra i preferiti il file sotto il cursore, o lo toglie se c'è già; un preferito ha una stella `*` in fondo alla riga. La voce **Favourites...** del menu principale, sotto **Autostart**, mostra i preferiti: INVIO fa partire quello scelto con l'autostart, **F4**, **F8** o **Canc** lo tolgono dalla lista. I preferiti stanno nel file `favourites.txt` della cartella della macchina (V1.7: vedi **I preferiti di ogni macchina**), un file per riga col volume davanti (per esempio `SD:/prg/Giana Sisters.d64`): si può anche scrivere a mano. Al massimo 200. Vale anche per i file delle chiavette USB, col loro volume davanti (`USB:/`, `USB2:/` o `USB3:/`).
-- **ALT + F, i preferiti direttamente** (V1.6): **ALT + F** apre il menu direttamente sulla lista dei preferiti, come **ALT + C** apre l'elenco delle cartucce: INVIO fa partire quello scelto, **F4**, **F8** o **Canc** lo tolgono, **ESC** chiude tutto e si torna a giocare. Va su tutte le macchine; sul C64 GS e nel lettore SID no, come **ALT + A**.
-- **I preferiti in ordine** (V1.7): in cima alla lista dei preferiti ci sono **Sort A-Z** e **Sort Z-A**: INVIO li mette in ordine di nome, dalla A alla Z o dalla Z alla A (le maiuscole non contano), e l'ordine resta in `favourites.txt`. Per spostarne uno a mano: **SPAZIO** lo prende (a destra compare MOVE), su e giù lo spostano, **SPAZIO** o INVIO lo lasciano dove sta. Un preferito nuovo va in fondo.
-- **I preferiti di ogni macchina** (V1.7): ogni macchina ha la sua lista, nel file `favourites.txt` della sua cartella sulla scheda: `C64` (il C64, anche quello esatto, e la SuperCPU), `C128`, `VIC20`, `PLUS4` (il Plus/4 del VICE e Plus4Emu) e `PET`. La prima volta che una macchina apre i preferiti parte da una copia della lista di prima, quella di tutte (`favourites.txt` nella radice della scheda), che resta com'è: da lì ogni lista va per conto suo. Il SID Player non ha i preferiti ma la play list: nel suo menu la voce **Favourites...** non c'è.
-- **I nomi di file lunghi**: dischi, nastri, cartucce e programmi con nomi fino a 255 caratteri, il massimo della scheda, si attaccano e partono dal menu come gli altri. Prima un nome molto lungo bloccava la macchina. Nell'elenco un nome che non sta nella riga scorre quando ci passi sopra col cursore, così lo leggi tutto.
-- **Ricerca nei file**, come sulla Kung Fu Flash 2: dentro una cartella scrivi le prime lettere del nome (per esempio `dra`): già mentre scrivi, senza INVIO, restano solo i file e le cartelle che cominciano cosí, maiuscole o minuscole, e INVIO porta sul primo. Si possono usare i jolly della KFF2: il punto interrogativo vale un carattere qualunque, e `*lair` trova i nomi che contengono "lair". DEL cancella; cambiando cartella la ricerca sparisce.
-- **Se nessun nome comincia cosí**, la stessa ricerca si rifà dentro al nome: scrivendo `12` fra i file di Dragon's Lair esce `DrL-12-850.reu`, e scrivendo `II` esce `Turrican II.tap`.
-- **Rinominare e cancellare file e cartelle**, come sulla Ultimate-II+: nelle liste dei file, con il cursore su un file o su una cartella, **F2** rinomina (si apre un riquadro con il nome di prima: lo correggi e premi INVIO) e **F8** o **Canc** cancella (una domanda col cursore su **Cancel**: sali su **Delete** e premi INVIO; una cartella si cancella con tutto quello che ha dentro). Sulla tastiera del C64 **F2** è SHIFT + F1 e **F8** è SHIFT + F7. Vale sulla microSD, sul NAS e, dalla V1.8, sulle chiavette USB. Non si toccano un file che l'emulatore tiene aperto (un dischetto montato, un nastro: prima lo stacchi) e i file senza i quali il Raspberry non parte, nella radice della scheda: i kernel, `config.txt`, `cmdline.txt`, il firmware e le cartelle `overlays` e `firmware`.
-- **Gli .zip e i .7z come cartelle** (V1.8, issue #14): nelle liste dei file della scheda, delle chiavette e del NAS un `.zip` o un `.7z` si apre come una cartella (a destra **(zip)** o **(7z)**): dentro si sceglie il dischetto, il programma, la cartuccia o il nastro come fuori, con l'autostart o collegandoli. La voce si scompatta in memoria; un dischetto scritto (un salvataggio) torna nell'archivio: l'archivio nuovo si scrive accanto al vecchio, si rilegge e solo allora prende il suo posto (se non riesce, la voce va nella cartella `ARCHIVI-NON-SALVATI` della scheda). Archivi fino a 64 MB, una voce fino a 32 MB; niente archivi dentro gli archivi e niente zip cifrati; dentro un archivio non si rinomina e non si cancella.
-- **I file del Mac**: i file `._qualcosa` che un Mac lascia sulla scheda accanto agli altri non compaiono negli elenchi del menu, come nel BMC64 di Randy.
-- **Immagini .REU**: i giochi e le demo che usano la REU la caricano da un file. I file vanno nella cartella `/REU`: **ALT + 0** ne carica uno, **ALT + SHIFT + 0** lo stacca.
-- **Il contenuto della REU nel suo file**: nel menu **Ram Expansion Unit (REU)**, cartella **Ram Image (optional)**, la voce **Auto-save image**, spenta di fabbrica. Accesa, il file .REU si riscrive col contenuto della REU quando si spegne o si riavvia, dal menu o coi tasti, e quando si cambia macchina. Staccando la corrente non si salva. Per le immagini dei giochi, come Dragon's Lair, conviene lasciarla spenta.
-- **Una cartuccia avviata dall'Autostart spegne la REU** (V1.8): **Autostart Prg/Disk/Crt/Tape...** fa partire anche i file `.crt`, e da lì, o dai preferiti, la cartuccia partiva con la REU ancora accesa e le due andavano in conflitto. Ora vale la stessa regola di **Attach cart**, come sulla U2+: la cartuccia prende la porta, la REU si spegne (con l'avviso REU OFF) se la cartuccia usa i suoi indirizzi e, se suonava, si ferma il lettore di SID.
-- **La REU resta con le cartucce che non la disturbano** (V1.8): la cartuccia e la REU stanno sulla stessa porta, e sul C64 vero si usano insieme (con un expander, o con l'Ultimate che le fa tutte e due) se non usano gli stessi indirizzi: i registri della REU stanno a `$DF00`. Come la U2+, la REU si spegne solo con le cartucce che usano `$DF00`-`$DFFF` (per esempio Epyx FastLoad, Action Replay, Final Cartridge, Super Games); con le altre, come le Magic Desk (per esempio Mappy, che vuole la REU), le Ocean o le GMod2, resta accesa. Allo stesso modo accendere la REU stacca solo una cartuccia che usa quegli indirizzi.
-- **Se il file non si può scrivere** (per esempio perché è di sola lettura), allo spegnimento il Raspberry resta acceso e lo dice (NOT SAVED); chiedendo di nuovo di spegnere, si spegne lo stesso.
-- **I dischetti prima di spegnere o riavviare**: quando si spegne o si riavvia, dal menu o coi tasti, e quando si cambia macchina, i dischetti e il nastro si staccano prima del reset: quello che il drive aveva appena scritto, e che il VICE teneva ancora in memoria, finisce sulla scheda.
-
-### Video
-
-- **Scanline** regolabili da 0 a 100, per l'aspetto del monitor a tubo.
-- **Rapporto d'immagine** 4:3 o 16:9, commutabile al volo.
-- **System Mode: PAL o NTSC al volo** (V1.8): sul C64 Cycle Exact (Pi 4, 400, Pi 5 e 500) la prima voce del menu **Video**, **System Mode**, passa da **PAL 50 Hz** a **NTSC 60 Hz** e ritorno senza riavviare: il C64 cambia all'inizio di un quadro, senza il reset, e il programma che gira resta in memoria. In HDMI a 720p o a 1080p lo schermo passa a 50 o 60 Hz insieme al C64; con **Safety timer (15s)** acceso parte il conto dei 15 secondi nella barra di stato, come dopo lo **Switch**: un tasto tiene il modo e lo scrive per il prossimo avvio, senza tasti si torna dal vivo allo standard di prima. Se lo schermo non prende il modo nuovo compare **THIS SCREEN CANNOT CHANGE** e il C64 torna com'era. Col composito, col DPI, con la seconda HDMI e con gli altri modi lo schermo resta com'è e il C64 gli resta agganciato (un NTSC a 50 quadri o un PAL a 60); il modo nuovo si scrive subito per il prossimo avvio (con **Safety timer (15s)** acceso, con la prova dei 15 secondi), e se lo **Switch** non ha la voce di quel modo lo standard resta fino al riavvio (**SYSTEM MODE UNTIL RESTART**). Sul PET la voce non c'è, e **ALT + H** dice **NO SYSTEM MODE ON THIS MACHINE**. Da questa prova **ALT + H** fa lo stesso cambio dalla tastiera: in basso compare **SYSTEM MODE: NTSC 60 HZ** o **SYSTEM MODE: PAL 50 HZ**, e premendolo di nuovo si torna indietro; nel C64 GS e nel lettore di SID non c'è.
-- **System Mode su tutte le macchine** (V1.8): la voce **System Mode** del menu **Video** e **ALT + H** ci sono anche sul C64, sul C128, sul C64DTV, sul VIC-20, sul Plus/4 e in Plus4Emu, col Pi 3 come col Pi 4, il 400, il Pi 5 e il 500. Il Plus/4 cambia come il C64 Cycle Exact, senza il reset: il programma che gira resta in memoria, e il Kernal resta quello dell'avvio fino al prossimo avvio. Il C64, il C128, il C64DTV, il VIC-20 e Plus4Emu invece ripartono, come accendere un computer dell'altro standard, e il programma in memoria si perde; il VIC-20 prende anche il Kernal dello standard, Plus4Emu il suo **p4_ntsc.rom** o **p4kernal.rom** della cartella **PLUS4EMU** (se manca, compare **SYSTEM MODE CANNOT CHANGE NOW** e lo standard resta). Sul Pi 3, col composito e con gli altri modi lo schermo resta com'è fino al prossimo avvio e la macchina cambia subito; il modo nuovo si scrive per il prossimo avvio, con la prova dei 15 secondi se **Safety timer (15s)** è acceso.
-- **L'immagine spostata non rallenta**: con **H Center** e **V Center**, o allargandola, l'immagine può uscire un po' dai bordi: la parte fuori si taglia e basta. Prima, appena usciva anche di una riga, l'emulazione poteva scendere al 50%.
-- **Il VIC-20 NTSC col suo KERNAL**: nei modi NTSC del VIC-20 parte da solo il KERNAL americano (901486-06), che mette lo schermo al centro come su un VIC-20 NTSC vero; nei modi PAL quello europeo (901486-07). Una ROM diversa scelta dal menu resta la tua.
-- **Il Plus/4 NTSC col suo KERNAL**: nei modi NTSC del Plus/4 del VICE (e del C16) parte da solo il KERNAL americano (318005-05), come su un Plus/4 NTSC vero; nei modi PAL quello europeo (318004-05). Una ROM diversa scelta dal menu resta la tua.
-- **Regolazione dell'immagine**: luminosità, contrasto, colore, gamma, e la
-  geometria (larghezza, altezza, centratura).
-- **I tuoi preset dello shader CRT**: nel menu **CRT Shader**, **Save as preset...** salva le regolazioni di adesso in un file `.crt` della cartella `/crt`, col nome che scrivi (se c'è già, il menu chiede se sovrascriverlo). Se scegli un altro preset con delle regolazioni cambiate e non salvate, il menu chiede cosa farne: **Save as preset...**, **Discard changes** o **Cancel**. **Save settings** ricorda il preset, o le regolazioni cambiate a mano, e all'avvio si riparte da lì. Un file di impostazioni della V1.3 non lo sa ancora: all'avvio vale il preset **Default** finché non salvi una volta.
-- **I preset dello shader CRT già pronti**: nel menu **CRT Shader**, la voce **Preset** elenca i file `.crt` della cartella `crt` della scheda. La scheda intera ne ha quattro: **Default**, **All on**, **Faint scanlines** (**Scanline Weight** a 1, le scanline quasi invisibili, e **Horizontal Filtering** spento: l'immagine resta nitida, con appena un'idea del tubo) e **No scanlines** (**Scanlines**, **Horizontal Filtering** e **Bloom** spenti: un'immagine pulita e nitida). Gli ultimi due sono nuovi, e l'aggiornamento li aggiunge alla cartella `crt`.
-- **Horizontal Filtering e Sigma X dopo il riavvio** (V1.8): nel menu **CRT Shader**, **Horizontal Filtering** e **Sigma X** restano come li hai salvati. Fino all'11 dicembre 2026 a ogni riavvio **Horizontal Filtering** tornava acceso e **Sigma X** a 20 o a 50, anche dopo **Save settings**.
-- **Il doppio schermo del C128**: il VIC-II a 40 colonne e il VDC a 80 sono
-  due uscite separate, ognuna con le sue regolazioni. Si commuta con un tasto.
-  E se le colleghi due monitor, avrai il doppio output 40 e 80 colonne proprio come allora.
-- **Il doppio schermo anche in 16:9**: con due monitor ognuno dei due schermi del C128 riempie tutto il televisore, in 4:3 come in 16:9.
-- **I due monitor dal menu**: nel menu **Video** del C128, **Active Display** su **Dual HDMI** manda il VIC-II su una HDMI e il VDC sull'altra. Sul Pi 4, sul 400, sul Pi 5 e sul 500 (V1.8) l'altra HDMI la guida lo scalatore, senza riavviare, e la sfumata di **Scaling Interpolation** la fa lui: prima il core 3 ingrandiva il VDC da solo, e il C128 rallentava. Sul Pi 5 e sul 500, dalla V1.8, va anche con **Main HDMI Output** su **HDMI 1**: il VIC-II sulla HDMI 1 e il VDC sulla HDMI 0 (prima, con la HDMI 1 principale, il menu riavviava e lo schermo tornava al firmware: il C128 al 50%). Se lo scalatore non può prendere l'altra HDMI (per esempio se all'accensione non aveva il monitor), la scelta resta su **Dual HDMI**, compare **DUAL HDMI: ENTER TO REBOOT** e con INVIO il menu chiede di riavviare: lo schermo torna al firmware, come prima, senza shader CRT. Prima metti **Second Display Present** su **On**: finché è su **Off**, girando **Active Display** con le frecce, con INVIO o col tasto **Cycle Display**, **Dual HDMI** si salta e non chiede niente. I due schermi li disegna il core 3, così il core dell'emulazione resta tutto alla macchina.
-- **La ROM delle funzioni del C128 (U36)** (V1.6): sulla scheda madre del C128 c'è uno zoccolo vuoto, U36, per una ROM delle funzioni (per esempio The Servant, KeyDOS o BASIC 8.0, provato sul ferro). Nella radice del menu, subito dopo **Ram Expansion Unit (REU)**, la cartella **Internal Function ROM (U36)** sceglie cosa c'è nello zoccolo, come nel VICE (**None**, **ROM**, **RAM** o **RTC**), e ne carica il file (16 o 32 KB, dalla cartella `C128` della scheda), che mette **ROM**: le sue due voci sono qui sotto. Come col chip vero, il C128 riparte da spento: se la ROM ha la firma `CBM` a $8007 e 1 a $8006, il KERNAL del C128 la fa partire all'accensione. La ROM delle funzioni esterna, che nel VICE è la cartuccia generica del C128, si mette con **Cartridge** > **Attach External Function ROM raw...** (prima si chiamava *Attach C128 function ROM raw...*) e si toglie con **Detach cartridge**: è una cartuccia, nella porta delle cartucce, e come sul C128 vero la REU, che sta nella stessa porta, la stacca. La ROM di U36 invece è sulla scheda madre: resta anche con la REU accesa, e con **Save settings** resta come predefinita (per esempio The Servant a ogni accensione). La Servant e le altre ROM fatte per lo zoccolo si caricano lì, con **Internal Function ROM (U36)** > **Internal function ROM file...**, come in **Hardware** > **Internal Function ROM** del core C128 di MiSTer: né la REU né le cartucce la tolgono, e staccata una cartuccia la U36 è ancora lì. Nel menu delle cartucce del C128, sotto **Attach External Function ROM raw...**, due righe lo ricordano: *U36 ROM (The Servant): not a cart, see Internal Function ROM (U36).* Le due voci sono quelle del VICE 3.10: **Internal function ROM type** dice cosa c'è nello zoccolo e con INVIO apre una tendina, come **Change Model...** dei drive, con **None**, **ROM**, **RAM** e **RTC**, il segno `(*)` e il cursore su quello in vigore; le frecce muovono il cursore e basta, INVIO mette quello scelto e il C128 riparte da spento. **Internal function ROM file...** carica il file. La REU resta accesa, **Detach cartridge** non la tocca e **Save settings** la tiene. Nelle prove di prima la U36 stava in **Machine** > **ROMs...** (**Internal Function ROM (U36)** e **Load Internal Function ROM...**): dalla V1.8 è la cartella accanto alla REU sul Raspberry Pi 3, sul Pi 4 e sul Pi 5. Le funzioni dei dischi della Servant (per esempio **0** Boot disk, **4** Directory, **5** Disk tools) vogliono un dischetto nel drive 8: senza, la Servant resta sulla sua pagina, come nel VICE. **Save settings** tiene le scelte.
-- **L'uscita HDMI principale**: nel menu **Video** la voce **Main HDMI Output** sceglie su quale delle due porte HDMI va lo schermo principale, e con lui l'audio HDMI. Con INVIO il menu chiede di riavviare, e la scelta vale da lí in poi. Sul C128 con due monitor scambia i due schermi. Se all'accensione la porta scelta non ha il monitor o non risponde, lo schermo va sull'altra. Col televisore da solo sulla seconda porta il firmware a volte la accende a 1024x768: dalla V1.7 lo scalatore la prende lo stesso, col modo del menu, e gli shader li fa la GPU come sulla prima (prima li faceva il processore e le scanline si vedevano peggio).
-- **La risoluzione HDMI, 720p o 1080p**: nel menu **Video** la voce **HDMI Resolution** sceglie fra **720p** e **1080p** per la macchina che sta girando, PAL o NTSC come adesso. Con INVIO il menu chiede di riavviare. Nel menu **Switch** le voci **1080p** e **720p** stanno una sopra l'altra, nella cartella **PAL 50 Hz** o **NTSC 60 Hz** della macchina. La voce non c'è col composito e coi modi VGA.
-- **La scheda nuova parte a 1080p**: una scheda fatta con l'archivio intero della V1.4 parte a 1080p, e **HDMI Resolution** riporta a 720p. Chi aggiorna con l'archivio Update tiene quello che ha.
-- **Lo shader CRT a 1080p sul Pi 4 e sul 400**: la GPU disegna al massimo un quadro 720p e lo scalatore lo porta a 1080p con un filtro morbido, così a 1080p la GPU fa lo stesso lavoro che a 720p. Fino al 6 novembre 2026, a 1080p con gli effetti dello shader accesi, la GPU non finiva un quadro in tempo e la macchina andava a metà velocità. A 720p e sul Pi 5 non cambia niente.
-- **Lo shader CRT con tutti gli effetti, dal Pi 4 in poi**: se la GPU non fa in tempo a disegnare un quadro (succede con molti effetti accesi insieme: sul Pi 4 e sul 400 già a 720p, sul Pi 5 e sul 500 a 1080p), BMC64-NG disegna un quadro più piccolo, quanto basta perché ci stia, e lo scalatore lo porta alla grandezza dello schermo. Così la macchina resta al 100%, con l'immagine un po' più morbida; spegnendo effetti, la GPU torna a poco a poco al quadro intero. Con le regolazioni di serie dello shader non cambia niente. Fino al 7 novembre 2026, con tutti gli effetti accesi, la macchina andava a metà velocità.
-- **Sul Pi 5 e sul 500** il quadro più piccolo dello shader CRT è solo più stretto: l'altezza resta intera, e lo scalatore lo allarga solo in orizzontale.
-- **Lo shader CRT con l'immagine spostata**: se **H Center** o **V Center** portano una parte dell'immagine fuori dallo schermo (per esempio sul VIC-20, per nascondere un bordo), lo shader CRT resta acceso e lavora sulla parte che si vede, tagliata come senza shader. Fino all'8 novembre 2026 in quel caso lo shader si spegneva da solo e l'immagine restava senza effetti.
-- **Il Bloom con le scanline spente**: sul Pi 4 e sul 400, con **Scanlines** spente (o **Scanline Weight** a 0) il **Bloom** (menu **CRT Shader**, acceso di fabbrica) disegna lo stesso alone stretto di quando le scanline sono accese. Fino al 18 novembre 2026 in quel caso il testo chiaro si ripeteva in ombra, sopra, sotto, a destra e a sinistra, a una decina di pixel: bastava spegnere il **Bloom**.
-- **L'uscita composita del Pi 4 B**: nel menu **Switch** ogni macchina ha anche **576p Composite** nella cartella **PAL 50 Hz** e **480p Composite** in quella **NTSC 60 Hz**. Dopo il riavvio immagine e suono escono dal jack da 3,5 mm (cavo AV a 4 poli) col segnale della macchina vera, 50 o 60 Hz non interlacciato; la HDMI si spegne e lo shader CRT non c'è (la voce **CRT Shader** è grigia, su tutte le macchine). I bordi partono come sul BMC64 originale, cioè come un C64 vero su un monitor a tubo; se li ritocchi dal menu **Video** e salvi, il composito tiene i suoi, separati da quelli della HDMI. La velocità segue il televisore: il suo passo si misura all'accensione. Si torna alla HDMI con una voce HDMI dello **Switch**, oppure tenendo premuti il tasto Commodore (di fabbrica CTRL di sinistra) e F7 per 5 secondi e lasciando F7. Il Pi 400, il Pi 5 e il Pi 500 il jack composito non ce l'hanno, e da loro le voci non compaiono.
-- **Il segnale esce sempre, in HDMI o in composito** (V1.8): lo **Switch** non scrive più in `config.txt` la riga che spegneva l'HDMI del Pi 3 (`hdmi_ignore_hotplug=1`), e all'avvio BMC64-NG la toglie dalle schede che ce l'hanno, sul Pi 3, 4, 400, 5 e 500, e riparte. Sul Pi 3 sceglie il firmware a ogni accensione: l'HDMI se c'è il televisore, se no il composito. Sul Pi 4 B l'HDMI e il composito non stanno accesi insieme: se all'accensione non c'è un televisore HDMI (nessun display e nessun EDID, e **VGA Monitor On** su **None**) si accende il composito, e col composito acceso un televisore HDMI che dà il suo EDID riporta l'HDMI. A ogni cambio il Raspberry riparte da solo, al massimo due volte di fila; in `BMC64-DIAG.TXT` la riga **uscita all'avvio** dice cosa ha scelto e perché.
-- **Lo schermo del Pi 3 allo scalatore della GPU** (V1.7): sul Raspberry Pi 3 (3 B, 3 B+ e 3 A+), in HDMI e col composito, gli strati dell'immagine (la macchina, il menu, la barra) li mette insieme e li ingrandisce lo scalatore della GPU (HVS), come sul Pi 4: il processore non compone più l'immagine. Il modo video resta quello del firmware. All'avvio una prova di sei decimi di secondo controlla che l'HVS tenga la nostra lista; se non la tiene, se il firmware se la riprende, con le scanline del Pi 3 (le disegna il processore), col DPI o con `composito_hvs=0` in `cmdline.txt`, l'immagine la compone il core 3 come prima. Nel `BMC64-DIAG.TXT` le righe `pi3 hvs` dicono com'è andata.
-- **Le barre e la centratura sul composito**: col composito le due barre di stato sono disegnate per le sue righe (288 in PAL, 240 in NTSC), coi caratteri interi. In PAL **H Center** a 0 mette l'immagine al centro di un monitor a tubo, e spostarla di qualche punto non rallenta più l'emulazione.
-- **Niente 16:9 e 4:3 sul composito**: col composito le voci **Aspect 4:3** e **Aspect 16:9** del menu **Video** non ci sono, e il tasto rapido del 16:9 e 4:3 (ALT + "\", e nel lettore SID anche "\" senza ALT) dice NOT ON COMPOSITE: le proporzioni le dà il composito, e toccarle sballava l'immagine. Sulla HDMI tutto come prima.
-- **I file a parte nel C64 DTV con la ROM coi giochi** (V1.8): con la `dtvrom.bin` vera del DTV, quella coi giochi, **Autostart Prg/Disk...** fa partire anche i file a parte (i `.prg`, le `.d64` e gli altri): al reset il DTV va nel BASIC invece che nel menu dei giochi, come il DTV vero quando all'accensione si tiene premuto **CTRL**, poi il file si carica e parte come sul C64. Prima, con la ROM coi giochi, l'Autostart si fermava e tornava il menu. Per il BASIC a mano si tiene premuto **CTRL** (**Tab** sulla tastiera del PC) mentre il DTV parte; senza, parte il menu dei giochi come sempre.
-- **I PRG grandi del C64 DTV** (V1.8): l'autostart del C64 DTV carica anche i PRG più grandi di 64 KB, fino ai 2 MB della sua RAM (per esempio un "onefile" da 638 blocchi): i byte vanno di seguito nella RAM del DTV, oltre `$FFFF`, come nel caricamento dalla flash del DTV, poi parte il RUN. Il dischetto dell'autostart non può farlo (la LOAD dal drive torna a `$0000` dopo `$FFFF`): per questi PRG BMC64-NG passa da solo all'iniezione in memoria, anche con **PRG loading** su **Via disk image**. Prima l'autostart di questi file si fermava.
-- **Il composito a 50,125 Hz col C64 e il C128** (tolto): dalla V1.8 la voce **Composite 50.125 Hz** del menu **Video** non c'è più nemmeno sul Pi 4 B. Lì il codificatore video prende l'orologio da un oscillatore della scheda diviso per un numero intero, e il firmware non lo lascia regolare: il quadro restava quello del firmware, 50,08 Hz, come il BMC64 originale (la prova sul ferro, V1.6). Sul Pi 3 non c'è più dalla V1.6 (dopo la prova sul ferro: i colori si alternavano). Una riga `composito_50125=1` rimasta in `cmdline.txt` sul Pi 3 non conta; sul Pi 4 B fa solo la misura del quadro all'avvio (poco più di un secondo), e in `BMC64-DIAG.TXT` le righe **boot: composito 50,1245** dicono il quadro del firmware e che non c'è un orologio da muovere. Il quadro vero del composito lo dice sempre la riga **boot: composito: ritorno di quadro**.
-- **Monitor VGA**: con un adattatore da HDMI a VGA va anche un monitor VGA da PC. Nel menu **Switch** ogni macchina ha la voce **768p VGA** (1024x768), a 50 Hz nella cartella **PAL 50 Hz** e a 60 Hz in quella **NTSC 60 Hz** (circa 40 e 48 kHz: un monitor che arriva solo a 31 kHz non li aggancia).
-- **La VGA a 60 Hz passa dallo scalatore** (V1.6): le voci **VGA 1024x768@60Hz** del menu **Switch** (`hdmi_group=2`, `hdmi_mode=16`, il modo DMT 0x10 del VESA) non erano nella tabella dei modi dello scalatore, e lo schermo restava al framebuffer del firmware: la CPU componeva ogni quadro nella memoria del firmware, troppo per i 16,7 ms di un quadro a 60 Hz, e il C64 e il VIC-20 andavano al 50% di velocità e di FPS (con **Scaling Interpolation** su Off, Low o On, e con lo shader spento, era uguale). Adesso lo scalatore riconosce anche quel modo, come già faceva con le voci a 50 Hz: lo schermo lo compone la GPU e la CPU resta all'emulatore. Lo shader CRT, se acceso, si vede anche sul monitor VGA. In `BMC64-DIAG.TXT` la riga **boot: bmc64 VGA 1024x768@60 ... il modo e' nella tabella dello scalatore** dice che il modo è arrivato allo scalatore; se l'adattatore non lo accetta il kernel ripiega sul firmware, come prima.
-- **Il televisore 4K sulla seconda HDMI** (V1.7): un televisore 4K collegato alla seconda HDMI del Pi 4 o del Pi 400 il firmware lo accende nel modo che il televisore chiede, spesso 3840x2160 a 30 Hz. Lo scalatore ora riconosce anche i 4K a 24, 25 e 30 Hz e prende lo schermo col suo modo, come sulla prima HDMI: lo shader CRT torna sulla V3D e il quadro va al passo della macchina. Prima lo schermo restava al firmware, a 30 Hz, e lo shader lo faceva la CPU.
-- **I primi Pi 5 (chip C1)**: nella V1.3, sui primi Pi 5 (col chip BCM2712 C1) lo schermo disegnato dalla GPU, quello degli shader CRT, restava nero. Dalla V1.4 BMC64-NG li guida come i Pi 5 col chip D0, il Pi 500 e il 500+: immagine e shader CRT su tutti. Nel file BMC64-DIAG.TXT della scheda le righe *pi5kms chip C* dicono che il Pi 5 ha il chip C1. Se lo schermo restasse nero, `pi5kms=0` in cmdline.txt riporta lo schermo del firmware, senza shader: è solo per quel caso, perché senza lo scalatore l'immagine la disegna il processore e lo **Scaling Interpolation** rallenta tutte le macchine. Con lo scalatore spento il menu **Video > CRT Shader** lo dice e la voce **Turn the scaler on (reboot)** rimette `pi5kms=1` e riavvia.
-- **Il Pi 5 e il 500 aspettano lo scalatore** (V1.8): sul Pi 5 e sul 500, prima di riusare il quadro e la lista dello schermo di due presentazioni prima, BMC64-NG aspetta che lo scalatore abbia preso l'ultima lista, come fa già sul Pi 4 e sul 400: quando l'emulazione e lo schermo vanno quasi allo stesso passo (per esempio un gioco a 50 Hz su uno schermo a 50 Hz), un quadro non si riscrive più mentre lo schermo lo sta mostrando. L'attesa dura al più 50 ms; se per otto volte lo scalatore non prende la lista in tempo, l'attesa si spegne. In `BMC64-DIAG.TXT` la riga **pi5kms presa** dice, ogni 1500 presentazioni, quante volte e quanto si è aspettato e quanti quadri dello schermo sono passati fra due presentazioni.
-- **Il monitor VGA accanto a quello HDMI**: se tieni un monitor HDMI su una porta e quello VGA, con l'adattatore, sull'altra, nel menu **Video** la voce **VGA Monitor On** dice su quale porta sta il VGA: **HDMI 0** o **HDMI 1** (di fabbrica **None**). Da lí le voci dello **Switch** con VGA nel nome mandano lo schermo sul monitor VGA e le altre sul monitor HDMI, con un solo riavvio: non serve piú passare anche da **Main HDMI Output**. La voce vale per tutte le macchine, si scrive subito sulla scheda e conta dalla prossima scelta dello **Switch**. Anche il ritorno col tasto Commodore e F7 va sul monitor HDMI, e se entro 15 secondi non premi un tasto torna tutto com'era, porta compresa. Con **None** lo **Switch** lascia lo schermo sulla porta dov'è. Sul C128 con due monitor la voce scelta nello **Switch** decide dove va il VIC-II, e il VDC va sull'altro.
-- **La scalatura dell'immagine su Pi 4 e Pi 5**: nel menu **Video**, **Scaling Interpolation** sceglie come si ingrandisce l'immagine: **On** (di fabbrica) la ammorbidisce con un filtro, **Off** la lascia netta, senza sfumare i pixel, e **Low** sta in mezzo: il passaggio fra un pixel e l'altro si sfuma in circa mezzo pixel, così l'immagine resta nitida e le scalette delle diagonali e delle curve si vedono meno. Con lo **CRT Shader** acceso l'immagine la disegna lo shader, e **Low** vale come **On**. L'opzione **scaling_kernel** del config.txt, che nei Raspberry fino al 3 sceglie il filtro del firmware, sul Pi 4 e sul Pi 5 non serve: lo schermo lo pilota BMC64-NG, e la scelta è questa voce (nel **SID Player** a sé, dalla V1.8, la voce non c'è e la sfumata resta spenta). **Save settings** la tiene.
-- **Per usare Low, lo CRT Shader va disattivato**: nel menu **CRT Shader**, **Enable CRT Shader?** su **No**. Con lo shader acceso l'immagine la disegna lo shader, e **Low** vale come **On**: per avere tutti e tre i livelli lo shader va spento. **Save settings** tiene la scelta.
-- **Il filtro dei pixel, Scale2x e HQ2X**: nel menu **Video**, **Pixel Filter** (di fabbrica **Off**) raddoppia l'immagine prima di ingrandirla e arrotonda i gradini delle diagonali e delle curve: **Scale2x** li smussa senza mescolare i colori, **HQ2X** (lo stesso del MiSTer) li sfuma come una linea disegnata. Col filtro acceso lo **CRT Shader** non lavora (l'immagine passa dallo scalatore) e **Scaling Interpolation** sceglie come si ingrandisce il risultato. Col composito il filtro non c'è; sul Pi 5 vale per C64, SuperCPU, C128 a 40 colonne e Plus/4 (le immagini più larghe restano come sono); sul Pi 4 anche per il VDC del C128 a 80 colonne, e dalla V1.7 il menu sopra resta leggibile (prima, col filtro acceso, si guastava); dalla V1.6 c'è anche sul Pi 3, dove il risultato lo ingrandisce lo scalatore del Pi 3 (quello di **Scaling Interpolation**). Il Commodore vero non lo fa: per la fedeltà si lascia su **Off**. **Save settings** tiene la scelta.
-- **Il menu non cambia coi filtri** (V1.7, issue #1): sul Pi 4 e sul Pi 5 il menu (e il lettore SID) si ingrandisce sempre senza sfumare, qualunque sia **Scaling Interpolation** (prima le sue lettere si sfumavano con l'immagine); e sul C128 col VDC attivo il menu ha la stessa misura che col VIC-II: prima riempiva tutto lo schermo in altezza, e il televisore, che taglia un po' sopra e sotto, se ne mangiava la prima e l'ultima riga.
-- **Il menu scorre più in fretta** (V1.7): un tasto tenuto premuto nel menu (le frecce, anche dal joystick e dal gamepad) si ripete la prima volta dopo 0,3 secondi, poi accelera fino a una riga a ogni quadro dello schermo: con lo schermo a 50 Hz 12,5, poi 25, poi 50 righe al secondo, e la velocità piena in meno di 2 secondi (prima dopo 3,5 secondi, e al massimo 25 righe al secondo). Vale anche per sinistra e destra sui valori.
-- **Il menu non ribalta più una voce da solo** (V1.8): le voci che cambiando chiudono il menu (come **SuperCPU 64** nel C64 e nel C128, e **System Mode**), cambiate con una freccia, a ogni apertura dopo del menu si ribaltavano da sole e il menu si richiudeva, finché non si spostava subito il cursore: la freccia, ancora premuta mentre il menu si chiudeva, restava a ripetersi. Ora il menu, a ogni apertura e chiusura, dimentica la ripetizione dei tasti.
-- **Fotografia dello schermo** salvata sulla scheda.
-- **Le fotografie dello schermo**: **SUPER + PRTSCN** (il tasto col logo di Windows o col lampone, insieme a STAMP), oppure **Take screenshot** in **Prefs** > **Screenshots**, salva una foto nella cartella `/screenshots` della scheda: `bmc64ng-0001.png`, poi 0002 e avanti. **Capture point** dice quale immagine si prende: **Emulator** lo schermo del Commodore così com'è, **Scaled** già ingrandito, **CRT**, di fabbrica, con lo shader CRT, **Screen** quello che arriva al monitor; col **Pixel Filter** acceso (**Scale2x** o **HQ2X**) **Scaled**, **CRT** e **Screen** hanno il filtro, come lo schermo, ed **Emulator** resta senza (issue #16; fino al 13 dicembre 2026 la foto era sempre senza filtro). **Size** sceglie la grandezza, **Format** PNG o PPM, e **Save settings** li tiene. La macchina si ferma il tempo di scrivere sulla scheda, poi riparte da dov'era.
-
-### Suono
-
-- **Il SID vero**, emulato con reSID: sia il 6581 dei primi C64 sia l'8580 dei
-  successivi.
-- **Il digi boost dell'8580**: nel menu **Sound**, **SID Model**, **SID2 Model** e **SID Card Model** hanno anche **8580 + Digi Boost**: l'8580 con la modifica che sul ferro fa sentire i campioni digitalizzati, che sull'8580 normale si sentono appena. Vale col reSID e col reSIDfp. Si salva con **Save settings**.
-- **La SID Card sul Plus/4 e sul PET**: queste macchine il SID non ce l'hanno, e come allora lo si aggiunge con una cartuccia. Nel menu **Sound** c'è la voce **SID Card**, spenta di fabbrica, con il modello (6581 o 8580), l'indirizzo (`$FD40` o `$FE80` sul Plus/4, `$8F00` o `$E900` sul PET), il filtro e il motore (**SID Card Engine**: ReSid di fabbrica, o ReSIDfp con la sua cartella **reSIDfp Settings**).
-- **Uscita a scelta**: HDMI, jack delle cuffie, o un **DAC USB** esterno per
-  chi vuole la qualità migliore.
-- **Lettore di file .SID**: una cartella `/sids` sulla scheda e il menu ti fa
-  sfogliare e suonare i brani della SID collection, compresi quelli creati per due e tre SID.
-- **Il lettore SID come macchina**: nel menu **Switch** la cartella **SID Player** ha le voci video del C64; sceglierne una riavvia il Raspberry come lettore SID, e così resta alle accensioni dopo. All'avvio si apre da solo l'elenco della cartella `/sids`; chiudendo il menu senza un brano l'elenco si riapre, e al BASIC non si arriva mai. Si torna al C64 con una voce della cartella **C64** dello **Switch**, anche da **Machine Switch OSD**.
-- **Fino a 20 secondi per cambiare brano o campionamento** (V1.6): cambiando brano, caricando un `.sid` o passando da un campionamento, un motore o un modello del SID all'altro (per esempio da **Resampling** a **Fast Resampling**) possono passare **fino a 20 secondi** prima che la musica riparta: aspetta, non è fermo. Da questa prova, sul Pi 3, sul Pi 4 e sul Pi 5, lo dice la riga in basso del lettore SID (**NEXT TUNE: WAIT UP TO 20S**, **PREV TUNE: WAIT UP TO 20S**, **SID: WAIT UP TO 20S**), e sul C64 anche la barra di stato, prima che la macchina si fermi: prima l'avviso arrivava dopo l'attesa, e nel lettore la barra non si vede. Il riquadro **Loading SID (up to 15 s)...** resta per il caricamento.
-- **La tabella del ricampionamento una volta sola** (V1.7): con **Resampling** e **Fast Resampling** il reSID prepara una tabella per il suo filtro, e con Fast Resampling è grande: prepararla richiede tempo, di piú sul Pi 3. Prima la rifaceva a ogni file della play list, a ogni cambio di campionamento e per ogni SID; adesso la tiene in memoria per tutti i SID e la riusa. La prima volta dopo l'accensione si aspetta come prima; poi il passaggio da un file all'altro della play list e il ritorno a un campionamento già usato sono subito. Il suono non cambia: sono gli stessi conti.
-- **Il lettore SID senza i modelli del C64** (V1.6): nel lettore SID il menu **Machine** non ha più **Model...**: il lettore prende il modello del SID e PAL/NTSC dal brano, e dove il brano non lo dice vale la voce **SID Model**; il resto del modello del C64 (CIA, kernal, porte) non cambia il suono. Nel C64 la voce **Model...** resta com'era.
-- **Il lettore SID col suo nome e le sue impostazioni** (V1.6): in alto il menu dice **SID Player** e non C64, e **About...** dice *A Bare Metal SID Player*. Il lettore ha i suoi file: **Save settings** scrive `settings-sidplayer.txt` (le scelte di BMC64-NG) e `vicerc-sidplayer` (quelle del VICE), e non tocca `settings.txt` e `vicerc` del C64. Così quello che si salva sul C64, per esempio la SuperCPU 64 accesa, non arriva al lettore: alla prima accensione il lettore è un C64 di fabbrica, coi soli chip che gli servono (niente cartucce, SuperCPU o REU), e dalla V1.8 nel suo menu non ci sono neanche **Tape**, **Cartridge** e **Drives**: sono cose del C64, non del lettore, e dalla V1.8 manca anche **Scaling Interpolation** del menu **Video**: nel lettore la sfumata resta spenta sul Pi 3 e dal Pi 4 in poi, perché sul 3 B+ in HDMI con **Low** o **On** lo rallentava. Nel C64 e nelle altre macchine la voce resta.
-- **Nel SID Player ESC porta al menu principale**: dall'elenco dei brani **ESC** apre il menu principale, e un altro **ESC** torna all'elenco; **F12** non serve, perché chiude il menu e l'elenco si riapre subito. Il **Safety timer** dello **Switch** (15 secondi) non vale per il **SID Player**: è un C64 con gli stessi modi video, e la macchina non torna più da sola sul C64 dopo 15 secondi senza un tasto.
-- **Nel lettore SID** ALT + , e ALT + . passano al brano precedente e al successivo; ALT + P mette in pausa senza staccare il brano, e ripremendolo riprende.
-- **Nel lettore SID anche senza ALT**: , e . saltano 10 secondi indietro e avanti nel brano (dalla V1.7; prima cambiavano il brano), P mette in pausa, M silenzia. Il volume si alza e si abbassa con le frecce su e giú, oppure con ALT + + e ALT + −: senza ALT, 0, − e + sono le voci del quarto SID.
-- **Play list** (V1.7): nella lista dei .SID F4 (sulla tastiera del C64 SHIFT + F3) mette nella play list il file sotto il cursore, o lo toglie; una stella a destra dice quali ci sono. **Play list...** nella cartella **SID Player** del menu la mostra: INVIO suona da quel file in poi, F4, F8 o CANC lo tolgono. La lista è `playlist.txt` nella radice della scheda, un file per riga, e si può modificare anche a mano.
-- **Ordinare e spostare la play list** (V1.7): come nei preferiti, in cima alla play list ci sono **Sort A-Z** e **Sort Z-A**, e **SPAZIO**, su e giù spostano un file; il file che suona resta quello e il file dopo segue l'ordine nuovo. L'ordine resta in `playlist.txt`.
-- **Quanto dura ogni brano** (V1.7): se sulla scheda c'è `Songlengths.md5` di HVSC (nella cartella `DOCUMENTS` di HVSC, o accanto ai .sid), ogni brano della play list suona quanto dice lui; se no quanto **Default tune length** nella cartella **SID Player** (1, 2, 3, 5 o 10 minuti, di serie 3). Poi parte il file dopo, e dopo l'ultimo il primo.
-- **Il file prima e dopo già pronti** (V1.8): con **Preload next/prev file** accesa (nella cartella **SID Player**, di serie accesa) il SID Player legge in sottofondo il file prima e quello dopo della cartella o della play list, mentre il brano suona: passando al file dopo o a quello prima la musica riparte subito, anche dai volumi in rete (HVSC, CSDb, il NAS), senza l'attesa di prima. Spenta, i file si leggono quando li scegli, come prima.
-- **Tutta la cartella nella RAM**: con **Preload whole folder** accesa (sotto **Preload next/prev file**, di serie accesa) il SID Player, dopo il file prima e quello dopo, porta in sottofondo nella RAM del Raspberry tutta la cartella o tutta la play list, cominciando dai file più vicini: saltando avanti e indietro, o tornando a un brano già sentito, la musica parte subito anche dall'HVSC, da CSDb e dal NAS. I file restano nella RAM anche cambiando cartella (8 MB sul Pi 3, 32 MB sul Pi 4 e sul Pi 5; quando è piena escono quelli usati meno di recente). Spenta, restano solo il file prima e quello dopo.
-- **Il file prima e dopo** (V1.7): nel lettore SID le frecce a sinistra e a destra (come sinistra e destra del joystick; dalla V1.7, prima saltavano 10 secondi) e SHIFT + , e SHIFT + . passano al file precedente e al successivo: della play list se suona, se no della stessa cartella. ALT + freccia a sinistra e a destra (come Fire + sinistra e destra del joystick) e ALT + , e ALT + . cambiano il brano dentro lo stesso file (i sei di Alice, per esempio); sulla tastiera vera del C64, dove l'ALT non c'è, C= + CRSR.
-- **Il joystick nel lettore SID** (V1.7, porta 1 o 2, sul Pi 3 e dal Pi 4 in poi, nel SID Player dello Switch e nel lettore aperto dal C64): destra e sinistra passano al file successivo e al precedente, Fire + destra e sinistra al brano successivo e al precedente dello stesso file, su e giù alzano e abbassano il volume, e Fire da solo mette in pausa e fa ripartire (quando lo lasci senza aver mosso il joystick). Fire e destra o sinistra premuti a meno di due decimi di secondo l'uno dall'altro, in qualunque ordine, valgono come Fire + destra o sinistra: per questo destra e sinistra da sole cambiano file con un lieve ritardo (due decimi di secondo), e la pausa di Fire da solo arriva quando lo lasci, ma non prima di due decimi di secondo da quando l'hai premuto. Col lettore aperto il joystick non arriva al C64.
-- **La Radio SID** (V1.7, con la rete): nel menu **Switch** la cartella **Radio SID** ha le voci video del C64; sceglierne una riavvia il Raspberry come **Radio SID**, un SID Player che suona le radio della musica del SID, e così resta alle accensioni dopo. A schermo il nome della stazione, i VU meter, la data e l'ora, il brano che suona e, se l'hai scelta, la temperatura della tua città. Di serie ci sono 24 stazioni: **The SID Station**, **DeepSID Infinity Radio**, **SLAY Radio**, **Nectarine Demoscene Radio**, **SceneSat Radio**, cinque radio che suonano i SID insieme alla musica di Amiga e console (**CVGM.net**, **CGM UK DemoScene Radio**, **ModFM**, **Kaaosradio Chiptune** e **Radio PARALAX**) e 14 stazioni dell'HVSC, che suonano i SID veri col nostro reSID. Si torna al C64 con una voce della cartella **C64** dello **Switch**.
-- **Il brano dopo della Radio SID già pronto**: sulle stazioni che suonano i .sid (l'HVSC e il DeepSID) la radio sceglie il brano dopo mentre suona quello di adesso e lo porta nella RAM del Raspberry, e lo stesso fa per le stazioni SID accanto a quella che suona (quelle delle frecce): a fine brano, e passando a una stazione SID accanto, la musica riparte senza aspettare la rete. La domanda del brano a caso al DeepSID si fa in sottofondo, senza fermare l'emulazione.
-- **I tasti della Radio SID**: le frecce a sinistra e a destra (come sinistra e destra del joystick) passano alla stazione prima e dopo, e in basso compare STATION 2 OF 24; **ALT + S** apre la finestra delle stazioni e **ALT + C** la lista delle capitali per la temperatura; su e giù (anche col joystick) alzano e abbassano il volume; **P** e Fire mettono in pausa e fanno ripartire. In pausa una stazione MP3 tace ma continua a riempire il suo buffer: alla ripresa suona subito, senza ricominciare il buffering, da dove era (dopo una pausa lunga, dalla musica più recente che il buffer tiene). I tasti del lettore che cambiano brano o saltano nel brano dicono NOT IN THE RADIO.
-- **DeepSID Infinity Radio**: la stazione di **DeepSID** sceglie un brano a caso della High Voltage SID Collection, e il brano lo suona il nostro reSID dal volume **HVSC**, col suo nome, il tempo e la sua durata; finito il brano ne chiede un altro. Il .sid arriva in HTTPS, come nel volume **HVSC**.
-- **Le stazioni dell'HVSC** (V1.7): **HVSC: GAMES**, **HVSC: DEMOS** e dodici compositori (**Rob Hubbard**, **Martin Galway**, **Ben Daglish**, **David Whittaker**, **Chris Huelsbeck**, **Tim Follin**, **Jeroen Tel**, **Matt Gray**, **Jonathan Dunn**, **Reyn Ouwehand**, **Laxity**, **JCH**) prendono a caso un brano della loro cartella della High Voltage SID Collection e lo suonano come il DeepSID, dal brano di partenza del file fino alla sua durata, poi un altro. Il primo brano chiede l'elenco dei SID al sito dell'HVSC, come il volume **HVSC**.
-- **La finestra delle stazioni** (V1.7): nella cartella **Radio SID** la voce **Station...** (o **ALT + S** nella radio) apre la lista delle stazioni, come quella dei volumi, col cursore su quella che suona (ON); INVIO accende quella scelta e si torna alla radio, ESC chiude.
-- **Lo schermo della Radio SID** (V1.7): il titolo del brano va su due righe quando è lungo, anche in HDMI; la riga in basso sta una riga più su (in composito non si taglia); le colonne dei VU hanno sempre 20 tacche, un po' più sottili; nelle stazioni MP3 il tempo del brano non c'è, col DeepSID e con l'HVSC sì. Il formato a destra (MP3 256K) sta un carattere più a sinistra, lontano dal bordo dello schermo.
-- **Le stazioni MP3 senza i vuoti** (V1.7): la radio aspetta sei secondi di musica prima di suonare (prima uno e mezzo), anche quando la stazione non dice il bitrate (SceneSat, Kaaosradio: lo si legge dai primi quadri arrivati) e ne tiene fino a 16 a 256 kbps; il flusso si legge tutto a ogni giro, e il titolo e la temperatura li chiede un compito a parte, che non ferma più la musica. I nomi delle stazioni si chiedono all'accensione della radio e si tengono 30 minuti: cambiando stazione non si aspettano più (niente STATION NAME NOT FOUND). **The SID Station** ha anche un indirizzo di riserva. In `BMC64-DIAG.TXT`, nella parte della radio, ci sono i kbps che porta la rete, quelli della stazione e le pause; quando si passa dal DeepSID o dall'HVSC a una stazione MP3, c'è la stazione lasciata, con la sua cartella dell'HVSC. Cosa fa il flusso, riga per riga, è in `RADIO-LOG.TXT`.
-- **Le tue stazioni**: nella radice della scheda il file `radio-sid.txt`, una riga per stazione: il nome, una barra verticale e l'indirizzo che comincia con `http://`; dopo un'altra barra verticale si possono mettere altri indirizzi di riserva. Le righe che cominciano con `#` non contano. Si aggiungono dopo quelle di serie, fino a 40 in tutto. Vanno le stazioni MP3 in HTTP: non quelle in HTTPS e non quelle in AAC. Al posto dell'indirizzo ci può essere una cartella dell'HVSC: per esempio il nome *Moon*, la barra verticale e `HVSC:/MUSICIANS/M/Moon/` fanno una stazione dell'HVSC coi brani di quella cartella.
-- **La temperatura** (cartella **Radio SID**, voce **Weather city**): scrivi la tua città e premi INVIO (in italiano o in inglese: *Torino* o *Turin*), oppure scegline una dalla lista delle 194 capitali del mondo con **Weather city list...** (o **ALT + C** nella radio), che la scrive al posto tuo; in basso compare la temperatura, aggiornata ogni minuto (Open-Meteo la rifà ogni 15 minuti: il valore nuovo arriva al più un minuto dopo). Finché è vuoto, il campo dice *Insert your city here*; la stessa città è anche in **Network** > **Weather**. Fra città con lo stesso nome scegli scrivendo dopo una virgola la regione, la provincia o la sigla del paese (per esempio *Sant'Angelo, Campania*). La città resta in `settings-sidplayer.txt`; vuota, la temperatura non c'è.
-- **Lo schermo della Radio SID** (V1.7): la data e l'ora della terza riga stanno tre caratteri a sinistra del centro e non toccano più il formato a destra (per esempio MP3 256K); il tempo del brano delle stazioni SID sta un carattere più a destra, staccato dal bordo come il formato; la riga in basso (STATION 2 OF 24 e la temperatura) sta un carattere a sinistra del centro.
-- **Lo schermo della Radio SID dentro i margini, e le frequenze** (V1.7): il titolo, il nome della stazione e la riga in basso stanno staccati dai bordi come il tempo e il formato (al più 45 caratteri per riga): in composito non si tagliano. Con le stazioni MP3, al posto delle due colonne L e R, sei colonne per canale divise per frequenza, dai bassi agli alti: 20-100 Hz (la cassa), 100-250 Hz (il basso), 250-630 Hz (il corpo degli strumenti), 630-1600 Hz (la voce, la melodia), 1,6-5 kHz (l'attacco), 5-20 kHz (i piatti, l'aria); a sinistra le sei di L, a destra le sei di R, da un bordo all'altro come la terza riga. Le stazioni SID tengono le tre colonne delle voci.
-- **Radio SID: le frequenze sotto le bande** (V1.8): con le stazioni MP3, sotto ognuna delle sei bande di un canale c'è la sua frequenza di taglio, quella alta: 100, 250, 630, 1K6 (1600), 5K e 20K Hz. L e R scendono di una riga. Se lo schermo è troppo stretto (bordi molto stretti) le frequenze non compaiono, per non sovrapporsi.
-- **Radio SID: il Mute di L e di R** (V1.8): con una stazione MP3 il tasto **1** spegne e riaccende il canale sinistro e il tasto **2** il destro, come le voci nel SID Player. Il canale spento tace, le sue sei bande diventano grigio scuro, la sua lettera diventa rossa e compare l'avviso LEFT (o RIGHT) OFF e ON. Con le stazioni SID i tasti 1-9 restano alle voci.
-- **Radio SID: S, reSID o reSIDfp** (V1.8): sulle stazioni SID il tasto **S** cambia il motore del suono fra **reSID** e **reSIDfp**, come nel SID Player (il nome compare all'altezza del volume), e la radio se lo ricorda: anche dopo una stazione MP3 la stazione SID riparte col motore scelto. Nelle stazioni MP3 il SID non c'è e compare l'avviso **ENGINE: SID STATIONS ONLY**. Sul Pi 3 il reSIDfp non c'è (**NO reSIDfp HERE**), come nel SID Player.
-- **L'uscita del SID Player e della Radio SID** (V1.7): nel SID Player e nella Radio SID la voce **Audio out** del menu **Sound** vale solo per loro (`audio_out_sid` in `cmdline.txt`): per esempio il **USB DAC** per il lettore e l'HDMI per le altre macchine. Il Bluetooth del Raspberry BMC64-NG non lo usa: per una cuffia Bluetooth va un trasmettitore Bluetooth USB di quelli che si presentano come scheda audio USB, scegliendo **USB DAC**, sul Pi 4 e sul Pi 5.
-- **Avanti e indietro nel brano**: nel lettore SID . e , (dalla V1.7; prima le frecce a destra e a sinistra) saltano 10 secondi avanti o indietro, e in basso compare +10 SEC o -10 SEC; premendole piú volte i salti si sommano (tre volte . sono 30 secondi). Il lettore ci arriva di corsa e in silenzio, e da lí il brano riprende a suonare. Mentre il brano suona, il lettore tiene in memoria una fotografia della macchina a ogni secondo: all'indietro riparte subito dalla fotografia di quel punto, senza ricominciare il brano, e la musica rifà la stessa identica strada; anche in avanti, se il punto l'ha già suonato, riparte dalla sua fotografia invece di correre. Nei primi 10 secondi si torna allo 0:00, e dalla V1.8 anche lí dalla sua fotografia, subito: prima il brano ricominciava da capo e la musica poteva restare ferma qualche secondo, come in un cambio di brano. In pausa , e . non fanno niente.
-- **Le voci una per una**: nel lettore SID i tasti da 1 a 9 spengono e riaccendono una voce alla volta, da 1 a 3 quelle del primo SID, da 4 a 6 del secondo, da 7 a 9 del terzo; ALT + 1, ALT + 2 e ALT + 3 spengono e riaccendono un SID intero. Uscendo dal lettore le voci si riaccendono tutte.
-- **V, T e N** nel lettore SID mostrano e nascondono i VU meter, il tempo del brano e le righe in alto col nome del brano.
-- **R** nel lettore SID (V1.7) fa suonare un file a caso della play list, o della cartella del file che suona, mai quello di adesso; nella **Radio SID** sceglie una stazione a caso.
-- **Il tempo e la velocità del SID Player** (V1.7): il tempo del brano, a sinistra, sta un carattere più a destra, e la velocità a destra (*PAL 50Hz*, *CIA 61Hz*) un carattere più a sinistra: staccati dai bordi, in composito non si tagliano. Coi brani a 4 e più SID le colonne vanno ancora dal primo 0 del tempo alla fine della velocità.
-- **Gli altri tasti con ALT** nel lettore SID non fanno niente, e in basso compare NOT IN SID PLAYER: restano quelli del lettore, il volume, ALT + S, ALT + SHIFT + S, ALT + ESC e ALT + SHIFT + ESC.
-- **4:3 e 16:9 nel lettore SID**: il tasto "\" passa fra 4:3 e 16:9 anche senza ALT, e ALT + "\" funziona come fuori dal lettore. Con una tastiera italiana, senza ALT, vanno sia il tasto con \ in alto a sinistra, accanto all'1, sia il tasto < > accanto allo SHIFT sinistro. Fuori dal lettore, "\" senza ALT resta un tasto del C64.
-- **Stereo con piú SID**: con due SID il primo suona a sinistra e il secondo a destra; con tre, il primo a sinistra, il terzo a destra e il secondo al centro.
-- **I brani a 4 SID**: il lettore suona anche i file a 4 SID (quelli di SID-Wizard, formato PSID v4E): all'inizio il primo e il secondo SID a sinistra, il terzo e il quarto a destra, e i VU meter diventano 12 barre, larghe almeno come con tre SID e un po' di piú se c'è posto, che vanno dal primo 0 del tempo, a sinistra, alla fine della scritta a destra (PAL 50Hz); sotto ogni gruppo il numero del SID, il modello e il lato (per esempio 1 8580 L). I tasti da 1 a 9, poi 0, − e + spengono e riaccendono le 12 voci (10, 11 e 12 sono quelle del quarto SID); ALT + 1, 2, 3 e 4 il SID intero.
-- **I SID su più core, il calcolo di prima** (con `sid_coda=0` in `cmdline.txt`, e sulle macchine senza la coda): il core dell'emulatore non calcola più da solo tutti i SID: con 2 o 3 SID, e nel lettore fino a 8, il core 2 lo aiuta sempre e il core 3 quando lo schermo non lo occupa. Con 3 SID ognuno ha il suo core; nel lettore, coi brani da 4 a 8 SID, i SID si dividono a gruppi di tre (con 8 SID: l'emulatore l'1, il 4 e il 7, il core 2 il 2, il 5 e l'8, il core 3 il 3 e il 6); quando il core 3 è occupato, a coppie (coi 4 SID il core 2 fa il secondo e il quarto). Il suono è identico: cambia solo chi fa il calcolo, e conta soprattutto col reSIDfp, che ne chiede di più. Con sid_core3=0 in cmdline.txt il core 3 resta solo allo schermo.
-- **I SID in coda** (V1.6): col C64, il C64 esatto, la SuperCPU e il C128 il core dell'emulatore non calcola più i SID, nemmeno con un SID solo: mette in coda i cicli e le scritture nei registri, e i SID li calcolano i core 2, 0 e 3, il primo libero (lo 0 fra un'interruzione e l'altra, il 3 quando ha finito lo schermo); l'emulatore mescola soltanto i campioni pronti. Ogni SID fa esattamente gli stessi calcoli di prima: il suono è identico, campione per campione. Le letture dei registri del SID (OSC3, ENV3) portano in pari solo quel SID. La riga `sid_coda=0` in `cmdline.txt` torna al calcolo di prima. Il C64 coi suoni del drive o del registratore accesi resta col calcolo di prima (il VIC-20, il Plus/4 e il PET con la cartuccia SID: qui sotto). La DIAG dice quanto ha calcolato ogni core (riga **SID in coda**).
-- **I SID in coda anche su PET, Plus/4 e VIC-20** (V1.6): anche su queste macchine il SID della SID cartridge lo calcolano i core 2, 0 e 3, e il chip della macchina (il suono del PET, il TED, il VIC) lo fa il core dell'emulatore, coi campioni di prima bit per bit. Sul PET e sul Plus/4 il SID gira anche con la cartuccia spenta (il VICE lo usa per contare i campioni): adesso quel lavoro non pesa più sull'emulatore. Con `sid_coda=0` in `cmdline.txt` il calcolo di prima.
-- **La SID cartridge del VIC-20 suona** (V1.6): le scritture nei registri della SID cartridge del VIC-20 ($9800) finivano nel suono del VIC (il VICE passava solo il numero del registro, e il chip 0 del VIC-20 è il VIC) e il SID restava muto; adesso arrivano al SID. E il SID si somma al VIC invece di coprirlo: con la cartuccia accesa si sentono tutti e due, come sul ferro.
-- **La SID Card nel menu del VIC-20** (V1.6): nel menu **Sound** del VIC-20 ci sono le voci **SID Card** (spenta di fabbrica), **SID Card Model**, **SID Card Address** (`$9800` o `$9C00`), **SID Card Filter** e **SID Card Engine**, come sul PET e sul Plus/4: la cartuccia si accende da lì. C'è anche **SID Card Clock** (sul Pi 4 e sul Pi 5 dalla V1.8), come nel VICE 3.10: **VIC20** (di serie, il clock del VIC-20) o **C64**; **Save settings** la tiene. Prima la voce non c'era e la cartuccia si spegneva da sola.
-- **La SID Card in stereo o in mono, e il ricampionamento** (V1.8, sul Pi 3, sul Pi 4 e sul Pi 5): sul VIC-20, sul Plus/4 e sul PET, con la SID Card, nel menu **Sound** ci sono anche **Channels** (**Mono**, di fabbrica come sul ferro: il SID si somma al suono della macchina; **Stereo**: la macchina a sinistra e il SID a destra), **SID Card Resampling** (come **SID Resampling** del C64) e la cartella **reSID Filter Settings**. **Save settings** le tiene. Il C128 le ha già, come il C64.
-- **Il lato di ogni SID, con F1-F4**: nel lettore SID F1, F2, F3 e F4 spostano il primo, il secondo, il terzo e il quarto SID a sinistra (L), al centro (C) o a destra (R): a ogni pressione il lato dopo, L, C, R e di nuovo L. Vale in tutti e quattro i lettori, da 1 a 4 SID. Si parte da: un SID al centro; due SID L e R; tre L, C e R; quattro L, L, R e R. Il lato si vede sotto le colonne, accanto al modello, e un avviso lo dice quando cambia. I lati scelti restano per tutti i brani con lo stesso numero di SID finché resti nel lettore; uscendo tornano quelli di partenza. Con **Channels** su **Mono** (menu **Sound**) i lati non ci sono, e F1-F4 dicono CHANNELS: MONO.
-- **Il lettore SID con la tastiera vera del C64 (la Keyrah)**: come sul C64, CRSR in su è SHIFT + CRSR in giú e CRSR a sinistra è SHIFT + CRSR a destra, e F2, F4, F6 e F8 sono SHIFT + F1, F3, F5 e F7. Nel lettore SHIFT + freccia in giú alza il volume, SHIFT + freccia a destra (CRSR a sinistra) passa al file precedente, C= + CRSR a destra e a sinistra cambiano il brano nello stesso file (come ALT + frecce sulla tastiera USB), , e . saltano 10 secondi e SHIFT + F1, F3, F5 e F7 cambiano il lato del secondo, del quarto, del sesto e dell'ottavo SID. Lo stesso su una tastiera USB: SHIFT + F1 vale F2.
-- **reSID o reSIDfp dal vivo, col tasto S**: nel lettore SID il tasto **S** (senza ALT) passa fra reSID e reSIDfp mentre il brano suona, e il nome del motore (ENGINE: reSID o ENGINE: reSIDfp) compare per un secondo nella riga della barra del volume. La scelta resta per gli altri brani finché resti nel lettore; uscendo torna il **SID Engine** del menu **Sound**. Vale anche coi brani a 8 SID, che partono col reSID. Fuori dal lettore S resta un tasto del C64.
-- **Un SID su un core a parte**: con due o tre SID il secondo lo calcola un altro dei quattro core del Raspberry, insieme agli altri; nel lettore SID, in stereo, anche coi brani a quattro SID. Il suono è lo stesso, e il core dell'emulazione ha piú respiro.
-- **I brani a 8 SID**: il lettore suona anche i file con piú di quattro SID, fino a otto (formato PSID v4E), per esempio The Tuneful Eight, quattro brani a due SID scritti per suonare insieme su otto SID. I VU meter diventano 24 barre larghe la metà; sotto ogni gruppo il numero del SID e il lato, e sotto ancora il modello. All'inizio i SID dispari sono a sinistra e i pari a destra, come sulla Ultimate 64. **F1**…**F8** cambiano il lato di ogni SID come F1-F4 negli altri lettori, **ALT + 1**…**ALT + 8** spengono e riaccendono un SID intero; le voci una per una non ci sono (i tasti da 1 a 9 lo ricordano: ALT+1-8: SID ON/OFF). Con questi brani il lettore parte col reSID, qualunque sia il **SID Engine** scelto, e sul Pi 4 e sul 400 col modo **Fast**: con otto SID il **Resampling** non ci sta, nemmeno usando più core. Il tasto **S** li passa al reSIDfp e ritorno. I SID si dividono fra i core come negli altri brani. Uscendo dal lettore, o col brano dopo, tornano il motore e il modo di prima; gli altri brani suonano come prima.
-- **Il modello di ogni SID**: coi brani a più SID ogni SID suona col modello scritto nel file, 6581 o 8580, fino all'ottavo; se il file non lo dice, col modello del primo SID. Prima dal quarto in poi suonavano col modello del terzo.
-- **Il lettore SID sul Pi 4: i limiti**: il reSIDfp chiede molto più calcolo del reSID. Sul Pi 4 col clock di serie i brani fino a 4 SID col reSIDfp reggono; coi brani a 8 SID il reSIDfp vuole l'overclock: alza il **CPU Clock** del menu principale a **+20%**, oppure resta al clock di serie col reSID, che chiede meno calcolo (tasto **S** o **SID Engine** del menu **Sound**).
-- **Il campionamento del SID**: nel menu **Sound** la voce **SID Resampling** è di fabbrica su **Resampling**, il modo piú fedele: il suono del SID arriva alle cuffie senza i disturbi che gli altri modi aggiungono sugli acuti. **Fast Resampling** suona uguale, ma usa piú memoria e ci mette di piú a prepararsi; **Interpolation** e **Fast** costano meno al Raspberry e sono meno fedeli.
-- **I filtri del reSID**: nel menu **Sound** la cartella **reSID Filter Settings** ha le regolazioni del 6581 e dell'8580: **Passband %** (di fabbrica 90), **Gain %** (97) e **Filter Bias (mV)**. Valgono per tutti i SID di quel modello. Passband e Gain contano solo con **SID Resampling** su **Resampling** o **Fast Resampling**; il suono cambia quando si chiude il menu, e **Save settings** li tiene.
-- **reSIDfp, il terzo motore del SID**: nel menu **Sound** la voce **SID Engine** ha anche **ReSIDfp**, accanto a **ReSid**, che resta quello di fabbrica. È il motore del SID più recente del VICE, e il più fedele al chip vero: le forme d'onda combinate (quelle che il SID produce quando una voce ne usa due insieme) sono prese da misure su chip veri, e il filtro del 6581 ha la sua distorsione. È allineato all'ultima versione dei suoi autori (libresidfp, 13 ottobre 2026), che ha rifatto le forme d'onda combinate del 6581 più vicine ai chip veri e il fruscio di fondo. La cartella **reSIDfp Settings** ha le sue regolazioni: **Combined Waveforms** (Weak, Average, Strong), **Background Noise** (qui sotto), e per il **6581** **Composer Profile...** (qui sotto), **Filter Curve**, **Filter Range** e **Old Caps (2200pF)**, per l'**8580** **Filter Curve**. Il suono cambia quando chiudi il menu; **Save settings** tiene tutto. Chiede un po' più di calcolo del reSID, e il secondo SID resta sul suo core. C'è anche per la SID Card del Plus/4 e del PET. Non c'è sul C64 DTV, che ha un SID suo.
-- **SID Engine senza Fast** (V1.8): **Fast** (il FastSID) nel nostro VICE 3.10 non c'è, e sceglierlo lasciava il **ReSid**: dalla voce è tolto, restano **ReSid** e, sul Pi 4 e sul Pi 5, **ReSIDfp**.
-- **Il fruscio di fondo di reSIDfp**: un C64 vero non è mai del tutto silenzioso, e nelle sue registrazioni c'è sempre un leggero fruscio di fondo. reSIDfp lo aggiunge al suono per somigliare al chip vero: la voce **Background Noise** in **reSIDfp Settings** lo regola da **OFF** (con la macchina ferma, silenzio come col reSID) a **200%**, a passi del 10%. Di fabbrica è a **100%**, il livello scelto dagli autori di reSIDfp per somigliare alle registrazioni dei C64 veri, lo stesso del VICE (dalla V1.4 è il loro livello nuovo, otto volte più basso di prima); **200%** è il doppio. Se ti disturba, mettilo su OFF. Si sente soprattutto quando non suona niente, per esempio fermi al BASIC. Ogni SID ha il suo fruscio, indipendente dagli altri: con due, tre o quattro SID si sommano, come farebbero quelli di altrettanti chip veri.
-- **I profili del 6581 per compositore**: il filtro del 6581 cambiava molto da un chip all'altro, anche fra chip usciti dalla stessa fabbrica lo stesso giorno, e ogni musicista scriveva sul suo. In **reSIDfp Settings** > **6581** la voce **Composer Profile...** apre l'elenco di 58 compositori (Rob Hubbard, Martin Galway, Jeroen Tel, Ben Daglish...): scegline uno e il filtro del 6581 prende il **Filter Range** del chip su cui scriveva, con **Filter Curve** e **Combined Waveforms** di fabbrica. L'elenco viene da sidplayfp, come nel VICE di sviluppo. Il profilo in uso ha accanto un asterisco fra parentesi, finché non cambi a mano una di quelle tre voci; **None** rimette i valori di fabbrica. **Save settings** lo tiene. Vale solo per il 6581 e solo col motore ReSIDfp.
-- **Stereo o mono**: nel menu **Sound**, subito sotto **Audio out**, la voce **Channels** sceglie come escono i SID quando sono piú di uno (il **Dual SID**, o un brano a 2 o 3 SID nel lettore). **Stereo**, di fabbrica: ogni SID dal suo lato (con 3 SID il primo a sinistra, il terzo a destra e il secondo su tutti e due). **Mono**: tutti i SID insieme su tutti e due i lati. **Save settings** la tiene. C'è su C64, C128 e SuperCPU; le altre macchine hanno un SID solo, o nessuno, e il suono è già mono.
-- **Il tempo del brano**: nel lettore SID, a sinistra della terza riga, i minuti e i secondi del brano. È il tempo della musica: in pausa si ferma, e cambiando brano riparte da zero. A destra c'è ogni quanto suona il brano: PAL 50Hz, NTSC 60Hz, oppure CIA col numero che il brano ha messo nel timer.
-- **Il volume nel lettore SID**: per un secondo dopo ogni tasto del volume compare una barra orizzontale a segmenti, fra le scritte sotto le colonne (per esempio 1 8580 R) e la riga del brano (DEFAULT TUNE), con la percentuale a destra, e MUTE in rosso quando il volume è a zero.
-- **Dentro il lettore SID** la barra di stato non compare, per non coprire le colonne, e ALT + W non fa niente: a velocità doppia un brano non si ascolta.
-- **Il DAC USB anche a computer acceso**: con **Audio out** su **USB DAC** il suono passa al DAC appena lo colleghi e torna sull'HDMI quando lo stacchi, e vanno anche i DAC che lavorano solo a 48 kHz, con tutte le macchine, Plus4Emu compreso. Non serve piú collegarlo prima di accendere.
-- **Audio out senza il jack dove il jack non c'è** (V1.8): nel menu **Sound**, **Audio out** ha la scelta **Jack** solo sul Pi 3 B, 3 B+ e 3 A+ e sul Pi 4 B, che il jack delle cuffie ce l'hanno; sul 400, sul Pi 5, sul 500, sugli Zero e sui Compute Module restano **Auto**, **HDMI** e **USB DAC**, e **Auto** è l'HDMI. Un **Jack** salvato prima su uno di questi vale **Auto**.
-- **Se il DAC USB sparisce per un attimo** (qualche DAC economico si stacca e si riattacca da solo), il suono aspetta tre secondi prima di tornare sull'HDMI: se il DAC torna, riprende da lí.
-- **I DAC e le cuffie USB a più canali**: il suono mono esce sui due canali anteriori anche dai dispositivi a 4, 6 o 8 canali, come le cuffie 7.1. Prima usciva solo dall'anteriore sinistro.
-- **I DAC USB a 24 bit e quelli mono** (V1.8): le tre correzioni del suono di Circle del 29 novembre 2026. Coi DAC a 24 bit ogni campione si scrive intero e coi canali al loro posto (prima il byte basso era sbagliato), e il suono stereo su un DAC mono si legge dal punto giusto.
-- **Volume** regolabile da tastiera, e il silenziatore.
-- **Il 100% è il suono com'è**, senza amplificazioni che lo storcano. Arrivato al 100% ALT + + non fa piú niente, e a zero ALT + − nemmeno: la barra di stato dice VOLUME 100% MAX, oppure MUTE.
-
-### Comandi e controlli
-
-- **Joystick USB** e gamepad, fino a quattro porte, dieci con l'adattatore V8 sulla porta utente.
-- **I pulsanti del gamepad**: nel menu **Joyports**, **Configure USB Gamepad 1...** (e 2, 3, 4): **Mapping Mode** su **Automatic**, di fabbrica, usa il profilo giusto per i pad che BMC64-NG conosce (Xbox 360, M30, Nintendo Switch Pro Controller) e uno generico per gli altri (i pad di cui il driver conosce i pulsanti ma che hanno la croce fra i pulsanti, senza una croce vera, prendono quello dello Xbox 360), e lo rimette a ogni collegamento. Su **Custom** le assegnazioni sono le tue e restano: **Assignments by Button...** dà una funzione a ogni pulsante, **Assignments by Function...** un pulsante a ogni funzione (si sceglie la funzione e si preme il pulsante sul gamepad), **Clear a Button...** toglie un'assegnazione. **Reset to Default Bindings** torna ad **Automatic**. Si salva con **Save settings**.
-- **Le funzioni dei tasti rapidi sui pulsanti del gamepad**: in **Assignments by Button...** e **Assignments by Function...** ci sono anche **Attach Tape**, **Attach Cart**, **Attach Drive 8**, **Attach Drive 9**, **Attach Drive 10**, **Attach Drive 11**, **SID OSD**, **Screenshot**, **Reboot BMC64-NG**, **Power Off BMC64-NG**, **SD Card Sharing**, **Machine Switch OSD** e **SID Player OSD**: fanno quello che fanno dai tasti rapidi C= e CTRL del menu **Keyboard**, alla pressione del pulsante; per **Reboot BMC64-NG** e **Power Off BMC64-NG** lo stesso pulsante una seconda volta conferma. Dove la macchina non ha la cosa la scelta è grigia, come per i tasti rapidi; sul C64 GS e nel lettore di SID valgono le stesse regole. Vale per tutti i gamepad USB; i pulsanti sulla GPIO restano com'erano.
-- **L'8BitDo M30 2.4G preso per un controller Switch Pro**: il ricevitore può restare nel modo Switch, e allora i pulsanti sono sbagliati. Col pad collegato tieni premuti Home (il cuore) e la croce in giù per 5 secondi, finché i LED lampeggiano: il ricevitore torna al suo modo a 6 pulsanti e lo tiene.
-- **I pad XInput di altre marche** (V1.8): i pad e le chiavette wireless che parlano come un pad Xbox (su Windows fra gli ID hardware c'è `IG_00`) ma non sono nella lista di BMC64-NG prendono il driver dal tipo della loro interfaccia: pad Xbox 360 col filo, ricevitore wireless del 360 o Xbox One. La chiavetta **EasySMX wireless controller** (`2F24:0091`) ha anche il profilo dello Xbox 360 con **Mapping Mode** su **Automatic**; per gli altri pad i pulsanti si sistemano su **Custom**. In `USB-LOG.TXT` sulla scheda la riga `XInput pad by interface class` dice quale strada ha preso il pad.
-- **I POT dei gamepad**: nella stessa pagina, **POT X Up Value** e **POT Y Up Value** sono di fabbrica 255, **POT X Down Value** e **POT Y Down Value** 0, e il computer legge davvero questi numeri: quelli Up a riposo, quelli Down col pulsante premuto. Con **Hat+POTX/Y Paddles** gli assi analogici del gamepad arrivano al SID come paddle.
-- **Joystick sui GPIO**: se hai un adattatore per joystick d'epoca collegato ai
-  pin del Raspberry, funziona.
-- **Keyset**: usare la tastiera come joystick, con i tasti che scegli tu. **PotX** e **PotY** sono il secondo e il terzo pulsante, per i giochi che li usano, come sui gamepad USB; se non ti servono, dagli lo stesso tasto del Fire.
-- **Mouse**: nel menu **Joyports**, **Port 1** o **Port 2** su **USB Mouse**. Che mouse è lo dice il menu **Mouse** > **Type** (di serie il 1351 del Commodore; poi NEOS, Amiga, Atari CX-22, Atari ST, SmartMouse, Micromys e il 1350 del Commodore, che il computer legge come un joystick), e **Sensitivity (%)** quanto si muove, da 10 a 200 (di serie 100). Il menu **Mouse** c'è su C64, SuperCPU, C128, VIC-20 e Plus/4; si salva con **Save settings**.
-- **Due joystick in più sulla porta utente** (C64, C128, VIC-20, PET e Plus/4 col VICE): nel menu **Joyports**, **Userport Joystick Adapter**, con **Enable** e **Adapter Type**. I tipi sono quelli che il VICE 3.10 ha per quella macchina: CGA, PET, OEM, HIT, Kingsoft, Starbyte e WOJ sul C64 (anche con la SuperCPU) e sul C128; CGA, PET, OEM e WOJ sul VIC-20 e sul PET; Synergy e WOJ sul Plus/4. Gli altri restano grigi. Il tipo salvato con le impostazioni si ritrova giusto all'avvio.
-- **L'adattatore V8, otto joystick sulla porta utente** (C64, SuperCPU, C128, VIC-20 e PET): nello stesso menu **Adapter Type** su **V8**. Lo leggono i programmi scritti per lui. **Port 3** e **Port 4** sono i primi due joystick, la cartella **V8 Ports 5-10** ha gli altri sei. Si salva con **Save settings**.
-- **Lo spinner come paddle**: su C64, C128 e VIC-20, nel menu **Joyports**, **Port 1** o **Port 2** su **USB Spinner (Paddle)**: la rotella di un mouse USB fa da paddle, come sul MiSTer. Va bene anche uno spinner che per il Raspberry è un mouse con la rotella, come quello del TAITO EGRET II mini. Ogni scatto della rotella sposta la paddle di un passo, da 0 a 255, e uno qualunque dei tasti del mouse è il tasto della paddle, anche oltre il quinto: sul pannello del TAITO sparano anche i due pulsanti grandi. Il verso è quello del pannello del TAITO (provato con Omega Race e Le Mans). **Spinner Sensitivity**, nello stesso menu, dice quanto si muove la paddle a ogni scatto: da 25% a 400%, e 100% è un passo per scatto. Lo spinner del TAITO per il PC è un mouse: la trackball muove il puntatore e lo spinner è la rotella su e giù. Anche un mouse USB che non dichiara la classe "boot" adesso va al driver del mouse, con la rotella. Il mouse 1351 e lo spinner non stanno insieme: scegliendone uno, l'altro torna su **None**; e se l'altra porta cambia, lo spinner non rallenta più la macchina. Come sul Commodore vero, sul C64 e sul C128 il tasto della paddle tenuto giù sulla porta 1 blocca la tastiera: quella linea è anche una riga della tastiera.
-- **Autofire**: nel menu principale, subito sotto **Joyports**, il menu **Autofire** ha **Port 1** e **Port 2** (sul VIC-20 la porta è una sola; sul PET e sul Plus4Emu il menu non c'è). **Off**, la scelta di fabbrica, lascia il fuoco com'è; con **Slow** e **Fast**, finché tieni premuto il fuoco, la porta spara da sola circa 7 o 14 colpi al secondo. Vale per il joystick che c'è su quella porta, qualunque sia: gamepad USB, tastiera o GPIO. Si salva con **Save settings**.
-- **La porta del joystick dal nome del file**: se il nome del file che parte con l'autostart (anche dai preferiti, o col LOAD di un `.prg`) contiene **(J1)** o **(J2)**, maiuscole o minuscole, il joystick va da solo sulla porta 1 o sulla porta 2, con lo stesso scambio di **ALT + J**, e in basso compare **JOYSTICK PORT 1** o **JOYSTICK PORT 2**. Un file senza etichetta rimette le porte com'erano prima. È la convenzione di Batocera, per esempio `Giana Sisters (J2).d64`. Sul VIC-20 e sul PET, che hanno una porta sola, non c'è.
-- **La memoria del VIC-20 dal nome del file** (V1.7): se il nome del file che parte con l'autostart (anche dai preferiti, o col LOAD di un `.prg`) dice l'espansione che il programma vuole, come nelle raccolte TOSEC, il VIC-20 la accende da solo prima di partire: i blocchi **BLK0** (o **RAM1-3**, i 3K a `$0400`), **BLK1** (`$2000`), **BLK2** (`$4000`), **BLK3** (`$6000`) e **BLK5** (`$A000`), anche insieme (`BLK1+2`, `BLK1,BLK5`), o il totale **UNEXP** (o **UNEXPANDED**), **3K**, **8K**, **16K**, **24K**, **32K** e **35K**, maiuscole o minuscole, per esempio `Gorf (8K).prg`. I blocchi si possono scrivere anche **BK1** ... **BK5**, o uno dopo l'altro come nella raccolta di thec64community (`_b0`, `_b1b2b3b5`); gli indirizzi di Gamebase **2000**, **4000**, **6000**, **A000** e **B000** (anche `a0000`, `b0000`) accendono il blocco di quell'indirizzo, ma non per le cartucce (lì è l'indirizzo della ROM) e non subito dopo una parentesi tonda (`(2000)` è l'anno nei nomi di TOSEC). Le voci di **Memory** lo mostrano e in basso compare **MEMORY +8K** (o **MEMORY UNEXPANDED**). Un file senza sigle lanciato dal BASIC (con READY. sullo schermo) lascia la memoria di adesso, lanciato mentre gira un programma rimette la memoria salvata con **Save settings**; la voce **Memory > Set from file name** la spegne.
-- **L'hard reset rimette le porte e la memoria dell'autostart** (V1.8): la porta del joystick scelta da **(J1)** o **(J2)** e la memoria del VIC-20 scelta dal nome del file valgono per il programma partito con l'autostart. Un **Hard Reset** (dal menu, con **ALT + R**, da un tasto o da un pulsante) le rimette come prima dell'autostart, cioè come le impostazioni salvate o come le avevi scelte a mano: così un dischetto caricato a mano dopo il reset non si trova le porte o la memoria del gioco di prima. Fa eccezione la cartuccia, che all'hard reset riparte da sola e le tiene: tornano come prima quando la stacchi (**Detach cartridge** o **ALT + SHIFT + C**) o ne metti un'altra dal menu.
-- **Le cartucce del VIC-20 dall'estensione** (V1.7): un file `.20`, `.30`, `.40`, `.50`, `.60`, `.70`, `.a0` o `.b0` fatto partire con l'autostart si collega come cartuccia all'indirizzo che l'estensione dice (da `$2000` a `$B000`) e il VIC-20 si riaccende con la cartuccia; se nella stessa cartella c'è l'altro chip con lo stesso nome (`Gioco.20` e `Gioco.a0`) si collegano tutti e due.
-- **Le cartucce .20 da 32K e .60 da 16K** (V1.8): un `.20` da 32K (i blocchi 1, 2, 3 e 5) e un `.60` da 16K (8K a `$6000` e 8K a `$A000`) partono con l'autostart come gli altri chip; prima dicevano **Failed to autostart**. E i chip da 4K `.30`, `.50` e `.70` adesso si collegano (issue #13).
-- **Le cartucce del VIC-20 dal nome** (V1.7): le `.crt` del VIC-20 di TOSEC, che sono il chip coi due byte dell'indirizzo davanti (non il `.crt` del VICE), e le cartucce di Gamebase, che sono file `.prg` con l'indirizzo in fondo al nome (`Galaxian-a000.prg`), partono con l'autostart anche loro come cartucce: l'indirizzo è quello dei due byte, o quello scritto nel nome (`[A000]`, `-a000`, `_A000`). Si collegano anche gli altri chip con lo stesso nome e un altro indirizzo nella stessa cartella, per esempio `Donkey Kong (1983)(Atari)(NTSC)[A000][multipart].crt` con `...[2000][multipart].crt`, e il VIC-20 si riaccende con la cartuccia. Un `.prg` è una cartuccia solo se i suoi primi due byte sono l'indirizzo del nome; se no parte come programma, come prima. Il `.crt` del VICE parte come prima. Se il nome ha **[SYS n]** (anche senza lo spazio, come `[SYS32592]`), per esempio `Count, The (1981)(Commodore)[SYS 32592][6000][multipart].crt`, dopo la riaccensione, quando il BASIC è pronto, il VIC-20 batte da solo **SYS** con quell'indirizzo. **ALT + C** (e **Smart attach...**) collega le stesse cartucce coi compagni.
-- **Le cartucce speciali del VIC-20 con ALT + C** (V1.7): **ALT + C** (e **Smart attach...**) riconosce da solo anche le cartucce speciali, senza cercarle nella loro voce del menu: il `.crt` del VIC-20 (il tipo è scritto nel file), la **Mega-Cart** e la **Behr-Bonz** da 2 MB (distinte dalla firma di partenza), la **Vic Flash Plugin** da 4 MB, la **UltiMem** da 8 o 16 MB e la **Final Expansion** o la **UltiMem** da 512 KB (dalla firma), oltre ai `.20` ... `.b0` coi chip compagni. Quello che non riconosce lo collega come cartuccia generica, come prima; le voci del menu per ogni tipo restano.
-- **Mappe di tastiera** posizionale e simbolica con layout US, IT, UK e DE.
-- **La tastiera dal menu**: nel menu **Keyboard** la voce **Mapping** sceglie fra **Positional** e **Symbolic**, e **Layout** fra US, Italiana, British e Deutsch (le ultime tre con **Mapping** su **Symbolic**). Le tastiere del Pi 400 e del Pi 500 vanno come una tastiera USB. Con **Symbolic** il **+** e gli altri tasti battuti con lo SHIFT non escono più, ogni tanto, come caratteri grafici.
-- **La tua mappa della tastiera** (da BMX): nel menu **Keyboard** si mette **Mapping** su **Custom** e si apre **Mapping Editor...**: una riga per ogni tasto della macchina (C64, C128, VIC-20, SuperCPU, PET e Plus/4 col VICE). Sulla riga, INVIO e poi il tasto del PC da dargli; SHIFT+INVIO ne aggiunge un altro, DEL toglie quello che si vede e SHIFT+DEL tutti, Sinistra e Destra scorrono quelli della stessa riga. Se quel tasto del PC era già di un altro tasto, il menu chiede se spostarlo, partendo da CANCEL. **Save & Apply** la salva e la usa subito, **Restore Defaults...** torna come la **Positional**. Si scrive nel file **user_pos.vkm** della cartella della macchina, che all'inizio è uguale alla **Positional**.
-- **La tastiera vera del C64 con la Keyrah V2**: con la mappatura **Positional** e il deviatore della Keyrah in basso (il modo per gli emulatori) vanno tutti i tasti, anche **RESTORE**: la Keyrah lo manda come **Page Up**, che in C64, C128, VIC-20 e SuperCPU è il secondo tasto RESTORE in tutte le mappature (Positional, Symbolic e Maxi, come nel VICE ufficiale), accanto a **PrtScn** dei Pi 400 e 500, che resta com'era. Nel menu **Keyboard** la riga **Restore key** li dice tutti e due; sul Plus/4 e sul PET, che il RESTORE non ce l'hanno (come quelli veri), dice *none on this machine*. Le due porte joystick DB9 della Keyrah vanno coi keyset **NUMPAD 17930** e **NUMPAD 64825**, oppure si rimappano in **Custom Keyset 1** e **2** per usarle al posto di quelli NUMPAD.
-- **La tastiera vera del C64 sui Plus/4** (V1.7): sul Plus/4 del VICE e su Plus4Emu, con la mappatura **Positional** (e **Maxi Positional**), la tastiera del C64 sulla Keyrah V2 e quella collegata al GPIO danno lo stesso tasto, quello che c'è scritto sopra. Quello che il C64 fa con lo SHIFT lo fanno anche i Plus/4: SHIFT + CRSR in giù è il cursore in su, SHIFT + CRSR a destra il cursore a sinistra, SHIFT + F1, F3, F5 e F7 sono F2, F4, F6 e **HELP**. La freccia a sinistra scrive la freccia a sinistra (sul Plus/4 è SHIFT + =) e con lo SHIFT è **ESC**; la freccia in su scrive la freccia in su (sul Plus/4 è SHIFT + 0) e con lo SHIFT il pi greco (sul Plus/4 è C= + =); **RESTORE** non fa niente, perché il Plus/4 non ce l'ha. Prima sul GPIO c'era la disposizione del C16 (+, -, £ e CLR/HOME erano i quattro cursori) e Plus4Emu aveva altre mappe. Le mappe sono i file `rpi_pos.vkm` e `rpi_maxi_pos.vkm` delle cartelle `PLUS4` (il Plus/4 del VICE) e `PLUS4EMU` (Plus4Emu): vanno copiate sulla scheda insieme ai kernel, altrimenti alcuni tasti non vanno.
-- **La tastiera del PET come quella del C64** (V1.8): sul PET la voce **Mapping** del menu **Keyboard** ha anche la mappa coi tasti del C64, col nome del modello che gira (dalla V1.8: **PET 4032 (C64 Keys)**, **PET 8032 (C64 Keys)** e così via; prima si chiamava **Maxi Positional**, come sul Plus/4, dove resta così): la tastiera del C64 dà il tasto che c'è scritto sopra. La mappa segue la tastiera del modello scelto in **Model...**: `rpi_maxi_grus_pos.vkm` per quella grafica (2001, 3008, 3016, 3032, 4016 e 4032: i numeri vengono dal tastierino del PET e **CTRL** fa **RVS ON**, con lo SHIFT **RVS OFF**) e `rpi_maxi_buuk_pos.vkm` per quella business (3032B, 4032B, 8032, 8096, 8296 e SuperPET: **CTRL** fa **TAB**), e cambiando modello cambiano da soli la mappa e il nome. In tutte e due la sterlina è il tasto `\` del PET; **C=**, **F1**-**F8** e **RESTORE** non ci sono, come sul PET. Con **Symbolic** lo SHIFT con le cifre della tastiera del PC dà i segni scritti sopra, e non più i caratteri grafici. Le mappe stanno nella cartella `PET` della scheda (`rpi_maxi_grus_pos.vkm` e `rpi_maxi_buuk_pos.vkm` nuove, `rpi_grus_sym.vkm` e `rpi_buus_sym.vkm` corrette): vanno copiate insieme ai kernel, altrimenti la scelta **(C64 Keys)** non compare.
-- **Le tastiere italiana, britannica e tedesca sul PET** (V1.8): sul PET la voce **Layout** del menu **Keyboard** sceglie fra US, Italiana, British e Deutsch, con **Mapping** su **Symbolic**, come sul C64, sui modelli grafici e su quelli business: i tasti del PC danno i segni che ci sono scritti sopra nella disposizione scelta, dove il PET li ha. Per i segni che il PET non ha, e per quelli che quella tastiera dà solo con AltGr (che a BMC64-NG non arriva), i tasti danno quello che danno sul C64 con la stessa disposizione: sull'italiana **è** dà `[` (con lo SHIFT `]`), **ò** `@` (`:`), **à** `#` (`"`), **ì** la freccia in su (con lo SHIFT il pi greco) e **ù** la freccia a sinistra; sulla tedesca **ü** dà `[` (`]`), **ö** `@` (`:`), **ä** la sterlina (`"`), **ß** `?`, **´** l'apostrofo, **^** la freccia in su (con lo SHIFT il pi greco), **#** la freccia a sinistra e SHIFT + 3 `#`, e **Z** e **Y** sono al loro posto; su tutte la sterlina è il tasto `\` del PET, che la sterlina non ce l'ha, e il pi greco c'è solo sui modelli grafici. Prima, sul PET, **Layout** aveva solo US. I modelli business hanno ora le mappe col nome del VICE 3.10 (`rpi_buuk_sym.vkm` e `rpi_buuk_pos.vkm`, che portano alle `rpi_buus_*` di sempre) e, come quelli grafici, anche **Positional**, che sul PET è ancora la **Symbolic** (la mappa posizionale del PET non è finita: il suo file porta a quella simbolica). Le mappe nuove stanno nella cartella `PET` della scheda (`rpi_grus_sym_it.vkm`, `rpi_grus_sym_uk.vkm` e `rpi_grus_sym_de.vkm` per i modelli grafici; `rpi_buuk_sym_it.vkm`, `rpi_buuk_sym_uk.vkm`, `rpi_buuk_sym_de.vkm`, `rpi_buuk_sym.vkm` e `rpi_buuk_pos.vkm` per quelli business): vanno copiate insieme ai kernel, altrimenti **Layout** resta solo US.
-- **La tastiera vera del C64 con la Keyrah V3**: nel menu **Keyboard**, **Mapping** ha una scelta in più, **Keyrah V3** (dopo **Custom**; c'è sul C64, sul C64 normale e sul SuperCPU). È la mappa di Randy per la Keyrah V3, che manda **Page Down**, **End** e **Backslash** per i tasti **=**, **£** e **freccia su** del C64: con la **Positional** **Page Down** e **End** non fanno niente e **Backslash** scrive **=**. **Save settings** tiene la scelta; il file è **rpi_keyrah_v3_pos.vkm**, nella cartella **C64** della scheda. **Serve il firmware 260918 o più recente della Keyrah V3**: con il firmware più vecchio (fino al 241121-1) la tastiera non viene vista da nessun tasto, né da BMC64-NG né dal BMC64 di Randy né da altri programmi basati su Circle, perché non è descritta nel modo che Circle riconosce (lo scrive il produttore). Il firmware ufficiale e gratuito è sul sito di Individual Computers (`wiki.icomp.de/wiki/Keyrah_V3`, voce Firmware updates): tieni premuto il pulsante della Keyrah, collegala al PC e copia sul disco che compare il file `KeyrahV3.uf2`. Per riconoscere il firmware da **USB-LOG.TXT**: con quello vecchio la Keyrah V3 compare con sei interfacce `int3-0-0` e senza nessuna tastiera, con quello nuovo compaiono due `int3-1-1` e le tastiere `ukbd1` e `ukbd2`. Con il firmware aggiornato così, la Keyrah V3 funziona perfettamente su un Raspberry Pi 5: grazie a Dario per la prova.
-- **Riavvio e spegnimento dalla tastiera vera del C64**: nel menu **Keyboard** le ventiquattro voci **C= + F1…F12 Hotkey** e **CTRL + F1…F12 Hotkey** hanno due scelte in più, **Reboot BMC64-NG** e **Power Off BMC64-NG**: riavviano e spengono il Raspberry anche dalla tastiera del C64 sulla Keyrah, che non ha ALT né il tasto di accensione. Il tasto rapido fa comparire in basso la stessa domanda di ALT + ESC e ALT + SHIFT + ESC (REBOOT? oppure POWER OFF?): lo stesso tasto rapido una seconda volta, entro cinque secondi, conferma; **ESC** (RUN/STOP sulla tastiera del C64) annulla. Se è aperta la domanda dell'altro, il tasto la cambia nella sua e i cinque secondi ripartono. Vanno con ogni tastiera e su tutte le macchine, anche sul C64 GS, e la scelta si salva con **Save settings**.
-- **System options** (V1.8): **Reboot BMC64-NG** e **Power Off BMC64-NG** non stanno più nella cartella **Reset** del menu, ma nella cartella nuova **System options**, subito sotto; in **Reset** restano **Soft Reset** e **Hard Reset**. I tasti rapidi e le loro domande non cambiano. Da questa prova le due voci hanno il nome di BMC64-NG, anche fra le scelte dei tasti rapidi e dei pulsanti del gamepad: prima avevano quello del BMC64 di Randy.
-- **Il tasto di accensione anche col menu aperto e nel lettore SID**: il tastino del Pi 5, il tasto delle tastiere 500 e 500+, Fn + F10 del 400, ALT + ESC e ALT + SHIFT + ESC vanno anche col menu aperto, e quindi anche nella macchina **SID Player**, che tiene aperto l'elenco dei brani: compare il riquadro **Power Off?** (o **Reboot?**) su **CANCEL**, il tasto una seconda volta conferma, **ESC** annulla. Col brano a schermo, anche in pausa, la domanda compare nella riga in basso del lettore al posto di TUNE n OF m (POWER OFF? AGAIN=YES ESC=NO e i secondi che restano): il tasto una seconda volta conferma, **ESC** annulla e dice CANCELLED. Fino alla V1.4 col menu aperto il tasto non faceva niente, e nel lettore la domanda c'era ma non si vedeva.
-- **I monta, lo screenshot e il riquadro del SID dai tasti rapidi**: le stesse voci **C= + F1…F12 Hotkey** e **CTRL + F1…F12 Hotkey** del menu **Keyboard** hanno anche le otto scelte di BMX. **Attach Tape**, **Attach Cart**, **Attach Drive 8**, **Attach Drive 9**, **Attach Drive 10** e **Attach Drive 11** aprono l'elenco dei file a macchina che gira, come **ALT + T**, **ALT + C**, **ALT + 8** e **ALT + 9**: INVIO monta, ESC (RUN/STOP sulla tastiera del C64) chiude. **Screenshot** fa la fotografia dello schermo, come **SUPER + PRTSCN**. **SID OSD** apre un riquadro con le voci del SID del menu **Sound** (il modello, il filtro, le regolazioni del reSID o del reSIDfp per quel modello, **Dual SID**, l'indirizzo e il modello del secondo SID; sul Plus/4 e sul PET la SID Card): si cambiano con le frecce mentre la musica suona, lo stesso tasto rapido o ESC lo chiudono, e **Save settings** le tiene. Dove la macchina non ha la cosa la scelta è grigia: Attach Tape sulla SuperCPU, Attach Cart sul PET, SID OSD sul VIC-20 e su Plus4Emu. Sul C64 GS vanno la cartuccia e lo screenshot; nel lettore di SID i monta e il riquadro non si aprono.
-- **I tasti rapidi da F1 a F12**: nel menu **Keyboard** le voci sono ventiquattro, **C= + F1 Hotkey**…**C= + F12 Hotkey** e **CTRL + F1 Hotkey**…**CTRL + F12 Hotkey**, tutte con le stesse scelte. Sulla tastiera vera del C64 (la Keyrah) F2, F4, F6 e F8 si fanno con lo SHIFT, come sul Commodore: **C= + SHIFT + F1** vale **C= + F2**, **CTRL + SHIFT + F7** vale **CTRL + F8**; F9-F12 ci sono solo sulle tastiere USB. C= e SHIFT arrivano anche alla macchina, e insieme in BASIC cambiano il set di caratteri, come sul C64 vero: dalla tastiera del C64, per F2-F8, è più comodo CTRL + SHIFT. Di fabbrica **C= + F7** e **CTRL + F7** aprono il menu e gli altri sono **None**: un tasto rapido su **None** arriva alla macchina com'è. Si salvano con **Save settings**.
-- **SD Card Sharing da un tasto rapido**: fra le scelte dei tasti rapidi C= e CTRL (e dei pulsanti del gamepad) c'è anche **SD Card Sharing**: ferma l'emulazione e apre la condivisione della scheda, come la voce **SD Card Sharing...** del menu principale; **Stop Sharing** o **ESC** la chiudono e si torna a giocare. Va su tutte le macchine, anche sul C64 GS.
-- **Machine Switch OSD da un tasto rapido**: fra le scelte dei tasti rapidi C= e CTRL (e dei pulsanti del gamepad) c'è anche **Machine Switch OSD**: apre il menu direttamente sulle cartelle del cambio di macchina, le stesse del menu **Switch** (**VIC20**, **C64**, **C128**, **Plus/4**, **PET** e **SID Player**); la macchina si sceglie come dal menu, ed **ESC** chiude tutto e si torna a giocare. Va su tutte le macchine, anche sul C64 GS e nel lettore SID.
-- **Il cambio di macchina anche con un machines.txt vecchio** (V1.6): se sulla scheda c'è il `machines.txt` del BMC64 originale o di BMX (con la parola VICE nei nomi e senza il C64 Std e la SuperCPU), il menu **Switch** usa quello di BMC64-NG che il kernel ha dentro, e le voci restano quelle giuste. La scheda non si tocca.
-- **Le tue righe di config.txt a ogni Switch** (V1.7): un `machines.txt` che non è quello di BMC64-NG non si usa (vedi sopra), e lo **Switch** scrive i suoi profili. Le righe che servono al tuo televisore (per esempio `hdmi_group` e `hdmi_mode`) mettile in `user_config.txt`, nella radice della scheda: a ogni **Switch** vanno in fondo a `config.txt`, dopo quelle del profilo, e vincono. Le righe sotto `[PAL]` valgono solo per le macchine PAL, quelle sotto `[NTSC]` solo per le NTSC, quelle prima di ogni sezione (o sotto `[ALL]`) per tutte; `#` apre un commento. Nei pacchetti di BMC64-NG `user_config.txt` non c'è mai, quindi un aggiornamento non lo tocca. Il modo video sicuro (**C=** + **F7**) non lo usa. L'uscita audio sul jack non va qui: si sceglie nel menu **Sound**, **Audio out**, e lo **Switch** la tiene.
-- **Lo Switch ad albero** (V1.6): il menu **Switch** (e la pagina di **Machine Switch OSD**) ha quattro livelli. Il computer (**VIC20**, **C64**, **C128**, **Plus/4**, **PET**, **SID Player**: la SuperCPU è una cartuccia del C64 e del C128); per il C64 **Standard** o **Cycle Exact**, per il Plus/4 **VICE** o **Plus4Emu**; poi **PAL 50 Hz** o **NTSC 60 Hz** (V1.6: la cartella dice anche i Hz); poi la risoluzione: **1080p**, **720p**, **768p VGA** e, solo sul Pi 3 e sul Pi 4 B che hanno il jack, **576p Composite** sotto **PAL 50 Hz** e **480p Composite** sotto **NTSC 60 Hz**. Un livello con una sola scelta si salta: sul Pi 3 il C64 è solo Standard e si va dritti a **PAL 50 Hz** o **NTSC 60 Hz**, come col VIC-20, il C128, il PET e il SID Player. Le voci sono quelle di prima: cambia solo dove stanno.
-- **Le macchine preferite** (V1.7): nel menu **Machine**, subito sopra le cartelle dello **Switch**, **Favourite Machines...** tiene le macchine che si usano più spesso, già configurate come le voci dello **Switch** (la macchina, PAL o NTSC, la risoluzione). In cima ci sono le preferite: INVIO su una apre **Switch to this machine** (chiede **Reboot?** e riavvia in quella macchina, come lo **Switch**), **Rename** (il nome che si vuole, fino a 32 caratteri, per esempio *Solo C128*), **Move up** (la sposta in su di un posto) e **Remove**. Sotto, **Add current machine** aggiunge la macchina che gira adesso (se la sua configurazione non è una voce dello **Switch**, per esempio un modo video personalizzato, prende la voce più vicina della stessa macchina) e **Add from Switch list...** ne sceglie una dalle cartelle dello **Switch**, anche il **SID Player** e la **Radio SID**. Il nome di partenza è quello della voce, per esempio *C128 PAL 720p@50Hz*. Le preferite sono al massimo 16 e stanno nel file `favmachines.txt` nella radice della scheda, una per riga: il nome, un TAB e la voce dello **Switch**.
-- **SID Player OSD da un tasto rapido**: fra le scelte dei tasti rapidi C= e CTRL (e dei pulsanti del gamepad) c'è anche **SID Player OSD**: apre l'elenco dei file .SID come **ALT + S**, anche dalla tastiera vera del C64, che non ha il tasto ALT. Col brano a schermo l'elenco si apre sopra il brano per sceglierne un altro, ed **ESC** torna al brano. C'è solo sulle macchine C64 (altrove la scelta è grigia) e non sul C64 GS, come ALT + S.
-- **Favourite Machines da un tasto rapido** (V1.7): fra le scelte dei tasti rapidi C= e CTRL c'è anche **Favourite Machines**: apre il menu direttamente sulla lista delle macchine preferite (vedi **Le macchine preferite**); la macchina si sceglie come dal menu, ed **ESC** chiude tutto e si torna a giocare.
-- **Le periferiche USB all'accensione, sul Pi 5 e sul Pi 500**: una periferica USB che all'accensione non si fa riconoscere viene riprovata da sola, fino a tre volte, come fa Linux.
-- **Le periferiche USB dopo un riavvio, sul Pi 4 e sul Pi 400**: una periferica che dopo un riavvio o un cambio di macchina non si fa riconoscere viene riprovata da sola, fino a quattro volte. Dal Pi 4 in poi, all'avvio la USB aspetta le periferiche quanto il BMC64 5.4.5, un po' meno di prima. Se il guasto resta, il file USB-LOG.TXT dice cosa è successo.
-- **USB Off at Restart**, sul Pi 4 e sul Pi 400: se una periferica USB dopo un riavvio o un cambio di macchina non risponde finché non la si stacca e riattacca, la voce **USB Off at Restart** del menu principale, sopra **Save settings**, spegne tutte le prese USB prima di ogni riavvio fatto dal menu, cambio di macchina compreso, per il tempo scelto, da **1.0 s** a **5.0 s**: è come staccare e riattaccare le periferiche. Di fabbrica è **Off**. Le frecce cambiano la scelta; con INVIO il menu chiede di riavviare, e già quel riavvio spegne le prese. Le prese si spengono tutte insieme.
-- **La USB mentre riconosce i dispositivi**, sul Pi 4 e sul Pi 400: all'accensione, a ogni riavvio e a ogni cambio di macchina il controllore USB lavora coi tempi di serie di Circle (125 µs fra due interruzioni), coi quali alcune tastiere, come la Keyrah V2, si fanno riconoscere meglio; quando ha finito (tre secondi senza novità) torna ai 10 µs che servono al drive vero sulla XUM. La riga IMOD di `USB-LOG.TXT` dice dopo quanto.
-- **Il tasto < > delle tastiere ISO**: nelle mappature **Positional** di C64, C128, VIC-20, SuperCPU e Plus/4 il tasto accanto allo SHIFT di sinistra (quello di < e > sulle tastiere italiane ed europee) scrive la sterlina **£**, come nel BMC64 di Randy; prima non faceva niente. Nel lettore SID resta il tasto del 4:3 e 16:9.
-- **Il Caps Lock della tastiera USB**: fa lo SHIFT LOCK anche con la mappatura **Positional** di C64, SuperCPU, Plus/4 e Plus4Emu, e sul Plus/4 anche con la **Symbolic**, come nel VICE; prima lì non faceva niente. Va anche insieme alla tastiera vera del C64 sulla Keyrah: lo SHIFT LOCK del C64 e il Caps della tastiera USB valgono tutti e due, come due tasti SHIFT. Sul Plus/4 adesso fa lo SHIFT anche lo **SHIFT sinistro** (della tastiera USB e della Keyrah, e quindi anche lo SHIFT LOCK del C64): prima lo faceva solo il destro. Sul C128 e sul PET il Caps fa lo SHIFT LOCK anche lui, con tutte le mappature, come nel VICE: prima sul C128 con la **Positional** era il tasto **CAPS LOCK** del C128 (come nel BMC64 di Randy), e sul PET non faceva niente. Il **CAPS LOCK** del C128 resta su **ALT+F4**.
-- **La spia del Caps Lock** (V1.8): nel menu **Keyboard** la voce **Caps Lock LED** sceglie cosa fa la spia del Caps Lock delle tastiere USB: **Shift Lock** (di fabbrica, come prima: la spia segue lo SHIFT LOCK della macchina), **Always On** (sempre accesa) o **Off** (sempre spenta). **Save settings** la tiene. Serve alle schede che fanno di una tastiera Commodore vera una tastiera USB e guardano la spia del Caps Lock. In `BMC64-DIAG.TXT` la riga **spia del Caps Lock** dice la scelta, se la spia è accesa, quante volte è cambiata e perché, e quante volte è arrivato il tasto Caps Lock.
-- **Le tastiere Logitech col ricevitore Bolt** (per esempio la MX Keys Mini): i tasti escono giusti e F12 apre il menu. Prima, col ricevitore che fa anche da mouse, la K scriveva A, la L scriveva E e F12 non faceva niente. È la correzione di Circle, la stessa del BMC64 di Randy.
-- **I mouse USB che dichiarano i tasti prima del puntatore** (per esempio il Microsoft 045e:0737): adesso i tasti vanno e il puntatore si muove giusto. È la correzione di Circle del 4 novembre 2026. In più un mouse con un descrittore insolito non ferma più il Raspberry.
-- **Una periferica USB staccata mentre il Raspberry le mandava dati** (per esempio il LED del Caps Lock a una tastiera) non ferma più il Raspberry, dal Pi 4 in poi: è la correzione di Circle del 4 novembre 2026.
-- **Gli otto tasti in più del C128** (ESC, TAB, ALT, CAPS LOCK, HELP,
-  LINE FEED, 40/80, NO SCROLL), che su una tastiera da PC non esistono.
-- **Il tastierino del C128**: sul C128 il tastierino numerico della tastiera del PC fa da tastierino numerico del C128.
+Con una sola porta HDMI il C128 del Pi 3 mostra uno schermo alla volta. La qualità del SID sul Pi 3 parte da **Fast Resampling**, e **Resampling** non si può scegliere: coi brani a molti SID metti **Sound** > **SID Resampling** su **Interpolation** o **Fast**, che chiedono meno calcolo.
 
 ### Il resto
 
-- **Istantanee**: salvi lo stato esatto della macchina e lo riprendi dopo.
-- **Il Load subito dopo il Save**: aprendo **Load Snapshot** dopo un salvataggio, il cursore è già sul file appena salvato, come nel BMC64 di Randy.
-- **Load Snapshot riprende anche lo schermo** (V1.8): caricando un'istantanea la macchina ripartiva, si sentiva la musica del gioco, ma lo schermo restava fermo sul quadro di prima (per esempio il BASIC) e nemmeno l'Hard Reset lo riprendeva: il caricamento spostava il disegno del VIC-II in un posto che il Raspberry non mostra. Ora lo schermo riparte col gioco, e le istantanee salvate con le versioni di prima si caricano lo stesso.
-- **REU**: l'espansione di memoria Commodore, da 512 KB a 16 MB.
-- **Warp**: la macchina va al massimo che il Raspberry consente, per saltare i
-  caricamenti lunghi.
-- **Rete e WiFi**: configurabili dal menu.
-- **La rete su tutte le macchine**, anche sul Pi 5 e sul Pi 500: col cavo o in WiFi, dal menu **Network** (**Network Device**: Off, Ethernet o WiFi). Sul Pi 5 e sul Pi 500 il WiFi usa i tre file `brcmfmac43455-sdio.raspberrypi,5-model-b` (`.bin`, `.txt` e `.clm_blob`) della cartella `/firmware` della scheda: ci sono già.
-- **La rete via cavo sui Pi 5 della revisione 1.7**: questi Pi 5 hanno un altro chip per l'Ethernet (MaxLinear MXL86110 invece del Broadcom BCM54213PE): BMC64-NG li riconosce tutti e due e prepara ognuno a modo suo. In `NET-LOG.TXT` la riga `PHY ID` dice quale chip c'è; con un chip che non conosce, BMC64-NG fa come prima e lo scrive in `NET-LOG.TXT`. È la correzione di Circle del 7 novembre 2026.
-- **Il WiFi del Pi 400**: il Pi 400 ha un chip WiFi diverso da quello del Pi 4 e usa i tre file `brcmfmac43456-sdio` (`.bin`, `.txt` e `.clm_blob`) della cartella `/firmware` della scheda: ci sono già. Se mancano, o se il chip non parte, la macchina va avanti, anche all'accensione con **Network Device** su WiFi, e la finestra di **WiFi SSID** lo dice: *Missing in the firmware folder:* col nome del file che manca, da copiare dalla cartella `/firmware` dell'archivio della scheda intera, oppure *The WiFi chip did not start*.
-- **Il WiFi dal menu**: nel menu **Network**, cartella **WiFi Settings**, la voce **WiFi SSID** cerca le reti senza riavviare e le elenca con la banda (MHz), il canale (CH) e il segnale (RSSI). Scelta la rete, **WiFi Country Code** va messo sul paese dove sei: col cursore sulla voce si scrivono le due lettere (IT per l'Italia, anche minuscole); a campo pieno una lettera ricomincia da capo e **DEL** lo svuota. Il codice si salva appena è completo e vale dal riavvio. Poi **Enter Password & Reboot**: la password si vede in chiaro mentre la scrivi, e una lunga scorre dentro il riquadro; **Save & Reboot** salva, passa al WiFi e riavvia.
-- **Indirizzo automatico o fisso**: **IP Address Mode (reboot)** su **DHCP**, di fabbrica, prende l'indirizzo dal router, e i campi **Static IP**, **Netmask**, **Gateway** e **DNS** mostrano quelli ricevuti. Su **Static** si scrivono a mano; senza **Netmask** vale 255.255.255.0. Vale dal riavvio. Al router il Raspberry si presenta col nome **BMC64-NG**.
-- **L'ora legale**: sotto **Timezone (reboot)** c'è **Daylight Saving (reboot)**: **Off**, **On**, oppure **Auto (EU)**, che la mette e la toglie da sola con le regole europee, dall'ultima domenica di marzo all'ultima di ottobre.
-- **La scheda vista dal PC**: la voce **SD Card Sharing...** del menu principale apre la microSD al PC di casa, senza toglierla dal Raspberry. Su Windows, in Esplora file, basta scrivere il nome del Raspberry, che dice il modello e compare nel riquadro: `\\BMC64-NG-4` (Pi 4), `\\BMC64-NG-400`, `\\BMC64-NG-5` (Pi 5), `\\BMC64-NG-500` o `\\BMC64-NG-500P` (il 500+). Oppure `\\` e l'indirizzo che il riquadro mostra (per esempio `\\192.168.1.50`): compare la cartella **sdcard**, che si apre con un doppio clic; si può anche scrivere tutto, `\\192.168.1.50\sdcard`. Se il nome non risponde, l'indirizzo va sempre. Windows prova prima con l'utente del PC e poi chiede le credenziali: utente **bmc64**, password **bmc64**. La password si cambia con **Sharing Password** nel menu **Network**. Mentre la scheda è aperta al PC l'emulazione è ferma e i dischetti montati sono già salvati e restano montati, anche quelli partiti con l'**Autostart** (prima, dopo aver sfogliato un'altra cartella, uno poteva restare staccato); i file che la macchina sta usando non si possono cancellare né sovrascrivere dal PC. **Stop Sharing**, o uscire dal riquadro, chiude la condivisione e la macchina riparte. Serve la rete accesa (menu **Network**): senza rete il riquadro dice **Cannot start SD Card Sharing**. Il riquadro può restare aperto quanto vuoi. Finché la condivisione è accesa il Raspberry compare anche nella cartella **Rete** di Esplora file, col suo nome (per esempio **BMC64-NG-400**): un doppio clic e si apre. Con due Raspberry accesi insieme, ognuno ha il suo nome, e lo stesso nome lo vede anche il router. Se dal PC una lettura o una scrittura non riesce, il motivo esatto va nel file **SMB-LOG.TXT** della scheda.
-- **La scheda vista da Linux** (V1.7): nel gestore dei file (Thunar, Nautilus, Dolphin) si scrive l'indirizzo che il riquadro mostra, con davanti `smb://` e dietro la cartella, per esempio `smb://192.168.1.50/sdcard/`, con le stesse credenziali (**bmc64** e la password di **Sharing Password**). Da terminale: `sudo mount -t cifs //192.168.1.50/sdcard /mnt/bmc64 -o username=bmc64,password=bmc64,vers=3.0`. Come da Windows, il riquadro **SD Card Sharing** deve restare aperto finché la copia non è finita. Se una copia si ferma, nel file **NET-LOG.TXT** della scheda ci sono le righe `smb:` con il motivo. Dalla V1.7 le copie lunghe da Linux non si interrompono più: Thunar, Nautilus (gvfs) e `mount -t cifs` controllano ogni tanto che il Raspberry ci sia (un ECHO senza firma), e BMC64-NG chiudeva la connessione ("Broken pipe" a metà copia, issue #9).
-- **La scheda anche in FTP** (V1.7): mentre la finestra di **SD Card Sharing** è aperta, la microSD si apre anche con un programma FTP (FileZilla, WinSCP in FTP, il gestore dei file di Linux o di Windows): l'indirizzo è quello della riga **Also FTP:** della finestra (per esempio `ftp://192.168.1.100`), con lo stesso utente e la stessa password della condivisione (**User bmc64**). Si leggono e si scrivono file e cartelle, si rinominano e si cancellano; i file che l'emulatore tiene aperti (per esempio un dischetto inserito) non si scrivono e non si cancellano. Il trasferimento è passivo o attivo, come sceglie il programma. Senza cifratura (niente FTPS né SFTP): da usare in casa. Chiudendo la finestra l'FTP si ferma con la condivisione.
-- **La scheda anche nel browser** (V1.8, issue #17): mentre la finestra di **SD Card Sharing** è aperta, con l'emulazione in pausa, nel browser del PC o del telefono si apre la WebUI di BMC64 (vedi i **Crediti**): l'indirizzo è quello della riga **Also WEB:** della finestra (per esempio `http://192.168.1.100`), con la password della condivisione (il nome utente non conta). **Dashboard** dice il nome in rete, il modello, l'indirizzo, la versione, da quanto è acceso, il firmware, la temperatura, se la CPU è stata rallentata, lo spazio della scheda e la macchina; **Quick Actions** ha **Hard Reset**, **Reboot** e **Shut Down** (chiudono prima la condivisione) e **Disable Web UI** (spegne la pagina fino alla prossima condivisione). **Files** sfoglia la microSD: scaricare, caricare, rinominare e cancellare i file, creare una cartella, montare e smontare i dischi dei drive, staccare la cartuccia, **Autostart** (il programma parte e la condivisione si chiude) e, sulle macchine C64, scrivere un programma BASIC e salvarlo come `.prg`. L'editor del browser apre solo `vice.ini` della radice e le mappe `.vkm`; i file che l'emulatore tiene aperti non si toccano; `wpa_supplicant.conf`, `nas.txt`, le impostazioni e `csdb.txt` non si leggono in nessuna cartella; `config.txt`, `cmdline.txt`, `machines.txt`, i kernel e gli altri file d'avvio del Raspberry non si cambiano né si cancellano. Le chiavette USB e le pagine **Profiles** e **Update** di BMC64 non ci sono. Senza cifratura (HTTP, niente HTTPS): da usare in casa. Chiudendo la finestra la pagina si ferma con la condivisione.
-- **I file grossi in SMB** (V1.7): Esplora risorse di Windows, copiando un file grosso, ne dice subito la lunghezza e manda i pezzi da 64 KB in parallelo, non in fila; BMC64-NG riempiva di zeri i buchi fra un pezzo e l'altro (e la scheda scriveva tutto due volte) e, se la copia si interrompeva, tutto il resto del file: centinaia di MB, minuti col Raspberry fermo (sul 3B+ la copia di un file da quasi 1 GB si fermava e il Pi si piantava). Adesso i buchi li riempiono i pezzi che arrivano e la scheda scrive una volta sola. Se una copia si interrompe, il file resta lungo come Windows aveva detto, e dove i pezzi non sono arrivati c'è quello che c'era sulla scheda: rifai la copia. In `NET-LOG.TXT` lo dice la riga *dichiarati e mai scritti, allungato senza zeri*.
-- **RESTORE anche con PgUp in ogni mappatura** (V1.7): su C64, C128 (anche in modalità C64), VIC-20 e SuperCPU il tasto **PgUp** è il secondo RESTORE anche nelle mappature **Symbolic** e **Maxi**, non solo nella **Positional**, come nel VICE ufficiale: la **RESTORE** della Keyrah V2 va con ogni mappatura (prima, sul C128 con la Symbolic, veniva ignorata). Nel menu **Keyboard** la riga **Restore key** dice *PrtScn, PgUp*. Le mappe nuove sono i file `.vkm` nelle cartelle `C64`, `C128`, `VIC20` e `SCPU64` della scheda.
-- **SD Card Sharing: la finestra resta aperta** (V1.6): nella finestra della condivisione, sotto **SD Card Sharing is ON**, due righe in maiuscolo: **KEEP THIS WINDOW OPEN!** e **CLOSING IT STOPS THE SHARING** (V1.7: e una terza, **IF A COPY FAILS, RETRY IT**: se una copia dal PC si ferma con un errore, basta rifarla). La condivisione resta attiva solo finché la finestra è aperta: chiudendola (ESC o **Stop Sharing**) il PC non vede più la scheda.
-- **SD Card Sharing: fino a 20 secondi per partire** (V1.6): sul Raspberry Pi 3, e dalla V1.8 anche sul Pi 4 e sul Pi 5, dopo **SD Card Sharing...** il riquadro **Info** dice *Starting SD Card Sharing...* e *It can take up to 20 s.*: il Raspberry aspetta fino a 20 secondi che la condivisione sia davvero pronta (prima erano 5, e col Wi-Fi del Pi 3 a volte non bastavano). Se non parte, il riquadro **Error** dice perché, per esempio *Sharing failed: port 445 not open*, e la storia è in **NET-LOG.TXT**. I riquadri **Error** e **Info** si allargano fino alla riga più lunga, così il testo non esce dal bordo.
-- **I nomi lunghi anche dal PC**: nella condivisione i file hanno il loro nome intero, anche coi caratteri che prima non passavano (la lineetta lunga dei nomi delle guide, il greco, il giapponese), e dal PC si creano, si rinominano e si copiano cosí. Prima un nome con uno di quei caratteri compariva col suo nome corto (per esempio `BMC64-~3.PDF`), e una copia da lì su un'altra scheda poteva finire sopra un altro file. Anche nel menu i nomi con le lettere accentate ora si leggono giusti.
-- **Il NAS, come sul MiSTer**: la voce **NAS** del menu principale ha **NAS IP Address** (l'indirizzo del NAS, per esempio 192.168.1.100), **NAS User Name** e **NAS Password** (vuoti, si entra come ospite) e **SMB Protocol**: **Auto**, di fabbrica, oppure SMB 2.0, 2.1, 3.0, 3.0.2 o 3.1.1 (SMB1 non c'è: è vecchio e i NAS di oggi lo tengono spento). **NAS Path** è il percorso sul NAS: prima la condivisione, poi la cartella da cui parte il navigatore. Di fabbrica è vuoto: sul NAS del MiSTer, per esempio, è `Mister\games\C64` (anche per la SuperCPU), `Mister\games\C128`, `Mister\games\Vic20`, `Mister\games\PET2001` e `Mister\games\C16` (Plus/4). Si scrive come gli altri campi, con `\` o con `/`, si vede sempre in chiaro e ogni macchina tiene il suo; finché è vuoto il NAS risponde **NAS Path not set**. **Test NAS Connection** prova subito la connessione e la cartella. Indirizzo, utente, password e protocollo valgono per tutte le macchine, il percorso per quella accesa; tutto si salva con **Save settings**, nel file `nas.txt` della scheda. Nel navigatore dei file la prima riga apre la scelta del volume: accanto a SD e USB c'è **NAS**, che parte dalla cartella della macchina (mentre si collega compare **Connecting to the NAS...**; un NAS spento risponde dopo una decina di secondi). Dischi, nastri, cartucce e programmi si usano come dalla scheda: il file si legge tutto quando si apre, e quello che il gioco salva arriva sul NAS appena si spegne la spia rossa del drive, e quando il disco si stacca; se in quel momento il NAS non risponde, il disco si salva sulla scheda, nella cartella `NAS-NON-SALVATI`, e niente va perso. File fino a 32 MB. Serve la rete accesa (menu **Network**). Il NAS e la condivisione della scheda non lavorano insieme: aprire **SD Card Sharing...** chiude il NAS, che si ricollega da solo quando serve.
-- **Le riviste di Edicola 8-Bit (il volume Edicola8bit)** (V1.7): nel navigatore dei file la prima riga apre la scelta del volume, e accanto a SD, USB e NAS c'è **Edicola8bit**: le cassette e i programmi delle riviste da edicola raccolti da **Edicola 8-Bit** (www.edicola8bit.com, di Sovox, che ha dato il permesso). Le cartelle sono la macchina (**C64**, **C16-Plus4** e **VIC-20**, quella accesa in cima), la collana (per esempio `hit_parade`), il numero (`001`) e il gioco (`attack`), e nella cartella del gioco i file che il sito ha: `attack.tap` (il nastro della versione d'edicola), `attack.prg` (la stessa versione, per l'autostart) e `attack_orig.prg` (il gioco originale, che il sito ha solo come PRG). Ogni numero ha anche la cartella `(numero completo)`, con i lati interi delle cassette come uscivano in edicola (l'introduzione e poi tutti i giochi di seguito, da cercare col contatore del registratore) o, per le riviste su dischetto, i loro `.D64`. La cartella **C64** è per il C64, il C128 e la SuperCPU, **VIC-20** per il VIC-20, **C16-Plus4** per il Plus/4. La prima volta che si entra si scarica il catalogo dei giochi, 8 MB (compare **Edicola 8-Bit: loading the catalog...**), che resta sulla scheda nella cartella `edicola8bit`: per aggiornarlo basta cancellarla. I file di un gioco si scaricano quando si entra nella sua cartella, i nastri zippati si scompattano da soli e si usano come quelli della scheda. Il volume è in sola lettura. Serve la rete accesa (menu **Network**) con Internet.
-- **Cercare in Edicola8bit** (V1.7): nella cartella di una macchina, dopo le collane, c'è **Search Edicola8bit...**: si scrive una parola (o più) e **Search**; si cercano i giochi del catalogo, e ogni parola dev'essere l'inizio di una parola del nome (*mele* trova *prendi_le_mele* e *mele_8k*, non *chameleon*). I risultati sono la cartella **Results - parola** della stessa cartella, coi giochi di quella macchina: una riga per numero, la cassetta, coi giochi trovati, per esempio `hit_parade 005 C64 - prendi_le_mele`, e dentro il numero intero, come nella sua cartella. Le ultime 8 ricerche restano lì finché il Raspberry è acceso; i preferiti e la play list che vengono da una ricerca la rifanno da soli.
-- **I nomi interi dei volumi della rete** (V1.7): nella scelta del volume e nella prima riga del navigatore **E8B** si legge **Edicola8bit** e **P4W** si legge **Plus4World**; nei percorsi dei file, nei preferiti e nelle impostazioni restano `E8B:` e `P4W:`.
-- **La scelta del volume alta quanto le sue voci** (V1.8): il riquadro della scelta del volume (la prima riga del navigatore) si apre alto quanto le sue voci, in mezzo allo schermo: anche con la NAS si vedono tutti i volumi della macchina, fino a **Pouet**, **scene.org** e **HVSC**. Fino al 13 dicembre 2026 era alto otto righe, e i volumi dopo **C64.COM** restavano sotto, senza niente che dicesse che la lista scorre.
-- **Le liste di CSDb (il volume CSDB)** (V1.7): solo sul C64 e sul C128, anche con la SuperCPU e nel SID Player, accanto a **Edicola8bit** c'è **CSDB**: le uscite di **CSDb**, The C64 Scene Database (csdb.dk). La radice sono le cartelle delle macchine (vedi **CSDB: le cartelle delle macchine**), quella accesa in cima, ognuna con le sole uscite di quella macchina (nel **SID Player** la radice è quella di prima). La prima volta che si entra, BMC64-NG chiede a CSDb le sue liste, e può volerci qualche secondo: **Latest releases**, le ultime uscite, e le classifiche, ognuna col nome del tipo delle sue uscite (per esempio `C64 Demo - top 100`). In una lista ogni uscita è una cartella col suo posto davanti, il nome e il gruppo (`001 Mist II - Vision`), e dentro ci sono i file che CSDb tiene per lei: uno `.zip` si apre come una cartella, coi suoi file e le sue cartelle. Un file si scarica quando lo si apre; i file che stanno su altri siti non si vedono. Nei nomi le lettere accentate perdono l'accento e i caratteri che la scheda non accetta diventano un trattino basso. Sola lettura; serve la rete con Internet. Le liste restano fino allo spegnimento.
-- **CSDB: vedere di più** (V1.7): nella cartella di una macchina c'è anche **Latest additions**, le ultime uscite aggiunte al sito. In una lista piena, dopo la 100, la cartella **101-500 more** chiede a CSDb le uscite dalla 101 alla 500, quando ci si entra; se CSDb non ne dà di più lo dice (*CSDb gives only 100 here*). In ogni uscita di un gruppo c'è la cartella **All by** e il nome del gruppo (per esempio `All by Vision`), con tutte le sue uscite e il loro anno (`001 Mist II (1990)`). **Search CSDb...**, nella cartella di una macchina, chiede una parola come **F2** per rinominare, e i risultati sono la cartella `Results - mist` (con la parola cercata), che resta lì fino allo spegnimento. Una cartella che si legge da CSDb mostra *CSDb: loading...*; se CSDb non risponde lo si dice e si resta dove si è.
-- **CSDB: per quale macchina, e il filtro** (V1.7): nelle liste di CSDb le uscite che non sono per il C64 normale hanno l'etichetta della macchina o dell'espansione che vogliono, presa dal tipo che CSDb dà a ogni uscita: `[C128]`, `[SCPU]` (SuperCPU), `[REU]`, `[EF]` (EasyFlash), `[IDE64]` e `[DTV]` (C64 DTV). L'etichetta sta subito dopo il posto, per esempio `004 [SCPU]` e poi il nome e il gruppo: davanti, perché coi nomi lunghi la riga del menu taglia la fine. In **Search CSDb...** le parole **C128**, **SCPU** o **SUPERCPU**, **REU**, **EF** o **EASYFLASH**, **IDE64** e **DTV**, maiuscole o minuscole, non vanno a CSDb: fanno da filtro, e restano solo le uscite con quelle etichette, numerate di seguito. Per esempio `stunt car racer reu` dà la cartella `Results - stunt car racer [REU]`; con due parole del filtro (`stunt car racer scpu c128`) restano le uscite dell'una e dell'altra, `[C128 SCPU]`. Una parola del filtro da sola si cerca come testo, come sul sito: `dtv` trova le uscite che hanno DTV nel nome, anche dentro una parola, e con **C128** e **DTV** i risultati vanno nella cartella di quella macchina (fino al 12 dicembre 2026 ci voleva anche il nome); se non si scrive niente lo si dice (*Type a name to search*); se nessuna uscita ha l'etichetta lo si dice (*Nothing on CSDb for: ...*). Senza quelle parole la ricerca è quella di sempre. Dalle cartelle **C128** e **C64 DTV** si vedono solo le uscite di quella macchina. La ricerca chiede a CSDb tutte le uscite che trova, fino a 500 (fino all'11 dicembre 2026 solo le prime 25, e dalle cartelle **C128** e **C64 DTV** quasi sempre non restava niente), ma CSDb ne manda al più 200: se ne ha di più, sopra i risultati un avviso dice quante uscite della cartella ci sono fra quelle mandate (V1.8; per esempio da **C128** con `stunt`: *CSDb: 1 for C128* e sotto *in the first 200: add more letters*; prima diceva anche quante sono in tutto, di tutte le macchine: *CSDb: 224 matches, 200 sent* e sotto *1 in C128: add more letters*; fino al 14 dicembre 2026 con `stu` *CSDb: 857 matches, only 200 shown* e sotto *type more letters to narrow it*), e con qualche lettera in più la ricerca si stringe (con `stun` c'è anche *Stunt Car Racer*); se fra quelle mandate nessuna è per la macchina della cartella l'avviso lo dice (*none for C128* e sotto *in the first 200: add more letters*; prima *200 of 857 matches sent,* e sotto *none in C128: add more letters*), e solo se CSDb le ha mandate tutte dice quante ne ha trovate e in quale cartella sono (per esempio *Nothing in C128 for:* e sotto *mist (found 121 in C64)*).
-- **CSDB: i risultati come sul sito** (V1.8): ogni risultato di **Search CSDb...** si chiama come nella pagina di ricerca di csdb.dk: dopo il posto l'etichetta, il nome, il tipo, chi l'ha fatta e la data, per esempio `[DTV] DTVmodPlayer (C64 DTV) by Tristar & Red Sector Inc. (TRSI) (8.9.2023)` (la barra non può stare nel nome di una cartella: la data ha i punti). CSDb cerca anche dentro le parole e fra gli altri nomi di un'uscita: quando l'ha trovata per un altro suo nome, quel nome viene dopo il suo (*(aka ...)*), e si vede perché c'è (fino al 12 dicembre 2026 una ricerca come `sa` dava anche uscite che sembravano non c'entrare). Le liste della cartella di una macchina (**Latest releases**, le classifiche, **All by**) restano coi nomi di sempre.
-- **CSDB: le cartelle delle macchine** (V1.8): la radice del volume **CSDB** ha le cartelle che servono alla macchina accesa, quella accesa in cima: dal C64 (anche Cycle Exact e con la SuperCPU) **C64**, **SuperCPU 64** e **C64 DTV**; dal C128 **C128**, **C64** e **C64 DTV**; dal C64 DTV **C64 DTV** e **C64**. La cartella **C64** è quella di sempre, con le liste, **Search CSDb...** e le ricerche fatte; **C128**, **C64 DTV** e **SuperCPU 64** hanno solo **Search CSDb...** e le ricerche fatte, e il loro riquadro della ricerca non ha la riga **Category** (CSDb dà alle loro uscite il tipo della macchina, non quello del contenuto). In **SuperCPU 64** ci sono le uscite che CSDb chiama *SuperCPU Release*, che restano anche nella cartella **C64**, con l'etichetta `[SCPU]`; dalla V1.8 anche da lì **Search CSDb...** apre il riquadro della ricerca (fino al 14 dicembre 2026 dava *CSDB: Not on CSDb*). Fino al 13 dicembre 2026 dal C64 c'era anche la cartella **C128**, e le cartelle **C128** e **C64 DTV** avevano anche le liste.
-- **CSDB: l'e-mail che CSDb chiede** (V1.8): le regole del servizio di CSDb vogliono che ogni programma dica come raggiungere chi lo usa. La prima volta che si sceglie il volume **CSDB** senza un'e-mail si apre un riquadro (*CSDb asks for your e-mail*) col campo **E-mail**, **OK** e **Cancel**: con **OK** (o INVIO nel campo) l'e-mail si salva nel file `csdb.txt` della radice della scheda e si entra nel volume, con **Cancel** si resta dove si era; se non è un indirizzo lo si dice (*CSDB: not an e-mail address*). L'e-mail resta sulla tua scheda e va a CSDb con ogni domanda, nello User-Agent (`BMC64-NG/1.8 (https://github.com/lroby74/BMC64-NG; e-mail)`); si cambia, o si toglie lasciandola vuota, da **Network** > **CSDb E-mail**, che c'è sulle macchine col volume CSDB. Come vogliono le stesse regole, le domande vanno una alla volta, con un secondo di pausa fra l'una e l'altra. Se CSDb risponde che sono troppe (*too many requests (HTTP 429)* e sotto *wait 120 s, then try again*) per quel tempo non gli si chiede niente, e se torna a dirlo il tempo raddoppia, fino a un'ora; se le rifiuta (*request refused (HTTP 403)* e sotto *check Network > CSDb E-mail*) l'e-mail va controllata. Senza e-mail CSDb non si chiama (*CSDb asks for your e-mail:* e sotto *Network > CSDb E-mail*).
-- **Plus/4 World (il volume Plus4World)** (V1.7): sul Plus/4 (anche come C16), accanto a **Edicola8bit** c'è **Plus4World**: l'archivio di **Plus/4 World** (plus4world.com), coi programmi del C16, del C116 e del Plus/4. La radice è la cartella **C16-Plus4**, e dentro ci sono le cartelle del sito: **Games** e **Tapes** (le immagini dei nastri originali) divise per lettera, **Software** per categoria e sottocategoria (per esempio `Demo/Digi`), **New Stuff** con le novità dell'ultima settimana, degli ultimi 30 e degli ultimi 60 giorni, e **Top List** con le classifiche dei più votati. In fondo, **Search Plus/4 World...** cerca col motore del sito e i risultati sono la cartella **Results - parola**. Nelle novità e nelle classifiche ogni programma ha il suo numero davanti (`01 Western Duel`). Ogni programma è una cartella coi file della sua scheda; uno `.zip` si apre come una cartella. Una cartella si legge dal sito quando ci si entra, e può volerci qualche secondo; un file si scarica quando lo si apre. Nei nomi le lettere accentate perdono l'accento e i caratteri che la scheda non accetta diventano un trattino basso. Sola lettura; serve la rete con Internet.
-- **Plus4World: quando il sito non risponde** (V1.7): a volte le pagine di Plus/4 World restano ferme anche per ore (risponde solo il loro server davanti, col codice 502, 503 o 504): BMC64-NG riprova una volta dopo 3 secondi e poi lo dice, *Plus/4 World is not answering now (504): try later*. Si riprova più tardi, il resto del menu va come sempre.
-- **I SID di Modland (il volume Modland)** (V1.7): sul C64 e nel **SID Player**, accanto a **Edicola8bit** e **CSDB** c'è **Modland**: i SID del C64 dell'archivio **Modland** (modland.com, la cartella `RealSID`). La prima volta che si entra BMC64-NG chiede al sito gli autori, e può volerci qualche secondo; ogni autore è una cartella coi suoi SID. Sul sito i file finiscono in `.rsid` e qui si vedono `.sid`, così il **SID Player** li apre come gli altri. Una cartella si legge dal sito quando ci si entra; un file si scarica quando lo si apre. Nella prima riga del navigatore si legge `Modland:` (nei percorsi dei file resta `MOD:`). Nei nomi le lettere accentate perdono l'accento e i caratteri che la scheda non accetta diventano un trattino basso. Sola lettura; serve la rete con Internet.
-- **La High Voltage SID Collection (il volume HVSC)** (V1.7): sul C64 (non con la SuperCPU) e nel **SID Player**, accanto a **Modland** c'è **HVSC**: tutti i SID della **High Voltage SID Collection** (www.hvsc.de), più di 60.000, nelle sue cartelle `DEMOS`, `GAMES` e `MUSICIANS` (i musicisti per lettera, ognuno coi suoi SID). La prima volta che si entra BMC64-NG scarica dal sito l'elenco dei SID (circa 5 MB) e può volerci qualche secondo; l'elenco resta fino allo spegnimento. Un SID si scarica quando lo si apre. Il sito risponde solo in HTTPS: BMC64-NG controlla il suo certificato, e per farlo serve l'ora giusta, che arriva dalla rete appena il Pi si collega; se l'ora non è ancora arrivata il volume lo dice e si riprova dopo un momento, e con l'ora dalla rete spenta (menu **Network**, cartella **NTP**, **Enable NTP**) l'HVSC non si apre. Sola lettura; serve la rete con Internet.
-- **Cercare nell'HVSC** (V1.7): nella radice del volume **HVSC**, dopo le sue cartelle, c'è **Search HVSC...**: come per Edicola8bit si cerca nei percorsi dei SID, cartelle e nome (*hubbard* trova i SID di Rob Hubbard, *hubbard commando* il Commando di Rob Hubbard), e i risultati, al più 500, sono la cartella **Results - parola** coi SID come `Commando - Hubbard_Rob.sid`, che si suonano e vanno nella play list come gli altri.
-- **I SID delle uscite di CSDb** (V1.7): sul C64 e nel **SID Player**, dentro ogni uscita del volume **CSDB**, accanto ai suoi file, ci sono anche i SID che usa: CSDb dice dove stanno nell'HVSC, e arrivano dal volume **HVSC**. Si aprono e si suonano come gli altri.
-- **I programmi di Zimmers (il volume Zimmers)** (V1.7): su ogni macchina, accanto agli altri volumi, c'è **Zimmers**: l'archivio dei programmi Commodore di **Zimmers.NET** (www.zimmers.net, la cartella `/pub/cbm/`, quella che era ftp.funet.fi). La radice sono le cartelle delle macchine, quella accesa in cima: **C64**, **C128**, **VIC-20**, **C16-Plus4**, **C65-MEGA65** e **PET**, cioè le cartelle `c64`, `c128`, `vic20`, `plus4`, `c65` e `pet` del sito; in ognuna, in fondo, **Search Zimmers...** cerca fra tutti i file del sito di quella macchina. Si vedono le cartelle del sito e i file che BMC64-NG apre (`.prg`, `.d64`, `.t64`, `.tap`, `.crt` e gli altri dischi); un file `.gz` si vede senza `.gz` e si scompatta quando lo si apre; uno `.zip` si apre come una cartella. Una cartella si legge dal sito quando ci si entra; un file si scarica quando lo si apre. Sola lettura; serve la rete con Internet.
-- **I giochi di Archive.org (il volume Archive.org)** (V1.7): sul C64 e sulla SuperCPU c'è **Archive.org**: la raccolta **C64 Rom Collection By Ghostware** di **archive.org**, più di 8000 file (`.t64`, `.d64`, `.g64`, `.tap`, `.d81`). La radice è la cartella **C64**: dentro le iniziali (`0-9`, `A` ... `Z`) e **Search Archive.org...**, che cerca nei nomi della raccolta. La prima volta che si entra BMC64-NG chiede ad archive.org la lista della raccolta (2 MB), e può volerci qualche secondo; un file si scarica quando lo si apre. Se archive.org toglie la raccolta, il volume lo dice. Sola lettura; serve la rete con Internet.
-- **I giochi e i demo di C64.COM (il volume C64.COM)** (V1.7): sul C64 e sulla SuperCPU c'è **C64.COM**: nella cartella **C64** i giochi (`Games`) e i demo (`Demos`) del sito **C64.COM**, ognuno per lettera (`0-9`, `A` ... `Z`), e **Search C64.COM...** con la ricerca del sito. Ogni gioco e ogni demo è una cartella col suo nome, e dentro ci sono i suoi file: il sito li dà in uno `.zip`, che BMC64-NG scarica quando ci si entra. Una lettera si legge dal sito quando ci si entra (quelle con molti giochi sono più pagine del sito, e ci vuole qualche secondo in più). Sola lettura; serve la rete con Internet.
-- **I nomi nei volumi Zimmers, Archive.org e C64.COM** (V1.7): le lettere accentate perdono l'accento, i caratteri che la scheda non accetta diventano un trattino basso, l'estensione si vede in minuscolo, e due nomi uguali nella stessa cartella diventano `nome (2)`. Nella prima riga del navigatore si leggono `Zimmers:`, `Archive.org:` e `C64.COM:`; nei percorsi dei file restano `ZIM:`, `ARC:` e `C64COM:`. Nel **SID Player** i tre volumi non ci sono.
-- **Le cartelle per macchina nei volumi della rete** (V1.8): in **Edicola8bit**, **CSDB**, **Plus4World**, **Zimmers**, **Archive.org**, **C64.COM**, **Pouet** e **scene.org** la radice del volume sono le cartelle delle macchine che il sito ha (**C64**, **C128**, **C64 DTV**, **VIC-20**, **C16-Plus4**, **C65-MEGA65** e **PET**), quella accesa in cima; dentro ci sono le cartelle di quel sito e la voce **Search**, che cerca fra i programmi di quella macchina, coi risultati nella cartella **Results - parola** lì accanto. Preferiti, play list e dischi tenuti di prima continuano a valere. **HVSC** e **Modland** hanno solo SID del C64 e restano come prima; nel **SID Player** le cartelle delle macchine non ci sono.
-- **Pouet (il volume Pouet)** (V1.8): su ogni macchina c'è **Pouet**: le produzioni della demoscene di **pouet.net**. Nella cartella di una macchina: **Latest releases** (le ultime uscite), **Top** (le più votate), **Demos**, **Games**, **Intros** e **Search Pouet...**. Ogni lista mostra 50 produzioni (per esempio `001 Edge of Disgrace - Booze Design`) e poi **More...** con le successive. Una produzione è una cartella coi suoi file, che arrivano da dove li tiene (il mirror di scene.org, CSDb o altri siti); uno `.zip` si apre come una cartella; un collegamento che non è un file da aprire (un video) non si vede, e qualcuno vecchio può non andare. La ricerca prende le produzioni che Pouet trova per quel nome e tiene quelle della macchina: con un nome molto comune guarda le prime pagine. Serve la rete con Internet; le liste sono in HTTPS, e come per l'HVSC serve l'ora della rete.
-- **scene.org (il volume scene.org)** (V1.8): su ogni macchina c'è **scene.org**: l'archivio della demoscene **files.scene.org**, letto dal suo mirror europeo. La prima volta che si entra si scarica l'elenco di tutti i file dell'archivio (circa 3 MB, ci vuole qualche secondo) e restano quelli delle macchine Commodore. Nella cartella di una macchina ci sono le cartelle vere dell'archivio (**demos**, **graphics**, **mags**, **music**, **parties**) coi soli file di quella macchina, e **Search scene.org...** che cerca nei nomi dei file. L'archivio non è diviso per macchina: la dicono i nomi delle cartelle e dei file, e qualcosa nelle cartelle generiche può sfuggire. Sono soprattutto demo, intro e musica; i giochi sono pochi. Sola lettura; serve la rete con Internet.
-- **Demo, giochi e altro nelle ricerche** (V1.8): il riquadro della ricerca di **CSDB** (dalla cartella **C64**), **Pouet**, **C64.COM** e **Plus4World** ha anche la riga **Category**: **All** (la ricerca di sempre), **Demos**, **Games** e **Other** (SINISTRA e DESTRA, o INVIO per la lista). Con una parola restano i soli risultati di quella categoria, nella cartella `Results - parola (Games)`; senza scrivere niente arrivano le ultime uscite di quella categoria: su CSDb e su Pouet la cartella `Latest - Games`, su C64.COM la sua cartella **Games** o **Demos**, su Plus/4 World la cartella del sito `Software/Game`, `Software/Demo` o `Software`. C64.COM ha solo giochi e demo: con **Other** lo dice (*C64.COM has only games and demos*).
-- **Avvertenza sui volumi in rete**: i volumi in rete aprono archivi pubblici gestiti da altri. La funzione è pensata per il software homebrew, quello di pubblico dominio e le produzioni della demoscene; in quegli archivi però possono esserci anche giochi o programmi ancora coperti da copyright. BMC64-NG non li ospita e non ne risponde: cosa aprire e usare è una scelta, e una responsabilità, di chi lo usa.
-- **Le password dopo il riavvio**: la password del WiFi (**Enter Password & Reboot**) e la **NAS Password** si vedono in chiaro mentre le scrivi; dopo il salvataggio e il riavvio si mostrano con gli asterischi: il primo tasto le cancella e si riscrivono in chiaro, e senza toccarle restano quelle salvate.
-- **Il modem, come la Ultimate II+** (C64 e C128; il Plus/4 e il VIC-20 in fondo): **Modem (SwiftLink)** nel menu **Network**, spento di fabbrica: acceso occupa `$DE00`, e con l'EasyFlash va lasciato spento. **Modem Address** è di fabbrica `DE00`, quello che vogliono CCGMS e gli altri programmi per le BBS. Da CCGMS si chiama una BBS con `ATDT` e l'indirizzo con la porta, per esempio `ATDT bbs.retrocampus.com:6510`; senza porta si chiama la 80. Si possono anche ricevere chiamate, sulla porta 3000: il modem squilla (RING) ogni 3 secondi, fino a 10 volte; **ATA** risponde, e con **ATS0=1** risponde da solo. Comandi, risposte e registri sono quelli della Ultimate II+. Quello che arriva prima di **AT** si ignora, come sulla Ultimate II+: un carattere sporco non fa più rispondere ERROR al comando dopo. Sul **C64** e sul **C128** la linea si vede come sulla Ultimate II+ di fabbrica: il DSR è attivo solo a connessione aperta, il DCD sempre, e quando la connessione cade il programma se ne accorge; con C64 OS si sceglie il driver delle Ultimate (`slde.u6` per `DE00`). Sul **Plus/4** il modem sta sull'ACIA di serie, a `$FD00`, senza voci da accendere: col VICE c'è sempre, con Plus4Emu quando nel menu **Network** è scelta la rete. L'ACIA ce l'hanno il Plus/4 e il V364 (con Plus4Emu da 64K in su), non il C16 e il 232, come sul ferro; la linea si legge dal DCD, come su un Plus/4 vero. Sul **VIC-20** il modem sta sulla porta utente, il dispositivo 2 del KERNAL (per esempio `OPEN 2,2,0,CHR$(6)` a 300 baud): **Modem (Userport)** nel menu **Network**, spento di fabbrica, e **Modem Baud**, 300 di fabbrica, che deve essere la stessa del programma (300, 1200 o 2400). La porta utente tiene una cosa sola, come sul ferro: acceso il modem si spegne l'adattatore dei joystick della porta utente, e viceversa.
-- **Il WiC64** (C64 e C64 Std, anche HTTPS): il modulo WiFi del C64 sulla porta utente, per i programmi scritti per lui. Nel menu **Network**, cartella **WiC64**: **Enabled**, **Default server**, **Time zone**, **Remote timeout (s)**, **Command logging** e **Network reporting** (**Emulated SSID/RSSI**, con **Emulated SSID** ed **Emulated RSSI (dBm)**, oppure **Actual adapter**). **Apply** vale subito, **Save & Apply** anche dopo il riavvio. Usa la rete del Raspberry, che dev'essere accesa. La porta utente tiene una cosa sola, come sul ferro: con l'adattatore dei joystick acceso il menu risponde **Userport already in use**. L'identità che il server dà al modulo sta nel file `/wic64.cfg` della scheda, e si scrive aprendo il menu.
-- **Overclock e Underclock** guidato dal menu, con le frequenze già provate. Nel menu principale ci sono **CPU Clock...** (-20%, -10%, Stock, +10% o +20% della frequenza di serie di quel Raspberry; sul Pi 5 e sul 500 anche +25% e +30%) e **GPU Clock...** (Stock, +10% o +20%; dal Pi 4 in poi anche +25% e +30%), e dopo l'OK si riavvia. **GPU Clock** cambia insieme il nucleo della GPU (**Core**) e la parte 3D (**V3D**), che disegnano lo schermo: di serie 500 e 500 MHz sul Pi 4 e sul 400, 910 e 960 MHz sul Pi 5 e sul 500. La GPU non si può rallentare: il suo nucleo compone anche lo schermo, e sotto la frequenza di serie tutto andava a metà velocità. In testa al menu **GPU Clock** ci sono le frequenze che il Raspberry sta usando; i MHz della GPU si vedono anche in cima al menu principale e nella seconda riga della barra di stato, accanto a quelli della CPU. Con la CPU a -10% o -20% la GPU resta alle sue frequenze, di serie o alzate (fino all'11 ottobre 2026 restava al minimo: sul 500 la barra diceva 500 MHz; se avevi scelto il -10% o il -20%, sceglilo di nuovo una volta). Come per la CPU, la scelta vale solo per il Raspberry su cui l'hai fatta: la stessa scheda su un altro Pi parte con le frequenze di quello.
-- **+25% e +30%** (V1.8): sul Pi 5 e sul 500 **CPU Clock** a +25% e +30% porta la CPU a 3000 e 3120 MHz, con la tensione alzata di 62,5 e 75 mV (la stessa scala del +10% e del +20%, 25 mV ogni 10%); **GPU Clock** a +25% e +30% porta la GPU a 1137 e 1183 MHz (**Core**) e a 1200 e 1248 MHz (**V3D**). Per il Raspberry non sono pericolosi: a 85 gradi, o con l'alimentazione che cala, il firmware toglie da solo l'overclock e la tensione alzata. Il rischio è che quel Pi non li regga: provati da altri su una ventina di Pi 5, circa la metà regge 3,0 GHz e pochi 3,1. Se l'emulazione si pianta o il Raspberry non parte più, torna al +20% o, da un PC, cancella in config.txt il blocco fra `# BMC64-OVERCLOCK-BEGIN` e `# BMC64-OVERCLOCK-END` (la CPU) o quello fra `# BMC64-GPUCLOCK-BEGIN` e `# BMC64-GPUCLOCK-END` (la GPU). Vogliono un buon raffreddamento, con la ventola. In **Overclocking...** il **V3D Clock** del Pi 5 arriva a 1250 MHz. Sul Pi 4, sul 400 e sul CM4 (V1.8) **CPU Clock** arriva solo a +20%: a +25% si è bloccato sul ferro, e a +30% il 400 non partiva; un +25% o un +30% scritto prima in config.txt all'avvio si riscrive da solo a +20%, con un riavvio, e in `BMC64-DIAG.TXT` la riga **uscita all'avvio** lo dice. **GPU Clock** a +25% e +30% porta **Core** e **V3D** a 625 e 650 MHz. La riga `arm_boost=1` di config.txt resta com'è: fino al 13 dicembre 2026 il primo **CPU Clock** scelto la cancellava.
-- **Overclocking...**: per chi vuole andare oltre **CPU Clock** e **GPU Clock**, la voce **Overclocking...** del menu principale ha **Voltage Offset** (Auto, da -100 a +100 mV), **Temperature Limit** (Auto, da 60 a 85 gradi), **Core Clock** e **V3D Clock** (Auto, o dalla frequenza di serie in su). **Apply & Reboot** scrive tutto in config.txt e riavvia, **Restore Defaults** rimette Auto. Con la CPU alzata la tensione la decide **CPU Clock**, con la CPU abbassata non si può alzare; **Core Clock** e **V3D Clock** prendono il posto di **GPU Clock**, e viceversa. Da qui non si scrive mai `force_turbo`, quindi il bit della garanzia non si segna. Se il Raspberry non partisse più, da un PC si cancella in config.txt il blocco fra `# BMC64-OCEXTRA-BEGIN` e `# BMC64-OCEXTRA-END`. La voce c'è sul Pi 4 e sul Pi 5; sul Pi 3 non c'è (V1.6: prima c'era, ma diceva **Cannot write config.txt**) e restano **CPU Clock** e **GPU Clock**.
-- **SDRAM Clock sul Pi 3** (V1.8): sul Pi 3 (3 B, 3 B+ e 3 A+), nel menu principale dopo **GPU Clock...**, c'è **SDRAM Clock...**: -10%, Stock o +10% della frequenza di serie della memoria (450 MHz sul 3 B, 500 sul 3 B+ e sul 3 A+), e dopo l'OK si riavvia. Il +10% alza anche la tensione della memoria da 1,2 a 1,3 V (`over_voltage_sdram=4`). In testa al menu ci sono il livello scritto in config.txt e la sua frequenza. La memoria instabile non blocca il Raspberry ma può rovinare i dati senza avvisare: se dopo il +10% qualcosa non va, torna a **Stock**; se il Raspberry non partisse più, da un PC si cancella in config.txt il blocco fra `# BMC64-SDRAMCLOCK-BEGIN` e `# BMC64-SDRAMCLOCK-END`. Come per la CPU, la scelta vale solo per il tipo di Raspberry su cui l'hai fatta, e le righe `sdram_freq` e `over_voltage_sdram` scritte a mano in config.txt se ne vanno. Con la CPU sotto lo Stock il +10% è spento (la riga **CPU UC: no +10%**; la garanzia, qui sotto). Sul Pi 4 e sul Pi 5 la voce non c'è: il loro firmware non lascia cambiare la memoria.
-- **La garanzia del Raspberry**: il firmware segna per sempre il bit della garanzia del Raspberry quando in config.txt trova `force_turbo=1` insieme a una tensione alzata (`over_voltage` o `over_voltage_delta`). BMC64-NG non le scrive mai insieme: **CPU Clock** a +10% e +20% (sul Pi 5 e sul 500 anche a +25% e +30%) alza la tensione senza `force_turbo`, e **GPU Clock** usa `force_turbo` solo se la CPU di quel Raspberry non è alzata; con la CPU alzata la GPU resta su con le sue frequenze minime fissate. Fino al 14 ottobre 2026 **CPU Clock** a +10% e +20% scriveva anche `force_turbo`: su un Raspberry partito così il bit può essere già segnato. Se hai la CPU alzata, scegli di nuovo il suo livello una volta, e il blocco in config.txt si riscrive nella forma nuova. Sul Pi 3 anche **SDRAM Clock** a +10% alza una tensione, quella della memoria (`over_voltage_sdram`): con la CPU sotto lo Stock, che scrive `force_turbo`, il +10% della memoria non si può scegliere; scegliere la CPU sotto lo Stock riporta prima la memoria allo Stock (nel menu **CPU Clock** lo dice la riga **UC: SDRAM to Stock**); e con la memoria a +10% la GPU resta su con le sue frequenze minime fissate, senza `force_turbo`.
-- **Il raffreddamento**: il Raspberry vuole sempre un buon raffreddamento, anche con un dissipatore passivo grande; il Pi 5 di più, e ancora di più col **GPU Clock** sopra **Stock**. Su un Pi 5 chiuso dentro la scocca di un C64, senza aria, con un dissipatore piccolo e la CPU a -20%, la GPU a +20% ha portato l'emulazione intorno al 60%; con la GPU su **Stock** andava al 100%, a 67 gradi. Se l'emulazione rallenta, prova prima la GPU su **Stock**. La temperatura si vede in cima al menu e nella seconda riga della barra di stato.
-- **La ventola**: sul Pi 5 la ventola collegata alla sua presa (quella dell'Active Cooler o di una scocca), e sul Pi 4 la ventola col filo di comando sul piedino 8 (GPIO 14), come la Case Fan ufficiale del Pi 4 (5 V sul piedino 4, massa sul 6, comando sull'8), si regolano con la voce **Fan** del menu principale, subito dopo **Overclocking...**. **Auto**, la scelta di partenza, fa come Raspberry Pi OS: ferma sotto i 50 gradi, poi 30% da 50 gradi, 50% da 60, 70% da 67,5 e 100% da 75, e ogni gradino torna giù 5 gradi più in basso. Oppure a mano, da **0%** a **100%** a passi di 10%. La scelta vale subito, senza riavvio, e resta in cmdline.txt (`ventola=`). Una ventola a due fili attaccata al 5 V (piedino 2 o 4) o al 3,3 V (piedino 1 o 17) e alla massa gira sempre, forte sul 5 V e più piano sul 3,3 V: quei piedini sono l'alimentazione, e nessun programma li può regolare. Sul Pi 400, sul Pi 500 e sul 500+ la voce non c'è; sul Pi 4 non c'è nemmeno con l'uscita VGA666 (DPI), che usa anche il piedino 8. Fino al 14 ottobre 2026 la ventola del Pi 5 restava ferma; quella del Pi 4 si regola dal 15 ottobre 2026. Fino alla V1.4 la voce **Fan** a volte non compariva nel menu (dipendeva da quanto ci metteva la USB a partire): dalla V1.5 c'è sempre.
-- **La ventola con `gpiofanpin=`**: con `gpiofanpin=` in cmdline.txt, col numero di un altro piedino, la ventola su quel piedino si accende e si spegne da sola con la temperatura. Prima restava sempre accesa.
-- **La GPU nella barra di stato**: il numero dopo **GPU**, in cima al menu principale e nella seconda riga della barra di stato, è la frequenza misurata della parte 3D (**V3D**), quella che disegna gli shader CRT e che il **GPU Clock** alza: di serie 500 MHz sul Pi 4 e sul 400, 960 sul Pi 5 e sul 500. Fino al 14 ottobre 2026 lì c'era il nucleo della GPU (910 sul Pi 5), e una V3D alzata non si vedeva.
-- **La risoluzione in cima al menu**: la prima riga del menu principale, quella con la macchina e il video, finisce con la risoluzione che esce in quel momento, per esempio *C64 Cycle Exact PAL 50Hz HDMI 1080p*: **720p** o **1080p** in HDMI, **768p** coi modi VGA 1024x768, **576p** e **480p** col composito. Vale dal Pi 4 in poi.
-- **L'emulatore in cima al menu** (V1.7): la prima riga del menu principale dice anche l'emulatore, coi nomi dello **Switch**: *C64 Cycle Exact PAL 50Hz HDMI 1080p* o *C64 Standard PAL 50Hz HDMI 1080p*, *PLUS/4 VICE ...* o *PLUS/4 Plus4Emu ...*. La riga è di 35 caratteri: se non ci sta, prima si tolgono i decimali degli Hz, poi la risoluzione (per esempio *C64 Cycle Exact NTSC 60Hz HDMI*); solo se nemmeno così ci sta (i modi Custom) la testa si accorcia in *C64SC*, *C64 Std* o *Plus4Emu*.
-- **Il modello in cima al menu** (V1.7): nella prima riga del menu principale il nome della macchina diventa il modello che gira, coi nomi di **Model...**: *C64C Cycle Exact PAL 50Hz HDMI*, *SX-64 Standard PAL 50Hz HDMI 1080p*, *C128DCR PAL 50Hz HDMI 1080p*, *PET 8032 PAL 50Hz HDMI 1080p*, *C16 VICE PAL 50Hz HDMI 1080p*. Col modello che ha il nome della macchina (C64, C128, Plus/4) la riga resta com'era; il C64 che il VICE 3.10 accende di serie ha il SID 8580 e la CIA nuova, e per **Model...** è un C64C: la riga dice C64C; il VIC-20, Plus4Emu, la SuperCPU e il SID Player non hanno un modello da dire. Se la riga non ci sta, prima si tolgono i decimali degli Hz, poi la risoluzione, poi il modello, e solo alla fine la testa si accorcia. Quando cambi il modello, o lo standard con **System Mode** o **ALT + H** (V1.8), la riga si aggiorna da sola.
-- **Temperatura e frequenza** della CPU visibili in cima al menu e sulla seconda riga della barra di stato; in fondo alla riga, a destra della velocità, c'è l'ora (V1.7: ore e minuti, quella del posto presa dalla rete; finché non arriva, `--:--`).
-- **Data e ora** in cima al menu principale, sotto la temperatura, per esempio *Sat 03 Oct 2026  11:45:20*: arrivano dalla rete (NTP), col fuso e l'ora legale del menu **Network**; finché non arrivano c'è scritto *Clock: waiting for network time*. In Italia: **Timezone (reboot)** su UTC+01:00 e **Daylight Saving (reboot)** su **Auto (EU)**. Con lo stesso fuso si vedono le ore dei file da **SD Card Sharing**.
-- **La temperatura nel menu** (V1.7): con una città in **Network** > **Weather** > **Weather city**, in tutte le macchine (nella **Radio SID** è la stessa di **Weather city** della sua cartella), la temperatura compare in cima al menu principale, a destra dell'ora, per esempio *Fri 04 Dec 2026  19:05:12  4.3C*. È aggiornata ogni minuto; senza la città o prima che arrivi, la riga resta com'era.
-- **L'ora dalla rete, dal menu**: nel menu **Network**, cartella **NTP**: **Enable NTP** (acceso di fabbrica), **Server 1** (di fabbrica pool.ntp.org), **Server 2**, che è la riserva, e **Sync interval** (15 min, Boot only, 6 h, 12 h, 24 h). **Save & Apply** vale subito, senza riavviare; **Sync now** chiede l'ora adesso; **Status**, **Current time** e **Synced** dicono com'è andata.
-- **Il meteo in tutte le macchine** (V1.7): nel menu **Network**, cartella **Weather**: **Weather city**, la città della temperatura (scrivila e premi INVIO, in italiano o in inglese, per esempio *Torino* o *Turin*), e **Weather city list...**, le 194 capitali del mondo. Finché è vuoto, il campo dice *Insert your city here*. Con la città la temperatura di Open-Meteo compare in cima al menu, a destra dell'ora, in ogni macchina (C64, C128, VIC-20, Plus/4, PET, SID Player e Radio SID), e la rete la chiede ogni minuto. La città resta nelle impostazioni della macchina (`settings.txt`, `settings-c128.txt` e così via: si scrive una volta per macchina; il **SID Player** e la **Radio SID** ne hanno una sola, in `settings-sidplayer.txt`). In `BMC64-DIAG.TXT`, fuori dalla radio, la parte **Weather** dice la città, la temperatura e quante volte è stata chiesta.
-- **I file senza rete**: finché l'ora non arriva, i file che il Raspberry scrive sulla scheda prendono la data più recente fra i file della radice della scheda. Prima avevano la data zero, che Windows mostra come 1601.
-- **La versione** è nella prima riga di **About**, per esempio *BMC64-NG Ver. 1.1*: dice quale versione c'è sulla scheda.
-- **Quale C64 sta girando** lo dice la riga **Engine** di **About**: *VICE 3.10 x64sc* è il C64 cycle exact e *VICE 3.10 x64* il C64 Std (la SuperCPU è una cartuccia: il motore resta quello del C64). Non la scrive il menu: la dà il motore del VICE dentro il kernel che è partito, quindi è sicura anche quando la voce scelta nello **Switch** non lo dice.
-- **Barra di stato** con le unità attive (8 e9 ), con LED verde di accensione, rosso di utilizzo del drive, la traccia corrente comprese le mezze tracce, il contanastro.
-- **Le spie di ogni modello di drive**: nella barra di stato ogni unità ha le spie del suo drive vero. Il 1541, il 1541-II e il 1570 hanno due spie tonde, la verde dell'accensione a sinistra e la rossa del lavoro a destra; il 1571 due barrette larghe, con la rossa dell'accensione a sinistra; il 1581 due barrette, con la rossa a sinistra, che la accende e la spegne il DOS del drive, come sul 1581 vero. Accanto c'è la traccia, con la mezza traccia (18.0, 18.5).
-- **Il tasto RESTORE**, quello che sul C64 vero faceva l'interruzione non mascherabile.
-- **Il guardiano**: se l'emulatore resta fermo dieci secondi lo schermo diventa nero, con un riquadro grande in inglese, **BMC64-NG HAS STOPPED**, che dice dove si è fermato e come aiutarci a correggere il difetto: fotografare lo schermo e aprire una segnalazione (issue) su github.com/lroby74/BMC64-NG/issues, allegando i file BLOCCO.TXT, BMC64-DIAG.TXT e PASSI.TXT della scheda (dopo un riavvio BLOCCO e PASSI si chiamano BLOCCO-PRIMA.TXT e PASSI-PRIMA.TXT). Sulla scheda si scrive BLOCCO.TXT con quello che serve a capire dove, e la riga dell'arresto va anche in fondo a BMC64-DIAG.TXT; BLOCCO-PRIMA.TXT resta finché non arriva un blocco nuovo, anche dopo più riaccensioni. Col menu aperto il tempo non conta: il menu può restare aperto per ore. Un errore vero (un assert o un panico) lo dice subito, col suo testo, anche col menu aperto.
-- **In questa versione il guardiano è spento**: il riquadro **BMC64-NG HAS STOPPED** e BLOCCO.TXT non ci sono. **PASSI.TXT** invece si scrive sempre: tiene le ultime cose che la macchina ha cominciato e finito (l'avvio, le voci del menu, i tasti rapidi; dalla V1.8, dopo un cambio di **System Mode**, anche le righe **System Mode** con lo standard, lo schermo e ogni apertura e chiusura del menu). Se il Raspberry si blocca, dopo la riaccensione quel giro si chiama PASSI-PRIMA.TXT: l'ultima riga **PRIMA:** senza il suo **FATTO:** dice dove si è fermato. Mandacelo con BMC64-DIAG.TXT.
-- **Il 3 A+ ha i suoi registri** (V1.6): sul Raspberry Pi 3 A+ PASSI.TXT si chiama **PASSI-3A.TXT** (il giro di prima **PASSI-3A-PRIMA.TXT**), il registro del VICE **vice-3A.log** (quello di prima **vice-3A-prima.log**) e, dalla V1.8, la diagnosi **BMC64-DIAG-3A.TXT**: se la stessa scheda passa dal 3 A+ al 3 B+, i file del 3 A+ restano. In **USB-LOG.TXT** ogni avvio ha anche la riga **alimentazione**, come nella DIAG. Se il VICE non parte (*Emulator failed to start*), l'ultima riga di PASSI dice quando, e il registro del VICE perché.
-- **L'alimentazione nel rapporto**: BMC64-DIAG.TXT dice anche se il firmware ha visto una sottotensione e quale firmware è sulla scheda. Se la riga **alimentazione** dice **sottotensione**, il primo sospetto è l'alimentatore o il cavo.
-- **La tastiera nel rapporto** (V1.8): in `BMC64-DIAG.TXT` la riga **tastiera USB, i rapporti** dice gli ultimi 24 rapporti diversi delle tastiere USB come arrivano (il tempo, la tastiera, i modificatori e i tasti, con una **L** se la spia del Caps Lock era accesa), e la riga **tastiera, i tasti alla macchina** gli ultimi 24 tasti passati alla macchina. Se un tasto arriva e alla macchina non passa, lì si vede.
-- **Il menu F12 nel rapporto** (V1.8): in `BMC64-DIAG.TXT` la riga **menu F12** dice com'è andato il menu l'ultima volta che era aperto: quanti giri ha fatto e in quanto tempo, quanti oltre 30 ms (un quadro perso), quanto costano il disegno e lo spostamento del cursore. Se il menu è stato lento (almeno un giro su dieci oltre 30 ms), alla prossima apertura del menu il rapporto si riscrive da solo con quella riga: mandacelo. Gli spostamenti a blocchi (**ALT** + frecce su e giù, **Pag Su** e **Pag Giù**, **F3** e **F5**), **Home** e **Fine** vanno in un colpo solo, e la voce **HDMI Resolution** non rilegge più `cmdline.txt` a ogni riga.
-- **I pad USB nel rapporto** (V1.8): in `BMC64-DIAG.TXT` la riga **pad USB** dice, per ogni posto dove si è registrato un pad, il suo codice USB (VID:PID e la versione), il driver che lo guida, la classe dell'interfaccia, il descrittore HID, quanti assi, croci e pulsanti ha, il nome e quante volte è stato collegato e staccato; poi gli ultimi 24 rapporti diversi dei pad (il tempo, il posto, i pulsanti, la prima croce e i primi 4 assi). La riga si scrive a ogni apertura del menu, e anche con **Write USB 1 info to BMC64-DIAG.TXT** (e 2, 3, 4) in **Configure USB Gamepad 1...**. Con un pad che non va: collegalo, premi qualche pulsante e muovi le levette, apri il menu e mandaci `BMC64-DIAG.TXT`.
-- **Il carico nel rapporto** (V1.8): sulle macchine del VICE (non su Plus4Emu), a ogni apertura del menu dopo almeno 250 quadri di gioco dall'ultima volta (cinque secondi a 50 Hz), `BMC64-DIAG.TXT` riceve un pezzo **il carico dei core** (al massimo 12 per accensione) con le medie e i massimi di ogni quadro: il tempo dell'emulazione, dei compiti di Circle (la rete, la USB, la condivisione), della presentazione dello schermo e dell'attesa, quanti quadri sono andati lunghi, la velocità, quanti pezzi dei SID ha fatto ogni core e quante volte il core 1 li ha dovuti fare lui, la CPU (anche come la misura il firmware), la GPU, la temperatura e l'alimentazione. Se una macchina non arriva al 100%, mandacelo: dice dove va il tempo. Da questa prova i SID della coda si calcolano anche a metà quadro, a pezzi più piccoli: il core che li fa li riceve durante il quadro, non tutti alla fine.
-- **CTRL + un tasto con le schede che lasciano il CTRL insieme al tasto** (V1.8): certe schede che portano sulla USB una tastiera vera (la Tynemouth in modalità normale) lasciano il CTRL nello stesso rapporto in cui mandano il tasto, e CTRL + 2 (i colori) non arrivava: la macchina aveva il CTRL già su. Adesso un CTRL tenuto da prima che sparisce insieme a un tasto nuovo resta tenuto finché quel tasto è giù: CTRL + 1…8 dà tutti i colori.
-- **I simboli con lo SHIFT della Tynemouth** (V1.8, dalla patch di Andrea): la Tynemouth in modalità normale manda `SHIFT + @`, `SHIFT + *` e `SHIFT + +` uguali al tasto da solo, e `SHIFT + £` come `AltGr + 4`, che faceva partire `ALT + 4`. Con `tynemouth=1` in `cmdline.txt` BMC64-NG li distingue: lo SHIFT vero arriva prima del tasto, quello della scheda insieme al tasto. Finché il tasto resta giù, `SHIFT + @` diventa **KP_Divide**, `SHIFT + *` **KP_Multiply**, `SHIFT + +` **PageDown** e `SHIFT + £` **F13** (dalla V1.7: prima era **NonUSBackSlash**, lo stesso codice che la scheda manda per `SHIFT + ↑`, e la mappa non li distingueva; ora **NonUSBackSlash** è il pi greco), senza l'ALT destro: nella mappa della tastiera (`rpi_pos.vkm`) quei tasti danno i caratteri grafici. Senza `tynemouth=1` non cambia niente. La riga **tastiera Tynemouth** di `BMC64-DIAG.TXT` dice se l'opzione è accesa e quante volte ha cambiato un tasto.
-- **La tastiera del C128 sulla Tynemouth** (V1.8, le mappe di Andrea): nel menu **Keyboard**, **Mapping** ha una scelta in più, **Tynemouth** (dopo **Keyrah V3**; c'è sul C64, sul C64 normale, sul SuperCPU, sul C128, sul VIC-20 e sul Plus/4). Sono le mappe di Andrea per la tastiera del C128 sulla Tynemouth in modalità normale, che manda i simboli come una tastiera PC inglese; i file sono **rpi_tynemouth_pos.vkm** nelle cartelle **C64**, **C128**, **VIC20** e **PLUS4** della scheda, e **Save settings** tiene la scelta. Vanno con `tynemouth=1` in `cmdline.txt` (i simboli con lo SHIFT, qui sopra), che resta anche cambiando macchina dal menu. Con `tynemouth=1` vanno anche **RUN/STOP + RESTORE** e **CLR** (SHIFT + CLR HOME) coi tasti veri (V1.8, l'aggiunta di Andrea alla patch). Per RUN/STOP + RESTORE: tieni giù RUN/STOP, premi RESTORE e lascia per primo RUN/STOP (la scheda manda il RESTORE solo quando il RUN/STOP si alza, e BMC64-NG tiene giù il RUN/STOP finché è giù il RESTORE). SHIFT + CLR HOME la scheda lo manda come PageUp senza lo SHIFT, e BMC64-NG lo passa alla macchina come SHIFT + CLR HOME. Restano anche le combinazioni di prima: **ESC + RESTORE** sul C128, e per CLR **SHIFT + 7** del tastierino, sul C64 e sul VIC-20 anche **SHIFT + f3**. Nella DIAG la riga **Tynemouth, i tasti tenuti** dice quante volte sono serviti. Nei campi di testo del menu i tasti valgono come su una tastiera inglese. Le scorciatoie **CTRL + F1…F8** (V1.7, da Andrea) si fanno col CTRL vero: nelle mappe Control_L sta prima di Tab sul posto del CTRL, e con `tynemouth=1` il CTRL resta giù mentre si preme il tasto funzione; Tab resta un secondo CTRL per i colori (TAB + numeri), ma non fa più le scorciatoie.
-- **C= + @ sulla Tynemouth** (V1.7, da Andrea): la Tynemouth manda `@`, `*`, `+`, `:`, `£` e la freccia in su con uno SHIFT finto, nello stesso rapporto del tasto, e col C= tenuto giù al Commodore arrivava per un attimo C= + SHIFT, che cambia maiuscole e minuscole. Con `tynemouth=1` quello SHIFT non si preme più nella tastiera del Commodore: serve solo a scegliere la riga della mappa. Così C= + `@` (e gli altri cinque) scrive il carattere grafico e non cambia il set di caratteri, come sul C64 vero. Lo SHIFT vero resta lo SHIFT. Vale con le macchine del VICE; il Plus/4 con Plus4Emu resta com'era. Nella DIAG la riga **Tynemouth, i tasti tenuti** dice anche quante volte lo SHIFT finto è stato fermato.
-- **La freccia a sinistra sulla Tynemouth** (V1.7, da Andrea): sul C64 e sul VIC-20, con la mappa **Tynemouth**, il tasto freccia a sinistra (che la scheda manda come Escape, lo stesso codice dell'ESC) scrive la freccia, come sul Commodore vero; prima faceva da secondo RUN/STOP. Per RUN/STOP + RESTORE c'è il RUN/STOP vero (qui sopra). Chi vuole ancora l'Escape come RUN/STOP lo trova scritto in `rpi_tynemouth_pos.vkm`: al posto della riga `Escape 7 1 8` (sul VIC-20 `Escape 0 1 8`) si mette `Escape 7 7 8` (sul VIC-20 `Escape 0 3 8`).
-- **Il 40/80 DISPLAY sulla Tynemouth** (V1.7, da Andrea): con `tynemouth=1` in `cmdline.txt`, sul C128 il tasto **40/80 DISPLAY** funziona come sull'originale. È un tasto a scatto, e la scheda tiene giù F3 finché resta abbassato: F3 tenuto più di un secondo abbassa il 40/80 del C128 (all'accensione o al reset parte in 80 colonne, e l'indicatore della barra lo dice), e quando arriva F3 su si rialza. Un F3 breve resta il tasto **f3**. Senza `tynemouth=1` F3 è quello di sempre.
-- **USB-LOG.TXT**: a ogni apertura del menu, se c'è qualcosa di nuovo, ci si scrive cosa la USB ha trovato (dispositivi, interfacce, il driver scelto) e i rapporti del mouse coi loro byte: se un controller USB non va, quel file dice perché.
-- **USB-LOG.TXT e le chiavette** (V1.6): ci sono anche le righe del driver delle chiavette USB (`umsd`): se una chiavetta si trova ma poi non si usa (*Cannot configure device*), la riga di `umsd` accanto dice il perché.
-- **USB-LOG.TXT sul Pi 4 e sul 400**: ogni avvio dice anche se viene da un'accensione o da un riavvio senza spegnere (un cambio di macchina, Reboot), e la versione del firmware del chip USB del Raspberry (VIA VL805). Fino alla revisione 1.2 del Pi 4 quel firmware sta in una memoria del chip; dalla 1.4, e nel Pi 400, la memoria non c'è e lo carica il Raspberry a ogni avvio. Così i registri di due Raspberry si confrontano anche per il firmware.
-- **NET-LOG.TXT**: a ogni apertura del menu, se c'è qualcosa di nuovo, ci si scrive cosa ha fatto la rete: quando il cavo perde il collegamento e quando torna, con quanti secondi è rimasto giù, l'indirizzo dato dal router e i suoi rinnovi, il WiFi. Durante il gioco non si scrive niente, così l'emulazione non rallenta mai: se la rete si è persa, apri il menu e il file lo dice.
-- **Il NAS e il WiFi in NET-LOG.TXT** (V1.6): il file dice anche quanto ci mette il NAS a collegarsi (o perché non ci riesce) e, per ogni file letto, quanti byte, in quanti millisecondi, a quanti KB/s, con quante richieste e la più lenta (righe `nas:`); col WiFi, all'apertura del menu, i contatori del chip: i pacchetti ricevuti e mandati, il tempo sul bus del chip, i turni ceduti e le attese (riga `wlan: contatori`). Servono a capire dove si perde il tempo quando il NAS è lento; durante il gioco non si scrive niente.
-- **La SD Card Sharing in NET-LOG.TXT** (V1.6): mentre la scheda è condivisa, il file dice l'indirizzo da scrivere in Windows (`\\IP\sdcard`), ogni collegamento che arriva, la cartella chiesta e gli errori (righe `smb:`): se Windows non vede il Raspberry, si capisce se ci arriva o no. Il riquadro dice **SD Card Sharing is ON** solo quando il server è davvero in ascolto; se in 5 secondi non ci arriva, dice **Sharing failed** col motivo, e la storia è già in NET-LOG.TXT.
-- **RADIO-LOG.TXT** (V1.7): quando la Radio SID suona una stazione MP3, il file nella radice della scheda dice cosa fa il flusso, una riga per fatto con l'ora: la stazione e il suo indirizzo, il nome e la connessione coi millisecondi, la risposta della stazione, dopo quanti secondi comincia a suonare, ogni vuoto (dopo quanta musica, con i kbps che la rete ha portato nei secondi prima) e quanto è durato il silenzio, le cadute e i rimandi; ogni 10 secondi i kbps della rete contro quelli della stazione, il buco più lungo fra due pezzi arrivati, i secondi di musica nell'anello e quanto lavora il decodificatore. In testa il Raspberry, cavo o Wi-Fi e la finestra TCP. Si scrive all'apertura del menu e al cambio di stazione, mai mentre suona, e tiene anche la fine degli avvii di prima. Se la radio si ferma spesso a riempirsi, apri il menu e guarda `RADIO-LOG.TXT` insieme a `NET-LOG.TXT`.
-- **Il Wi-Fi del Pi 3 e del Pi 4** (V1.7): mentre l'emulatore lavora il Wi-Fi riceve senza cedere il turno a ogni pacchetto, come già sul Pi 5. Prima, sul 3B+, la rete della Radio SID portava un terzo dei 256 kbps della stazione e la musica si fermava a riempire. Se si ferma ancora, `RADIO-LOG.TXT` e `NET-LOG.TXT` dicono perché.
-- **Le correzioni del VICE dopo la 3.10**: ci sono le correzioni di fedeltà del VICE di sviluppo (le versioni uscite dopo la 3.10): il registro seriale delle CIA (C64, C128, SuperCPU e i drive 1570, 1571 e 1581), la lettura in più dell'istruzione RTS come sul 6502 vero, l'editor 80 colonne originale del PET (e l'avvio automatico coi suoi editor a 50 e 60 Hz), il registro $FFF0 dei PET 8096 e 8296, sul C128 niente più blocco del VDC con R0=0, il kernal del modo C64 scelto da te (per esempio il JiffyDOS) che all'avvio non torna più quello di serie e i bit di $01 coi resistori di pull-up, due registri del TED del Plus/4, il joystick a destra e la colonna 7 della tastiera del VIC-20 come sulla macchina vera, il disturbo dei POT (mouse, paddle) solo quando cambia un POT collegato, i comandi T-W del drive virtuale, la SFX Sound Expander, il DigiMAX, la tapecart e la scheda HRE del PET. E, dal 10 ottobre, la pulizia della tastiera che dimentica anche i tasti in coda: dopo un riquadro, per esempio ALT+SHIFT+R e poi CANCEL, la prima pressione dello SHIFT non si perde più.
-- **Il cambio dei dispositivi POT** (V1.6, dal VICE di sviluppo): quando nel menu **Joyports** si passa direttamente da un dispositivo che usa i POT a un altro (per esempio dal mouse 1351 alle paddle), per un decimo di secondo le linee POT di quella porta leggono $FF, come quando sulla macchina vera si stacca un dispositivo e si attacca l'altro: certi programmi (il driver del 1351) lo usano per rifare la taratura.
-- **Le correzioni del VICE fino al 9 novembre 2026**: sui modelli C64C (chip 8565) del C64 cycle exact uno sprite che passa da multicolore ad alta risoluzione a metà riga ha i punti giusti, come sul ferro; un interrupt FLAG, CNT o SP delle CIA non si perde più; una mappa di tastiera rovinata non ferma più la macchina; l'elenco di un dischetto rovinato, con la catena dei blocchi chiusa su se stessa, non gira più all'infinito; quando due periferiche rispondono sullo stesso indirizzo di I/O vince quella giusta; un file `.crt` rovinato viene rifiutato; gli snapshot con le cartucce del Plus/4 si ricaricano, e si ricaricano giusti anche quelli con le cartucce MMC64, LT.Kernal, Magic Desk Plus e TPI del C64 e con molte cartucce del VIC-20; col reSIDfp le forme d'onda combinate (T+S, P+S, P+T+S) sono quelle nuove di libresidfp, rifatte sui campioni dei chip veri, e il fruscio di fondo è quello nuovo, otto volte più basso; dopo un Load Snapshot le linee CB1 e CB2 delle VIA (nei drive 1541 e 1571, nel VIC-20 e nel PET) tornano come erano; sul C128 lo snapshot tiene tutte le cartucce attaccate e non solo la prima; gli snapshot con le cartucce Silverrock e REX RAM-Floppy si ricaricano giusti; gli snapshot salvano anche la cartuccia Blackbox V9, con le sue ROM intere, e si ricaricano giusti quelli con l'IDE64 e con la Double Quick Brown Box da 256 KB; uno snapshot rovinato o modificato a mano (un modulo troppo corto, la RAM del PET più grande del vero, i registri di GeoRAM, RAMCart, RAMLink e Double Quick Brown Box fuori misura) viene rifiutato invece di scrivere fuori dalla memoria; gli orologi delle cartucce (RTC) negli snapshot tengono l'ora a 64 bit; nel 1571 i piedini liberi della porta del drive si leggono alti come sul drive vero: li guardano i caricatori veloci di Super Snapshot 5 e Action Replay 5 per distinguere un 1571 a 2 MHz da un 1541; e altre correzioni piccole.
+- **Una microSD** di una marca conosciuta, da 4 GB in su e sotto i 2 TB: BMC64-NG ne occupa circa 160 MB, il resto è per i tuoi file. Non serve una classe di velocità particolare.
+- **L'alimentatore del tuo modello**: con una tensione troppo bassa il Raspberry rallenta.
+- **Una tastiera USB.** Il Pi 400, il 500 e il 500+ ce l'hanno già.
+- **Uno schermo**, col cavo giusto.
+
+| modello | alimentatore |
+|---|---|
+| Pi 3 | 5,1 V e 2,5 A, micro USB |
+| Pi 4 | 5,1 V e 3 A, USB-C |
+| Pi 5 | 5,1 V e 5 A (27 W), USB-C |
+
+| schermo | che cosa serve |
+|---|---|
+| HDMI | sul Pi 3 un cavo HDMI normale, sugli altri un cavo da **micro-HDMI** a HDMI |
+| monitor VGA | un convertitore attivo da HDMI a VGA, quello con l'elettronica dentro: un cavo semplice non basta |
+| televisore con l'ingresso composito (Pi 3 e Pi 4 B) | un cavo AV a **4 poli** da 3,5 mm per Raspberry Pi, con le spine RCA |
+
+Tutto il resto è facoltativo: joystick, gamepad, mouse, DAC USB, adattatore XUM1541, rete.
 
 ---
 
 ## Come si comincia
 
-**Prima di tutto, la microSD.** Deve avere **una sola partizione**, FAT32: il Raspberry parte dalla prima partizione FAT, e una scheda che ha avuto Raspberry Pi OS ne ha due. Se se ne formatta una sola, nella prima può restare l'avvio di Raspberry Pi OS: allora parte Linux, che si ferma, e non BMC64-NG. SD Card Formatter rifà la scheda intera, con una partizione sola. Formattala FAT32 con cluster (unità di allocazione) normali: 32 KB, come fa SD Card Formatter, oppure la dimensione standard di Windows. **Niente cluster da 512 byte**: il Raspberry leggerebbe i suoi file di avvio e il kernel a pezzettini e aspetterebbe 9-10 secondi prima che BMC64-NG cominci (con una scheda da 32 GB, 45 secondi). Con i cluster normali, dall'accensione al BASIC ci vogliono circa 11 secondi; anche il cambio di computer, che riavvia il Raspberry, ne guadagna.
+### 1. Prepara la microSD
 
-1. Copia i tuoi file (giochi, programmi, brani SID ma sopratutto le rom di sistema dei computer Commodore e dei drive) sulla microSD: 
-ci sono le cartelle giá create e ognuna di essere contiene le sottocartelle per i vari computer. I file `.SID` vanno in  una cartella chiamata `sids`.
-2. Accendi.
-3. **F12** apre il menu. Le frecce per muoversi, INVIO per scegliere, F12 di
-   nuovo per uscire.
-4. Quando hai sistemato le cose come ti piacciono, dal menu scegli
-   **Save settings**. Al prossimo avvio le ritrovi.
+La scheda deve avere **una sola partizione, FAT32**. Se la scheda aveva un altro sistema, per esempio Raspberry Pi OS, le partizioni sono più di una: formattare quella che si vede in Windows non basta, e il Raspberry può far partire Linux da quello che resta. **SD Card Formatter** (della SD Association) cancella tutto e rifà una partizione sola. Le schede più grandi di 32 GB le formatta in exFAT, che non va bene: per quelle usa un programma come FAT32Format.
 
-Da dentro il menu, la voce **Shortcut Keys** mostra l'elenco delle scorciatoie
-sempre aggiornato.
+Lascia la dimensione dei cluster (l'unità di allocazione) che propone il programma, di solito 32 KB. **Niente cluster da 512 byte**: il Raspberry leggerebbe i suoi file di avvio a pezzettini, e un Pi 4 aspetterebbe da 10 a 45 secondi in più a ogni accensione.
 
-**Se vedi nero**: solo una delle due uscite HDMI del Raspberry porta il segnale principale. Se lo schermo resta nero, sposta il cavo sull'altra porta HDMI.
+### 2. Copia BMC64-NG sulla scheda
 
-**Se cambi sistema** dal menu **Switch** e non tocchi un tasto entro 15 secondi, per sicurezza torna da solo a quello precedente. Se il nuovo sistema si vede bene, basta premere un tasto qualsiasi per tenerlo.
+1. Dalla pagina delle versioni, [github.com/lroby74/BMC64-NG/releases](https://github.com/lroby74/BMC64-NG/releases), scarica l'archivio intero, **BMC64-NG.V1.8.7z** (15,8 MB).
+2. Scompattalo con 7-Zip e copia **tutto il contenuto** nella radice della scheda. Le cartelle delle macchine (`C64`, `C128`, `VIC20`...) e quelle per i tuoi file arrivano con l'archivio.
 
-**Lo stesso vale per la modalità video**: anche se nel menu **Switch** scegli solo un'altra risoluzione o un'altra frequenza, per tenerla devi premere un tasto entro 15 secondi, altrimenti torna da sola quella di prima. La voce **Safety timer (15s)**, in fondo al menu **Switch**, toglie questi 15 secondi a tutte le macchine, ma prima chiede conferma: senza il timer, se il monitor non mostra la modalità scelta, lo schermo resta nero e bisogna correggere `config.txt` da un PC.
+### 3. Aggiungi le ROM
 
-**Quando esce una release nuova** (V1.7): scarica l'update (per esempio *BMC64-NG Update V1.7.7z*) e copiane **tutto** il contenuto sulla scheda, sostituendo i file che ci sono già. Non solo i kernel: nell'update ci sono anche le guide e le mappe della tastiera cambiate, i file `.vkm` nelle cartelle delle macchine (con la V1.7 quelle di `C64`, `C128`, `VIC20`, `SCPU64`, `PLUS4` e `PLUS4EMU`): coi kernel nuovi e le mappe vecchie alcuni tasti non vanno. Le tue impostazioni restano come sono: nell'update non ci sono mai `config.txt`, `cmdline.txt`, `machines.txt`, `wpa_supplicant.conf` e i `settings*.txt`. L'update parte dalla release di prima (la V1.7 da una scheda V1.6): se la tua scheda è più vecchia, copia prima gli update di mezzo, oppure rifai la scheda col totale (*BMC64-NG V1.7.7z*).
+Le ROM del Commodore **non sono nell'archivio**: sono di altri, e vanno prese da una fonte legale, per esempio le cartelle del VICE 3.10 ufficiale o C64 Forever. Copiale nella cartella della macchina **coi nomi esatti** del VICE.
 
-**Il consiglio: anche la release nuova si copia con SD Card Sharing**, senza togliere la microSD dal Raspberry. Dal menu principale scegli **SD Card Sharing...** (o il suo tasto rapido) e dal PC apri la cartella **sdcard** del Raspberry, per esempio `\\192.168.1.50\sdcard` con l'indirizzo che il riquadro mostra (il nome, le credenziali, Linux e l'FTP in **La scheda vista dal PC**). Copiaci dentro il contenuto dell'update, sostituendo i file, e tieni aperta la finestra della condivisione finché la copia non è finita: se una copia si ferma, rifalla. Poi chiudila con **Stop Sharing** o **ESC** e riavvia il Raspberry (**Reboot BMC64-NG** in **System options**): riparte coi kernel nuovi.
+Il modo più semplice: apri la cartella `data` del VICE e copia **i file che stanno dentro** ogni cartella in quella con lo stesso nome sulla scheda. I file di `data/C64` vanno in `C64`, quelli di `data/DRIVES` in `DRIVES`, e così le altre. Copia i file, non la cartella: `C64/C64` non funziona. In ogni cartella il file `PUT_ROMS_HERE.txt` dice quali servono.
+
+| cartella | file che servono |
+|---|---|
+| `C64` | `kernal-901227-03.bin`, `basic-901226-01.bin`, `chargen-901225-01.bin` |
+| `C128` | `kernal-318020-05.bin`, `basiclo-318018-04.bin`, `basichi-318019-04.bin`, `chargen-390059-01.bin`, `kernal64-901227-03.bin`, `basic64-901226-01.bin` |
+| `VIC20` | `kernal.901486-07.bin` (PAL), `kernal.901486-06.bin` (NTSC), `basic-901486-01.bin`, `chargen-901460-03.bin` |
+| `PLUS4` | `kernal-318004-05.bin` (PAL), `kernal-318005-05.bin` (NTSC), `basic-318006-01.bin`, `3plus1-317053-01.bin`, `3plus1-317054-01.bin` |
+| `PLUS4EMU` | dalla cartella `roms` di Plus4Emu: `p4kernal.rom`, `p4_ntsc.rom`, `p4_basic.rom`, `3plus1.rom`, `dos1541.rom`, `dos1551.rom`, `dos1581.rom` |
+| `PET` | `kernal-4.901465-22.bin`, `basic-4.901465-23-20-21.bin`, `edit-4-80-b-50Hz.901474-04.bin` (`50Hz` fa parte del nome), `characters-2.901447-10.bin`. Questi sono per il PET di fabbrica; gli altri modelli usano gli altri file della cartella del VICE |
+| `C64DTV` | `kernal-901227-03.bin`, `basic-901226-01.bin`, `chargen-901225-01.bin`, gli stessi del C64, e `dtvrom.bin`, la flash coi giochi del tuo DTV |
+| `SCPU64` | `scpu64`, senza estensione, la ROM libera del VICE, e `chargen-901225-01.bin` |
+| `DRIVES` | `dos1541-325302-01+901229-05.bin`, `dos1541ii-251968-03.bin`, `dos1570-315090-01.bin`, `dos1571-310654-05.bin`, `dos1581-318045-02.bin`, `dos1551-318008-01.bin` |
+
+Non trovi sulla scheda nemmeno le altre ROM di terzi e la musica: se le hai, le metti tu.
+
+| che cosa | dove va | come si sceglie |
+|---|---|---|
+| JiffyDOS, DolphinDOS e altri Kernal | nella cartella della macchina | **Machine** > **ROMs...** > **Load Kernal ROM...** |
+| la ROM del drive di JiffyDOS o DolphinDOS | in `DRIVES` | **Drives** > **Change ROM...**, poi il modello di drive |
+| la ROM della CMD per la SuperCPU (`scpu-dos-1.4.bin`, `scpu-dos-2.04.bin`) | in `SCPU64` | **SuperCPU 64** > **Load SuperCPU ROM...**, al posto di `scpu64` |
+| i drive CMD FD-2000 e FD-4000 | in `DRIVES`, coi nomi `dos2000-cs-33cc6f.bin` e `dos4000-fd-350022.bin` | **Change Model...**, nella cartella dell'unità |
+| i file `.sid` | in `sids` | dal SID Player |
+
+### 4. Aggiungi i tuoi file
+
+| cartella | che cosa ci va |
+|---|---|
+| `disks` | le immagini dei dischetti |
+| `tapes` | le immagini dei nastri |
+| `carts` | le cartucce |
+| `prg` | i programmi `.prg` |
+| `sids` | la musica `.sid` |
+| `reu` | le immagini della REU |
+| `snapshots` | le istantanee |
+| `crt` | i preset del CRT Shader (non sono cartucce, anche se finiscono in `.crt`) |
+
+Dentro `disks`, `tapes`, `carts` e `snapshots` c'è una cartella per macchina, per esempio `disks/C64`: gli elenchi cominciano da lì. Se preferisci tenere i file nella cartella della macchina, per esempio in `C64/disks`, cambia **Prefs** > **Look for files in**. Dal menu si raggiunge comunque qualunque cartella della scheda.
+
+### 5. Accendi
+
+Metti la scheda nel Raspberry, collega lo schermo e accendi. Dopo una decina di secondi compare un **Commodore 64 PAL** in HDMI, a 1080p e 50 Hz.
+
+1. **F12** apre il menu. Ci si muove con le frecce, INVIO sceglie, F12 lo chiude.
+2. **Machine** > **Switch** cambia macchina e modo video. Il Raspberry riparte: **premi un tasto entro 15 secondi** per tenere la scelta, se no torna quella di prima.
+3. Quando le cose sono come ti piacciono, scegli **Save settings**: alla prossima accensione le ritrovi.
+
+La voce **Shortcut Keys...** del menu elenca i tasti rapidi.
+
+**Con un televisore composito** (Pi 3 e Pi 4 B) non collegare lo schermo HDMI: l'immagine e il suono escono dal jack. Il Pi 4 B se ne accorge da solo e riparte.
+
+**Se mancano le ROM**, o una ha un nome sbagliato, compare **Emulator failed to start.** col nome della macchina. Togli la corrente, metti sulla scheda i file della tabella e riaccendi.
+
+### Se lo schermo resta nero
+
+- **Prova l'altra porta HDMI** e riaccendi. La principale è quella col nome HDMI0: sul Pi 4 B e sul Pi 5 è la più vicina alla presa dell'alimentazione; sulle tastiere 400, 500 e 500+ provale tutte e due.
+- **Aspetta 15 secondi** senza toccare niente, se hai appena cambiato macchina o risoluzione: torna tutto com'era.
+- **Tieni premuti C= e F7 per almeno 5 secondi, poi lascia F7.** BMC64-NG salva i dischetti e le cartucce, torna al C64 PAL in HDMI a 720p e riparte. Se lasci prima, si apre soltanto il menu. Le impostazioni di **Save settings** restano; `config.txt` e `cmdline.txt` si riscrivono.
+
+Con una tastiera del PC il tasto C= è il **CTRL di sinistra**, oppure il tasto **SUPER** con la mappa **Maxi Positional**. Sulla tastiera del C64 è il suo tasto C=.
+
+### Spegnere e riavviare
+
+Con la macchina ferma puoi togliere la corrente. **Non farlo mentre qualcosa si sta scrivendo sulla scheda**: con la spia del drive accesa, nei secondi dopo un salvataggio, durante una copia dal PC. Se spegni o riavvii dal menu, coi tasti o col pulsante, BMC64-NG finisce prima di salvare dischetti, nastri e cartucce.
+
+| da dove | spegne | riavvia |
+|---|---|---|
+| menu, su tutti i modelli | **System options** > **Power Off BMC64-NG**, poi **OK** | **System options** > **Reboot BMC64-NG**, poi **OK** |
+| tastiera, su tutti i modelli | **ALT + SHIFT + ESC**, due volte | **ALT + ESC**, due volte |
+| Pi 5 | il pulsante sulla scheda, due volte | dal menu o coi tasti |
+| Pi 500 e 500+ | il tasto di accensione, due volte | dal menu o coi tasti |
+| Pi 400 | **Fn + F10**, due volte | **SHIFT + Fn + F10**, due volte |
+| tastiera del C64, gamepad | un tasto rapido o un pulsante con **Power Off BMC64-NG**, due volte | un tasto rapido o un pulsante con **Reboot BMC64-NG**, due volte |
+
+La prima pressione fa la domanda, **POWER OFF?** o **REBOOT?**; la **seconda, entro 5 secondi**, conferma. **ESC** annulla. I tasti rapidi si scelgono nel menu **Keyboard** ([I tasti rapidi](#i-tasti-rapidi)).
+
+Se un file non si può scrivere, il Raspberry resta acceso e compare **NOT SAVED**; chiedendo di nuovo si spegne lo stesso.
+
+### Aggiornare
+
+Nella [pagina delle versioni](https://github.com/lroby74/BMC64-NG/releases) ogni versione ha due archivi: quello intero, per una scheda nuova, e l'**Update**, coi soli file cambiati dalla versione precedente.
+
+1. Se la tua scheda è alla V1.7 scarica **BMC64-NG.Update.V1.8.7z**. Se è più vecchia, la strada più semplice è rifarla con l'archivio intero, tenendo da parte i tuoi file. Altrimenti copia uno dopo l'altro gli Update delle versioni di mezzo, dal più vecchio, e riavvia alla fine.
+2. Copia **tutto** il contenuto sulla scheda, sostituendo i file che ci sono già. Non bastano i kernel: nell'Update ci sono anche le mappe della tastiera (i file `.vkm` nelle cartelle delle macchine), e coi kernel nuovi e le mappe vecchie alcuni tasti non vanno.
+3. Riavvia. La prima riga di **About...** dice la versione: *BMC64-NG Ver. 1.8*.
+
+**Le tue cose restano**: nell'Update non ci sono mai le impostazioni (`config.txt`, `cmdline.txt`, `machines.txt`, `user_config.txt`, `wpa_supplicant.conf` e i `settings*.txt`), le tue liste (`favourites.txt`, `favmachines.txt`, `playlist.txt`, `radio-sid.txt`), `nas.txt`, `csdb.txt`, le ROM e i tuoi file. Se hai cambiato a mano una mappa della tastiera di BMC64-NG, tienine una copia con un altro nome: l'Update la sostituisce.
+
+**Il modo più comodo è la rete**: con **SD Card Sharing...** la scheda si apre dal PC senza toglierla dal Raspberry, e si possono sostituire anche i kernel mentre BMC64-NG è acceso. Tieni aperta la finestra della condivisione finché la copia non è finita, poi scegli **Reboot BMC64-NG**. Vedi [La scheda dal PC](#la-scheda-dal-pc).
+
+**Un Pi 3 A+ con una scheda V1.7 o precedente** vuole anche `config-pi3.txt`: prendilo dall'archivio intero, dove sta fuori dalle cartelle, e copialo nella radice della scheda al posto di quello che c'è. Quello vecchio cerca dei kernel che non esistono più, e il 3 A+ non parte. Gli altri modelli non ne hanno bisogno.
 
 ---
-
-## Cosa NON c'è dentro, e perché
-
-Sulla scheda non troverai le **ROM protette da copyright**: il JiffyDOS, le
-ROM del C64 DTV, i file `.SID` della collection. Non è una dimenticanza — sono
-materiale di altri, e non si distribuisce. Se ce l'hai, lo metti tu sulla tua
-scheda e funziona.
-
-Le ROM del Commodore originali (KERNAL, BASIC, character generator) invece ci
-sono: quelle il VICE le distribuisce e sono libere.
-
----
-
-# TUTTE LE SCORCIATOIE
-
-Tutte le combinazioni usano il tasto **ALT**. Lo SHIFT, ove presente é per attivare la seconda funzione speciale
 
 ## Il menu
 
-| tasti | cosa fa |
+**F12** apre e chiude il menu; la macchina aspetta. Il tasto **SUPER** (il logo di Windows o il lampone) fa lo stesso, tranne con le mappe **Maxi Positional** e **Tynemouth**, dove è il tasto Commodore. Tutti i tasti sono in [Dentro il menu](#dentro-il-menu).
+
+- **Muoversi**: le frecce **su** e **giù** scelgono una voce, **INVIO** la apre o la cambia, **destra** e **sinistra** aprono e chiudono una cartella o cambiano un valore. Una lettera porta alla voce successiva che comincia con quella lettera.
+- **Uscire e tornare**: riaprendo il menu ti ritrovi sull'ultima voce toccata, con le cartelle aperte come le avevi lasciate.
+- **Quick Access...**, in cima al menu, ha dieci posti per le voci che usi di più. **SPAZIO** su una voce apre l'elenco dei posti, **INVIO** su un posto la mette lì; se il posto era occupato, la voce nuova prende il posto della vecchia. Un posto non si può svuotare: si riusa. Poi **INVIO** sul posto ti porta alla voce. I posti si salvano con **Save settings**.
+- **Il mouse**: la freccia sceglie la riga, il tasto sinistro fa INVIO, il destro torna indietro, la rotella scorre e cambia i numeri. Si spegne con **Prefs** > **Mouse in Menu**.
+- **La grandezza**: **Prefs** > **Menu Scale %** (da 75 a 115) e **Row Gap px** (lo spazio fra le righe, da 0 a 4).
+- **I nomi lunghi** scorrono quando ci passi sopra. Con **INVIO** tenuto premuto ne vedi la fine: il ritardo si sceglie in **Prefs** > **Enter shows name end**.
+
+### Le righe in cima
+
+La prima riga dice che cosa sta girando: il modello, l'emulatore, lo standard video e l'uscita, per esempio **C64 Cycle Exact PAL 50Hz HDMI 1080p**. La risoluzione c'è dal Pi 4 in poi: **720p** o **1080p** in HDMI, **768p** coi modi VGA, **576p** e **480p** col composito. Sul Pi 3 resta scritta l'uscita, **HDMI** o **Composite**. Se non ci sta tutto, le parti meno importanti spariscono: prima i decimali degli Hz, poi la risoluzione, poi il modello.
+
+Sotto trovi la temperatura del chip del Raspberry, le frequenze della CPU e della GPU, e la data con l'ora, per esempio **Thu 17 Dec 2026  11:45:20**. L'ora arriva dalla rete: finché non arriva c'è scritto **Clock: waiting for network time**. Con una città scelta, a destra dell'ora c'è anche la temperatura del posto ([L'ora e il meteo](#lora-e-il-meteo)).
+
+### Salvare le impostazioni
+
+**Save settings** salva le scelte che hai fatto; senza salvarle, alla prossima accensione tornano quelle precedenti. Alcune voci si salvano da sole, e in quel caso questa guida lo dice.
+
+Ogni macchina ha i suoi file nella radice della scheda: `settings.txt` per il C64, `settings-c128.txt`, `settings-vic20.txt`, `settings-plus4.txt`, `settings-plus4emu.txt`, `settings-pet.txt`, `settings-c64dtv.txt`, e `settings-sidplayer.txt` per il SID Player e la Radio SID. Quello che salvi su una macchina non tocca le altre.
+
+### La barra di stato
+
+**ALT + O** (la lettera O) toglie e rimette la barra in basso; **ALT + SHIFT + O** ne accende la seconda riga, con temperatura, frequenze, velocità e ora.
+
+Nella prima riga le unità 8 e 9 hanno le spie del loro drive e la traccia dov'è la testina, con le mezze tracce (18.0, 18.5). Le spie sono quelle del drive vero:
+
+| drive | spie |
 |---|---|
-| **F12** | apre e chiude il menu |
-| frecce, INVIO | dentro il menu: muoversi e scegliere |
-| **←** e **→** | dentro il menu: chiudono e aprono una cartella. In una lista di file **←** va alla cartella sopra e **→** entra in quella sotto il cursore; **→** su un'immagine (D64, T64, TAP...) mostra i programmi che ha dentro, coi caratteri del Commodore, e **INVIO** su uno lo fa partire; **←** o **ESC** tornano alla lista |
-| **INVIO** su un file di testo | in una lista di file lo mostra (.txt, .md, .nfo, .log, .ini, .cfg, .vkm e simili, fino a 8 KB); una freccia a destra dice se sopra o sotto c'è altro testo; **←** o **ESC** tornano alla lista |
-| **INVIO** tenuto | su un nome troppo lungo per la riga ne mostra la fine, e lasciandolo la voce non si apre. Il ritardo si sceglie in **Prefs**, **Enter shows name end** (Off, da 100 ms a 1 s) |
-| **↑** e **↓** su un campo di testo | lasciandolo, quello che hai scritto vale come con **INVIO** (non nella ricerca e nei nomi dei file da salvare) |
-| **Reboot?** e **Power Off?** | le domande partono su **CANCEL**: per riavviare o spegnere si sale su **OK** |
-| tasto **Super** (logo di Windows, lampone) | da solo apre e chiude il menu, come **F12**. Con la mappatura **Maxi Positional** resta il tasto Commodore |
-| i tasti **C=**, **CTRL** e **RESTORE** delle scorciatoie | sono quelli della mappatura scelta, come nel BMC64 di Randy: di fabbrica **CTRL** di sinistra fa da **C=**, **TAB** da **CTRL** e **Stamp** da **RESTORE**; con la **Maxi Positional** il **C=** è **Super**, con una tastiera vera (la Keyrah, l'interfaccia USB per la tastiera del C128) il suo tasto **C=**. Sul Plus/4 il RESTORE del joystick è **CLR/HOME**. Il `vice.log` dice quali sono (riga *tasti del menu dalla mappa*) |
-| **AltGr** | in un campo di testo, con la mappatura **Symbolic** e la tastiera italiana o tedesca: **[ ] { } @ # ~** come sul PC |
-| **SPAZIO** su una voce | nel menu principale (un interruttore, una scelta, un pulsante, un numero) la mette in uno dei dieci posti di **Quick Access...**, da **Slot 0** a **Slot 9**, in cima al menu: si sceglie il posto e **INVIO**. **INVIO** su un posto porta alla sua voce, aprendo le cartelle |
-| **ESC** nel menu principale | porta su **Quick Access...**; un secondo **ESC** chiude il menu. I posti si salvano con **Save settings** |
-| Riaprendo il menu (**F12**) | si torna sull'ultima voce toccata, con le cartelle aperte come le avevi lasciate, sia uscendo con **F12** sia con **ESC** (il salto su **Quick Access...** del primo **ESC** non conta) |
-| **ALT** + **↑** e **↓** | dentro il menu: su e giú a blocchi, come **PgUp** e **PgDn** (tenuti premuti, continuano). Con ogni tastiera, anche sul 500+, dove FN non arriva al computer. A menu chiuso sono PLAY e STOP del nastro |
-| **PgUp** e **PgDn**, **F3** e **F5** | dentro il menu: su e giú a blocchi. Sul 400 e sul 500 sono **FN** + **↑** e **↓** |
-| **Home** e **End**, **F1** e **F7** | dentro il menu: in cima e in fondo. Sul 400 e sul 500 **Home** e **End** sono **FN** + **←** e **→** |
-| lettere | in una lista di file: la ricerca per nome, già mentre scrivi; INVIO porta sul primo trovato (DEL cancella) |
-| una lettera | dentro il menu: porta alla voce successiva che comincia con quella lettera (S per Sound) |
-| mouse | dentro il menu: la freccia sceglie la riga, il tasto sinistro fa INVIO e il destro torna indietro; la rotella scorre la lista e, su una voce coi numeri, li cambia (anche tenendo premuto il sinistro e spostando). A menu chiuso il mouse è del C64. Si spegne in **Prefs**, voce **Mouse in Menu** |
-| **Prefs** > **Menu Scale %** e **Row Gap px** | la grandezza del menu, da 75 a 115 % (di serie 100, come prima), e lo spazio fra le righe, da 0 a 4 punti (con 4 si vedono 17 righe invece di 25). Si salvano con **Save settings** |
+| 1571, 1571CR | due barrette larghe: la rossa dell'accensione a sinistra, la verde del lavoro a destra |
+| 1581 | due barrette: a destra la verde del lavoro; a sinistra la rossa, che accende il programma del drive e non vuol dire che sta lavorando |
+| 1541, 1541-II, 1570, 1551, i CMD e i drive del PET | due tonde: la verde dell'accensione a sinistra, la rossa del lavoro a destra |
 
-## Il nastro (registratore)
+Le unità 10 e 11, e i drive veri o il Pi1541 sulla XUM1541, nella barra non hanno spie. Accanto ci sono il contanastro e gli avvisi, per esempio **NO TAPE** o **REU OFF**.
 
-| tasti | cosa fa |
-|---|---|
-| **ALT + ↑** | PLAY |
-| **ALT + ↓** | STOP |
-| **ALT + →** | avanti veloce |
-| **ALT + ←** | indietro |
-| **ALT + SHIFT + →** | avanti veloce **a doppia velocità** |
-| **ALT + SHIFT + ←** | indietro **a doppia velocità** |
-| **ALT + CANC** | azzera il contanastro |
-| **ALT + T** | monta un nastro |
-| **ALT + SHIFT + T** | smonta il nastro |
-
-Senza un nastro montato i comandi del registratore non fanno niente, né coi tasti qui sopra né dal menu o dai pulsanti del joystick: in basso compare **NO TAPE** (la SuperCPU è una cartuccia del C64: con lei accesa il registratore non va).
-
-## Dischi e cartucce
-
-| tasti | cosa fa |
-|---|---|
-| **ALT + 8** | monta un dischetto nell'unità 8 |
-| **ALT + SHIFT + 8** | smonta l'unità 8 |
-| **ALT + 9** | monta un dischetto nell'unità 9 |
-| **ALT + SHIFT + 9** | smonta l'unità 9 |
-| **ALT + C** | inserisce una cartuccia |
-| **ALT + SHIFT + C** | stacca la cartuccia |
-| **ALT + A** | autostart: scegli un file PRG o Disk e parte da solo |
-| **ALT + F** | i preferiti: apre direttamente la lista di **Favourites...** (INVIO fa partire, ESC torna a giocare) |
-| **ALT + 0** | carica un file .REU dalla cartella /REU |
-| **ALT + SHIFT + 0** | stacca il file .REU (la REU resta accesa) |
-
-## Il modello del drive
-
-I numeri da 1 a 7 scelgono il modello. **Senza SHIFT vale per l'unità 8, con
-SHIFT per l'unità 9.**
-
-| tasti | modello |
-|---|---|
-| **ALT + 1** | nessun drive |
-| **ALT + 2** | 1541 |
-| **ALT + 3** | 1541-II |
-| **ALT + 4** | 1570 |
-| **ALT + 5** | 1571 |
-| **ALT + 6** | 1581 |
-| **ALT + 7** | drive fisico (adattatore XUM1541) |
-| **ALT + SHIFT + 1…7** | le stesse sette scelte, ma per l'**unità 9** |
-
-Se l'adattatore XUM1541 non c'è, **ALT + 7** lo dice sullo schermo (NO XUM FOUND) e il drive resta quello di prima.
-
-**La XUM che arriva tardi**: con il drive vero salvato, all'accensione e dopo un cambio di macchina la XUM1541 si aspetta fino a 12 secondi, poi l'unità torna al drive emulato e compare NO XUM FOUND. Serve alla XUM fatta con un Pro Micro, che ha il programma di avvio di Arduino: dopo ogni riavvio del Raspberry ci mette circa 10 secondi a presentarsi (la ZoomFloppy è pronta in 3). Fino al 6 novembre 2026 si aspettavano 3 secondi.
-
-**La XUM su un Pro Micro dopo un riavvio**: con questa attesa una XUM1541 fatta con un Arduino Pro Micro tiene il drive Commodore vero dopo un cambio di macchina o un riavvio del Raspberry (provato da un utente con un 1541 vero).
-
-**La ROM del drive** scelta dal menu (**Drives**, **Change ROM...**) arriva subito al drive acceso di quel modello, che riparte con quella nuova; prima serviva un riavvio. Se il file non va bene, resta quella di prima. **Le cartelle delle ROM** (V1.7): le pagine delle ROM della macchina (**Load Kernal ROM...**, **Load Basic ROM...**, **Load Chargen ROM...** e quelle del C128) si aprono nella cartella della macchina (`C64`, `C128`, `VIC20`, `PLUS4`, `PET`), quelle dei drive (**Change ROM...**) nella cartella `DRIVES`, anche se prima si era aperta l'altra; se si era entrati in una loro sottocartella, si riparte da lì.
-
-Sul Plus/4 del VICE **ALT + 4** mette il 1551, il drive della macchina, al posto del 1570. In Plus4Emu i modelli sono tre: **ALT + 2** il 1541, **ALT + 3** il 1551 e **ALT + 4** il 1581, che apre subito l'elenco dei `.D81`.
-
-Nel lettore SID **ALT + 1**, **ALT + 2**, **ALT + 3** e **ALT + 4** non cambiano il drive: spengono e riaccendono i SID, dal primo al quarto.
-
-Coi brani a 8 SID anche **ALT + 5**, **ALT + 6**, **ALT + 7** e **ALT + 8**: dal quinto all'ottavo SID.
-
-## Reset e spegnimento
-
-| tasti | cosa fa |
-|---|---|
-| **ALT + R** | reset **duro** (svuota la memoria: è quello che fa ripartire un gioco) |
-| **ALT + SHIFT + R** | reset **dolce** (non cancella la memoria, ideale per modificare o analizzare un codice in memoria) |
-| **ALT + ESC** | riavvia il Raspberry — chiede conferma, si preme una seconda volta |
-| **ALT + SHIFT + ESC** | spegne il Raspberry — stessa conferma, sui Raspberry PI 500 e 500+ é possibile usare il pulsante apposito) |
-| **Fn + F10** (PI 400) | spegne il Raspberry, con la stessa conferma: si preme una seconda volta |
-| **C= + F7**, tenuti 5 secondi | modo video sicuro, per quando lo schermo non si vede: torna al C64 PAL in HDMI 720p, salva come il riavvio e riavvia (C= è il CTRL di sinistra) |
-| **ESC** da solo | annulla la conferma |
-
-## Video
-
-| tasti | cosa fa |
-|---|---|
-| **ALT + "\"** | passa fra 4:3 e 16:9 |
-| **ALT + SHIFT + "\"** | la stessa cosa sull'**altro** schermo (solo x C128 in dual DISPLAY) |
-| **ALT + SHIFT + "+"** | aumenta le scanline |
-| **ALT + SHIFT + "−"** | diminuisce le scanline |
-| **ALT + STAMP** | C128: passa fra lo schermo a 40 colonne e quello a 80 (simula il tastino dei monitor)|
-| **ALT + SHIFT + STAMP** | C128: il tasto **40/80 DISPLAY** della tastiera vera |
-| **ALT + F7** | C128: come sopra, il tasto 40/80 |
-| **ALT + O** | toglie la barra di stato, e ripremendolo la rimette com'era |
-| **ALT + SHIFT + O** | accende e spegne la seconda riga della barra di stato (temperatura, frequenza, velocità, ora) |
-| **SUPER + STAMP** | la fotografia dello schermo, nella cartella `/screenshots` della scheda (**Prefs** > **Screenshots**) |
-
-## Suono
-
-| tasti | cosa fa |
-|---|---|
-| **ALT + +** | alza il volume |
-| **ALT + −** | abbassa il volume |
-| **ALT + M** | silenzia |
-| **ALT + S** | apre il lettore di file .SID; se cambi idea, ESC torna subito dov'eri, anche al brano che stava suonando |
-| **ALT + SHIFT + S** | ferma il brano e resetta |
-| **ALT + ,** | lettore SID: brano precedente |
-| **ALT + .** | lettore SID: brano successivo |
-| **ALT + P** | lettore SID: pausa, e ripremendolo riprende |
-| **← →** senza ALT | lettore SID: il file prima e dopo, come sinistra e destra del joystick (sulla tastiera del C64 CRSR e SHIFT + CRSR) |
-| **, .** senza ALT | lettore SID: 10 secondi indietro o avanti nel brano |
-| **ALT + ← →** | lettore SID: il brano prima e dopo nello stesso file, come Fire + sinistra e destra del joystick (sulla tastiera del C64 C= + CRSR) |
-| **↑ ↓** senza ALT | lettore SID: alza e abbassa il volume |
-| **1 … 9** senza ALT | lettore SID: spegne e riaccende una voce (1-3 primo SID, 4-6 secondo, 7-9 terzo) |
-| **0, −, +** senza ALT | lettore SID: spegne e riaccende una voce del quarto SID (10, 11, 12) |
-| **ALT + 1, 2, 3, 4** | lettore SID: spegne e riaccende il primo, il secondo, il terzo o il quarto SID |
-| **F1, F2, F3, F4** | lettore SID: il lato del primo, del secondo, del terzo o del quarto SID: L, C, R e di nuovo L |
-| **ALT + 5, 6, 7, 8** | lettore SID, coi brani a 8 SID: spegne e riaccende il quinto, il sesto, il settimo o l'ottavo SID |
-| **F5, F6, F7, F8** | lettore SID, coi brani a 8 SID: il lato del quinto, del sesto, del settimo o dell'ottavo SID: L, C, R e di nuovo L |
-| **V, T, N, R** senza ALT | lettore SID: VU meter, tempo, righe col nome del brano; R (V1.7) un file a caso, nella Radio SID una stazione a caso |
-| **P M** senza ALT | lettore SID: pausa e silenziatore, come con ALT (il volume con ↑ ↓, o con ALT + + e ALT + −) |
-| **"\"** senza ALT | lettore SID: passa fra 4:3 e 16:9, come ALT + "\" |
-| **S** senza ALT | lettore SID: passa fra reSID e reSIDfp (il nome per un secondo nella riga del volume) |
-| **← →** nella Radio SID | la stazione prima e dopo, come sinistra e destra del joystick |
-| **P** nella Radio SID | pausa, come Fire del joystick, e ripremendolo riprende |
-| **S** nella Radio SID | (V1.8) sulle stazioni SID il motore del suono, reSID o reSIDfp, come nel SID Player; la radio lo tiene anche dopo una stazione MP3 |
-| **ALT + S** nella Radio SID | la finestra delle stazioni: INVIO accende quella scelta |
-| **ALT + C** nella Radio SID | la lista delle capitali per la temperatura |
-
-Il `+` e il `−` funzionano sia quelli della fila dei numeri sia quelli del
-tastierino, su tastiera italiana come su quella americana.
-
-## Altro
-
-| tasti | cosa fa |
-|---|---|
-| **ALT + W** | warp: la macchina viene accelerata (utile per saltare pari noiose) |
-| **ALT + H** | System Mode: PAL 50 Hz o NTSC 60 Hz al volo (tutte le macchine salvo il PET) |
-| **ALT + J** | scambia le due porte joystick |
-| **ALT + E** | accende e spegne la REU |
-| **ALT + SHIFT + E** | cambia la misura della REU (512 KB ↔ 16 MB) |
-
-## I tasti in più del Commodore 128
-
-Il C128 ha otto tasti che il C64 non ha e che una tastiera da PC non prevede.
-Stanno su **ALT + F1…F8**, nell'ordine in cui si trovano sulla macchina vera.
-
-| tasti | tasto del C128 |
-|---|---|
-| **ALT + F1** | ESC |
-| **ALT + F2** | TAB |
-| **ALT + F3** | ALT |
-| **ALT + F4** | CAPS LOCK |
-| **ALT + F5** | HELP |
-| **ALT + F6** | LINE FEED |
-| **ALT + F7** | 40/80 DISPLAY |
-| **ALT + F8** | NO SCROLL |
-
-Sette di questi hanno anche un tasto da solo, come nel BMC64 di Randy: **F9** ESC, **F10** TAB, **F11** 40/80 DISPLAY, **FINE** HELP, **PAG GIÙ** LINE FEED, **BLOC SCORR** NO SCROLL, **PAUSA** CAPS LOCK.
+**Prefs** > **Show Status Bar** dice quando la barra si vede: **Never**, **Always**, oppure **On Activity**, solo mentre lavora un drive o il nastro. **Status Bar Padding** la stacca dal bordo dello schermo.
 
 ---
 
-## Crediti
+## Le macchine
 
-**BMC64** è di Randy Rossi & [aminch](https://github.com/aminch). **VICE** è del VICE Team. **Plus4Emu** è di
-Istvan Varga. **Circle**, lo strato che permette di girare senza sistema
-operativo, è di Rene Stange.
+| macchina | note |
+|---|---|
+| **Commodore 64** | **Cycle Exact** (la massima precisione) o **Standard** (più leggero). Sul Pi 3 c'è solo lo Standard |
+| **Commodore 64 DTV** | il C64 Direct-to-TV, il joystick con dentro un C64 e i suoi giochi |
+| **Commodore 128** | i due schermi, il VIC-II a 40 colonne e il VDC a 80 colonne; il modo C64 e il modo C128 |
+| **Commodore VIC-20** | con le espansioni di memoria e le cartucce |
+| **Commodore Plus/4** | due emulatori: quello del **VICE**, che fa anche il C16, il C232 e il V364, e **Plus4Emu** |
+| **Commodore PET** | dal 2001 all'8296, e il SuperPET |
+| **SID Player** | il lettore di musica `.sid` |
+| **Radio SID** | le radio della musica del SID |
 
-Parti di BMC64-NG vengono da **BMX** di kdre76 (baremetalx.de): il video KMS, il V3D e gli shader CRT, l'audio, la SuperCPU, le correzioni del WiFi, l'editor della mappa di tastiera, il mouse, le funzioni del menu, Quick Access, le fotografie dello schermo, il WiC64, Mapping Mode e Overclocking. Dentro ci sono anche miniz (licenza MIT), mbedtls (Apache 2.0) e i certificati di Mozilla (MPL 2.0).
-La WebUI della condivisione della scheda viene da **BMC64** v5.6.0 di Randy Rossi (github.com/randyrossi/bmc64), scritta da [aminch](https://github.com/aminch), licenza GPL v3 o successiva: le pagine sono le sue, con pochi cambi, e il server che le serve è stato riscritto per la condivisione di BMC64-NG; il logo e la scritta di benvenuto della WebUI sono quelli di BMC64-NG (dalla V1.8: il chip con BMC, 64 e NG, e Welcome to BMC64-NG).
+Il **C64 GS**, il **C64C**, il **C64 old** e l'**SX-64** sono modelli del Commodore 64: li scegli con la voce **Model...** del menu **Machine**. La **SuperCPU 64** non è una macchina: è una cartuccia del C64 e del C128, con la sua cartella nel menu principale.
 
-Le riviste del volume **Edicola8bit** vengono da **Edicola 8-Bit** (www.edicola8bit.com) di Sovox, che ha dato il permesso di usarle: il catalogo e i file si leggono dal sito come li scarica chi lo visita.
+### Cambiare macchina
 
-Le liste e i file del volume **CSDB** vengono da **CSDb**, The C64 Scene Database (csdb.dk): si leggono dal suo servizio pubblico e dai suoi link per lo scarico, come li legge il browser di chi lo visita.
+**Machine** > **Switch** ha una cartella per macchina. Dentro si sceglie, nell'ordine:
 
-I programmi e le cartelle del volume **Plus4World** vengono da **Plus/4 World** (plus4world.com), l'archivio del C16 e del Plus/4: si leggono dalle sue pagine e dai suoi link per lo scarico, come li legge il browser di chi lo visita.
-I SID del volume **Modland** vengono da **Modland** (modland.com), l'archivio della musica dei computer: si leggono dalle sue cartelle pubbliche (`/pub/modules/RealSID/`), come le legge il browser di chi lo visita.
-I SID del volume **HVSC** vengono dalla **High Voltage SID Collection** (www.hvsc.de), la raccolta della musica del C64: si leggono dalla sua cartella pubblica (`/download/C64Music/`), in HTTPS, come li legge il browser di chi la visita.
-Le stazioni della **Radio SID** sono di chi le fa: **The SID Station** (c64radio.com), **SLAY Radio** (slayradio.org), **Nectarine Demoscene Radio** (scenemusic.net) e **SceneSat Radio** (scenesat.com); la **DeepSID Infinity Radio** è di **DeepSID** (deepsid.chordian.net) di Chordian, che sceglie i brani dell'HVSC. La temperatura viene da **Open-Meteo** (open-meteo.com, dati con licenza CC BY 4.0). L'MP3 lo decodifica **minimp3** di lieff (licenza CC0).
-I programmi del volume **Zimmers** vengono da **Zimmers.NET** (www.zimmers.net/anonftp/pub/cbm/), l'archivio dei programmi Commodore a 8 bit; i giochi del volume **Archive.org** dalla raccolta **C64 Rom Collection By Ghostware** di **archive.org**; i giochi e i demo del volume **C64.COM** da **C64.COM** (www.c64.com). Si leggono dalle loro pagine pubbliche, come le legge il browser di chi li visita.
-Le produzioni del volume **Pouet** vengono da **pouet.net**, il portale della demoscene, coi file presi dai siti dove le produzioni li tengono (**files.scene.org**, **csdb.dk** e altri); i file del volume **scene.org** dall'archivio **scene.org** attraverso il mirror **mirror.netcologne.de**. Si leggono dalle loro pagine pubbliche, come le legge il browser di chi li visita.
+1. la **macchina**: **VIC20**, **C64**, **C64DTV**, **C128**, **Plus/4**, **PET**, **SID Player** o **Radio SID**;
+2. l'**emulatore**, dove ce n'è più di uno: **Standard** o **Cycle Exact** per il C64, **VICE** o **Plus4Emu** per il Plus/4;
+3. lo **standard**: **PAL 50 Hz** o **NTSC 60 Hz**;
+4. la **risoluzione**: **1080p**, **720p**, **768p VGA** e, sul Pi 3 e sul Pi 4 B, **576p Composite** (PAL) o **480p Composite** (NTSC).
 
-Grazie a chi segnala i difetti e prova sul ferro vero, cosa che non sempre possiamo fare da soli: **retro8bits**, per le segnalazioni sulla scalatura dell'immagine e sui preset dello shader CRT, sul salvataggio delle EasyFlash e sul menu del SID Player; **Dario**, che ha provato la Keyrah V3 su un Raspberry Pi 5; **Andrea**, per le prove con un 1541 vero e una XUM1541 su un Arduino Pro Micro.
+Un passo con una scelta sola si salta: sul Pi 3, per esempio, il C64 va dritto a PAL e NTSC. Scelta la voce, il Raspberry riparte in quella macchina.
 
-Per la V1.6 grazie anche a **retro8bits** per le issue #1 (il Pixel Filter), #4 (i preferiti), #5 (il C128 che parte nel modo del programma) e #6 (la ROM vera della CMD per la SuperCPU), a **firefly555** per le issue #7 e #8 sulla costruzione dai sorgenti pubblici, a **Papaxx**, uno dei tester di BMC64-NG, e ad **Andrea** per i dati dell'adattatore di tastiera Tynemouth (CTRL + tasto), per la patch dei suoi simboli con lo SHIFT e di RUN/STOP + RESTORE, e per le mappe della tastiera del C128 sulla Tynemouth.
-Per la V1.7 grazie ancora a **retro8bits** per le issue #9 (la condivisione della scheda da Linux), #1 (il menu del VDC col Pixel Filter), #11 (la SuperCPU e machines.txt) e #12 (l'emulatore in cima al menu).
-Per la V1.8 grazie ancora a **retro8bits** per le issue #13 (la memoria e le cartucce del VIC-20 dal nome del file), #14 (gli .zip e i .7z come cartelle), #15 (il file prima e dopo già pronti nel SID Player) e #16 (le fotografie dello schermo col Pixel Filter), e a **Demian1969** per la issue #17 (la WebUI mentre la scheda è condivisa).
+### Il Safety timer
 
-**BMC64-NG** è di Cla-Bob Systems.
+Dopo un cambio con lo **Switch** il Raspberry riparte e la barra di stato conta 15 secondi: serve se lo schermo non sa mostrare quello che hai scelto.
 
-Software libero, licenza GNU GPL. Il testo completo è nel menu, sotto
-**License**.
+| che cosa fai | che cosa resta |
+|---|---|
+| premi un tasto della tastiera, o un pulsante del gamepad che vale un tasto (il menu, **Run/Stop**, un tasto assegnato) | la scelta nuova, anche alle prossime accensioni |
+| niente | la macchina e il modo di prima: tornano da soli, con un altro riavvio |
+| spegni durante il conto | alla prossima accensione il conto ricomincia |
+
+La levetta e il fuoco del joystick e il mouse non confermano. Durante il conto la scelta nuova è già scritta sulla scheda, e quella di prima è da parte in `config.pre` e `cmdline.pre`.
+
+La voce **Safety timer (15s)**, in fondo al menu **Switch**, lo spegne per tutte le macchine, dopo una conferma. Senza il timer la scelta vale subito e non torna indietro: se lo schermo resta nero usa **C= + F7** ([Se lo schermo resta nero](#se-lo-schermo-resta-nero)), o correggi `config.txt` da un PC. Il SID Player e la Radio SID non hanno il conto. Il cambio da PAL a NTSC senza riavvio ha una regola sua: [PAL e NTSC senza riavviare](#pal-e-ntsc-senza-riavviare).
+
+### Le righe per il tuo schermo
+
+Le righe di `config.txt` che servono al tuo schermo, per esempio `hdmi_mode`, scrivile in `user_config.txt`, nella radice della scheda. A ogni cambio lo **Switch** le copia in fondo a `config.txt`, dopo le sue, nell'ordine in cui le hai scritte. Sotto `[PAL]` valgono solo per le macchine PAL, sotto `[NTSC]` solo per quelle NTSC, sotto `[ALL]` o prima di ogni sezione per tutte.
+
+Quando una voce c'è due volte **vince l'ultima**: le tue righe vincono su quelle dello **Switch**, e fra le tue vince quella scritta più in basso. Per questo metti prima `[ALL]` e dopo le altre due:
+
+```text
+[ALL]
+hdmi_mode=4
+[PAL]
+hdmi_mode=19
+```
+
+Qui le macchine PAL usano il modo 19 (720p a 50 Hz), perché `[PAL]` viene dopo; le NTSC il modo 4 (720p a 60 Hz). Con le due sezioni al contrario varrebbe 4 per tutte.
+
+### Le macchine preferite
+
+**Machine** > **Favourite Machines...** tiene fino a **16** macchine già pronte, ognuna col suo modo video. **Add current machine** aggiunge quella che gira, **Add from Switch list...** ne sceglie una dalle cartelle dello **Switch**. INVIO su una preferita apre **Switch to this machine**, **Rename**, **Move up** e **Remove**. La lista è nel file `favmachines.txt`.
+
+Si aprono anche da un tasto rapido (**Favourite Machines**, nel menu **Keyboard**). Fra le funzioni dei pulsanti del gamepad non ci sono: lì c'è **Machine Switch OSD**, che apre le cartelle dello **Switch**.
+
+### Il Commodore 64
+
+**Machine** > **Model...** sceglie il modello, **Machine** > **ROMs...** un altro Kernal, un altro BASIC o un altro generatore di caratteri. Di fabbrica è un C64C, col SID 8580 e la CIA nuova.
+
+Il **C64 GS** è la console a sole cartucce, e come sulla console vera la tastiera non c'è: si gioca col joystick o col gamepad, e **ALT + C** inserisce la cartuccia. Il menu c'è, con il video, il suono e il volume, le fotografie, i joystick, il cambio di macchina e di standard; sono grigi l'autostart, i preferiti, i drive e il nastro. I tasti che vanno sono in [Dove valgono](#dove-valgono).
+
+### La SuperCPU 64
+
+La cartella **SuperCPU 64** del C64, che nel C128 si chiama **SuperCPU 64 (C64 mode)**, sta subito sopra **Ram Expansion Unit (REU)**:
+
+- **SuperCPU 64** la inserisce o la toglie: come con quella vera la macchina riparte da spenta. Inserirla stacca la cartuccia che c'era; un'altra si può attaccare dopo, dietro la sua porta passante.
+- **Load SuperCPU ROM...** sceglie la ROM: la `scpu64` libera del VICE, o quella vera della CMD (`scpu-dos-1.4.bin`, `scpu-dos-2.04.bin`). Senza una ROM la SuperCPU non si accende.
+- **JiffyDOS Switch** e **Turbo Switch (20 MHz)** sono i due interruttori della cartuccia, e valgono subito.
+
+Dal Pi 4 in poi va a piena velocità. Il Pi 3 la usa col C64 Standard, l'unico che ha: non c'è niente da scegliere.
+
+**Con che cosa va insieme**: la REU resta accesa accanto alla SuperCPU, e tutte e due si usano nello stesso momento. Il registratore e le istantanee con la SuperCPU accesa non vanno. Come quella vera, la SuperCPU non va con tutto: molti giochi e i freezer come l'Action Replay usano istruzioni che il suo processore non ha, o contano su tempi diversi. Accendila per i programmi fatti per lei. Con la ROM della CMD l'autostart mette i programmi dritti in memoria. Sul C128 lavora solo in modo C64, e lo schermo a 80 colonne e il CP/M vogliono la SuperCPU spenta.
+
+### Il Commodore 64 DTV
+
+Con la `dtvrom.bin` del tuo DTV nella cartella `C64DTV`, o scelta con **Machine** > **ROMs...** > **Load DTV Flash ROM...**, il DTV parte col suo menu dei giochi. Senza, parte come un C64, nel BASIC.
+
+**Autostart Prg/Disk...** fa partire anche i tuoi file, pure i `.prg` più grandi di 64 KB, fino ai 2 MB della memoria del DTV. Il DTV vero non ha la porta delle cartucce né il registratore, e qui quelle cartelle non ci sono.
+
+Per arrivare al BASIC a mano tieni premuto **CTRL** mentre il DTV parte. Sulla tastiera del PC il CTRL del Commodore è **TAB** con le mappe **Positional** e **Symbolic**, il **CTRL di sinistra** con **Maxi Positional**; su una tastiera vera del C64 è il suo CTRL.
+
+### Il Commodore 128
+
+- **I due schermi**: vedi [Il doppio schermo del C128](#il-doppio-schermo-del-c128).
+- **Il modo giusto per ogni programma**: l'autostart guarda il file e sceglie da solo. Un `.prg` che si carica a `$0801` parte in modo C64, uno a `$1C01` o a `$4001` in modo C128; un dischetto con il settore di avvio del C128 parte in modo C128. Dopo un reset, duro o dolce, la macchina torna al modo C128.
+- **La ROM esterna** è una cartuccia: si attacca con **Attach External Function ROM raw...**, nella cartella **Cartridge**.
+- **I tasti in più** (ESC, TAB, ALT, CAPS LOCK, HELP, LINE FEED, 40/80 DISPLAY, NO SCROLL) sono in [I tasti del Commodore 128](#i-tasti-del-commodore-128). Il tastierino numerico del PC è quello del C128.
+
+**Lo zoccolo U36**, sulla scheda madre, tiene una ROM come The Servant, KeyDOS o BASIC 8. Copia il file, da 16 o 32 KB, nella cartella `C128`; nella cartella **Internal Function ROM (U36)** sceglilo con **Internal function ROM file...** e poi metti **Internal function ROM type** su **ROM**. A ogni cambio il C128 riparte da spento.
+
+| **Internal function ROM type** | che cosa c'è nello zoccolo |
+|---|---|
+| **None** | niente |
+| **ROM** | il file che hai scelto |
+| **RAM** | 32 KB di memoria, vuota a ogni accensione |
+| **RTC** | 32 KB di memoria con un orologio dentro, per i programmi che lo sanno leggere. L'ora è sempre quella del Raspberry, presa dalla rete; il resto della memoria si perde allo spegnimento |
+
+Né la REU né le cartucce tolgono quello che c'è nello zoccolo. Le funzioni di The Servant per i dischi vogliono un dischetto nell'unità 8.
+
+### Il VIC-20
+
+**Machine** > **Memory** accende i blocchi di memoria. L'autostart lo fa da solo quando il nome del file dice che cosa serve, come nelle raccolte TOSEC e Gamebase. Le sigle in K dicono la memoria **aggiunta** ai 5 KB del VIC-20, non il totale:
+
+| nel nome del file | che cosa si accende |
+|---|---|
+| `UNEXP`, `UNEXPANDED` | niente: restano i 5 KB della macchina |
+| `3K` | 3 KB a `$0400` |
+| `8K` | 8 KB a `$2000` |
+| `16K` | 16 KB: i blocchi a `$2000` e `$4000` |
+| `24K` | 24 KB: i blocchi a `$2000`, `$4000` e `$6000` |
+| `32K` | 32 KB: i 24 qui sopra e il blocco a `$A000` |
+| `35K` | tutto: i 32 qui sopra e i 3 KB a `$0400` |
+| `BLK0`, `RAM1-3` | i 3 KB a `$0400` |
+| `BLK1`, `BLK2`, `BLK3`, `BLK5` | il blocco da 8 KB a `$2000`, `$4000`, `$6000`, `$A000`; anche insieme, come `BLK1+2` |
+| `BK0`, `BK1`, `BK2`, `BK3`, `BK5`, oppure `_b1b2b3b5` | le stesse cose, scritte in breve |
+| `2000`, `4000`, `6000`, `A000`, `B000` | il blocco di quell'indirizzo, come scrive Gamebase (`B000` è nel blocco a `$A000`). Gamebase scrive anche `a0000` e `b0000`, con uno zero in più: valgono lo stesso |
+
+`BLK4` non c'è: a `$8000` il VIC-20 ha i caratteri, i colori e l'input/output, non un posto per la memoria. Se una sigla lo nomina, quella parte non accende niente.
+
+Per esempio `Gorf (8K).prg` accende 8 KB in più, e in basso compare **MEMORY +8K**. **Memory** > **Set from file name** spegne la scelta automatica. Un reset duro rimette la memoria com'era prima dell'autostart.
+
+Le cartucce partono con l'autostart, o si collegano con **ALT + C**:
+
+- i file `.20`, `.30`, `.40`, `.50`, `.60`, `.70`, `.a0` e `.b0`, dove l'estensione è l'indirizzo. Se nella cartella ci sono gli altri chip dello stesso gioco, si collegano insieme;
+- le `.crt` del VICE e quelle di TOSEC, e i `.prg` di Gamebase con l'indirizzo in fondo al nome (`Galaxian-a000.prg`);
+- **ALT + C** riconosce anche Mega-Cart, Behr-Bonz, Vic Flash Plugin, UltiMem e Final Expansion.
+
+Alcuni programmi partono con un comando SYS, e le raccolte lo scrivono nel nome del file, per esempio **[SYS 32592]**. L'autostart lo legge, e quando il BASIC è pronto scrive e fa partire `SYS 32592` al posto tuo. Nei modi NTSC parte da solo il Kernal americano, che mette lo schermo al centro.
+
+### Il Plus/4 e Plus4Emu
+
+La cartella **Plus/4** dello **Switch** ha due emulatori. **Plus4Emu** è dedicato al Plus/4; il **VICE** fa anche gli altri modelli della famiglia. Nei modi NTSC tutti e due partono col Kernal americano.
+
+| che cosa | VICE | Plus4Emu |
+|---|---|---|
+| modelli | Plus/4, C16, C232 e V364, con **Model...** | Plus/4 |
+| drive | quelli di [I dischetti](#i-dischetti), sulle unità da 8 a 11 | sulle unità 8 e 9 un 1541 o un 1551; montando un `.d81` diventano un 1581. Le unità 10 e 11 si possono montare anche loro |
+| dischetti che non legge | nessuno | `.g64` e `.nib` |
+| **Load .PRG File...**, che carica senza far partire | non c'è | sì |
+| cartucce, nastri, istantanee, modem | sì | sì |
+| SID Card, suoni del drive, XUM1541, **PRG loading**, **Autostart Warp**, **Create empty Disk**, **Default disk**, **Flush disk writes**, **Mapping Editor...**, **Autofire** | sì | non ci sono |
+
+### Il PET
+
+**Machine** > **Model...** sceglie il modello, e la tastiera cambia con lui.
+
+- **L'autostart** prende i `.prg`.
+- **I drive** sono quelli doppi e singoli del PET. Il modello scelto cambia da solo quando non legge l'immagine: una D64 porta al 2031, una D67 al 2040, una D80 all'8050, una D82 all'8250. Un drive doppio tiene due dischetti: il primo si monta con **Attach Disk...**, il secondo con **Attach Disk 8:1...** nella cartella **Drive 8**, **Attach Disk 9:1...** nella **Drive 9**, e così **10:1** e **11:1**. Coi drive singoli queste voci sono grigie.
+- **Il 2040**, come quello vero, legge un dischetto solo dopo il comando di inizializzazione, da ripetere a ogni cambio di dischetto: `OPEN 15,8,15,"I":CLOSE 15`.
+- **Il colore del monitor**: **Video** > **Color Palette** sceglie il verde o l'ambra.
+- **PetSpeed dongle**, nel menu **Machine**, mette sulla porta del nastro la chiave che vuole il compilatore PetSpeed: finché c'è, il registratore non c'è.
+- I modelli senza CRTC, dal **2001-NB** al **3032B**, fanno 60 quadri al secondo come quelli veri: uno schermo a 60 Hz li mostra tutti, uno a 50 Hz cinque su sei.
+
+---
+
+## File, dischi, nastri e cartucce
+
+### Trovare un file
+
+Ogni voce che apre un file mostra un elenco. INVIO sceglie, **destra** entra in una cartella, **sinistra** torna a quella sopra.
+
+- **Cercare**: scrivi le prime lettere del nome (per esempio `dra`) e restano solo i file che cominciano così. Se non ce ne sono, la ricerca si rifà dentro ai nomi. Il punto interrogativo vale una lettera qualunque, l'asterisco quante ne vuoi: `*lair` trova i nomi che contengono «lair». **BACKSPACE** cancella l'ultima lettera scritta.
+- **Guardare dentro**: **destra** su un'immagine (D64, T64, TAP...) mostra i programmi che contiene, e INVIO su uno lo fa partire. INVIO su un file di testo lo mostra, fino a 8 KB.
+- **Rinominare e cancellare**: **F2** rinomina, **F8** o **CANC** cancella dopo una conferma; una cartella si cancella con tutto quello che ha dentro. Non si toccano i file che la macchina sta usando e quelli di avvio del Raspberry.
+- **I file nascosti del Mac** (`._nome`) non compaiono negli elenchi.
+- **Cambiare volume**: la prima riga dell'elenco apre la scelta del volume, la microSD o una delle altre fonti della tabella.
+
+Due tasti da non confondere: **BACKSPACE** toglie una lettera dalla ricerca, **CANC** (**Del** sulle tastiere inglesi) e **F8** cancellano **il file**. Solo nella lista dei preferiti e nella playlist tolgono la riga, e il file resta.
+
+| volume | che cos'è | nei percorsi |
+|---|---|---|
+| **SD** | la microSD | `SD:` |
+| **USB1**, **USB2**, **USB3** | le chiavette USB | `USB:`, `USB2:`, `USB3:` |
+| **FLP1**, **FLP2** | due lettori di floppy USB, con dischetti FAT scritti dal PC | `FLP1:`, `FLP2:` |
+| **NAS** | il tuo NAS, se è impostato ([Il NAS](#il-nas)) | `NAS:` |
+| gli archivi di Internet | [I volumi di Internet](#i-volumi-di-internet), in sola lettura | uno per sito |
+
+**Gli archivi .zip e .7z si aprono come cartelle** sulla scheda, sulle chiavette e sul NAS; sui floppy no. Quello che un gioco salva su un dischetto dentro un archivio torna nell'archivio; se non riesce, il dischetto finisce nella cartella `ARCHIVI-NON-SALVATI`. Dentro un archivio non si rinomina e non si cancella. Un archivio più grande di 64 MB, o un file più grande di 32 MB, non si apre, e un avviso lo dice; lo stesso per gli archivi cifrati e per quelli dentro altri archivi. Nei volumi di Internet anche i `.zip` si aprono come cartelle, ma niente si salva.
+
+### I preferiti
+
+In un elenco di file **F4** mette fra i preferiti il file sotto il cursore, o lo toglie; una stella a destra dice quali ci sono. **ALT + F**, o la voce **Favourites...**, apre la lista: INVIO fa partire quello scelto, **F4**, **F8** o **CANC** lo tolgono.
+
+- **Sort A-Z** e **Sort Z-A** mettono la lista in ordine. **SPAZIO** prende una riga, **su** e **giù** la spostano, **SPAZIO** la lascia.
+- Ogni macchina ha la sua lista, fino a 200 file, nel file `favourites.txt` della sua cartella: si può scrivere anche a mano, un percorso per riga.
+
+### Far partire un programma
+
+**ALT + A**, o la voce **Autostart Prg/Disk/Crt/Tape...**, fa partire da solo il file che scegli. Il nome della voce dice i formati della macchina:
+
+| macchina | programmi | dischetti | cartucce | nastri |
+|---|---|---|---|---|
+| C64, C128, VIC-20, Plus/4 (VICE) | sì | sì | sì | sì |
+| C64 e C128 con la SuperCPU accesa | sì | sì | sì | no |
+| C64 DTV, Plus4Emu | sì | sì | no | no |
+| PET | sì | no | no | no |
+| C64 GS | no | no | solo con **ALT + C** | no |
+
+- **Autostart Warp** fa il caricamento alla massima velocità.
+- **PRG loading** dice come parte un `.prg`. **Via disk image**, di fabbrica, lo mette in un dischetto nell'unità 8. **Direct to RAM** lo mette dritto in memoria; lo fa da solo anche se l'unità 8 è spenta, o se sul DTV il programma supera i 64 KB.
+- **Il joystick giusto**: se il nome del file ha **(J1)** o **(J2)**, per esempio `Giana Sisters (J2).d64`, il joystick va da solo su quella porta. Un reset duro rimette le porte com'erano.
+
+Il dischetto di **Via disk image** è un file nella radice della scheda, uno per macchina: `autostart-C64.d64`, `autostart-C128.d64`, `autostart-VIC20.d64`, `autostart-PLUS4.d64`, `autostart-PET.d64` e `autostart-C64DTV.d64`. Si rifà a ogni avvio: lo puoi cancellare quando vuoi.
+
+**Warp**, con **ALT + W**, fa correre la macchina più che può: serve a saltare i caricamenti lunghi.
+
+### I dischetti
+
+Le unità sono quattro: **8**, **9**, **10** e **11**. Per ognuna, nel menu **Drives**, c'è una cartella con **Attach Disk...** e **Detach Disk**. Coi tasti: **ALT + 8** e **ALT + 9** montano, con SHIFT smontano.
+
+**I formati**: `.d64`, `.d67`, `.d71`, `.d80`, `.d81`, `.d82`, `.d1m`, `.d2m`, `.d4m`, `.g64`, `.g71`, `.p64`, `.x64`. Se ne montano altri due, che da qui non si creano: `.g41`, un altro nome del `.g64`, e `.dhd`, il disco fisso CMD HD, che vuole quel modello di drive e la sua ROM. Anche i `.nib`, le copie a basso livello di nibtools, si scelgono come gli altri: BMC64-NG ne fa una copia `.g64` nella cartella `nib-g64` e monta quella. La copia si rifà a ogni montaggio del `.nib`: se un gioco deve salvare, monta il `.g64`.
+
+**I modelli**: **Change Model...** sceglie il drive di ogni unità, fra quelli che la macchina può avere e di cui c'è la ROM nella cartella `DRIVES`: 1541, 1541-II, 1570, 1571, 1571CR, 1581, i CMD FD-2000, FD-4000 e HD, il 1540 del VIC-20, il 1551 del Plus/4, i drive del PET. **None** toglie il drive, **Real drive** è un drive vero ([I drive veri](#i-drive-veri)). **Change ROM...** cambia la ROM di un modello.
+
+Il drive ha il suo processore e il suo programma, come quello vero (**True Drive Emulation**): serve per i caricatori veloci e per le protezioni. **Drive sound emulation**, in **Prefs**, fa sentire il motore, la testina e il dischetto che entra e che esce.
+
+**Un dischetto vuoto**: **Drives** > **Create empty Disk**, si sceglie il formato, poi la cartella e il nome. L'estensione la mette BMC64-NG.
+
+**Un dischetto già montato all'accensione**, in due modi:
+
+- **Drives** > **Default disk**: **Disk image** sceglie l'immagine, **Drive** l'unità. Si salva con **Save settings**.
+- **Drives** > **Keep disks at boot**: con **Yes** su un'unità, **Save settings** si ricorda il dischetto montato in quel momento, anche da una chiavetta.
+
+Se valgono tutti e due per la stessa unità, vince il secondo.
+
+**Quando si scrive sulla scheda**: **Prefs** > **Flush disk writes**. Con **On write**, di fabbrica, quello che il gioco salva va sulla scheda poco dopo che il drive ha finito. Con **On detach** ci va quando stacchi il dischetto: provalo se un gioco scatta subito dopo un salvataggio. **On write (log)** fa come **On write** e lo scrive in `vice.log`. La funzione **Flush Disks** dei [tasti rapidi](#i-tasti-rapidi) lo fa subito.
+
+### Una cartella al posto del dischetto
+
+Con **IEC FileSystem** acceso, nella cartella dell'unità, la macchina vede come un dischetto la cartella scelta con **Select IEC Dir...** C'è su C64, C64 DTV, C128, VIC-20, Plus/4 e Plus4Emu; sul PET no.
+
+- **Va**: `LOAD`, `SAVE`, la directory con `LOAD"$",8`. Una sottocartella si apre con `OPEN 15,8,15,"CD:NOME":CLOSE 15`; allo stesso modo `CD` con la freccia a sinistra torna su, `MD:NOME` crea una cartella e `RD:NOME` la toglie. Un reset riporta alla cartella scelta nel menu.
+- **Non va**: tutto quello che lavora dentro il drive, perché su quell'unità la **True Drive Emulation** è spenta. Caricatori veloci e giochi protetti vogliono un'immagine vera.
+- I nomi più lunghi di 16 caratteri si vedono accorciati, come su un dischetto.
+
+### DolphinDOS
+
+Il modo più rapido di caricare è **DolphinDOS**, coi tuoi file, su un C64 col 1541 o col 1541-II:
+
+1. Copia il Kernal *DolphinDOS 3.0* nella cartella `C64` e la ROM del drive, *DolphinDOS 2.0 patched* (quella che dice *with RAM at $6000*), in `DRIVES`. Il nome dei file è libero.
+2. **Drives** > **Drive 8** > **Change Model...**: 1541 o 1541-II.
+3. **Machine** > **ROMs...** > **Load Kernal ROM...**: il Kernal.
+4. **Drives** > **Change ROM...**, sul modello che hai scelto al punto 2: la ROM del drive.
+5. **Drives** > **Drive 8** > **Options**: **True Drive Emulation** accesa, **Parallel Cable** su **Standard**, **RAM 6000** accesa e le altre RAM spente.
+6. **Save settings**.
+
+| un file di 140 blocchi da un 1541-II | secondi del C64 |
+|---|---|
+| Kernal e ROM del drive originali | 89,6 |
+| JiffyDOS, nel Kernal e nel drive | 15,3 |
+| DolphinDOS, come qui sopra | 4,4 |
+
+I secondi sono quelli dell'orologio del C64, quindi uguali su ogni Raspberry. Con la ROM del drive *3.0*, o con **Parallel Cable** su **Dolphin DOS**, il file si carica lo stesso, ma lentamente.
+
+### I drive veri
+
+Un adattatore **XUM1541** sulla USB collega al Raspberry un 1541, un 1571 o un 1581 vero, o un Pi1541. Va su C64, C64 DTV, C128, VIC-20 e Plus/4 col VICE; il PET e Plus4Emu non lo usano. BMC64-NG è provato con una ZoomFloppy; funziona anche una XUM1541 fatta con un Arduino Pro Micro, che dopo un'accensione ci mette una decina di secondi a farsi trovare.
+
+> **Dove trovarla.** Papaxx, uno dei tester di BMC64-NG, ne costruisce una provata con BMC64-NG: [annuncio su Subito.it](https://www.subito.it/informatica/cavo-adattatore-xum1541-pc-usb-per-commodore-64-milano-229598311.htm) (Milano). Il link è qui su sua richiesta: non è un prodotto del progetto e non ha garanzie da parte nostra. L'hardware e il firmware della XUM1541 sono aperti (progetto OpenCBM).
+
+1. Accendi il drive e collega l'adattatore.
+2. **ALT + 7** mette il drive vero sull'unità 8, **ALT + SHIFT + 7** sulla 9. Dal menu, per qualunque unità: **Drives** > **Drive 8** > **Change Model...** > **Real drive**. Non servono le ROM dei drive.
+3. **Drives** > **Drive on XUM1541** dice che cosa c'è sul cavo. Vale per tutte le macchine e si salva da sola:
+
+| scelta | quando |
+|---|---|
+| **Pi1541** (di fabbrica) | un Pi1541: i reset non toccano il cavo, così l'immagine resta montata |
+| **Commodore** | uno o più drive veri: il drive riceve il reset, come da un Commodore vero |
+| **Pi1541 + Commodore** | tutti e due sullo stesso cavo, con numeri diversi |
+
+Le altre voci stanno anche loro nel menu **Drives**:
+
+- **Directory of Drive on XUM1541** legge la directory dai settori del dischetto: mostra anche i nomi che fermano il **LIST** del BASIC.
+- **Reset Drive on XUM1541** rimette in piedi l'adattatore e fa ripartire i drive, e dice per ognuno com'è andata. Se un drive non risponde, spegnilo e riaccendilo.
+- **Real Drive: Try the fast loader** misura il caricatore veloce di BMC64-NG.
+- **Real Drive Fast Loading**, acceso di fabbrica, è il caricatore veloce. Lavora con un 1541 da solo sul cavo. Con un altro drive acceso compare **FAST OFF: DRIVE 9 ON BUS TOO** e il file si carica alla velocità normale.
+
+**I limiti.** I giochi che portano nel drive un caricatore loro non possono andare attraverso l'adattatore, che non ha i fili che usano: compare **FAST STOP** e un reset rimette tutto a posto. Se la XUM non c'è, compare **NO XUM FOUND** e il drive resta quello di prima. Se il drive è spento, la macchina risponde DEVICE NOT PRESENT; quando lo accendi, il primo LOAD lo trova.
+
+### I nastri
+
+**ALT + T**, o **Tape** > **Attach tape image...**, monta un nastro `.tap` o `.t64`; **ALT + SHIFT + T** lo smonta. Un `.tap` è un nastro vero, e si comanda come il registratore: con ALT e le frecce ([Il nastro](#il-nastro)) o da **Tape** > **Datasette controls (.tap)...** Un `.t64` è un contenitore di programmi senza il nastro: si carica, e i comandi non servono. Il contanastro è nella barra di stato. **Tape** > **Create empty Tape...** fa un nastro vuoto.
+
+**Prefs** > **Tape sound emulation** fa sentire il nastro che carica.
+
+### Le cartucce
+
+**ALT + C** inserisce una cartuccia `.crt` o `.bin`, **ALT + SHIFT + C** la stacca. Nel menu è la cartella **Cartridge**. Il PET e il C64 DTV non hanno la porta delle cartucce.
+
+- **Ritrovarla all'accensione**: **Cartridge** > **Set current cart default** salva la situazione del momento, con la cartuccia o senza. Si salva da sola.
+- **EasyFlash**: quello che il gioco scrive torna nel suo `.crt` da solo, quando stacchi la cartuccia, spegni o cambi macchina; **Cartridge** > **Save EasyFlash Now** lo fa subito. Con **EasyFlash Write CRT** spento il file non si tocca mai da solo. Con **EasyFlash Optimize CRT** acceso il file salvato lascia fuori i blocchi vuoti.
+- **Magic Desk Plus**: la memoria della cartuccia resta in due file accanto al `.crt`, `.srm` ed `.eep`. **Save Magic Desk Plus Now** e **Auto-save Magic Desk Plus**, nella stessa cartella, decidono quando.
+
+**Per salvare, la cartuccia dev'essere in un posto dove si può scrivere**: la scheda, una chiavetta, il NAS. Da un volume di Internet il gioco parte, ma non salva, e un avviso lo dice: per salvare, il `.crt` va copiato sulla scheda.
+
+### La REU
+
+La REU è l'espansione di memoria del C64 e del C128. **ALT + E** la accende e la spegne. La misura si sceglie in **Ram Expansion Unit (REU)** > **Memory Size**: 128, 256 o 512 KB, 1, 2, 4, 8 o 16 MB. **ALT + SHIFT + E** passa fra le due più usate, 512 KB e 16 MB. La misura nuova vale dal reset, e la barra lo ricorda con **RESET TO USE**.
+
+- **Le immagini .reu** dei giochi e delle demo vanno nella cartella `reu`: **ALT + 0** (zero) ne carica una, **ALT + SHIFT + 0** la stacca.
+- **Auto-save image**, nella cartella **Ram Image (optional)**, riscrive il file con quello che la REU contiene quando spegni, riavvii o cambi macchina. Per i giochi lasciala spenta, com'è di fabbrica. **Save image now** e **Save image as...** lo fanno a mano.
+- **Insieme a una cartuccia**: la REU resta accesa con le cartucce che non usano i suoi indirizzi (`$DF00`-`$DFFF`), come le Magic Desk, le Ocean e le GMod2, e con la SuperCPU. Con le altre, come Action Replay e Final Cartridge, resta attaccata una cosa sola, l'ultima che hai scelto.
+
+### Le istantanee
+
+Nella cartella **Snapshots** del menu, **Save Snapshot...** salva lo stato della macchina, memoria, chip, ROM e dischetti montati compresi, e **Load Snapshot...** lo riprende da lì. I file stanno nella cartella della macchina dentro `snapshots`.
+
+- Le hanno tutte le macchine, DTV e Plus4Emu compresi, tranne il PET. Con la SuperCPU accesa non vanno.
+- Un drive vero sulla XUM1541 non entra nell'istantanea: il suo dischetto e la sua testina restano dove sono.
+- Sono fatte per i programmi: nel SID Player e nella Radio SID non riprendono la playlist né la stazione.
+
+---
+
+## Il video
+
+Le voci di questo capitolo sono nel menu **Video**. Sul C128, quelle che riguardano l'immagine sono divise nelle cartelle **VICII** e **VDC**, una per schermo.
+
+### Risoluzione e porta HDMI
+
+- **HDMI Resolution** passa fra **720p** e **1080p** per la macchina che gira, dopo un riavvio. Col composito e con la VGA la voce non c'è.
+- **Main HDMI Output** (Pi 4 e Pi 5) sceglie su quale delle due porte va lo schermo principale, e con lui l'audio HDMI. Se all'accensione su quella porta non c'è un monitor, lo schermo va sull'altra.
+- Un televisore 4K si collega a una qualunque delle due porte.
+
+### PAL e NTSC senza riavviare
+
+**System Mode**, la prima voce del menu **Video**, passa da **PAL 50 Hz** a **NTSC 60 Hz** e ritorno mentre la macchina è accesa. **ALT + H** fa lo stesso dalla tastiera, tranne sul C64 GS, dove c'è solo la voce del menu.
+
+| macchina | che cosa succede |
+|---|---|
+| C64 e C64 GS in **Cycle Exact**, Plus/4 col VICE | il programma resta in memoria e continua |
+| C64 e C64 GS in **Standard** (sul Pi 3 sempre), C128, C64 DTV, VIC-20, Plus4Emu | la macchina riparte, e il programma in memoria si perde |
+| PET, SID Player, Radio SID | la voce non c'è, e **ALT + H** non va |
+
+**Lo schermo** segue la macchina in HDMI a 720p e a 1080p, sul Pi 4 e sul Pi 5. Negli altri casi (il Pi 3, il composito, la VGA, due monitor sul C128) resta com'è fino al prossimo avvio, e l'immagine si adatta.
+
+**Quando il cambio resta.** Lo standard nuovo si vede subito; sulla scheda si scrive solo quando lo confermi:
+
+| se | che cosa succede |
+|---|---|
+| **Safety timer (15s)** acceso, premi un tasto entro 15 secondi | il cambio resta, anche alle prossime accensioni: **SYSTEM MODE SAVED** |
+| **Safety timer (15s)** acceso, non premi niente | la macchina torna da sola allo standard di prima, senza riavvio; sulla scheda non è cambiato niente |
+| **Safety timer (15s)** spento | il cambio resta subito |
+| compare **SYSTEM MODE UNTIL RESTART** | nello **Switch** non c'è la stessa macchina con l'altro standard: il cambio vale fino allo spegnimento |
+
+### L'immagine
+
+- **Aspect 4:3** e **Aspect 16:9** scelgono le proporzioni; **ALT + \\** passa dall'una all'altra. Col composito non ci sono: le proporzioni le dà il televisore.
+- **H Center**, **V Center**, **H Border**, **V Border**, **H Stretch Factor** e **V Stretch Factor** spostano, tagliano e allargano l'immagine. **Next H Integer Scale** e **Next V Integer Scale** la ingrandiscono di un numero intero di volte, così i pixel sono tutti uguali.
+- **Color Adjustments...** regola luminosità, contrasto, gamma, tinta e saturazione. **Color Palette** cambia la tavolozza dei colori.
+
+**Scaling Interpolation** dice come si ingrandisce l'immagine:
+
+| scelta | effetto |
+|---|---|
+| **On** (di fabbrica) | morbida |
+| **Low** | nitida, coi gradini appena smussati |
+| **Off** | i pixel netti |
+
+Sul Pi 3 **Low** e **On** fanno la stessa cosa. Con il **CRT Shader** acceso l'immagine la disegna lo shader, e **Low** vale come **On**: per usarlo, spegni lo shader.
+
+**Pixel Filter** arrotonda i gradini delle diagonali prima di ingrandire: **Scale2x** senza mescolare i colori, **HQ2X** sfumandoli. Di fabbrica è **Off**, perché il Commodore vero non lo fa. Con il filtro acceso il **CRT Shader** non lavora; col composito il filtro non c'è. Sul Pi 3 e sul Pi 4 vale per tutte le macchine. Sul Pi 5 vale per il C64, il Plus/4 e lo schermo a 40 colonne del C128: le immagini più larghe di 384 pixel, come le 80 colonne, restano come sono.
+
+### L'effetto del tubo catodico
+
+**CRT Shader** (Pi 4 e Pi 5) imita un televisore a tubo: scanline, maschera dei fosfori, bagliore, curvatura e altro. Si accende con **Enable CRT Shader?**. Ogni effetto ha la sua cartella, per esempio **Scanlines**, **Phosphor Mask**, **Bloom** e **Geometry**. Più effetti accendi, più lavora la GPU: quando non ce la fa lo shader disegna un'immagine più piccola e la ingrandisce, e si vede un po' più morbida. Se la velocità scende sotto il 100%, spegni qualche effetto.
+
+- **Preset** sceglie una regolazione pronta: **Default**, **All on**, **Faint scanlines** (scanline quasi invisibili) e **No scanlines** (un'immagine pulita).
+- **Save as preset...** salva le tue in un file della cartella `crt`. Se scegli un altro preset con delle modifiche non salvate, il menu chiede che cosa farne. I file dei preset finiscono in `.crt` come le cartucce, ma non sono cartucce.
+- **ALT + SHIFT + +** e **ALT + SHIFT + −** alzano e abbassano le scanline; se lo shader è spento, lo accendono.
+
+Sul Pi 3, al posto dello shader, c'è **Scanlines**, da 0 a 100.
+
+### Il doppio schermo del C128
+
+**Active Display** sceglie che cosa si vede:
+
+| scelta | che cosa mostra |
+|---|---|
+| **VICII** | le 40 colonne |
+| **VDC** | le 80 colonne |
+| **Side-By-Side** | i due schermi affiancati |
+| **PIP** | uno dentro l'altro; **PIP Location** e **Swap PIP** lo spostano e li scambiano |
+| **Dual HDMI** | uno per monitor, sulle due porte HDMI (Pi 4 e Pi 5) |
+
+**ALT + STAMP** passa dalle 40 alle 80 colonne, come il tasto dei monitor di allora. Con **Dual HDMI** si vedono già tutti e due, e il tasto lo ricorda con **BOTH SCREENS ARE ON**. Per **Dual HDMI** metti prima **Second Display Present** su **On**. Se compare **DUAL HDMI: ENTER TO REBOOT**, il secondo monitor non c'era all'accensione: INVIO riavvia.
+
+### Il video composito
+
+Sul Pi 3 e sul Pi 4 B l'immagine esce anche dal jack da 3,5 mm, con un cavo AV a 4 poli, per i televisori a tubo. Nello **Switch** ogni macchina ha **576p Composite** nella cartella **PAL 50 Hz** e **480p Composite** nella cartella **NTSC 60 Hz**. Sono i nomi del menu: il segnale che esce è quello dei Commodore, non interlacciato, con 288 righe in PAL e 240 in NTSC. Le regolazioni dell'immagine del composito sono separate da quelle della HDMI. Lo shader col composito non c'è.
+
+**Sul Pi 4 B la HDMI e il composito non stanno accesi insieme**, e all'accensione decide lo schermo collegato:
+
+- se non c'è un televisore HDMI, esce il composito;
+- se c'è un televisore HDMI acceso, esce la HDMI, **anche se nello Switch avevi scelto il composito**. Per usare il composito stacca il cavo HDMI.
+
+Sul Pi 3 sceglie il firmware: la HDMI se c'è un televisore, se no il composito.
+
+### I monitor VGA
+
+Con un convertitore da HDMI a VGA va anche un monitor da PC. Nello **Switch** scegli **768p VGA** (1024x768). Il monitor deve agganciare la frequenza orizzontale: circa **40 kHz a 50 Hz** e circa **48 kHz a 60 Hz**. Uno che arriva solo a 31 kHz non ci riesce.
+
+Se hai un monitor HDMI su una porta e uno VGA sull'altra, **Video** > **VGA Monitor On** dice su quale porta sta il VGA: **None**, **HDMI 0** o **HDMI 1**. Da lì le voci VGA dello **Switch** vanno sul monitor VGA e le altre sull'HDMI.
+
+### Le fotografie dello schermo
+
+**SUPER + STAMP**, o **Prefs** > **Screenshots** > **Take screenshot**, salva una fotografia nella cartella `screenshots`: `bmc64ng-0001.png` e avanti. Il numero è quello dopo il più alto che c'è già; finite le quattro cifre si va avanti con `bmc64ng-10000.png`. Nella stessa cartella del menu ci sono le opzioni:
+
+| voce | scelte |
+|---|---|
+| **Capture point** | **Emulator**, lo schermo del Commodore com'è; **Scaled**, ingrandito; **CRT**, di fabbrica, con lo shader; **Screen**, quello che arriva al monitor |
+| **Size** | **Original (HDMI limit)**, o una larghezza in pixel: 320, 640, 800, 1024, 1280, 1600, 1920, 2560 o 3840, fino a quella dello schermo |
+| **Format** | **PNG** o **PPM** |
+
+Con lo shader spento, e col composito, **CRT** è uguale a **Scaled**. Il **Pixel Filter** entra in tutte tranne **Emulator**.
+
+---
+
+## Il suono
+
+### Uscita e volume
+
+**Sound** > **Audio out** sceglie dove esce il suono:
+
+| scelta | dove esce |
+|---|---|
+| **Auto**, **HDMI** | l'HDMI; col video composito, il jack |
+| **Jack** (Pi 3 e Pi 4 B) | il jack da 3,5 mm |
+| **USB DAC** | il DAC USB. Finché non c'è, l'HDMI |
+
+Il DAC si usa solo con **USB DAC**: con le altre scelte resta muto anche se è collegato. Si può collegare anche a macchina accesa: il suono ci passa da solo, e torna sull'HDMI quando lo stacchi. Vanno i DAC a 16 e a 24 bit, mono, stereo e a più canali. Il Bluetooth del Raspberry non si usa; per una cuffia Bluetooth va un trasmettitore USB che si presenta come scheda audio, con **USB DAC**.
+
+**ALT + +** e **ALT + −** regolano il volume, **ALT + M** lo silenzia. Il 100% è il suono com'è, senza amplificazione.
+
+### Il SID
+
+| voce del menu **Sound** | che cosa sceglie |
+|---|---|
+| **SID Model** | **6581**, il chip dei primi C64, **8580** o **8580 + Digi Boost**, che fa sentire i suoni campionati |
+| **SID Engine** | **ReSid**, di fabbrica, o **ReSIDfp**, più fedele e più pesante (Pi 4 e Pi 5) |
+| **SID Filter** | accende il filtro del chip |
+| **SID Resampling** | la qualità della conversione del reSID: **Resampling**, di fabbrica, e **Fast Resampling** sono i più fedeli; **Interpolation** e **Fast** costano meno al Raspberry. Sul Pi 3 si parte da **Fast Resampling** |
+| **Dual SID**, **SID2 Address**, **SID2 Model** | il secondo SID, il suo indirizzo e il suo modello. L'indirizzo va da `$D400` a `$D7E0` e da `$DE00` a `$DFE0`, a passi di `$20`; scegli quello che il programma cerca, spesso `$D420` o `$D500` |
+| **Channels** | **Stereo**, ogni SID dal suo lato, o **Mono** |
+
+Cambiando motore, modello o qualità il suono si ferma per qualche secondo, il tempo di rifare i filtri: la barra di stato dice **SID: WAIT UP TO 15S**. Nel SID Player può volerci fino a 20 secondi, e l'avviso è nella riga in basso.
+
+**reSID Filter Settings** regola il filtro del motore reSID, per il 6581 e per l'8580. Le modifiche si sentono quando chiudi il menu.
+
+| voce | intervallo | di fabbrica | quando conta |
+|---|---|---|---|
+| **Passband %** | da 0 a 90 | 90 | con **Resampling** e **Fast Resampling** |
+| **Gain %** | da 90 a 100 | 97 | con **Resampling** e **Fast Resampling** |
+| **Filter Bias (mV)** | da -5000 a 5000 | 500 per il 6581, 0 per l'8580 | con ogni **SID Resampling** |
+
+Col motore reSIDfp queste tre voci non contano. Lui ha le sue, in **reSIDfp Settings**:
+
+- **Combined Waveforms**: **Weak**, **Average** o **Strong**, la forza delle forme d'onda combinate.
+- **Background Noise**: il fruscio di fondo dei C64 veri, da **OFF** a 200%. Di fabbrica è al 100%, il livello scelto dagli autori.
+- **Composer Profile...**, per il 6581: il filtro del chip su cui scriveva un musicista. L'elenco ne ha 58 (Rob Hubbard, Martin Galway, Jeroen Tel, Ben Daglish...). **None** rimette i valori di fabbrica.
+- **Filter Curve**, **Filter Range** e **Old Caps (2200pF)**, per chi vuole regolare a mano. L'ultima mette nel filtro i condensatori da 2200 pF della scheda madre più vecchia del C64, la ASSY 326298.
+
+### La SID Card
+
+Il VIC-20, il Plus/4 col VICE e il PET non hanno il SID: come allora, lo si aggiunge con una cartuccia. Si accende con **Sound** > **SID Card**, spenta di fabbrica, e il suo suono si somma a quello della macchina.
+
+| macchina | **SID Card Address** |
+|---|---|
+| VIC-20 | `$9800` o `$9C00` |
+| Plus/4 (VICE) | `$FD40` o `$FE80` |
+| PET | `$8F00` o `$E900` |
+
+Le altre voci sono come quelle del SID del C64: **SID Card Model**, **SID Card Filter**, **SID Card Engine** (il reSIDfp c'è sul Pi 4 e sul Pi 5) e **SID Card Resampling**. **Channels** su **Stereo** mette la macchina a sinistra e il SID a destra. Sul VIC-20 **SID Card Clock** sceglie fra il clock del VIC-20 e quello del C64.
+
+### I rumori del drive e del registratore
+
+**Prefs** > **Drive sound emulation** e **Tape sound emulation** li accendono, ognuno col suo volume. In Plus4Emu non ci sono.
+
+---
+
+## Il SID Player
+
+Il lettore suona i file `.sid`, compresi quelli scritti per più SID, fino a otto. Dal Pi 4 in poi la musica gira su un C64 Cycle Exact, sul Pi 3 su un C64 Standard. Ci si arriva in due modi:
+
+- **ALT + S** da un C64, o **SID Player** > **Load .SID file...**: apre l'elenco della cartella `sids`. **ALT + SHIFT + S** ferma la musica e torna al C64.
+- **Machine** > **Switch** > **SID Player**: il Raspberry diventa un lettore di musica, e resta così anche alle accensioni dopo. Dall'elenco dei brani **ESC** porta al menu principale. Si torna al C64 con una voce della cartella **C64** dello **Switch**. Ha le sue impostazioni, separate da quelle del C64.
+
+**File e brano** sono due cose diverse: un file `.sid` può contenere più brani (i giochi di solito ne hanno diversi). In questa guida **file** è il `.sid`, **brano** è uno dei pezzi che ha dentro.
+
+### Suonare
+
+| tasti | cosa fa |
+|---|---|
+| **sinistra** e **destra** | il file prima e il file dopo, della playlist o della cartella |
+| **ALT + sinistra** e **ALT + destra**, o **ALT + ,** e **ALT + .** | il brano prima e il brano dopo, nello stesso file |
+| **,** (virgola) e **.** (punto) | 10 secondi indietro e 10 avanti nel brano; premuti più volte si sommano |
+| **su** e **giù**, o **ALT + +** e **ALT + −** | il volume |
+| **P** | pausa, e di nuovo per riprendere |
+| **M** | silenzio |
+| **R** | un file a caso |
+| **S** | passa fra reSID e reSIDfp (Pi 4 e Pi 5) |
+| **V** | mostra e nasconde i VU meter |
+| **T** | mostra e nasconde il tempo |
+| **N** | mostra e nasconde il nome del brano |
+
+Cambiando file, brano o motore possono passare **fino a 20 secondi** prima che la musica riparta: in basso compare, per esempio, **NEXT FILE: WAIT UP TO 20S**. L'attesa sparisce coi file già in memoria: **Preload next/prev file** e **Preload whole folder**, nella cartella **SID Player**, leggono in anticipo i file vicini e tutta la cartella, e sono accese di fabbrica. Le altre combinazioni con ALT sono in [La stessa combinazione in tre posti](#la-stessa-combinazione-in-tre-posti).
+
+Coi comandi del **joystick**: destra e sinistra cambiano file, Fire + destra e sinistra cambiano brano, su e giù regolano il volume, Fire da solo mette in pausa.
+
+**Con la tastiera del C64**, che ha due tasti CRSR invece di quattro frecce:
+
+| tasti | cosa fa |
+|---|---|
+| **CRSR destra** | il file dopo |
+| **SHIFT + CRSR destra** | il file prima |
+| **C= + CRSR destra** | il brano dopo |
+| **C= + SHIFT + CRSR destra** | il brano prima |
+| **CRSR giù** | abbassa il volume |
+| **SHIFT + CRSR giù** | alza il volume |
+
+### Le voci e i lati
+
+I VU meter hanno una barra per ogni voce; sotto c'è il numero del SID, il suo modello e il lato da cui esce, per esempio **1 8580 L**.
+
+| tasti | cosa fa |
+|---|---|
+| da **1** a **9** | spengono e riaccendono una voce: 1-3 sono del primo SID, 4-6 del secondo, 7-9 del terzo |
+| **0**, **−** e **+** | le tre voci del quarto SID |
+| **ALT + 1**...**ALT + 4** | spengono e riaccendono un SID intero |
+| **F1**...**F4** | spostano un SID: a sinistra (**L**), al centro (**C**), a destra (**R**) |
+
+Attenzione a **F4**: nel lettore sposta il quarto SID, negli elenchi di file mette il `.sid` nella [playlist](#la-playlist).
+
+Coi brani a più di quattro SID le barre sono 24 e più strette. I tasti **ALT + 1**...**ALT + 8** e **F1**...**F8** valgono per tutti e otto i SID; le voci una per una non ci sono. Sulla tastiera del C64 F2, F4, F6 e F8 si fanno con lo SHIFT.
+
+All'inizio i lati sono questi, e quelli che cambi valgono finché resti nel lettore:
+
+| SID nel brano | a sinistra | al centro | a destra |
+|---|---|---|---|
+| 1 | nessuno | 1 | nessuno |
+| 2 | 1 | nessuno | 2 |
+| 3 | 1 | 2 | 3 |
+| 4 | 1, 2 | nessuno | 3, 4 |
+| 5 | 1, 3, 5 | nessuno | 2, 4 |
+| 6 | 1, 3, 5 | nessuno | 2, 4, 6 |
+| 7 | 1, 3, 5, 7 | nessuno | 2, 4, 6 |
+| 8 | 1, 3, 5, 7 | nessuno | 2, 4, 6, 8 |
+
+Con **Sound** > **Channels** su **Mono** i lati non ci sono.
+
+Ogni SID suona col modello scritto nel file, 6581 o 8580; dove il file non lo dice vale **SID Model**. I brani a più di quattro SID partono sempre col reSID: col reSIDfp, tasto **S**, un Pi 4 senza overclock non ci sta dietro.
+
+### La playlist
+
+In un elenco di file `.sid` **F4** mette nella playlist il file sotto il cursore, o lo toglie. **SID Player** > **Play list...** la mostra: INVIO suona da quel file in poi, e dopo l'ultimo si ricomincia dal primo. Si mette in ordine come i [preferiti](#i-preferiti), tiene fino a 500 file ed è nel file `playlist.txt` nella radice della scheda.
+
+**Quanto dura un brano**: lo dice il file `Songlengths.md5` dell'High Voltage SID Collection, se è nella cartella `DOCUMENTS` della raccolta o accanto ai `.sid`. Se manca, vale **Default tune length**, di fabbrica 3 minuti.
+
+---
+
+## La Radio SID
+
+**Machine** > **Switch** > **Radio SID** trasforma il Raspberry in una radio della musica del SID. Vuole la rete accesa ([La rete](#la-rete)). Resta così anche alle accensioni dopo; si torna al C64 dallo **Switch**.
+
+### I tasti della radio
+
+Le stazioni sono di due tipi, e alcuni tasti cambiano: le **stazioni MP3** mandano musica già pronta, le **stazioni SID** mandano file `.sid` che suona il SID del Raspberry.
+
+| tasti | sulle stazioni MP3 | sulle stazioni SID |
+|---|---|---|
+| **sinistra** e **destra** | la stazione prima e dopo | lo stesso |
+| **su** e **giù**, o **ALT + +** e **ALT + −** | il volume | lo stesso |
+| **P** | pausa, e di nuovo per riprendere | lo stesso |
+| **M** | silenzio | lo stesso |
+| **R** | una stazione a caso | lo stesso |
+| **ALT + S** | l'elenco delle stazioni | lo stesso |
+| **ALT + C** | l'elenco delle capitali, per la temperatura | lo stesso |
+| **1** e **2** | spengono e riaccendono il canale sinistro e il destro | spengono e riaccendono le prime due voci |
+| da **3** a **9**, **0**, **−** e **+** | non vanno | spengono e riaccendono le altre voci, come nel SID Player |
+| **ALT + 1**...**ALT + 4** (fino a **8**, coi brani a più di quattro SID) | non vanno | spengono e riaccendono un SID |
+| **S** | non va: **ENGINE: SID STATIONS ONLY** | passa fra reSID e reSIDfp |
+
+I tasti del lettore che cambiano brano qui dicono **NOT IN THE RADIO**.
+
+Col joystick: destra e sinistra cambiano stazione, su e giù il volume, Fire mette in pausa.
+
+### Le stazioni
+
+BMC64-NG ne ha già 24:
+
+- **cinque radio del SID**: The SID Station, DeepSID Infinity Radio, SLAY Radio, Nectarine Demoscene Radio, SceneSat Radio;
+- **cinque che suonano anche la musica di Amiga e console**: CVGM.net, CGM UK DemoScene Radio, ModFM, Kaaosradio Chiptune, Radio PARALAX;
+- **quattordici dell'High Voltage SID Collection**: i giochi, le demo e dodici compositori (Rob Hubbard, Martin Galway, Ben Daglish, David Whittaker, Chris Huelsbeck, Tim Follin, Jeroen Tel, Matt Gray, Jonathan Dunn, Reyn Ouwehand, Laxity, JCH).
+
+DeepSID e quelle dell'HVSC sono stazioni SID: scelgono un brano a caso della raccolta. Le altre nove sono MP3: la radio aspetta sei secondi di musica prima di partire, così regge i momenti in cui la rete rallenta.
+
+**Le tue stazioni** si scrivono in `radio-sid.txt`, nella radice della scheda, una per riga, fino ad arrivare a **40 in tutto** con le 24 che ci sono già:
+
+```text
+Nome della stazione|http://indirizzo/della/radio
+Moon|HVSC:/MUSICIANS/M/Moon/
+```
+
+Dopo un'altra barra verticale si può mettere un indirizzo di riserva. Vanno le stazioni MP3 in HTTP, non quelle in HTTPS o in AAC. La seconda forma suona una cartella dell'HVSC. Le tue vengono dopo le altre: con una sola, l'ultima è **STATION 25 OF 25**.
+
+### Lo schermo
+
+In alto il titolo e la stazione, poi la data, l'ora e il formato: **MP3** con la qualità in kbit al secondo, per esempio **MP3 256K**, oppure lo standard del C64, per esempio **PAL 50Hz**. Le stazioni MP3 mostrano sei bande di frequenza per canale (100, 250, 630, 1.600, 5.000 e 20.000 Hz), quelle SID le voci del chip e il tempo del brano. In basso la temperatura della tua città, se l'hai scelta con **Weather city** ([L'ora e il meteo](#lora-e-il-meteo)).
+
+---
+
+## Joystick, mouse e tastiere
+
+### I joystick e i gamepad
+
+Nel menu **Joyports** si dice che cosa c'è su **Port 1** e su **Port 2**. **ALT + J** scambia le due porte.
+
+| scelta | che cosa c'è sulla porta | macchine |
+|---|---|---|
+| **USB Gamepad 1**...**4** | un gamepad USB | tutte |
+| **GPIO Bank 1** e **2** | un joystick collegato ai pin del Raspberry. Il tipo di collegamento si sceglie nella cartella **GPIO** del menu principale, voce **Config** | tutte |
+| **CURS + SPACE**, **CURS + LCTRL** | le frecce della tastiera; il fuoco è SPAZIO o CTRL di sinistra | tutte |
+| **NUMPAD 64825** | il tastierino: 8 su, 2 giù, 4 sinistra, 6 destra, 5 fuoco | tutte |
+| **NUMPAD 17930** | il tastierino: 9 su, 3 giù, 7 sinistra, 1 destra, 0 fuoco. È la disposizione della porta 1 della Keyrah | tutte |
+| **Custom Keyset 1** e **2** | i tasti che scegli tu, con **Configure Keyset 1...** e **2...**, nello stesso menu; **PotX** e **PotY** sono il secondo e il terzo pulsante | tutte |
+| **USB Mouse**, **USB Mouse (MicroMys)** | un mouse, non un joystick: [Il mouse e lo spinner](#il-mouse-e-lo-spinner) | tutte, tranne Plus4Emu |
+| **USB Spinner (Paddle)** | la rotella come paddle, non un joystick | C64, C128 e VIC-20 |
+
+**I pulsanti di un gamepad**: **Configure USB Gamepad 1...** (e 2, 3, 4).
+
+- **Mapping Mode** su **Automatic** usa il profilo giusto per i pad conosciuti (Xbox 360, M30, Nintendo Switch Pro) e uno generico per gli altri. Vanno anche i pad XInput di altre marche.
+- Su **Custom** decidi tu: **Assignments by Button...** dà una funzione a un pulsante, **Assignments by Function...** un pulsante a una funzione, **Clear a Button...** la toglie. **Reset to Default Bindings** torna ad **Automatic**.
+- Oltre al joystick, un pulsante può aprire il menu, montare dischetti e cartucce, fare una fotografia, aprire **Machine Switch OSD** o **SID Player OSD**, riavviare o spegnere.
+- **POT X** e **POT Y** sono il secondo e il terzo pulsante dei joystick che li hanno. I numeri che il gioco legge a riposo e col pulsante premuto si regolano con **Up Value** e **Down Value**: di fabbrica 255 e 0. **Hat+POTX/Y Paddles** usa le levette analogiche come paddle.
+
+Le scelte si salvano con **Save settings**. Il ricevitore dell'**8BitDo M30 2.4G** può presentarsi come un pad Switch, coi pulsanti sbagliati: tieni premuti Home e la croce in giù per 5 secondi, finché i LED lampeggiano.
+
+**Autofire** fa sparare la porta da sola finché tieni il fuoco: **Slow**, circa 7 colpi al secondo, o **Fast**, circa 14.
+
+**Joystick sulla porta utente** (C64, C128, VIC-20, PET e Plus/4 col VICE): **Userport Joystick Adapter**, con **Enable** e **Adapter Type**. I tipi che la macchina non può avere sono grigi. L'adattatore **V8** ne porta otto, per i programmi scritti per lui: **Port 3** e **Port 4** sono i primi due, gli altri sei stanno nella cartella **V8 Ports 5-10**.
+
+### La tastiera sullo schermo
+
+Con un gamepad e senza tastiera si scrive lo stesso, con la tastiera del Commodore disegnata sullo schermo. C'è su tutte le macchine tranne il PET.
+
+1. **Joyports** > **Configure USB Gamepad 1...** > **Mapping Mode** su **Custom**, poi **Assignments by Button...**: scegli un pulsante e dagli **Virtual Keyboard**. Salva con **Save settings**.
+2. A macchina che gira quel pulsante apre la tastiera, e di nuovo la chiude.
+3. La croce o la levetta spostano il cursore sui tasti, il **fuoco** preme quello scelto. SHIFT, C= e CTRL restano giù fino alla pressione dopo, così si fanno le combinazioni.
+
+Mentre la tastiera è aperta il joystick muove lei, non il gioco. **Prefs** > **Keyboard Transparency %** la rende più o meno trasparente.
+
+### Il mouse e lo spinner
+
+Metti **Port 1** o **Port 2** su **USB Mouse**. Nel menu **Mouse**, **Type** dice quale mouse vede il programma (1351 di fabbrica, 1350, NEOS, Amiga, Atari CX-22, Atari ST, SmartMouse, MicroMys) e **Sensitivity (%)** quanto si muove.
+
+**USB Spinner (Paddle)** usa la rotella di un mouse USB, o uno spinner come quello del pannello TAITO EGRET II mini, come paddle: un tasto qualunque è il tasto della paddle. **Spinner Sensitivity** va da 25% a 400%. Il mouse e lo spinner non stanno insieme.
+
+### La tastiera del PC
+
+Nel menu **Keyboard**, **Mapping** decide come i tasti del PC diventano quelli del Commodore:
+
+| scelta | che cosa fa | macchine |
+|---|---|---|
+| **Positional** | ogni tasto vale quello che sta nello stesso posto sul Commodore | tutte |
+| **Symbolic** | ogni tasto dà il segno che c'è scritto sopra. La voce **Layout** dice di che paese è la tastiera: **US**, **Italiana**, **British** o **Deutsch** | tutte |
+| **Maxi Positional** | la disposizione dei tasti del C64. Il tasto C= è **SUPER**, il CTRL è il CTRL di sinistra | tutte. Sul PET la voce porta il nome del modello, per esempio **PET 8032 (C64 Keys)** |
+| **Custom** | la tua mappa | tutte, tranne Plus4Emu |
+| **PETSCIIBOARD** | la tastiera PETSCIIBOARD: ogni tasto dà quello che c'è scritto sopra. Il tasto C= è il CTRL di sinistra, il CTRL è il CTRL di destra o ALT | C64 e C64 DTV |
+| **Keyrah V3** | la tastiera del C64 con quell'adattatore | C64 e C64 DTV |
+| **Tynemouth** | la tastiera del C64 o del C128 con quell'adattatore | C64, C64 DTV, C128, VIC-20 e Plus/4 col VICE |
+
+**Mapping Editor...** fa la tua mappa, con **Mapping** su **Custom**: sulla riga di un tasto del Commodore premi INVIO e poi il tasto del PC. SHIFT + INVIO ne aggiunge un altro; BACKSPACE o CANC toglie quello che si vede, con lo SHIFT tutti. **Save & Apply** la salva nel file `user_pos.vkm` della cartella della macchina, **Restore Defaults...** torna come la **Positional**. La mappa è una per cartella: quella di `C64` vale per il C64 Standard, per il Cycle Exact e con la SuperCPU; il C64 DTV, il C128 e le altre macchine hanno la loro.
+
+I tasti che sul PC non esistono, di fabbrica:
+
+| tasto del Commodore | tasto del PC |
+|---|---|
+| **C=** | CTRL di sinistra (SUPER con la **Maxi Positional**) |
+| **CTRL** | TAB (CTRL di sinistra con la **Maxi Positional**) |
+| **RESTORE** | STAMP o PAG SU; sul Plus/4 e sul PET, come su quelli veri, non c'è |
+| **RUN/STOP** | ESC |
+| **SHIFT LOCK** | CAPS LOCK |
+| **£** | il tasto < > accanto allo SHIFT sinistro, con la **Positional** |
+
+La riga **Restore key** del menu **Keyboard** dice quali tasti fanno RESTORE. **Caps Lock LED** sceglie la spia del Caps Lock: segue lo SHIFT LOCK, sempre accesa o sempre spenta.
+
+**Sul PET** la mappa segue la tastiera del modello, grafica o business, e **Positional** e **Symbolic** sono la stessa. I segni che il PET non ha danno quello che danno sul C64.
+
+### La tastiera vera del C64
+
+**Keyrah V2**: il suo selettore ha tre posizioni. Mettilo **in basso** (*down* nel manuale della Keyrah), quella per gli emulatori: la spia collegata alla Keyrah si accende. Poi metti **Mapping** su **Positional**. Vanno tutti i tasti, e sul Plus/4 ognuno dà quello che c'è scritto sopra. Con il selettore in basso le due porte joystick della Keyrah sono:
+
+| porta della Keyrah | scelta in **Joyports** |
+|---|---|
+| 1 | **NUMPAD 17930** |
+| 2 | **NUMPAD 64825** |
+
+**Keyrah V3**: metti **Mapping** su **Keyrah V3**. Serve il firmware **260918 o più recente**: col precedente la tastiera non si vede affatto, e nessun tasto risponde. Il firmware è gratuito sul sito di Individual Computers, alla pagina [Keyrah V3](https://wiki.icomp.de/wiki/Keyrah_V3): tieni premuto il pulsante della Keyrah, collegala al PC e copia `KeyrahV3.uf2` sul disco che compare.
+
+**Tynemouth** (in modalità normale): aggiungi `tynemouth=1` in `cmdline.txt`, sulla stessa riga del resto e separato da uno spazio, e metti **Mapping** su **Tynemouth**.
+
+- I caratteri grafici con lo SHIFT (**SHIFT + @**, **SHIFT + \***, **SHIFT + +**, **SHIFT + £**) escono come sul Commodore.
+- **RUN/STOP + RESTORE**: tieni giù RUN/STOP, premi RESTORE e lascia per primo RUN/STOP.
+- **40/80 DISPLAY** sul C128 è il tasto a scatto vero.
+- I tasti rapidi **CTRL + F1**...**CTRL + F8** si fanno col suo CTRL; arrivano alla macchina quelli lasciati liberi.
+
+### I tasti rapidi
+
+La tastiera del C64 non ha ALT né il tasto di accensione. Per questo il menu **Keyboard** ha 24 tasti rapidi, da **C= + F1 Hotkey** a **C= + F12 Hotkey** e da **CTRL + F1 Hotkey** a **CTRL + F12 Hotkey**. A ognuno puoi dare una funzione: il menu, il warp, montare un dischetto o una cartuccia, lo **Switch**, le macchine preferite, il SID Player, la condivisione della scheda, il riavvio, lo spegnimento e altre.
+
+- Di fabbrica **C= + F7** e **CTRL + F7** aprono il menu, gli altri sono liberi e arrivano alla macchina.
+- Sulla tastiera del C64 i tasti pari si fanno con lo SHIFT: **CTRL + SHIFT + F1** vale **CTRL + F2**. Meglio CTRL di C=: C= e SHIFT insieme cambiano il set di caratteri.
+- Il reset da un tasto rapido, o da un pulsante del gamepad, chiede conferma: la domanda si toglie con **Prefs** > **Confirm Reset from Emulator**.
+- **SID OSD** apre un riquadro con le voci del SID mentre la musica suona.
+- Si salvano con **Save settings**.
+
+---
+
+## La rete
+
+### Accendere la rete
+
+Nel menu **Network**, **Network Device** sceglie **Off**, **Ethernet** o **WiFi**.
+
+**Il WiFi**, nella cartella **WiFi Settings**:
+
+1. **WiFi SSID** cerca le reti e le elenca col segnale: scegli la tua.
+2. **WiFi Security**: **WPA-PSK** se la rete ha una password, **None** se è aperta.
+3. **WiFi Country Code** è il paese dove sei: scrivi le due lettere, per esempio `IT`.
+4. **Enter Password & Reboot** apre l'ultima finestra. Se la rete ha una password scrivila nel campo **WiFi PSK**: mentre la scrivi si vede in chiaro. Se è aperta **lascia il campo vuoto**.
+5. **Save & Reboot**: il Raspberry riparte collegato. Da lì le password si vedono con gli asterischi.
+
+**Se manca un file del chip WiFi**, la finestra dice quale. Prendilo dalla cartella `firmware` dell'archivio intero, copialo nella cartella `firmware` che sta nella radice della scheda e riavvia il Raspberry.
+
+**L'indirizzo**: **IP Address Mode (reboot)** su **DHCP**, di fabbrica, lo prende dal router; su **Static** lo scrivi tu in **Static IP**, **Netmask**, **Gateway** e **DNS**.
+
+**Il nome in rete** dice il modello. BMC64-NG dà lo stesso nome al router, a Windows e alla finestra della condivisione:
+
+| modello | nome |
+|---|---|
+| Pi 3 B, 3 B+ e 3 A+ | `BMC64-NG` |
+| Pi 4 B | `BMC64-NG-4` |
+| Pi 400 | `BMC64-NG-400` |
+| Pi 5 | `BMC64-NG-5` |
+| Pi 500 | `BMC64-NG-500` |
+| Pi 500+ | `BMC64-NG-500P` |
+
+### L'ora e il meteo
+
+L'ora arriva dalla rete. In Italia: **Timezone (reboot)** su **UTC+01:00** e **Daylight Saving (reboot)** su **Auto (EU)**. Nella cartella **NTP**, **Enable NTP** è acceso di fabbrica, **Server 1** e **Server 2** sono i server a cui la chiede, **Sync interval** ogni quanto, e **Sync now** la chiede subito.
+
+**Network** > **Weather** > **Weather city**: scrivi la tua città e premi INVIO, o sceglila da **Weather city list...**, con le 194 capitali del mondo. Nella Radio SID la stessa lista si apre con **ALT + C**.
+
+- La temperatura, in gradi Celsius, compare nel menu a destra dell'ora, per esempio **4.3C**. È chiesta ogni minuto.
+- C'è su tutte le macchine, compresi il SID Player e la Radio SID. La città si salva da sola e si scrive una volta per macchina; il SID Player e la Radio SID ne hanno una in comune.
+- Senza la rete, o se la città non si trova, la temperatura non compare. La Radio SID in quel caso scrive **CITY NOT FOUND**.
+- Se ci sono più città con lo stesso nome, aggiungi la regione o il paese dopo una virgola: *Sant'Angelo, Campania*.
+
+### La scheda dal PC
+
+**SD Card Sharing...**, nel menu principale, apre la microSD agli altri computer della rete senza toglierla dal Raspberry. Mentre la finestra è aperta l'emulazione è ferma. **Chiudendola la condivisione finisce**: tienila aperta finché la copia non è terminata, e se una copia si ferma, rifalla. Può volerci fino a 20 secondi prima che sia pronta.
+
+La finestra mostra l'indirizzo, l'utente e la password. Al posto di `192.168.1.50` scrivi l'indirizzo che vedi lì:
+
+| da dove | che cosa scrivere | che cosa chiede | che cosa vedi |
+|---|---|---|---|
+| **Windows**, Esplora file | `\\BMC64-NG-400` (il nome del tuo modello) o `\\192.168.1.50` | utente e password | la cartella **sdcard** |
+| **Linux**, gestore dei file | `smb://192.168.1.50/sdcard/` | utente e password | il contenuto della microSD |
+| **un programma FTP** (FileZilla, WinSCP) | `ftp://192.168.1.50` | utente e password | il contenuto della microSD |
+| **il browser**, anche dal telefono | `http://192.168.1.50` | solo la password | la pagina di BMC64-NG |
+
+L'utente è **bmc64** e la password di fabbrica è **bmc64**: sono le stesse dappertutto. La password si cambia con **Network** > **Sharing Password**: vale dalla volta dopo che apri la condivisione, è una per macchina e resta con **Save settings**.
+
+Le chiavette USB non sono condivise. I file che la macchina sta usando, per esempio un dischetto montato, non si cancellano e non si sovrascrivono. Windows mostra il Raspberry anche nella cartella **Rete**.
+
+Da un terminale Linux si crea la cartella dove agganciare la scheda, e poi la si aggancia. Se hai cambiato la password, scrivi la tua:
+
+```text
+sudo mkdir -p /mnt/bmc64
+sudo mount -t cifs //192.168.1.50/sdcard /mnt/bmc64 \
+     -o username=bmc64,password=bmc64,vers=3.0
+```
+
+**La pagina nel browser** ha due parti:
+
+- **Dashboard**: il modello, la temperatura del chip del Raspberry, lo spazio libero, e i pulsanti per il reset, il riavvio e lo spegnimento. **Disable Web UI** spegne la pagina; torna quando riapri **SD Card Sharing...**
+- **Files**: scarica, carica, rinomina e cancella i file, monta i dischetti, fa partire un programma e, sulle macchine C64, scrive un programma BASIC. I file di avvio, i kernel e quelli con le password da qui non si toccano: per aggiornare BMC64-NG usa Windows, Linux o l'FTP.
+
+L'FTP e il browser non sono cifrati: usali solo in casa.
+
+### Il NAS
+
+Nella cartella **NAS** del menu principale:
+
+1. **NAS IP Address**, **NAS User Name** e **NAS Password**. Senza utente e password si entra come ospite.
+2. **NAS Path**: la condivisione e la cartella da cui partire, per esempio `giochi\C64`. Ogni macchina ha la sua.
+3. **Test NAS Connection**, poi **Save settings**.
+
+Da lì, nella scelta del volume compare **NAS**, e i file si usano come quelli della scheda. Un file più grande di 32 MB dal NAS non si apre: copialo sulla scheda. Quello che un gioco salva torna sul NAS; se in quel momento il NAS non risponde, il dischetto si salva sulla scheda, nella cartella `NAS-NON-SALVATI`. **SMB Protocol** su **Auto** va bene quasi sempre; SMB1 non c'è. Con **SD Card Sharing** aperta il NAS si scollega, e poi si ricollega da solo.
+
+### I volumi di Internet
+
+Nella scelta del volume ci sono anche degli archivi di Internet, in sola lettura: si sfogliano come cartelle, e un file si scarica quando lo apri, fino a 32 MB. Quali vedi dipende dalla macchina:
+
+| volume | che cosa c'è | macchine |
+|---|---|---|
+| **Edicola8bit** | le cassette e i dischetti delle riviste da edicola, per C64, VIC-20, C16 e Plus/4 | tutte, e il SID Player |
+| **Zimmers** | l'archivio dei programmi Commodore | tutte |
+| **Pouet** | le produzioni della demoscene | tutte |
+| **scene.org** | l'archivio dei file della demoscene | tutte |
+| **CSDB** | le uscite del C64 dal sito CSDb | C64, C64 DTV, C128 e il SID Player |
+| **HVSC** | tutta l'High Voltage SID Collection, più di 60.000 brani | C64 e il SID Player |
+| **Modland** | i SID dell'archivio Modland | C64 e il SID Player |
+| **Archive.org** | una raccolta di giochi del C64 | C64 |
+| **C64.COM** | i giochi e le demo del sito C64.COM | C64 |
+| **Plus4World** | i programmi del C16 e del Plus/4 | Plus/4 col VICE, anche come C16, C232 e V364, e Plus4Emu |
+
+**Tutte** vuol dire C64, C64 DTV, C128, VIC-20, Plus/4, Plus4Emu e PET; dove è scritto C64 vale anche la SuperCPU. Nei siti che tengono più computer la prima cartella è quella della macchina accesa. Le cartelle portano i nomi del sito: su Zimmers, per esempio, c'è anche `C65-MEGA65`, che è una categoria dell'archivio, non una macchina di BMC64-NG.
+
+- **Cercare**: in fondo all'elenco c'è **Search...** col nome del sito. I risultati vanno in una cartella **Results**. Su CSDB, Pouet, C64.COM e Plus4World la riga **Category** tiene tutto (**All**), solo le demo (**Demos**), solo i giochi (**Games**) o il resto (**Other**).
+- **La prima volta** che entri in un volume può volerci qualche secondo: BMC64-NG scarica l'elenco.
+- **Un sito che non risponde** lo dice: riprova più tardi.
+- **HVSC** e **Pouet** vogliono l'ora giusta, che arriva dalla rete: tieni acceso **Enable NTP**.
+
+**CSDB** chiede un indirizzo e-mail, come vogliono le regole del sito. Lo scrivi la prima volta, resta nel file `csdb.txt` della tua scheda e va a CSDb con ogni domanda; si cambia in **Network** > **CSDb E-mail**.
+
+- Le uscite che non sono per il C64 normale hanno un'etichetta: `[C128]`, `[SCPU]`, `[REU]`, `[EF]` (EasyFlash), `[IDE64]` e `[DTV]`. La stessa parola aggiunta alla ricerca tiene solo quelle: `stunt car racer reu` con **Category** su **Games** dà i giochi con quel nome e l'etichetta `[REU]`.
+- CSDb manda al più 200 risultati per ricerca, e i filtri si applicano a quelli. Se ce ne sono di più l'avviso dice **in the first 200: add more letters**: scrivi qualche lettera in più del nome.
+- Dentro un'uscita ci sono anche i suoi SID, presi dall'HVSC.
+
+**Avvertenza.** Questi archivi sono pubblici e gestiti da altri. Ci trovi programmi liberi o di pubblico dominio, produzioni della demoscene, che restano dei loro autori, e anche programmi commerciali ancora coperti da copyright. BMC64-NG non li ospita e non ne risponde: che cosa aprire è una scelta, e una responsabilità, di chi lo usa.
+
+### Il modem e il WiC64
+
+**Il modem** collega i programmi per le BBS, come CCGMS, attraverso la rete del Raspberry. Si comporta come quello della Ultimate II+.
+
+| macchina | dov'è | come si accende |
+|---|---|---|
+| C64 e C128 | sulla porta delle cartucce, a `$DE00` | **Network** > **Modem (SwiftLink)** |
+| Plus/4 col VICE | dentro la macchina, a `$FD00` | è sempre pronto; il C16 e il C232 non ce l'hanno |
+| Plus4Emu | dentro la macchina, a `$FD00` | è pronto quando **Network Device** non è su **Off** |
+| VIC-20 | sulla porta utente | **Network** > **Modem (Userport)**, con la velocità del programma in **Modem Baud** |
+
+Si chiama con `ATDT` e l'indirizzo, per esempio `ATDT bbs.retrocampus.com:6510`. Le chiamate in arrivo sono sulla porta 3000: `ATA` risponde, e con `ATS0=1` il modem risponde da solo.
+
+**Il WiC64** (C64) è il modulo WiFi per la porta utente: **Network** > **WiC64** > **Enabled**, poi **Save & Apply**; con **Apply** vale fino allo spegnimento. **Default server**, **Time zone** e **Remote timeout (s)** sono le sue impostazioni; **Network reporting** dice che rete vedono i programmi, quella vera (**Actual adapter**) o una finta (**Emulated SSID/RSSI**).
+
+**Che cosa non sta insieme**, come sulle macchine vere, dove una porta tiene una cosa sola:
+
+| macchina | non insieme | che cosa succede |
+|---|---|---|
+| C64 e C128 | il modem e una EasyFlash, che usano gli stessi indirizzi | lascia spento il modem |
+| C64 | il WiC64 e l'adattatore dei joystick sulla porta utente | il WiC64 non si accende, e compare **Userport already in use**: spegni prima l'adattatore |
+| VIC-20 | il modem e l'adattatore dei joystick sulla porta utente | accendendo uno si spegne l'altro |
+
+---
+
+## Velocità e raffreddamento
+
+BMC64-NG lavora bene alle frequenze normali del Raspberry, quelle che il menu chiama **Stock**. Le voci di questo capitolo sono nel menu principale e scrivono la scelta in `config.txt`, insieme al modello su cui l'hai fatta: un altro modello con la stessa scheda salta quelle righe e parte a **Stock**.
+
+### CPU e GPU
+
+| voce | Pi 3 | Pi 4 | Pi 5 |
+|---|---|---|---|
+| **CPU Clock...** | da -20% a +10% | da -20% a +20% | da -20% a +30% |
+| **GPU Clock...** | fino a +20% | fino a +30% | fino a +30% |
+| **SDRAM Clock...** | **Stock**, -10% o +10% | non c'è | non c'è |
+| **Overclocking...** | non c'è | sì | sì |
+
+Dopo la scelta il Raspberry riparte. **CPU Clock** accelera l'emulazione, **GPU Clock** lo shader CRT. **Overclocking...** ha quattro regolazioni fini: **Voltage Offset** (la tensione), **Temperature Limit**, **Core Clock** e **V3D Clock**, le due parti della GPU. **Apply & Reboot** le applica.
+
+Alcune voci si escludono fra loro:
+
+| se scegli | che cosa succede alle altre |
+|---|---|
+| **CPU Clock** sopra **Stock** | la tensione la decide lui, e **Voltage Offset** torna su **Auto** |
+| **CPU Clock** sotto **Stock** | **Voltage Offset** non può alzare la tensione |
+| **GPU Clock**, anche su **Stock** | **Core Clock** e **V3D Clock** tornano su **Auto** |
+| **Core Clock** o **V3D Clock** | **GPU Clock** torna su **Stock** |
+
+**Per tornare com'era**, in quest'ordine: **Overclocking...** > **Restore Defaults**, poi **Apply & Reboot**, che rimette le sue quattro voci su **Auto**; **GPU Clock** su **Stock**; **CPU Clock** su **Stock**; sul Pi 3 anche **SDRAM Clock** su **Stock**.
+
+**È sicuro?** Ci sono quattro cose da distinguere:
+
+- **La temperatura**: fra 80 e 85 gradi il Raspberry rallenta da solo la CPU, a 85 anche la GPU, e l'overclock non lavora finché non si raffredda. Il 3 B+ e il 3 A+ cominciano a rallentare prima. Non si rovina niente, ma l'emulazione va piano.
+- **La stabilità**: non tutti gli esemplari reggono le frequenze più alte. A +25% e +30% molti Pi 5 si bloccano: in quel caso torna al +20%.
+- **L'alimentazione**: più frequenza vuol dire più corrente. Con una tensione troppo bassa il Raspberry rallenta come per il caldo: usa l'alimentatore del tuo modello.
+- **La garanzia**: quando `force_turbo=1` e una tensione alzata stanno insieme in `config.txt`, il firmware può segnarlo in modo permanente nel chip. BMC64-NG non le scrive mai insieme; non farlo a mano.
+
+**La memoria del Pi 3** con **SDRAM Clock...** a +10% può rovinare i dati senza avvisare: se qualcosa non torna, rimetti **Stock**.
+
+**Se il Raspberry non parte più**, metti la scheda nel PC, apri `config.txt` e cancella il blocco della voce che hai cambiato:
+
+| voce | il blocco da cancellare, dalla riga BEGIN alla riga END |
+|---|---|
+| **CPU Clock** | `# BMC64-OVERCLOCK-BEGIN` ... `# BMC64-OVERCLOCK-END` |
+| **GPU Clock** | `# BMC64-GPUCLOCK-BEGIN` ... `# BMC64-GPUCLOCK-END` |
+| **SDRAM Clock** | `# BMC64-SDRAMCLOCK-BEGIN` ... `# BMC64-SDRAMCLOCK-END` |
+| **Overclocking** | `# BMC64-OCEXTRA-BEGIN` ... `# BMC64-OCEXTRA-END` |
+
+### Il raffreddamento
+
+Il Raspberry vuole aria, e il Pi 5 più degli altri. In una scocca chiusa, come quella di un C64, un dissipatore piccolo non basta: se l'emulazione rallenta, per prima cosa rimetti la GPU su **Stock**. La temperatura è in cima al menu e nella seconda riga della barra di stato.
+
+### La ventola
+
+La voce **Fan** regola la ventola subito, senza riavvio: **Auto**, o una velocità fissa da **0%** (ferma) a **100%**. In **Auto** segue la temperatura del chip:
+
+| da questa temperatura | velocità | torna indietro sotto |
+|---|---|---|
+| meno di 50 gradi | ferma | sta ferma |
+| 50 gradi | 30% | 45 gradi |
+| 60 gradi | 50% | 55 gradi |
+| 67,5 gradi | 70% | 62,5 gradi |
+| 75 gradi | 100% | 70 gradi |
+
+| ventola | come si comanda |
+|---|---|
+| Pi 5, collegata alla presa della ventola | la voce **Fan** |
+| Pi 4 B, col filo di comando sul piedino 8 (GPIO 14), come la Case Fan ufficiale | la voce **Fan** |
+| su un altro piedino GPIO | `gpiofanpin=` in `cmdline.txt`: vedi sotto |
+| a due fili, su un piedino di alimentazione | non si comanda: gira sempre |
+
+**Su un altro piedino**: apri `cmdline.txt` e aggiungi `gpiofanpin=` col numero del GPIO in fondo alla **prima riga**, dopo uno spazio. Le opzioni stanno tutte su quella riga: andando a capo non valgono. Per il GPIO 18 la fine della riga diventa:
+
+```text
+... audio_out=hdmi gpiofanpin=18
+```
+
+Così la ventola si accende a 60 gradi e poi si spegne da sola. `gpiofanpin=` vince sulla voce **Fan**, che sparisce dal menu.
+
+La voce **Fan** scrive da sola la sua scelta in `cmdline.txt`, per esempio `ventola=30` per il 30%: non serve farlo a mano. Il Pi 400, il 500 e il 500+ si raffreddano senza ventola, e il Pi 3 non ha la voce.
+
+---
+
+## Se qualcosa non va
+
+### I problemi più comuni
+
+| problema | che cosa provare per prima cosa | poi |
+|---|---|---|
+| Lo schermo resta nero | sposta il cavo sull'altra porta HDMI e riaccendi | [Se lo schermo resta nero](#se-lo-schermo-resta-nero) |
+| Compare **Emulator failed to start.** | mancano le ROM della macchina, o hanno un altro nome: copiale | [Aggiungi le ROM](#3-aggiungi-le-rom) |
+| L'emulazione va sotto il 100% | guarda la temperatura in cima al menu: se passa gli 80 gradi ci vuole più aria | rimetti la GPU su **Stock**, spegni qualche effetto del **CRT Shader** |
+| Il menu **CRT Shader** dice **The Pi 5 scaler is off** | scegli **Turn the scaler on (reboot)** | il Raspberry riparte con lo shader |
+| Alcuni tasti non fanno niente dopo un aggiornamento | ricopia tutto l'Update: mancano le mappe `.vkm` nuove | [Aggiornare](#aggiornare) |
+| Una periferica USB non si fa riconoscere dopo un riavvio (Pi 4) | **USB Off at Restart**, nel menu principale, su **1.0 s**: spegne le prese per un secondo a ogni riavvio | prova un tempo più lungo |
+| La rete non va | **Network** > **Network Device** non dev'essere su **Off** | per il WiFi controlla **WiFi Country Code** e **WiFi Security**: [Accendere la rete](#accendere-la-rete) |
+| Windows non apre la scheda col nome | usa l'indirizzo che la finestra mostra | [La scheda dal PC](#la-scheda-dal-pc) |
+| Il gioco non salva | usa una copia del dischetto non protetta dalla scrittura | coi `.nib` monta il `.g64`; un file di un volume di Internet va copiato sulla scheda |
+
+**Le periferiche USB che all'accensione non rispondono** si riprovano da sole: fino a tre volte sul Pi 5, sul 500 e sul 500+, fino a quattro sul Pi 4 B e sul 400. Sul Pi 3 no: stacca e riattacca la periferica, o riavvia.
+
+### I file di diagnosi
+
+BMC64-NG scrive nella radice della scheda dei file di testo che dicono che cosa è successo.
+
+| file | che cosa dice | quando si scrive |
+|---|---|---|
+| `BMC64-DIAG.TXT` | il rapporto generale: modello, temperatura, alimentazione, schermo, suono, tastiere, gamepad, velocità | quando apri il menu |
+| `PASSI.TXT` | le ultime cose che la macchina ha fatto | sempre; alla riaccensione quello di prima diventa `PASSI-PRIMA.TXT`. Dopo un blocco la sua ultima riga dice dove la macchina si era fermata |
+| `USB-LOG.TXT` | le periferiche USB trovate, e i loro guasti | quando apri il menu |
+| `NET-LOG.TXT` | la rete, il WiFi, il NAS e la condivisione | quando apri il menu, e durante la condivisione |
+| `SMB-LOG.TXT` | gli errori di lettura e di scrittura della condivisione | a ogni errore; oltre i 32 KB ricomincia |
+| `RADIO-LOG.TXT` | le stazioni MP3 della Radio SID | quando apri il menu o cambi stazione |
+| `XUM-GUASTI.TXT` | i guasti del drive vero | a ogni guasto; oltre i 64 KB quello vecchio diventa `XUM-GUASTI-PRIMA.TXT` |
+| `vice.log` | i messaggi del VICE | sempre; alla riaccensione quello di prima diventa `vice-prima.log` |
+
+Sul Pi 3 A+ alcuni hanno un nome loro: `BMC64-DIAG-3A.TXT`, `PASSI-3A.TXT`, `vice-3A.log`.
+
+La riga **alimentazione** di `BMC64-DIAG.TXT` dice se il Raspberry ha visto una tensione troppo bassa: in quel caso il primo sospetto è l'alimentatore, o il cavo.
+
+### Segnalare un difetto
+
+Apri una segnalazione su [github.com/lroby74/BMC64-NG/issues](https://github.com/lroby74/BMC64-NG/issues). Scrivi il modello del Raspberry, la versione, la macchina e i passi per rifarlo. Allega sempre `BMC64-DIAG.TXT`; per un blocco anche `PASSI-PRIMA.TXT`, per la USB `USB-LOG.TXT`, per la rete `NET-LOG.TXT`. Per un gamepad collegalo, premi qualche pulsante e muovi le levette, poi apri il menu: `BMC64-DIAG.TXT` lo descrive.
+
+**Una segnalazione la legge chiunque: prima di allegare i file, guardali.** Possono contenere:
+
+- in `NET-LOG.TXT`, gli indirizzi di rete (IP) e quelli delle schede di rete (MAC) del Raspberry e di altri apparecchi di casa, e col WiFi anche il nome della tua rete;
+- in `BMC64-DIAG.TXT`, la città del meteo;
+- in `PASSI.TXT` e `vice.log`, i nomi delle cartelle e dei file che hai aperto, anche sul NAS;
+- in `USB-LOG.TXT`, i numeri di serie delle periferiche.
+
+Le password e l'indirizzo e-mail di CSDb nei registri non ci sono. Quello che non vuoi mostrare si può cancellare dal file con un editor di testo.
+
+Per fare due chiacchiere c'è il gruppo Facebook [BMC64-NG & BMC64 Italia](https://www.facebook.com/groups/254366965503854).
+
+---
+
+## Le scorciatoie
+
+Quasi tutte le scorciatoie sono **ALT** con un altro tasto; lo **SHIFT** in più dà la seconda funzione. Le altre sono in [I tasti senza ALT](#i-tasti-senza-alt). I tasti che non sono in questo capitolo arrivano al Commodore.
+
+### Dove valgono
+
+Nelle tabelle la colonna **dove** dice le macchine. **Tutte** vuol dire C64 (anche con la SuperCPU), C64 DTV, C128, VIC-20, Plus/4, Plus4Emu e PET, con la macchina che gira e il menu chiuso. In tre posti valgono regole loro:
+
+| dove sei | che cosa va |
+|---|---|
+| nel menu e negli elenchi di file | i tasti di [Dentro il menu](#dentro-il-menu) e di [Negli elenchi di file](#negli-elenchi-di-file); con ALT solo il riavvio e lo spegnimento |
+| nel SID Player e nella Radio SID | solo le combinazioni della tabella [La stessa combinazione in tre posti](#la-stessa-combinazione-in-tre-posti) |
+| sul C64 GS | solo **ALT** con **C**, **R**, **O** ed **ESC**, anche con lo SHIFT. Le altre dicono **NOT ON C64 GS** |
+
+### La stessa combinazione in tre posti
+
+Vale sempre quella della schermata che hai davanti. Nel SID Player e nella Radio SID vanno **solo** le combinazioni di questa tabella: con le altre, e dove è scritto *non va*, compare **NOT IN SID PLAYER** o **NOT IN THE RADIO**.
+
+| tasti | a macchina che gira | nel SID Player | nella Radio SID |
+|---|---|---|---|
+| **ALT + 1**...**ALT + 4** | il modello del drive 8 | spengono e riaccendono un SID | lo stesso, sulle stazioni SID |
+| **ALT + 5**...**ALT + 7** | il modello del drive 8 | un SID, solo nei brani a più di quattro | come nel SID Player |
+| **ALT + 8** | monta un dischetto | l'ottavo SID, solo nei brani a più di quattro | come nel SID Player |
+| **ALT + sinistra** e **destra** | il nastro | il brano prima e dopo | non va |
+| **ALT + su** e **giù** | il nastro | non va | non va |
+| **ALT + ,** e **ALT + .** | niente | il brano prima e dopo | non va |
+| **ALT + P** | niente | pausa | pausa |
+| **ALT + C** | inserisce una cartuccia | non va | l'elenco delle capitali |
+| **ALT + S** | apre il SID Player, dal C64 | l'elenco dei file | l'elenco delle stazioni |
+| **ALT + SHIFT + S** | niente | ferma la musica | non va |
+| **ALT + +**, **ALT + −**, **ALT + M** | il volume e il silenzio | lo stesso | lo stesso |
+| **ALT + \\** | 4:3 o 16:9 | lo stesso | lo stesso |
+| **ALT + ESC**, **ALT + SHIFT + ESC** | riavvio e spegnimento | lo stesso | lo stesso |
+
+Attenzione a due tasti che si somigliano: **ALT + O** con la **lettera O** è la barra di stato, **ALT + 0** con lo **zero** è l'immagine della REU.
+
+### Dentro il menu
+
+| tasti | cosa fa |
+|---|---|
+| **F12**, **SUPER** | aprono e chiudono il menu |
+| **su**, **giù**, **INVIO** | scelgono una voce e la aprono |
+| **destra**, **sinistra** | aprono e chiudono una cartella, cambiano un valore |
+| **,** e **.** | cambiano un numero a passi più piccoli |
+| **ESC** | torna indietro. Nel menu principale va a **Quick Access...**, anche quando è vuoto, e di nuovo chiude. Sulla tastiera del C64 è la **freccia a sinistra** |
+| **SPAZIO** | mette la voce in **Quick Access...** |
+| una lettera | la voce dopo che comincia con quella lettera; dopo l'ultima ricomincia dalla prima. Se non ce n'è nessuna, il cursore resta dov'è |
+| **PAG SU** e **PAG GIÙ**, **F3** e **F5**, **ALT + su** e **ALT + giù** | su e giù a blocchi |
+| **HOME** e **FINE**, **F1** e **F7** | in cima e in fondo |
+| **BACKSPACE** | in un campo di testo cancella l'ultimo carattere |
+| **AltGr** | in un campo di testo, i segni **[ ] { } @ # ~** delle tastiere italiana e tedesca, con **Symbolic** |
+
+Sulle tastiere del Pi 400 e del 500 **PAG SU**, **PAG GIÙ**, **HOME** e **FINE** si fanno con **Fn** e le frecce. Sul 500+ le combinazioni con Fn non arrivano a BMC64-NG: usa **ALT + su** e **ALT + giù**, **F1** e **F7**, che vanno su ogni tastiera.
+
+### Negli elenchi di file
+
+| tasti | cosa fa |
+|---|---|
+| lettere e cifre | cercano per nome |
+| **BACKSPACE**, il tasto lungo sopra INVIO | cancella l'ultima lettera della ricerca |
+| **INVIO** | sceglie il file; tenuto premuto mostra la fine di un nome lungo |
+| **destra**, **sinistra** | entrano in una cartella o in un'immagine, e tornano indietro |
+| **F2** | rinomina |
+| **F4** | mette nei preferiti, o nella playlist se è un `.sid` |
+| **F8**, o **CANC** (**Del** sulle tastiere inglesi) | cancellano **il file**, dopo una conferma; nei preferiti e nella playlist tolgono solo la riga |
+
+Sulla tastiera del C64 **F2**, **F4** e **F8** sono SHIFT con **F1**, **F3** e **F7**.
+
+### Programmi, dischi e cartucce
+
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + A** | autostart | tutte |
+| **ALT + F** | i preferiti | tutte |
+| **ALT + 8**, **ALT + SHIFT + 8** | monta e smonta il dischetto dell'unità 8 | tutte |
+| **ALT + 9**, **ALT + SHIFT + 9** | monta e smonta il dischetto dell'unità 9 | tutte |
+| **ALT + C**, **ALT + SHIFT + C** | inserisce e stacca la cartuccia | tutte, tranne il PET e il C64 DTV, che non hanno la porta; anche sul C64 GS |
+| **ALT + E** | accende e spegne la REU | C64 e C128 |
+| **ALT + SHIFT + E** | la REU da 512 KB o da 16 MB, dal prossimo reset | C64 e C128 |
+| **ALT + 0** (zero), **ALT + SHIFT + 0** | carica e stacca un'immagine della REU | C64 e C128 |
+
+### Il modello del drive
+
+Senza SHIFT per l'unità 8, con SHIFT per l'unità 9. Per le unità 10 e 11, e sul PET, il modello si sceglie dal menu, con **Change Model...**
+
+| tasti | C64, C64 DTV, C128, VIC-20 | Plus/4 (VICE) | Plus4Emu |
+|---|---|---|---|
+| **ALT + 1** | nessuno | nessuno | nessuno |
+| **ALT + 2** | 1541 | 1541 | 1541, e apre l'elenco dei `.d64` |
+| **ALT + 3** | 1541-II | 1541-II | 1551, e apre l'elenco dei `.d64` |
+| **ALT + 4** | 1570 | 1551 | 1581, e apre l'elenco dei `.d81` |
+| **ALT + 5** | 1571 | 1571 | non c'è |
+| **ALT + 6** | 1581 | 1581 | non c'è |
+| **ALT + 7** | il drive vero sulla XUM1541 | il drive vero sulla XUM1541 | non c'è |
+
+### Il nastro
+
+Per le macchine col registratore: tutte, tranne il C64 DTV e il C64 con la SuperCPU accesa. Senza un nastro montato compare **NO TAPE**.
+
+| tasti | cosa fa |
+|---|---|
+| **ALT + T**, **ALT + SHIFT + T** | monta e smonta il nastro |
+| **ALT + su** | PLAY |
+| **ALT + giù** | STOP |
+| **ALT + destra**, **ALT + sinistra** | avanti e indietro veloce |
+| **ALT + SHIFT + destra**, **ALT + SHIFT + sinistra** | avanti e indietro, a doppia velocità |
+| **ALT + CANC** | azzera il contanastro |
+
+### Reset, riavvio e spegnimento
+
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + R** | reset **duro**: svuota la memoria, è quello che fa ripartire un gioco | tutte, e il C64 GS |
+| **ALT + SHIFT + R** | reset **dolce**: la memoria resta, utile per guardare un programma | tutte, e il C64 GS |
+| **ALT + ESC** | riavvia il Raspberry | dappertutto, anche nel menu e nei lettori SID |
+| **ALT + SHIFT + ESC** | spegne il Raspberry | dappertutto, anche nel menu e nei lettori SID |
+
+I due reset chiedono conferma: la domanda si toglie con **Prefs** > **Confirm Reset from Emulator**. Riavvio e spegnimento si premono due volte: la tabella di [Spegnere e riavviare](#spegnere-e-riavviare) ha anche i pulsanti e i tasti di accensione.
+
+### Video e barra di stato
+
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + H** | PAL 50 Hz o NTSC 60 Hz, senza riavviare il Raspberry | tutte, tranne il PET. Sul C64 GS solo dal menu |
+| **ALT + \\** | 4:3 o 16:9 | tutte; non col composito |
+| **ALT + SHIFT + \\** | lo stesso, sull'altro schermo | C128 con **Dual HDMI** |
+| **ALT + SHIFT + +**, **ALT + SHIFT + −** | più e meno scanline | tutte, sul Pi 4 e sul Pi 5; non col composito |
+| **ALT + STAMP** | lo schermo a 40 o a 80 colonne | C128 |
+| **ALT + O** (lettera O) | la barra di stato | tutte, e il C64 GS |
+| **ALT + SHIFT + O** | la sua seconda riga | tutte, e il C64 GS |
+| **SUPER + STAMP** | una fotografia dello schermo | dappertutto; non con le mappe **Maxi Positional** e **Tynemouth**, dove SUPER è un tasto del Commodore |
+
+**Il tasto della barra rovesciata**, quello del 4:3 e 16:9, sulle tastiere italiana e tedesca è il tasto dei segni **< >**, accanto allo SHIFT sinistro. Sulla britannica è nello stesso posto, sull'americana è sopra INVIO. Per **+** e **−** vanno i tasti della tastiera e quelli del tastierino numerico: conta il tasto, non il segno che darebbe con lo SHIFT.
+
+### Suono, velocità e joystick
+
+| tasti | cosa fa | dove |
+|---|---|---|
+| **ALT + +**, **ALT + −** | il volume | tutte |
+| **ALT + M** | silenzio | tutte |
+| **ALT + S** | apre il SID Player; lì **ALT + SHIFT + S** lo ferma | C64 |
+| **ALT + W** | warp, la massima velocità | tutte |
+| **ALT + J** | scambia le porte joystick | C64, C64 DTV, C128, Plus/4 e Plus4Emu. Il VIC-20 ha una porta sola, il PET nessuna |
+
+### I tasti senza ALT
+
+| tasti | cosa fa | dove |
+|---|---|---|
+| **F12**, **SUPER** | il menu | dappertutto; SUPER non con **Maxi Positional** e **Tynemouth** |
+| **C= + F7**, **CTRL + F7** | il menu, per chi usa la tastiera del C64 | dappertutto. Questi e gli altri tasti rapidi si scelgono: [I tasti rapidi](#i-tasti-rapidi) |
+| **C= + F7**, tenuti 5 secondi | il modo video sicuro: [Se lo schermo resta nero](#se-lo-schermo-resta-nero) | dappertutto |
+| **ESC** | annulla la domanda di riavvio o di spegnimento; se non ce n'è, è RUN/STOP del Commodore | a macchina che gira |
+| **Fn + F10** sul Pi 400, il tasto di accensione del 500 e del 500+, il pulsante del Pi 5 | spengono il Raspberry: [Spegnere e riavviare](#spegnere-e-riavviare) | dappertutto |
+| **F9**, **F10**, **F11**, **PAUSA**, **FINE**, **PAG GIÙ**, **BLOC SCORR** | i tasti in più del C128, nella tabella qui sotto | C128 |
+| il mouse | sceglie, apre, torna indietro e scorre: [Il menu](#il-menu) | nel menu |
+| le frecce, le lettere, i numeri e i tasti F | i comandi della musica: [Suonare](#suonare), [Le voci e i lati](#le-voci-e-i-lati) e [I tasti della radio](#i-tasti-della-radio) | SID Player e Radio SID |
+
+### I tasti del Commodore 128
+
+Gli otto tasti in più del C128 stanno su **ALT + F1**...**ALT + F8**, nell'ordine della macchina vera. Sette hanno anche un tasto da solo. Sulle altre macchine **ALT** con un tasto F vale come il tasto F.
+
+| tasti | tasto del C128 | anche |
+|---|---|---|
+| **ALT + F1** | ESC | **F9** |
+| **ALT + F2** | TAB | **F10** |
+| **ALT + F3** | ALT | nessun altro |
+| **ALT + F4** | CAPS LOCK | **PAUSA** |
+| **ALT + F5** | HELP | **FINE** |
+| **ALT + F6** | LINE FEED | **PAG GIÙ** |
+| **ALT + F7**, o **ALT + SHIFT + STAMP** | 40/80 DISPLAY | **F11** |
+| **ALT + F8** | NO SCROLL | **BLOC SCORR** |
+
+---
+
+## Crediti e licenze
+
+**BMC64-NG** è di Cla-Bob Systems. È software libero, con licenza **GNU GPL versione 3**; i sorgenti sono su [github.com/lroby74/BMC64-NG](https://github.com/lroby74/BMC64-NG) e il testo della licenza si legge dalla voce **License...** del menu e nel file `LICENSE` della scheda. Le parti di altri autori tengono la loro licenza; GPL e LGPL sono quelle GNU.
+
+### Il lavoro su cui si basa
+
+| componente | che cosa fa qui | di chi è | licenza |
+|---|---|---|---|
+| **BMC64** | il progetto da cui nasce BMC64-NG | Randy Rossi e [aminch](https://github.com/aminch) | GPL 3; molti file Apache 2.0 |
+| **VICE** 3.10 | l'emulatore | il VICE Team | GPL 2 o successiva |
+| **Plus4Emu** | il secondo emulatore del Plus/4 | Istvan Varga | GPL 2 o successiva |
+| **Circle** | lo strato che fa girare tutto senza un sistema operativo | Rene Stange | GPL 3 o successiva |
+| **circle-stdlib** | la libreria C e C++ sopra Circle | Stephan Mühlstrasser | GPL 3 |
+| **reSID** | un motore del SID | Dag Lem | GPL 2 o successiva |
+| **reSIDfp** | l'altro motore del SID | Dag Lem, Antti S. Lankila e Leandro Nini | GPL 2 o successiva |
+| **BMX** | le parti elencate qui sotto | kdre76 ([baremetalx.de](https://baremetalx.de)) | GPL 3 |
+| **WebUI** di BMC64 v5.6.0 | la pagina nel browser: le pagine sono le sue, con pochi cambi; il server che le serve è di BMC64-NG | [aminch](https://github.com/aminch) | GPL 3 o successiva |
+| **crt-pi** | la base dello shader CRT | davej | GPL 2 o successiva |
+| **HQ2X** e **Scale2x** | i due filtri della voce **Pixel Filter** | HQ2X è di Maxim Stepin, nella forma di Ludvig Strigeus e Sorgelig per il progetto MiSTer; Scale2x è di Andrea Mazzoleni | GPL 2 o successiva |
+| **OpenCBM** | il collegamento coi drive veri | Michael Klein, Nate Lawson, Spiro Trikaliotis, Wolfgang Moser, Joe Forster/STA e altri | GPL 2 o successiva; BSD il codice che gira nel drive |
+| **nibtools** | la lettura dei `.nib` | Pete Rittwage | GPL 3 |
+| **libsmb2** | il collegamento al NAS | Ronnie Sahlberg | LGPL 2.1 o successiva |
+| **ZiFi-ESP32-S3-Zero** | la base della condivisione della scheda con Windows | Andrew Lazarev | MIT |
+| **wpa_supplicant** | il WiFi | Jouni Malinen | BSD |
+| **Firmware** del Raspberry Pi e del WiFi | l'avvio della scheda e il chip del WiFi | Broadcom, Raspberry Pi, Cypress e Synaptics | le loro; quelle del WiFi sono nella cartella `firmware` della scheda |
+| **FatFs** | i file della scheda e delle chiavette | ChaN | la sua, simile alla BSD |
+| **mbedtls** e i certificati di **Mozilla** | i collegamenti cifrati | i loro autori | Apache 2.0, o GPL 2 o successiva; MPL 2.0 i certificati |
+| **miniz** e **LZMA SDK** | gli archivi `.zip` e `.7z` | Rich Geldreich; Igor Pavlov | MIT; pubblico dominio |
+| **minimp3** | la musica delle radio MP3 | lieff | CC0 |
+| **Bescii Mono** | il carattere del menu | Damian Vila | CC0 |
+
+**Da BMX** vengono il video KMS, il V3D e gli shader CRT, l'audio, la SuperCPU, le correzioni del WiFi, l'editor della mappa di tastiera, il mouse, le funzioni del menu, Quick Access, le fotografie dello schermo, il WiC64, Mapping Mode, Overclocking e le scelte dei tasti rapidi per montare, fotografare e aprire il riquadro del SID.
+
+**I rumori dei drive** sono del VICE, tranne il dischetto che entra e che esce e tutti quelli del 1581: vengono dalla 1541 Ultimate-II+ di Gideon Zweijtzer (GPL 3). **La ricerca nelle liste dei file** segue quella della Kung Fu Flash 2 di Kim Jørgensen.
+
+### Gli archivi e le radio
+
+I volumi di Internet e la Radio SID si collegano direttamente a questi siti. Le richieste partono dal tuo Raspberry: il sito vede l'indirizzo Internet di casa tua e il nome **BMC64-NG**, e CSDb anche l'indirizzo e-mail che hai scritto. BMC64-NG legge le pagine e i file che i siti pubblicano per tutti, uno alla volta, quando li apri, e non ne tiene copie altrove. Valgono le regole di ogni sito. Edicola 8-Bit ha dato il permesso; con gli altri BMC64-NG non ha accordi.
+
+| volume o servizio | di chi è |
+|---|---|
+| **Edicola8bit** | [Edicola 8-Bit](https://www.edicola8bit.com) di Sovox, che ha dato il permesso di usare le sue riviste |
+| **CSDB** | [CSDb](https://csdb.dk), The C64 Scene Database |
+| **Plus4World** | [Plus/4 World](https://plus4world.com) |
+| **Modland** | [Modland](https://modland.com) |
+| **HVSC** | la [High Voltage SID Collection](https://www.hvsc.de) |
+| **Zimmers** | [Zimmers.NET](http://www.zimmers.net/anonftp/pub/cbm/) |
+| **Archive.org** | la raccolta *C64 Rom Collection By Ghostware* su [archive.org](https://archive.org) |
+| **C64.COM** | [C64.COM](https://www.c64.com) |
+| **Pouet** | [pouet.net](https://www.pouet.net); i file vengono dai siti dove gli autori li hanno messi |
+| **scene.org** | l'archivio [scene.org](https://files.scene.org), dalla copia di [mirror.netcologne.de](https://mirror.netcologne.de/scene.org/) |
+| le radio del SID | [The SID Station](https://c64radio.com), [DeepSID](https://deepsid.chordian.net) di Chordian, [SLAY Radio](https://www.slayradio.org), [Nectarine](https://scenemusic.net), [SceneSat](https://scenesat.com) |
+| le altre radio | [CVGM.net](https://www.cvgm.net), [CGM UK DemoScene Radio](http://www.lmp.d2g.com), [ModFM](https://www.modules.pl), [Kaaosradio](https://kaaosradio.fi), [Radio PARALAX](https://www.radio-paralax.de) |
+| la temperatura | [Open-Meteo](https://open-meteo.com) (dati con licenza CC BY 4.0) |
+
+### Grazie
+
+A chi segnala i difetti e prova sul ferro vero, cosa che non sempre possiamo fare da soli:
+
+| chi | per che cosa |
+|---|---|
+| **retro8bits** | le segnalazioni e le richieste dalla #1 alla #6 e dalla #9 alla #16: la scalatura dell'immagine, i preset dello shader CRT e il Pixel Filter, le EasyFlash, il SID Player e il caricamento in anticipo dei suoi file, i preferiti, il C128 che parte nel modo giusto, la ROM della CMD, la condivisione della scheda con Linux e con l'FTP, lo **Switch**, la prima riga del menu, la memoria e le cartucce del VIC-20, gli archivi `.zip` e `.7z`, le fotografie dello schermo |
+| **firefly555** | le segnalazioni #7 e #8, sulla costruzione dai sorgenti |
+| **Demian1969** | la richiesta #17, la pagina nel browser |
+| **Andrea** | le prove con un 1541 vero e con una XUM1541 su un Arduino Pro Micro; i dati, la patch e le mappe della tastiera Tynemouth |
+| **Dario** | la prova della Keyrah V3 su un Raspberry Pi 5 |
+| **Papaxx** | le prove di BMC64-NG |
