@@ -294,6 +294,19 @@ then
    fail "VICE configure failed, see $LOG_DIR/vice-configure.log"
 fi
 
+# src/config.h carries three settings of BMC64-NG. A config.h regenerated on its
+# own (config.status without autogen.sh) loses them without a word, and the
+# kernels come out smaller and slower: no reSIDfp, no WiC64, the CPU history on.
+for s in HAVE_RESIDFP HAVE_BMX_WIC64
+do
+   grep -q "^#define $s\>" "$VICE_HOME/src/config.h" ||
+      fail "$VICE_HOME/src/config.h has no $s: run make_all.sh from a clean tree"
+done
+if grep -q "^#define FEATURE_CPUMEMHISTORY\>" "$VICE_HOME/src/config.h"
+then
+   fail "$VICE_HOME/src/config.h has FEATURE_CPUMEMHISTORY: run make_all.sh from a clean tree"
+fi
+
 echo "Building VICE (this takes a while)..."
 (
    cd "$VICE_HOME" || exit 1
