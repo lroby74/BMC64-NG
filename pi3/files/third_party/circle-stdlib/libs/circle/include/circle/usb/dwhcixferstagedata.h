@@ -69,11 +69,11 @@ public:
 	boolean IsSplit (void) const;
 	boolean IsSplitComplete (void) const;
 
-
-
-
+	// try to get the exclusive right to have a split transaction outstanding on a single TT
+	// returns TRUE if this stage owns the right (also if it did already before or if the
+	// right is not required, because the TT is not shared)
 	boolean TryAcquireSplit (void);
-
+	// give the exclusive split right back (also done on destruction)
 	void ReleaseSplit (void);
 
 	u8 GetHubAddress (void) const;

@@ -131,7 +131,7 @@ namespace Plus4 {
       switch (receiveState) {
       case 0:                           // start bit
         if (serialLine && !receiveFromLine())
-          break;
+          break;                        // line idle
         receiveState++;
         break;
       case 1:
@@ -307,8 +307,8 @@ namespace Plus4 {
     updateSerialLines();
   }
 
-
-
+  // DTR (command bit 0) opens the line; RTS is asserted unless the
+  // transmitter control bits (2-3) are 00.
   void ACIA6551::updateSerialLines()
   {
     if (!serialLine)
@@ -327,8 +327,8 @@ namespace Plus4 {
     serialCarrier = serialLine->hasCarrier();
   }
 
-
-
+  // DCD (bit 5) and DSR (bit 6) are active low: a set bit means no carrier
+  // or not ready. The line is always ready.
   uint8_t ACIA6551::modemStatusBits() const
   {
     if (!serialLine)
@@ -336,10 +336,10 @@ namespace Plus4 {
     return (serialCarrier ? 0x00 : 0x20);
   }
 
-
-
-
-
+  // Called at the start-bit state while a line is connected: starts a frame
+  // with the next waiting byte. The line is polled about every eight bit
+  // times while idle, and not at all while the last byte is unread or RTS
+  // is off, so bytes wait on the line instead of overrunning.
   bool ACIA6551::receiveFromLine()
   {
     if (receivePollDelay > 0) {

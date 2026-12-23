@@ -1,7 +1,7 @@
-
-
-
-
+// pi3_native_kms.cpp - the picture of the Raspberry Pi 3 on the scaler of the
+// GPU (HVS4). Modelled on pi4kms of BMX by kdre76 (GPL v3); the registers and
+// the fields of the display list are those of the Linux driver vc4
+// (vc4_regs.h, vc4_plane.c).
 
 
 

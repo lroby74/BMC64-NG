@@ -6,8 +6,8 @@
 namespace bmx {
 namespace network {
 namespace http {
-
-
+// Borrowed by a request. Callbacks run on its owner and must not block.
+// Length is fixed; Pending transfers no bytes. Reset explicitly permits replay.
 class BodySource {
    public:
     virtual ~BodySource() {}
@@ -37,7 +37,7 @@ class MemoryBodySource : public BodySource {
     const uint8_t* data_;
     size_t size_, offset_;
 };
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx
 #endif

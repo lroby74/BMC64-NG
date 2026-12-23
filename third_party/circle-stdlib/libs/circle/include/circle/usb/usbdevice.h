@@ -123,7 +123,7 @@ private:
 
 	CUSBConfigurationParser *m_pConfigParser;
 
-	boolean m_bIdle;
+	boolean m_bIdle;	// enumerated, but no driver: kept to hold its address
 
 	CUSBFunction *m_pFunction[USBDEV_MAX_FUNCTIONS];
 

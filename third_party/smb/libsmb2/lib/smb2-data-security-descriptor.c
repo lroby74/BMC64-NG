@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2017 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -140,7 +140,7 @@ decode_ace(struct smb2_context *smb2, void *memctx, struct smb2_iovec *vec)
         ace->ace_flags = ace_flags;
         ace->ace_size  = ace_size;
         
-
+        /* Skip past the header */
         if (ace_size < 4) {
                 smb2_set_error(smb2, "not enough data for ace data.");
                 return NULL;
@@ -151,14 +151,14 @@ decode_ace(struct smb2_context *smb2, void *memctx, struct smb2_iovec *vec)
         }
         DEC_VLEN(4);
         v.buf = &v.buf[4];
-
-
-
-
+        /* An ACE only owns ace_size bytes, 4 of which were the header we just
+         * skipped. Without clamping here the "rest of the buffer" cases below
+         * (ad_len/raw_len) swallow every following ACE as well.
+         */
         v.len = ace_size - 4;
 
-
-
+        /* decode the content of the ace */
+        /* TODO: have a default case where we just keep the raw blob */
         switch (ace_type) {
         case SMB2_ACCESS_ALLOWED_ACE_TYPE:
         case SMB2_ACCESS_DENIED_ACE_TYPE:
@@ -282,7 +282,7 @@ decode_acl(struct smb2_context *smb2, void *memctx, struct smb2_iovec *vec)
         acl->revision  = revision;
         acl->ace_count = ace_count;
 
-
+        /* Skip past the ACL header to the first ace. */
         DEC_VLEN(8);
         v.buf = &v.buf[8];
 
@@ -294,7 +294,7 @@ decode_acl(struct smb2_context *smb2, void *memctx, struct smb2_iovec *vec)
                                        i, smb2_get_error(smb2));
                         return NULL;
                 }
-
+                /* skip to the next ace */
                 if (ace->ace_size > v.len) {
                         smb2_set_error(smb2, "not enough data for ace %s",
                                        smb2_get_error(smb2));
@@ -338,7 +338,7 @@ smb2_decode_security_descriptor(struct smb2_context *smb2,
         smb2_get_uint32(&v, 12, &offset_sacl);
         smb2_get_uint32(&v, 16, &offset_dacl);
 
-
+        /* Owner */
         if (offset_owner > 0 && offset_owner < vec->len &&
             vec->len - offset_owner >= 2 + SID_ID_AUTH_LEN) {
                 v.buf = &vec->buf[offset_owner];
@@ -352,7 +352,7 @@ smb2_decode_security_descriptor(struct smb2_context *smb2,
                 }
         }
 
-
+        /* Group */
         if (offset_group > 0 && offset_group < vec->len &&
             vec->len - offset_group >= 2 + SID_ID_AUTH_LEN) {
                 v.buf = &vec->buf[offset_group];
@@ -366,7 +366,7 @@ smb2_decode_security_descriptor(struct smb2_context *smb2,
                 }
         }
 
-
+        /* DACL */
         if (offset_dacl > 0 && offset_dacl < vec->len &&
             vec->len - offset_dacl >= 8) {
                 v.buf = &vec->buf[offset_dacl];
@@ -527,10 +527,10 @@ encode_acl(struct smb2_context *smb2, struct smb2_acl *acl,
         int pos = offset + 8;
 
         smb2_set_uint8(iov, offset, acl->revision);
-        smb2_set_uint8(iov, offset + 1, 0);
+        smb2_set_uint8(iov, offset + 1, 0); /* Sbz1 */
         smb2_set_uint16(iov, offset + 2, smb2_acl_size(acl));
         smb2_set_uint16(iov, offset + 4, acl->ace_count);
-        smb2_set_uint16(iov, offset + 6, 0);
+        smb2_set_uint16(iov, offset + 6, 0); /* Sbz2 */
 
         for (ace = acl->aces; ace; ace = ace->next) {
                 int ace_size = encode_ace(smb2, ace, iov, pos);
@@ -553,7 +553,7 @@ smb2_encode_security_descriptor(struct smb2_context *smb2,
         uint32_t offset_owner = 0, offset_group = 0, offset_dacl = 0;
 
         smb2_set_uint8(vec, 0, sd->revision ? sd->revision : 1);
-        smb2_set_uint8(vec, 1, 0);
+        smb2_set_uint8(vec, 1, 0); /* Sbz1 */
         smb2_set_uint16(vec, 2, sd->control | SMB2_SD_CONTROL_SR);
 
         if (sd->owner) {
@@ -578,7 +578,7 @@ smb2_encode_security_descriptor(struct smb2_context *smb2,
 
         smb2_set_uint32(vec, 4, offset_owner);
         smb2_set_uint32(vec, 8, offset_group);
-        smb2_set_uint32(vec, 12, 0);
+        smb2_set_uint32(vec, 12, 0); /* Sacl: not supported */
         smb2_set_uint32(vec, 16, offset_dacl);
 
         return 0;

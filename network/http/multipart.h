@@ -6,12 +6,12 @@ namespace network {
 namespace http {
 struct MultipartField {
     const char* name;
-    const char* filename;
-    const char* content_type;
+    const char* filename;      // optional
+    const char* content_type;  // optional
     BodySource* body;
 };
-
-
+// Caller supplies a collision-resistant boundary absent from field data.
+// Metadata is copied, sources borrowed. No field name has consumer semantics.
 class MultipartSource : public BodySource {
    public:
     MultipartSource();
@@ -35,7 +35,7 @@ class MultipartSource : public BodySource {
     unsigned stage_;
     bool valid_;
 };
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx
 #endif

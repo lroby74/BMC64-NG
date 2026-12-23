@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -93,7 +93,7 @@ smb2_encode_query_info_request(struct smb2_context *smb2,
         smb2_set_uint32(iov,20, req->flags);
         memcpy(iov->buf + 24, req->file_id, SMB2_FD_SIZE);
 
-
+        /* Remember what we asked for so that we can unmarshall the reply */
         pdu->info_type       = req->info_type;
         pdu->file_info_class = req->file_info_class;
 
@@ -160,12 +160,12 @@ smb2_encode_query_info_reply(struct smb2_context *smb2,
         if (rep->output_buffer_length > 0 && rep->output_buffer) {
                 len = rep->output_buffer_length;
 
-
-
-
-
-
-
+                /* not sure exactly how long the encoding will be, some of them
+                 * include variable data so add a whole lot of extra space
+                 *  TODO - better estimate = sizeof C struct vs sizeof packed data! */
+                /* calloc, not malloc: whatever the encoder below does not
+                 * write must not be sent to the peer.
+                 */
                 buf = calloc(1, len + 1024);
                 if (buf == NULL) {
                         smb2_set_error(smb2, "Failed to allocate output buffer");
@@ -316,7 +316,7 @@ smb2_encode_query_info_reply(struct smb2_context *smb2,
                                 memset(buf + rep->output_buffer_length,
                                                 0, PAD_TO_64BIT(rep->output_buffer_length) -
                                                          rep->output_buffer_length);
-
+                                /* blob needs 8 byte alignment */
                                 iov->len = PAD_TO_64BIT(rep->output_buffer_length);
                         } else {
                                 smb2_set_error(smb2, "No encoding for info_type/"
@@ -327,7 +327,7 @@ smb2_encode_query_info_reply(struct smb2_context *smb2,
                 } else {
                         if ((uint32_t)created_output_buffer_length >
                             req->output_buffer_length) {
-
+                                /* truncate output buffer to what request can handle in return */
                                 created_output_buffer_length = req->output_buffer_length;
                                 smb2_set_pdu_status(smb2, pdu, SMB2_STATUS_BUFFER_OVERFLOW);
                         }
@@ -422,7 +422,7 @@ smb2_process_query_info_fixed(struct smb2_context *smb2,
                 }
         }
         else {
-
+                /* this can happen "No Info" */
                 rep->output_buffer = NULL;
                 return 0;
         }
@@ -435,9 +435,9 @@ smb2_process_query_info_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
+        /* Return the amount of data that the output buffer will take up.
+         * Including any padding before the output buffer itself.
+         */
         return IOV_OFFSET_QUERY + rep->output_buffer_length;
 }
 
@@ -571,8 +571,8 @@ int smb2_process_query_info_variable(struct smb2_context *smb2,
                         }
                         break;
                 case SMB2_FILE_STREAM_INFORMATION:
-
-
+                        /* we would have to parse the chain to get proper alloc size, so just
+                         * massively over-alloc based on vec size */
                         ptr = smb2_alloc_init(smb2, (1 + (vec.len / 24)) * sizeof(struct smb2_file_stream_info));
                         if (ptr == NULL) {
                                 return -ENOMEM;
@@ -710,8 +710,8 @@ int smb2_process_query_info_variable(struct smb2_context *smb2,
                 break;
         case SMB2_0_INFO_SECURITY:
                 if (smb2->passthrough) {
-
-
+                        /* TODO - handle encoding of security as needed
+                         * for now, just pass-through if indicated */
                         break;
                 }
                 ptr = smb2_alloc_init(smb2,

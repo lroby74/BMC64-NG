@@ -313,11 +313,11 @@ static float pet_makesample(void)
         snd.first_sample_index %= NSAMPLES;
 
 #if HIGHPASS
-
-
-
-
-
+        /* The highpass value is scaled with the same factor
+         * as the sample.
+         * 64 bit product: at the very low sample rates used at extreme
+         * emulation speeds the alpha approaches ALPHA_SCALE, and the
+         * product no longer fits in an int. */
         snd.highpass_prev += (int)(((big_sample_diff_t)snd.highpass_alpha
                                     * (sample - snd.highpass_prev))
                                    / ALPHA_SCALE);
@@ -359,11 +359,11 @@ static sample_t pet_makesample(void)
         snd.first_sample_index %= NSAMPLES;
 
 #if HIGHPASS
-
-
-
-
-
+        /* The highpass value is scaled with the same factor
+         * as the sample.
+         * 64 bit product: at the very low sample rates used at extreme
+         * emulation speeds the alpha approaches ALPHA_SCALE, and the
+         * product no longer fits in an int. */
         snd.highpass_prev += (int)(((big_sample_diff_t)snd.highpass_alpha
                                     * (sample - snd.highpass_prev))
                                    / ALPHA_SCALE);

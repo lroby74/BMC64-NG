@@ -15,8 +15,8 @@
 
 #if !defined(_XBOX) && !defined(__MINGW32__)
 #ifndef _vscprintf
-
-
+/* For some reason, MSVC fails to honour this #ifndef. */
+/* Hence function renamed to _vscprintf_so(). */
 static inline int _vscprintf_so(const char * format, va_list pargs) {
   int retval;
   va_list argcopy;
@@ -25,7 +25,7 @@ static inline int _vscprintf_so(const char * format, va_list pargs) {
   va_end(argcopy);
   return retval;
 }
-#endif
+#endif /* _vscprintf */
 #endif
 
 #ifndef vasprintf
@@ -41,15 +41,15 @@ static inline int vasprintf(char **strp, const char *fmt, va_list ap) {
   str = malloc((size_t)len + 1);
   if (!str) return -1;
 #ifdef _XBOX
-  r = _vsnprintf(str, len + 1, fmt, ap);
+  r = _vsnprintf(str, len + 1, fmt, ap); /* "secure" version of vsprintf */
 #else
-  r = vsnprintf(str, len + 1, fmt, ap);
+  r = vsnprintf(str, len + 1, fmt, ap); /* "secure" version of vsprintf */
 #endif
   if (r == -1) return free(str), -1;
   *strp = str;
   return r;
 }
-#endif
+#endif /* vasprintf */
 
 #ifndef asprintf
 static inline int asprintf(char *strp[], const char *fmt, ...) {
@@ -60,6 +60,6 @@ static inline int asprintf(char *strp[], const char *fmt, ...) {
   va_end(ap);
   return r;
 }
-#endif
+#endif /* asprintf */
 
-#endif
+#endif /* ! _ASPRINTF_H_ */

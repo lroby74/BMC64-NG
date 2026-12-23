@@ -73,8 +73,8 @@ int c64_snapshot_write(const char *name, int save_roms, int save_disks, int even
     /* Execute drive CPUs to get in sync with the main CPU.  */
     drive_cpu_execute_all(maincpu_clk);
 
-
-
+    /* the memory hacks must come before C64MEM and the cartridges, reading
+       them reinitializes the memory configuration */
     if (maincpu_snapshot_write_module(s) < 0
         || memhacks_snapshot_write_modules(s) < 0
         || c64_snapshot_write_module(s, save_roms) < 0
@@ -120,8 +120,8 @@ int c64_snapshot_read(const char *name, int event_mode)
 
     joyport_clear_devices();
 
-
-
+    /* the memory hacks must come before C64MEM and the cartridges, reading
+       them reinitializes the memory configuration */
     if (maincpu_snapshot_read_module(s) < 0
         || memhacks_snapshot_read_modules(s) < 0
         || c64_snapshot_read_module(s) < 0

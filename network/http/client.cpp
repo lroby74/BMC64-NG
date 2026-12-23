@@ -54,7 +54,7 @@ struct Writer {
         Add(digits + p);
     }
 };
-}
+}  // namespace
 Client::Client(ClientWorkspace* workspace, uint8_t* receive_buffer, size_t receive_capacity)
     : workspace_(workspace),
       receive_buffer_(receive_buffer ? receive_buffer : workspace ? workspace->io : 0),
@@ -420,6 +420,6 @@ Status Client::Poll(uint64_t now, bool canceled) {
     }
     return Finish(Status::InvalidArgument);
 }
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx

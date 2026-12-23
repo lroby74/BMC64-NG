@@ -250,15 +250,15 @@ void blackbox9_detach(void)
 
 /* ---------------------------------------------------------------------*/
 
+/* CARTBLACKBOX9 snapshot module format:
 
-
-
-
-
-
-
-
-
+   type  | name       | version | description
+   ------------------------------------------
+   BYTE  | currmode   |   0.1+  | cartridge mode
+   BYTE  | currbank   |   0.1+  | selected bank
+   ARRAY | ROML       |   0.2+  | 16384 bytes of ROM data (0.1: 8192 bytes)
+   ARRAY | ROMH       |   0.2+  | 16384 bytes of ROM data (0.1: 8192 bytes)
+ */
 
 static const char snap_module_name[] = "CARTBLACKBOX9";
 #define SNAP_MAJOR   0
@@ -304,7 +304,7 @@ int blackbox9_snapshot_read_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* 0.1 saved only the first of the two banks */
     romsize = snapshot_version_is_smaller(vmajor, vminor, 0, 2) ? 0x2000 : 0x4000;
 
     if (0

@@ -30,15 +30,15 @@ enum class HttpBodyStatus : uint8_t {
     Pending
 };
 
-
-
-
+// Stateful decoder for Content-Length, chunked or explicitly close-delimited bodies.
+// The caller may pass arbitrarily split network buffers. Trailers and chunk
+// extensions are deliberately rejected by this strict decoder.
 class HttpBodyDecoder {
  public:
     HttpBodyDecoder(const HttpResponseHead &head, uint64_t maximum_body_bytes,
                     BodySink *sink);
 
-
+    // With a callback budget, Ok may leave input unconsumed; retain and retry it.
     HttpBodyStatus Feed(const uint8_t *data, size_t size, size_t *consumed,
                         size_t sink_call_budget = static_cast<size_t>(-1));
     HttpBodyStatus Finish();
@@ -74,8 +74,8 @@ class HttpBodyDecoder {
 
 const char *HttpBodyStatusString(HttpBodyStatus status);
 
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx
 
-#endif
+#endif  // BMX_NETWORK_HTTP_BODY_DECODER_H

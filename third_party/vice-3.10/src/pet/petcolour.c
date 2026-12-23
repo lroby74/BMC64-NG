@@ -48,7 +48,7 @@
 #include "pet-resources.h"
 #include "video.h"
 
-
+/* #define DEBUG_GFX */
 
 #ifdef DEBUG_GFX
 #define DBG(x)  log_printf  x

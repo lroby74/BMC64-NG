@@ -6,8 +6,8 @@
 namespace bmx {
 namespace text {
 
-
-
+// HTTP tchar, independent of locale and signed-char conventions. NUL and
+// all other control/non-ASCII bytes are forbidden, including in bounded views.
 inline bool IsHttpTokenCharacter(uint8_t value) {
     if ((value >= 'a' && value <= 'z') ||
         (value >= 'A' && value <= 'Z') ||
@@ -20,6 +20,6 @@ inline bool IsHttpTokenCharacter(uint8_t value) {
     }
 }
 
-}
-}
+}  // namespace text
+}  // namespace bmx
 #endif

@@ -1380,7 +1380,7 @@ int ltkernal_snapshot_read_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* ltk_alarm is destroyed by detach */
     ltkernal_detach();
 
     if (0
@@ -1405,7 +1405,7 @@ int ltkernal_snapshot_read_module(snapshot_t *s)
 
     snapshot_module_close(m);
 
-
+    /* attach recreates ltk_alarm but also resets the SCSI state and ltk_alarm_time */
     if (ltkernal_common_attach() < 0) {
         return -1;
     }

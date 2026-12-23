@@ -51,13 +51,13 @@ public:
 
     inline int32_t output() const
     {
-
+        // white noise
         m_wnoise = m_wnoise * 1664525u + 1013904223u;
 
-
+        // Reduce to 8bit signed
         int32_t n = (int32_t)((m_wnoise >> 20) & m_mask) - m_middle;
 
-
+        // high-passed noise
         m_hpnoise = m_hpnoise + ((n - m_hpnoise) / 8);
 
         return n - m_hpnoise;
@@ -71,6 +71,6 @@ public:
 #endif
 };
 
-}
+} // namespace reSIDfp
 
 #endif

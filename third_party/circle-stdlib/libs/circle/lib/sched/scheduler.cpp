@@ -318,7 +318,7 @@ boolean CScheduler::BlockTask (CTask **ppWaitListHead, unsigned nMicroSeconds,
 
 	m_SpinLock.Acquire ();
 
-
+	// Atomically check the synchronization state variable, if specified
 	if (pState != 0 && *pState)
 	{
 		m_SpinLock.Release ();

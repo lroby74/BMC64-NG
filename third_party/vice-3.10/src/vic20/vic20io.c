@@ -294,7 +294,7 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
     io_source_list_t *current = list->next;
     int io_source_counter = 0;
     int io_source_answered = 0;
-    uint8_t realval = 0xff;
+    uint8_t realval = 0xff;   /* must be all-ones for IO_COLLISION_METHOD_AND_WIRES to work */
     uint8_t retval = 0;
     uint8_t firstval = 0;
     unsigned int lowest_order = 0xffffffff;
@@ -317,7 +317,7 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
                         realval &= retval;
                     }
                     if (current->device->io_source_prio != -1) {
-
+                        /* all normal prio devices that answered take part in a collision */
                         io_source_answered++;
                         if (!io_source_counter) {
                             firstval = retval;

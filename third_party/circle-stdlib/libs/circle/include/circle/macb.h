@@ -90,11 +90,11 @@ private:
 	static unsigned mii_nway_result (unsigned negotiated);
 
 private:
-	enum TPHYType
+	enum TPHYType			// selected from the PHY ID registers
 	{
 		PHYTypeUnknown,
-		PHYTypeBCM54213PE,
-		PHYTypeMXL86110
+		PHYTypeBCM54213PE,	// Raspberry Pi 5 before hardware revision 1.7
+		PHYTypeMXL86110		// Raspberry Pi 5 hardware revision 1.7 and later
 	};
 
 private:

@@ -1,8 +1,8 @@
-
-
-
-
-
+/*
+ * gamepad_button_capture.c
+ *
+ * Interrupt-safe state machine for learning a gamepad button assignment.
+ */
 
 #include "gamepad_button_capture.h"
 

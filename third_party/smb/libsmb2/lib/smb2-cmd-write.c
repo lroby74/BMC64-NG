@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -151,9 +151,9 @@ smb2_cmd_write_async(struct smb2_context *smb2,
                 return NULL;
         }
 
-
+        /* Adjust credit charge for large payloads */
         if (smb2->supports_multi_credit) {
-                pdu->header.credit_charge = (req->length - 1) / 65536 + 1;
+                pdu->header.credit_charge = (req->length - 1) / 65536 + 1; /* 3.1.5.2 of [MS-SMB2] */
         }
 
         return pdu;
@@ -312,7 +312,7 @@ smb2_process_write_request_variable(struct smb2_context *smb2,
                                 NULL };
 
         req->write_channel_info = (uint8_t *)vec.buf;
-
+        /* 0-copy but app must know this buffer is gone when pdu is freed */
         req->buf = &vec.buf[PAD_TO_64BIT(req->write_channel_info_length)];
         return 0;
 }

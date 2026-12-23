@@ -417,7 +417,7 @@ static void init_drawing_tables(void)
         uint32_t __m;                                               \
         int __p;                                                 \
                                                                  \
-\
+        /* size can be 0, then nothing is drawn */               \
         for (__m = ((size) > 0) ? (1U << ((size) - 1)) : 0, __p = 0; \
              __p < (size);                                       \
              __p++, __m >>= 1) {                                 \
@@ -568,9 +568,9 @@ inline static void draw_hires_sprite_expanded(uint8_t *data_ptr, int n,
         /* no display from SPRITE_REPEAT_BEGIN(n)+7 to SPRITE_REPEAT_BEGIN(n)+11           */
         size = SPRITE_REPEAT_BEGIN(n) - spritex_unwrapped;
         if (size <= 0) {
-
-
-
+            /* the sprite starts in the part where it is not displayed, so
+               there is nothing to draw (and no collision). Return early,
+               the mask code below needs a positive size. */
             return;
         }
         must_repeat_pixels = (size > 0);
@@ -687,9 +687,9 @@ inline static void draw_hires_sprite_normal(uint8_t *data_ptr, int n,
         /* no display from SPRITE_REPEAT_BEGIN(n)+7 to SPRITE_REPEAT_BEGIN(n)+11           */
         size = SPRITE_REPEAT_BEGIN(n) - spritex_unwrapped;
         if (size <= 0) {
-
-
-
+            /* the sprite starts in the part where it is not displayed, so
+               there is nothing to draw (and no collision). Return early,
+               the mask code below needs a positive size. */
             return;
         }
         must_repeat_pixels = (size > 0);

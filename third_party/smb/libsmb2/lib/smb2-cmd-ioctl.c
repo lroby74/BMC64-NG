@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -55,13 +55,13 @@
 #include "libsmb2.h"
 #include "libsmb2-private.h"
 
-
-
-
-
-
-
-
+/*
+ * Some ctl codes report certain errors using the normal IOCTL reply
+ * format (struct smb2_ioctl_reply, with an output buffer) instead of the
+ * generic SMB2 error format. FSCTL_SRV_COPYCHUNK/_WRITE do this for
+ * STATUS_INVALID_PARAMETER, using the output buffer to carry a
+ * SRV_COPYCHUNK_RESPONSE with the server's copy limits.
+ */
 int
 smb2_ioctl_status_uses_reply_format(uint32_t ctl_code, uint32_t status)
 {
@@ -74,14 +74,14 @@ smb2_ioctl_status_uses_reply_format(uint32_t ctl_code, uint32_t status)
         }
 }
 
-
-
-
-
-
-
-
-
+/*
+ * How many bytes of output do we tell the server it may return ?
+ *
+ * We have always asked for 64k, and callers that memset their request
+ * still get that, but the fsctls that only set state and return nothing
+ * are rejected by windows with STATUS_INVALID_PARAMETER unless the max
+ * output is exactly zero.
+ */
 static uint32_t
 smb2_ioctl_max_output_response(struct smb2_ioctl_request *req)
 {
@@ -124,7 +124,7 @@ smb2_encode_ioctl_request(struct smb2_context *smb2,
         smb2_set_uint32(iov, 24, SMB2_HEADER_SIZE +
                         (SMB2_IOCTL_REQUEST_SIZE & 0xfffffffe));
         smb2_set_uint32(iov, 28, req->input_count);
-        smb2_set_uint32(iov, 32, 0);
+        smb2_set_uint32(iov, 32, 0); /* Max input response */
         smb2_set_uint32(iov, 44, smb2_ioctl_max_output_response(req));
         smb2_set_uint32(iov, 48, req->flags);
 
@@ -191,13 +191,13 @@ smb2_encode_ioctl_reply(struct smb2_context *smb2,
         if (rep->output_count) {
                 switch (rep->ctl_code) {
                 case SMB2_FSCTL_VALIDATE_NEGOTIATE_INFO:
-
-
+                        /* even when passthrough is set we transcode this one
+                        */
                         len = SMB2_IOCTL_VALIDIATE_NEGOTIATE_INFO_SIZE;
                         break;
                 default:
                         if (smb2->passthrough) {
-
+                                /* assume the replys output is already coded */
                                 len = rep->output_count;
                         }
                         else {
@@ -238,7 +238,7 @@ smb2_encode_ioctl_reply(struct smb2_context *smb2,
                         }
                         else
                         {
-
+                                /* this is already checked above */
                                 return -1;
                         }
                         break;
@@ -248,15 +248,15 @@ smb2_encode_ioctl_reply(struct smb2_context *smb2,
         smb2_set_uint16(iov, 0, SMB2_IOCTL_REPLY_SIZE);
         smb2_set_uint32(iov, 4, rep->ctl_code);
         memcpy(iov->buf + 8, rep->file_id, SMB2_FD_SIZE);
-
+        /* input offset */
         smb2_set_uint32(iov, 24, SMB2_HEADER_SIZE +
                         (SMB2_IOCTL_REPLY_SIZE & 0xfffffffe));
         smb2_set_uint32(iov, 28, rep->input_count);
-
+        /* output offset, aligned after input */
         smb2_set_uint32(iov, 32, SMB2_HEADER_SIZE +
                         (SMB2_IOCTL_REPLY_SIZE & 0xfffffffe) +
                         PAD_TO_64BIT(rep->input_count));
-
+        /* output_count */
         smb2_set_uint32(iov, 36, len);
         smb2_set_uint32(iov, 40, rep->flags);
 
@@ -337,14 +337,14 @@ smb2_process_ioctl_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
-
-
-
-
-
+        /* input_count, output_count and output_offset are all 32 bit values
+         * straight off the wire and the size returned below is computed
+         * from all three in 32 bit arithmetic. Without this both the
+         * PAD_TO_64BIT() rounding and the additions can wrap, and even
+         * without wrapping the result drives a malloc in the receive loop,
+         * so a 4 byte field would buy a ~2GB allocation. Everything has to
+         * describe data inside this PDU.
+         */
         if ((uint64_t)rep->output_offset + rep->output_count >
             (uint64_t)smb2->spl) {
                 smb2_set_error(smb2, "Ioctl output buffer extends beyond "
@@ -363,11 +363,11 @@ smb2_process_ioctl_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
-
-
+        /* Return the amount of data that the output buffer will take up.
+         * Including any padding before the input and output buffer itself.
+         * note: input_count should be 0, but there are exceptions, see
+         * MS-SMB 3.3.5.15.8 (passthrough)
+         */
         return IOV_OFFSET_IOCTL + PAD_TO_64BIT(rep->input_count) + rep->output_count;
 }
 
@@ -438,13 +438,13 @@ smb2_process_ioctl_variable(struct smb2_context *smb2,
                 if (ptr == NULL) {
                         return -ENOMEM;
                 }
-
-
-
-
-
-
-
+                /*
+                 * Only copy the output buffer. iov->len also covers the
+                 * padding and any input buffer that precedes it (see the
+                 * length smb2_process_ioctl_fixed() returned), so using it
+                 * as the copy length overruns the allocation whenever
+                 * input_count is non-zero.
+                 */
                 memcpy(ptr, &iov->buf[IOV_OFFSET_IOCTL], rep->output_count);
         }
 
@@ -504,9 +504,9 @@ smb2_process_ioctl_request_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
+        /* Return the amount of data that the input buffer will take up.
+         * Including any padding before the input buffer itself.
+         */
         return IOVREQ_OFFSET_IOCTL + req->input_count;
 }
 
@@ -530,7 +530,7 @@ smb2_process_ioctl_request_variable(struct smb2_context *smb2,
 
         switch (req->ctl_code) {
         case SMB2_FSCTL_VALIDATE_NEGOTIATE_INFO:
-
+                /* this one is handled locally regardless of proxy or not */
                 if (vec.len < 24) {
                         smb2_set_error(smb2, "Validate negotiate info request "
                                        "is too short");
@@ -560,7 +560,7 @@ smb2_process_ioctl_request_variable(struct smb2_context *smb2,
                 break;
         default:
                 if (smb2->passthrough) {
-
+                        /* dont know how to handle this, let user decode it */
                         ptr = vec.buf;
                         req->input_count = vec.len;
                 }

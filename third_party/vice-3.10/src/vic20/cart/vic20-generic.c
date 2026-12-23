@@ -690,7 +690,7 @@ int generic_crt_attach(FILE *fd, uint8_t *rawcart)
             goto exiterror;
         }
 
-
+        /* reject CHIPs that extend beyond their block */
         if ((chip.start + chip.size) > block_end) {
             log_error(LOG_DEFAULT, "CHIP at $%04x with size $%04x does not fit into its block", chip.start, chip.size);
             goto exiterror;

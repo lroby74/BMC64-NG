@@ -40,6 +40,6 @@ bool RemainingDeadlineMilliseconds(const MonotonicDeadline &deadline,
     return true;
 }
 
-}
-}
-}
+}  // namespace io
+}  // namespace network
+}  // namespace bmx

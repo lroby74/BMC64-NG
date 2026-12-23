@@ -54,7 +54,7 @@ public:
 	boolean SubmitBlockingRequest (CUSBRequest *pURB, unsigned nTimeoutMs = USB_TIMEOUT_NONE);
 	boolean SubmitAsyncRequest (CUSBRequest *pURB, unsigned nTimeoutMs = USB_TIMEOUT_NONE);
 
-	boolean UpdatePlugAndPlay (void);
+	boolean UpdatePlugAndPlay (void);		// override to drive cold-boot recovery
 
 	void CancelDeviceTransactions (CUSBDevice *pUSBDevice);
 
@@ -68,7 +68,7 @@ private:
 	void BeginRecoveryBackoff (void);
 	void AbortActiveChannels (void);
 
-	void ResetRecoveryState (void)
+	void ResetRecoveryState (void)			// called on genuine unplug
 	{
 		m_nRecoveryAttempts = 0;
 		m_bRecoveryGiveUp   = FALSE;
@@ -170,9 +170,9 @@ private:
 	CPtrListFIQ m_SplitRetryList;
 	CSpinLock m_SplitSpinLock;
 
-	unsigned m_nRecoveryAttempts;
-	unsigned m_nRecoveryRetryAtTicks;
-	boolean  m_bRecoveryGiveUp;
+	unsigned m_nRecoveryAttempts;		// number of retries so far
+	unsigned m_nRecoveryRetryAtTicks;	// tick count (HZ units) at which the next retry is allowed
+	boolean  m_bRecoveryGiveUp;		// set once the retry limit has been reached
 
 #ifdef USE_USB_FIQ
 	volatile int m_nPortStatusChanged;

@@ -6,7 +6,7 @@ namespace bmx { namespace screenshot {
 inline int PpmHeader(char *out, size_t capacity, int width, int height) {
     return snprintf(out, capacity, "P6\n%d %d\n255\n", width, height);
 }
-
+// Fit both axes, using integer arithmetic and preserving the source aspect.
 inline bool Fit(int source_width, int source_height, int limit_width,
                 int limit_height, int *width, int *height) {
     if (source_width <= 0 || source_height <= 0 || limit_width <= 0 || limit_height <= 0)

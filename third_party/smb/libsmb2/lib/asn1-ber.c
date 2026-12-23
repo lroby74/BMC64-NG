@@ -1,4 +1,4 @@
-
+/* ber_type:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
    Copyright (C) 2024 by André Guilherme <andregui17@outlook.com>
@@ -102,24 +102,24 @@ int asn1ber_annotate_length(struct asn1ber_context *actx, int out_pos, int reser
         return -1;
     }
 
-
+    /* bytes added since out_pos snap-shot */
     bytes_made = actx->dst_head - out_pos;
     bytes_made -= reserved;
 
     actx->dst_head = out_pos;
 
-
+    /* encode length in bytes as ber at out pos */
     result = asn1ber_ber_from_length(actx, bytes_made, &lenbytes);
     if (result)
     {
         return result;
     }
-
+    /* if reserved more than needed, move new contents left over unused reserved */
     if (reserved > (int)lenbytes)
     {
         memmove(actx->dst + actx->dst_head, actx->dst + out_pos + reserved, bytes_made);
     }
-
+    /* restore head to new end */
     actx->dst_head+= bytes_made;
     return 0;
 }
@@ -141,7 +141,7 @@ int asn1ber_length_from_ber(struct asn1ber_context *actx, uint32_t *len)
 
         val = 0;
 
-
+        /* length is number of bytes of length, not actual length */
         vallen = b & 0x7F;
         if (vallen > 4)
         {
@@ -162,15 +162,15 @@ int asn1ber_length_from_ber(struct asn1ber_context *actx, uint32_t *len)
     }
     else
     {
-
+        /* simple small len */
         val = (uint32_t)b;
     }
-
-
-
-
-
-
+    /*
+     * A BER length always describes content that follows it in the same
+     * buffer, so it can never exceed what is left. Without this check the
+     * decoded length is handed back to callers (which use it to size the
+     * token they return) while pointing past the end of the input.
+     */
     if (actx->src_count < actx->src_tail ||
         val > (uint32_t)(actx->src_count - actx->src_tail))
     {
@@ -191,7 +191,7 @@ int ber_typecode_from_ber(struct asn1ber_context *actx, ber_type_t *typecode)
     {
         return result;
     }
-    if ((b & 0x1F) != 0x1F)
+    if ((b & 0x1F) != 0x1F) /* not [IMPLICIT] */
     {
         *typecode = b;
         return 0;
@@ -279,7 +279,7 @@ int asn1ber_int32_from_ber(struct asn1ber_context *actx, int32_t *val)
 
     *val = 0;
 
-
+    /* TYPE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -294,7 +294,7 @@ int asn1ber_int32_from_ber(struct asn1ber_context *actx, int32_t *val)
         actx->last_error = -EINVAL;
         return -1;
     }
-
+    /* LENGTH */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -313,7 +313,7 @@ int asn1ber_int32_from_ber(struct asn1ber_context *actx, int32_t *val)
         actx->last_error = -E2BIG;
         return -1;
     }
-
+    /* VALUE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -355,7 +355,7 @@ int asn1ber_uint32_from_ber(struct asn1ber_context *actx, uint32_t *val)
 
     *val = 0;
 
-
+    /* TYPE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -376,7 +376,7 @@ int asn1ber_uint32_from_ber(struct asn1ber_context *actx, uint32_t *val)
         actx->last_error = -EINVAL;
         return -1;
     }
-
+    /* LENGTH */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -395,7 +395,7 @@ int asn1ber_uint32_from_ber(struct asn1ber_context *actx, uint32_t *val)
         actx->last_error = -E2BIG;
         return -1;
     }
-
+    /* VALUE */
     uval = 0;
     while (vallen > 0)
     {
@@ -421,7 +421,7 @@ int asn1ber_int64_from_ber(struct asn1ber_context *actx, int64_t *val)
 
     *val = 0;
 
-
+    /* TYPE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -435,7 +435,7 @@ int asn1ber_int64_from_ber(struct asn1ber_context *actx, int64_t *val)
         actx->last_error = -EINVAL;
         return -1;
     }
-
+    /* LENGTH */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -454,7 +454,7 @@ int asn1ber_int64_from_ber(struct asn1ber_context *actx, int64_t *val)
         actx->last_error = -E2BIG;
         return -1;
     }
-
+    /* VALUE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -496,7 +496,7 @@ int asn1ber_uint64_from_ber(struct asn1ber_context *actx, uint64_t *val)
 
     *val = 0;
 
-
+    /* TYPE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -511,7 +511,7 @@ int asn1ber_uint64_from_ber(struct asn1ber_context *actx, uint64_t *val)
         actx->last_error = -EINVAL;
         return -1;
     }
-
+    /* LENGTH */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -530,7 +530,7 @@ int asn1ber_uint64_from_ber(struct asn1ber_context *actx, uint64_t *val)
         actx->last_error = -E2BIG;
         return -1;
     }
-
+    /* VALUE */
     uval = 0;
     while (vallen > 0)
     {
@@ -557,7 +557,7 @@ int asn1ber_oid_from_ber(struct asn1ber_context *actx, struct asn1ber_oid_value 
 
     oid->length = 0;
 
-
+    /* TYPE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -568,7 +568,7 @@ int asn1ber_oid_from_ber(struct asn1ber_context *actx, struct asn1ber_oid_value 
         actx->last_error = -EINVAL;
         return -1;
     }
-
+    /* LENGTH */
     result = asn1ber_length_from_ber(actx, &vallen);
     if (result)
     {
@@ -584,23 +584,23 @@ int asn1ber_oid_from_ber(struct asn1ber_context *actx, struct asn1ber_oid_value 
         actx->last_error = -E2BIG;
         return -1;
     }
-
+    /* VALUE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
         return result;
     }
-
-
-
+    /*
+    ** first byte is specially encoded
+    */
     oval = (beroid_type_t)b;
     ((beroid_type_t*)(oid->elements))[0] = oval / 40;
     ((beroid_type_t*)(oid->elements))[1] = oval - (((beroid_type_t *)(oid->elements))[0] * 40);
     vallen--;
 
-
-
-
+    /*
+    ** next bytes are oid types ber encoded
+    */
     i = 2;
     while (vallen > 0 && i < BER_MAX_OID_ELEMENTS)
     {
@@ -641,7 +641,7 @@ int asn1ber_bytes_from_ber(struct asn1ber_context *actx, uint8_t *val, uint32_t 
     uint32_t vallen;
     uint8_t b = 0;
 
-
+    /* TYPE */
     result = asn1ber_next_byte(actx, &b);
     if (result)
     {
@@ -652,7 +652,7 @@ int asn1ber_bytes_from_ber(struct asn1ber_context *actx, uint8_t *val, uint32_t 
         actx->last_error = -EINVAL;
         return -1;
     }
-
+    /* LENGTH */
     result = asn1ber_length_from_ber(actx, &vallen);
     if (result)
     {
@@ -669,7 +669,7 @@ int asn1ber_bytes_from_ber(struct asn1ber_context *actx, uint8_t *val, uint32_t 
         *lenout = 0;
         return 0;
     }
-
+    /* VALUE */
     for (i = 0; vallen > 0; vallen--)
     {
         result = asn1ber_next_byte(actx, &b);
@@ -679,7 +679,7 @@ int asn1ber_bytes_from_ber(struct asn1ber_context *actx, uint8_t *val, uint32_t 
         }
         val[i++] = b;
     }
-
+    /* convenience 0 terminate */
     if (i < maxlen)
     {
         val[i] = 0;
@@ -1018,10 +1018,10 @@ int asn1ber_ber_from_oid(struct asn1ber_context *actx, const struct asn1ber_oid_
     {
         reserve = 1;
     }
-
+    /* save position for back annotating */
     asn1ber_save_out_state(actx, &lenpos);
 
-
+    /* put in expected length bytes */
     result = asn1ber_ber_reserve_length(actx, reserve);
     if (result)
     {
@@ -1056,7 +1056,7 @@ int asn1ber_ber_from_oid(struct asn1ber_context *actx, const struct asn1ber_oid_
         }
         oiddex++;
     }
-
+    /* back annotate length byte(s) */
     result = asn1ber_annotate_length(actx, lenpos, reserve);
     return result;
 }

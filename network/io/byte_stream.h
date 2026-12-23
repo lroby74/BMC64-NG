@@ -6,9 +6,9 @@
 
 namespace bmx { namespace network { namespace io {
 
-
-
-
+// Snapshot supplied by the owner on every call. No pointer is retained.
+// A null deadline permits an indefinitely open stream (e.g. a modem session).
+// Cancellation wins over expiry. Neither condition is reset by progress.
 struct OperationContext {
     uint64_t now_microseconds;
     const MonotonicDeadline *deadline;
@@ -24,9 +24,9 @@ inline IoResult CheckOperation(const OperationContext &context) {
     return {IoStatus::Progress, 0, 0};
 }
 
-
-
-
+// Single owner on the network scheduler core; never call across cores.
+// Read/Write copy only the reported bytes, retain no caller buffer and do not
+// yield. Pending requires another owner poll; Close is idempotent and abortive.
 class ByteStream {
 public:
     virtual ~ByteStream() {}

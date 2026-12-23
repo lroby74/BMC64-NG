@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
  * This code implements the MD5 message-digest algorithm.
  * The algorithm is due to Ron Rivest.  This code was
@@ -49,10 +49,10 @@ byteSwap(UWORD32 *buf, unsigned words)
 #define byteSwap(buf,words)
 #endif
 
-
-
-
-
+/*
+ * Start MD5 accumulation.  Set bit count to 0 and buffer to mysterious
+ * initialization constants.
+ */
 void
 MD5Init(struct MD5Context *ctx)
 {
@@ -65,34 +65,34 @@ MD5Init(struct MD5Context *ctx)
 	ctx->bytes[1] = 0;
 }
 
-
-
-
-
+/*
+ * Update context to reflect the concatenation of another buffer full
+ * of bytes.
+ */
 void
 MD5Update(struct MD5Context *ctx, md5byte const *buf, unsigned len)
 {
 	UWORD32 t;
 
-
+	/* Update byte count */
 
 	t = ctx->bytes[0];
 	if ((ctx->bytes[0] = t + len) < t)
-		ctx->bytes[1]++;
+		ctx->bytes[1]++;	/* Carry from low to high */
 
-	t = 64 - (t & 0x3f);
+	t = 64 - (t & 0x3f);	/* Space available in ctx->in (at least 1) */
 	if (t > len) {
 		memcpy((md5byte *)ctx->in + 64 - t, buf, len);
 		return;
 	}
-
+	/* First chunk is an odd size */
 	memcpy((md5byte *)ctx->in + 64 - t, buf, t);
 	byteSwap(ctx->in, 16);
 	MD5Transform(ctx->buf, ctx->in);
 	buf += t;
 	len -= t;
 
-
+	/* Process data in 64-byte chunks */
 	while (len >= 64) {
 		memcpy(ctx->in, buf, 64);
 		byteSwap(ctx->in, 16);
@@ -101,27 +101,27 @@ MD5Update(struct MD5Context *ctx, md5byte const *buf, unsigned len)
 		len -= 64;
 	}
 
-
+	/* Handle any remaining bytes of data. */
 	memcpy(ctx->in, buf, len);
 }
 
-
-
-
-
+/*
+ * Final wrapup - pad to 64-byte boundary with the bit pattern
+ * 1 0* (64-bit count of bits processed, MSB-first)
+ */
 void
 MD5Final(md5byte digest[16], struct MD5Context *ctx)
 {
-	int count = ctx->bytes[0] & 0x3f;
+	int count = ctx->bytes[0] & 0x3f;	/* Number of bytes in ctx->in */
 	md5byte *p = (md5byte *)ctx->in + count;
 
-
+	/* Set the first char of padding to 0x80.  There is always room. */
 	*p++ = 0x80;
 
-
+	/* Bytes of padding needed to make 56 bytes (-8..55) */
 	count = 56 - 1 - count;
 
-	if (count < 0) {
+	if (count < 0) {	/* Padding forces an extra block */
 		memset(p, 0, count + 8);
 		byteSwap(ctx->in, 16);
 		MD5Transform(ctx->buf, ctx->in);
@@ -131,19 +131,19 @@ MD5Final(md5byte digest[16], struct MD5Context *ctx)
 	memset(p, 0, count);
 	byteSwap(ctx->in, 14);
 
-
+	/* Append length in bits and transform */
 	ctx->in[14] = ctx->bytes[0] << 3;
 	ctx->in[15] = ctx->bytes[1] << 3 | ctx->bytes[0] >> 29;
 	MD5Transform(ctx->buf, ctx->in);
 
 	byteSwap(ctx->buf, 4);
 	memcpy(digest, ctx->buf, 16);
-	memset(ctx, 0, sizeof(*ctx));
+	memset(ctx, 0, sizeof(*ctx));	/* In case it's sensitive */
 }
 
 #ifndef ASM_MD5
 
-
+/* The four core functions - F1 is optimized somewhat */
 #if 0
 #define F1(x, y, z) (x & y | ~x & z) 
 #else
@@ -153,15 +153,15 @@ MD5Final(md5byte digest[16], struct MD5Context *ctx)
 #define F3(x, y, z) (x ^ y ^ z)
 #define F4(x, y, z) (y ^ (x | ~z))
 
-
+/* This is the central step in the MD5 algorithm. */
 #define MD5STEP(f,w,x,y,z,in,s) \
 	 (w += f(x,y,z) + in, w = (w<<s | w>>(32-s)) + x)
 
-
-
-
-
-
+/*
+ * The core of the MD5 algorithm, this alters an existing MD5 hash to
+ * reflect the addition of 16 longwords of new data.  MD5Update blocks
+ * the data and converts bytes into longwords for this routine.
+ */
 void
 MD5Transform(UWORD32 buf[4], UWORD32 const in[16])
 {

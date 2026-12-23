@@ -538,7 +538,7 @@ void ui_init_menu(void) {
   ui_key_ticks_repeats_next = 0;
 }
 
-
+// Draw a single character at x,y coords into the offscreen area.
 
 
 static void ui_draw_char(uint32_t c, int pos_x, int pos_y, int color,

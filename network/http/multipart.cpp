@@ -25,7 +25,7 @@ bool Text(char* out, size_t cap, const char* in, bool required) {
     return true;
 }
 io::IoResult Error() { return {io::IoStatus::Error, 0, 0}; }
-}
+}  // namespace
 MultipartSource::MultipartSource()
     : count_(0),
       index_(0),
@@ -138,6 +138,6 @@ io::IoResult MultipartSource::ReadSome(uint8_t* data, size_t capacity) {
     }
     return {io::IoStatus::PendingRead, 0, 0};
 }
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx

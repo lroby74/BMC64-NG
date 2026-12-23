@@ -745,7 +745,7 @@ static int vdrive_command_block(vdrive_t *vdrive, cbmdos_cmd_parse_plus_t *cmd)
                 goto out;
             }
 
-
+            /* apply range limits */
             if (vdrive_check_track_sector(vdrive, track, sector) < 0) {
                 status = CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
                 t = track;
@@ -793,7 +793,7 @@ static int vdrive_command_block(vdrive_t *vdrive, cbmdos_cmd_parse_plus_t *cmd)
                 status = CBMDOS_IPE_NO_CHANNEL;
                 goto out;
             }
-
+            /* the position is a single byte on the real drive */
             vdrive->buffers[channel].bufptr = position & 0xff;
             status = CBMDOS_IPE_OK;
             goto out;
@@ -1376,7 +1376,7 @@ static int vdrive_command_rename(vdrive_t *vdrive, cbmdos_cmd_parse_plus_t *cmd)
         dest[0] = '=';
     }
     dest[destlen] = 0;
-
+    /* CBM DOS truncates names longer than 16 characters */
     if (destlen > CBMDOS_SLOT_NAME_LENGTH) {
         destlen = CBMDOS_SLOT_NAME_LENGTH;
     }
@@ -1586,7 +1586,7 @@ static int vdrive_command_renamepart(vdrive_t *vdrive, cbmdos_cmd_parse_plus_t *
         goto out;
     }
     dest[destlen] = 0;
-
+    /* HD DOS probably truncates names longer than 16 chars */
     if (destlen > CBMDOS_SLOT_NAME_LENGTH) {
         destlen = CBMDOS_SLOT_NAME_LENGTH;
     }
@@ -3780,7 +3780,7 @@ int vdrive_command_memory_read(vdrive_t *vdrive, const uint8_t *buf, uint16_t ad
         /* add a CR at the end */
         p->buffer[i] = 13;
     } else {
-
+        /* no room for a CR, terminate at last data byte */
         len = 255;
     }
 

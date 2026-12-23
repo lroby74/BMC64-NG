@@ -67,7 +67,7 @@
 #include "circle.h"
 #include "xum_turbo_blob.h"
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -151,7 +151,7 @@
 #define XUM_BUSY_TOTAL_US           (20u * 1000u * 1000u)
 #define XUM_WAIT_TOTAL_US           (3000u * 1000u)
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -235,7 +235,7 @@ static int xum_zitto = 0;
 
 static int xum_pazienza_corta = 0;
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -1340,7 +1340,7 @@ static int xum_pronto(void)
 
 static int xum_handle_cookie;
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -2038,7 +2038,7 @@ static int xum_read(unsigned char mode, unsigned char *data, unsigned int size)
     return (int)got;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -2314,7 +2314,7 @@ const char * CBMAPIDECL cbm_get_driver_name(int port)
     return "xum1541";
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -3368,7 +3368,7 @@ static int turbo_acceso = 0;
 
 static void turbo_rimetti_il_bus(unsigned char dev);
 
-
+/* ------------------------------------------------------------------ */
 
 
 int CBMAPIDECL cbm_iec_poll(CBM_FILE f)
@@ -3415,7 +3415,7 @@ int CBMAPIDECL cbm_iec_get(CBM_FILE f, int line)
     return (stato & line) ? 1 : 0;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -3675,7 +3675,7 @@ static int altro_sul_bus(unsigned char dev)
     return 0;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 static int turbo_comando(unsigned char dev, const unsigned char *cmd,
@@ -3767,7 +3767,7 @@ static int turbo_carica(unsigned char dev, unsigned int addr,
     return 0;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 static int s2_avvia(void)
@@ -3947,7 +3947,7 @@ static int s2_blocco(unsigned char *dest, unsigned int max)
     return dichiarati;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -4839,7 +4839,7 @@ static int turbo_sess_chiudi_coda(void)
     return sess.rotta ? -1 : 0;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -5507,7 +5507,7 @@ static void auto_chiudi(void)
     auto_scorda();
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -5804,7 +5804,7 @@ static void riparti_tutti(unsigned char prima)
     }
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -6023,7 +6023,7 @@ void raspi_opencbm_prima_di_uscire(void)
     linea_dopo_scolo = 0;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -6286,7 +6286,7 @@ int raspi_opencbm_dir_scrivi(int traccia, int settore, const unsigned char *buf,
     return codice;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 
@@ -6405,7 +6405,7 @@ int raspi_opencbm_turbo_leggi(int unita, const char *nome, int nomelen,
     return esito;
 }
 
-
+/* ------------------------------------------------------------------ */
 
 
 

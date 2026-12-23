@@ -1,43 +1,43 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*************************** sha384-512.c ***************************/
+/********************* See RFC 4634 for details *********************/
+/*
+ * Description:
+ *   This file implements the Secure Hash Signature Standard
+ *   algorithms as defined in the National Institute of Standards
+ *   and Technology Federal Information Processing Standards
+ *   Publication (FIPS PUB) 180-1 published on April 17, 1995, 180-2
+ *   published on August 1, 2002, and the FIPS PUB 180-2 Change
+ *   Notice published on February 28, 2004.
+ *
+ *   A combined document showing all algorithms is available at
+ *       http://csrc.nist.gov/publications/fips/
+ *       fips180-2/fips180-2withchangenotice.pdf
+ *
+ *   The SHA-384 and SHA-512 algorithms produce 384-bit and 512-bit
+ *   message digests for a given data stream. It should take about
+ *   2**n steps to find a message with the same digest as a given
+ *   message and 2**(n/2) to find any two messages with the same
+ *   digest, when n is the digest size in bits. Therefore, this
+ *   algorithm can serve as a means of providing a
+ *   "fingerprint" for a message.
+ *
+ * Portability Issues:
+ *   SHA-384 and SHA-512 are defined in terms of 64-bit "words",
+ *   but if USE_32BIT_ONLY is #defined, this code is implemented in
+ *   terms of 32-bit "words". This code uses <stdint.h> (included
+ *   via "sha.h") to define the 64, 32 and 8 bit unsigned integer
+ *   types. If your C compiler does not support 64 bit unsigned
+ *   integers, and you do not #define USE_32BIT_ONLY, this code is
+ *   not appropriate.
+ *
+ * Caveats:
+ *   SHA-384 and SHA-512 are designed to work with messages less
+ *   than 2^128 bits long. This implementation uses
+ *   SHA384/512Input() to hash the bits that are a multiple of the
+ *   size of an 8-bit character, and then uses SHA384/256FinalBits()
+ *   to hash the final few bits of the input.
+ *
+ */
 
 #include "compat.h"
 
@@ -47,17 +47,17 @@
 #if defined(USE_SHA384_SHA512) && USE_SHA384_SHA512
 
 #ifdef USE_32BIT_ONLY
+/*
+ * Define 64-bit arithmetic in terms of 32-bit arithmetic.
+ * Each 64-bit number is represented in a 2-word array.
+ * All macros are defined such that the result is the last parameter.
+ */
 
-
-
-
-
-
-
-
-
+/*
+ * Define shift, rotate left and rotate right functions
+ */
 #define SHA512_SHR(bits, word, ret) (                          \
-\
+    /* (((uint64_t)((word))) >> (bits)) */                     \
     (ret)[0] = (((bits) < 32) && ((bits) >= 0)) ?              \
       ((word)[0] >> (bits)) : 0,                               \
     (ret)[1] = ((bits) > 32) ? ((word)[0] >> ((bits) - 32)) :  \
@@ -67,7 +67,7 @@
         ((word)[1] >> (bits))) : 0 )
 
 #define SHA512_SHL(bits, word, ret) (                          \
-\
+    /* (((uint64_t)(word)) << (bits)) */                       \
     (ret)[0] = ((bits) > 32) ? ((word)[1] << ((bits) - 32)) :  \
          ((bits) == 32) ? (word)[1] :                          \
          ((bits) >= 0) ?                                       \
@@ -77,43 +77,43 @@
     (ret)[1] = (((bits) < 32) && ((bits) >= 0)) ?              \
         ((word)[1] << (bits)) : 0 )
 
-
-
-
+/*
+ * Define 64-bit OR
+ */
 #define SHA512_OR(word1, word2, ret) (                         \
     (ret)[0] = (word1)[0] | (word2)[0],                        \
     (ret)[1] = (word1)[1] | (word2)[1] )
 
-
-
-
+/*
+ * Define 64-bit XOR
+ */
 #define SHA512_XOR(word1, word2, ret) (                        \
     (ret)[0] = (word1)[0] ^ (word2)[0],                        \
     (ret)[1] = (word1)[1] ^ (word2)[1] )
 
-
-
-
+/*
+ * Define 64-bit AND
+ */
 #define SHA512_AND(word1, word2, ret) (                        \
     (ret)[0] = (word1)[0] & (word2)[0],                        \
     (ret)[1] = (word1)[1] & (word2)[1] )
 
-
-
-
+/*
+ * Define 64-bit TILDA
+ */
 #define SHA512_TILDA(word, ret)                                \
   ( (ret)[0] = ~(word)[0], (ret)[1] = ~(word)[1] )
 
-
-
-
+/*
+ * Define 64-bit ADD
+ */
 #define SHA512_ADD(word1, word2, ret) (                        \
     (ret)[1] = (word1)[1], (ret)[1] += (word2)[1],             \
     (ret)[0] = (word1)[0] + (word2)[0] + ((ret)[1] < (word1)[1]) )
 
-
-
-
+/*
+ * Add the 4word value in word2 to word1.
+ */
 #define SHA512_ADDTO4(word1, word2) (                          \
     ADDTO4_temp = (word1)[3],                                  \
     (word1)[3] += (word2)[3],                                  \
@@ -123,26 +123,26 @@
     (word1)[1] += (word2)[1] + ((word1)[2] < ADDTO4_temp2),    \
     (word1)[0] += (word2)[0] + ((word1)[1] < ADDTO4_temp) )
 
-
-
-
+/*
+ * Add the 2word value in word2 to word1.
+ */
 #define SHA512_ADDTO2(word1, word2) (                          \
     ADDTO2_temp = (word1)[1],                                  \
     (word1)[1] += (word2)[1],                                  \
     (word1)[0] += (word2)[0] + ((word1)[1] < ADDTO2_temp) )
 
-
-
-
+/*
+ * SHA rotate   ((word >> bits) | (word << (64-bits)))
+ */
 #define SHA512_ROTR(bits, word, ret) (                         \
     SHA512_SHR((bits), (word), ROTR_temp1),                    \
     SHA512_SHL(64-(bits), (word), ROTR_temp2),                 \
     SHA512_OR(ROTR_temp1, ROTR_temp2, (ret)) )
 
-
-
-
-
+/*
+ * Define the SHA SIGMA and sigma macros
+ *  SHA512_ROTR(28,word) ^ SHA512_ROTR(34,word) ^ SHA512_ROTR(39,word)
+ */
 #define SHA512_SIGMA0(word, ret) (                             \
     SHA512_ROTR(28, (word), SIGMA0_temp1),                     \
     SHA512_ROTR(34, (word), SIGMA0_temp2),                     \
@@ -150,9 +150,9 @@
     SHA512_XOR(SIGMA0_temp2, SIGMA0_temp3, SIGMA0_temp4),      \
     SHA512_XOR(SIGMA0_temp1, SIGMA0_temp4, (ret)) )
 
-
-
-
+/*
+ * SHA512_ROTR(14,word) ^ SHA512_ROTR(18,word) ^ SHA512_ROTR(41,word)
+ */
 #define SHA512_SIGMA1(word, ret) (                             \
     SHA512_ROTR(14, (word), SIGMA1_temp1),                     \
     SHA512_ROTR(18, (word), SIGMA1_temp2),                     \
@@ -160,9 +160,9 @@
     SHA512_XOR(SIGMA1_temp2, SIGMA1_temp3, SIGMA1_temp4),      \
     SHA512_XOR(SIGMA1_temp1, SIGMA1_temp4, (ret)) )
 
-
-
-
+/*
+ * (SHA512_ROTR( 1,word) ^ SHA512_ROTR( 8,word) ^ SHA512_SHR( 7,word))
+ */
 #define SHA512_sigma0(word, ret) (                             \
     SHA512_ROTR( 1, (word), sigma0_temp1),                     \
     SHA512_ROTR( 8, (word), sigma0_temp2),                     \
@@ -170,9 +170,9 @@
     SHA512_XOR(sigma0_temp2, sigma0_temp3, sigma0_temp4),      \
     SHA512_XOR(sigma0_temp1, sigma0_temp4, (ret)) )
 
-
-
-
+/*
+ * (SHA512_ROTR(19,word) ^ SHA512_ROTR(61,word) ^ SHA512_SHR( 6,word))
+ */
 #define SHA512_sigma1(word, ret) (                             \
     SHA512_ROTR(19, (word), sigma1_temp1),                     \
     SHA512_ROTR(61, (word), sigma1_temp2),                     \
@@ -184,18 +184,18 @@
 #undef SHA_Maj
 
 #ifndef USE_MODIFIED_MACROS
-
-
-
-
+/*
+ * These definitions are the ones used in FIPS-180-2, section 4.1.3
+ *  Ch(x,y,z)   ((x & y) ^ (~x & z))
+ */
 #define SHA_Ch(x, y, z, ret) (                                 \
     SHA512_AND(x, y, Ch_temp1),                                \
     SHA512_TILDA(x, Ch_temp2),                                 \
     SHA512_AND(Ch_temp2, z, Ch_temp3),                         \
     SHA512_XOR(Ch_temp1, Ch_temp3, (ret)) )
-
-
-
+/*
+ *  Maj(x,y,z)  (((x)&(y)) ^ ((x)&(z)) ^ ((y)&(z)))
+ */
 #define SHA_Maj(x, y, z, ret) (                                \
     SHA512_AND(x, y, Maj_temp1),                               \
     SHA512_AND(x, z, Maj_temp2),                               \
@@ -203,36 +203,36 @@
     SHA512_XOR(Maj_temp2, Maj_temp3, Maj_temp4),               \
     SHA512_XOR(Maj_temp1, Maj_temp4, (ret)) )
 
-#else
-
-
-
-
-
-
+#else /* !USE_32BIT_ONLY */
+/*
+ * These definitions are potentially faster equivalents for the ones
+ * used in FIPS-180-2, section 4.1.3.
+ *   ((x & y) ^ (~x & z)) becomes
+ *   ((x & (y ^ z)) ^ z)
+ */
 #define SHA_Ch(x, y, z, ret) (                                 \
    (ret)[0] = (((x)[0] & ((y)[0] ^ (z)[0])) ^ (z)[0]),         \
    (ret)[1] = (((x)[1] & ((y)[1] ^ (z)[1])) ^ (z)[1]) )
 
-
-
-
-
+/*
+ *   ((x & y) ^ (x & z) ^ (y & z)) becomes
+ *   ((x & (y | z)) | (y & z))
+ */
 #define SHA_Maj(x, y, z, ret) (                                 \
    ret[0] = (((x)[0] & ((y)[0] | (z)[0])) | ((y)[0] & (z)[0])), \
    ret[1] = (((x)[1] & ((y)[1] | (z)[1])) | ((y)[1] & (z)[1])) )
-#endif
+#endif /* USE_MODIFIED_MACROS */
 
-
-
-
+/*
+ * add "length" to the length
+ */
 #define SHA384_512AddLength(context, length) (                        \
     addTemp[3] = (length), SHA512_ADDTO4((context)->Length, addTemp), \
     (context)->Corrupted = (((context)->Length[3] == 0) &&            \
        ((context)->Length[2] == 0) && ((context)->Length[1] == 0) &&  \
        ((context)->Length[0] < 8)) ? 1 : 0 )
 
-
+/* Local Function Prototypes */
 static void SHA384_512Finalize (SHA512Context * context, uint8_t Pad_Byte);
 static void SHA384_512PadMessage (SHA512Context * context, uint8_t Pad_Byte);
 static void SHA384_512ProcessMessageBlock (SHA512Context * context);
@@ -240,7 +240,7 @@ static int SHA384_512Reset (SHA512Context * context, uint32_t H0[]);
 static int SHA384_512ResultN (SHA512Context * context,
 			      uint8_t Message_Digest[], int HashSize);
 
-
+/* Initial Hash Values: FIPS-180-2 sections 5.3.3 and 5.3.4 */
 static uint32_t SHA384_H0[SHA512HashSize / 4] = {
   0xCBBB9D5D, 0xC1059ED8, 0x629A292A, 0x367CD507, 0x9159015A,
   0x3070DD17, 0x152FECD8, 0xF70E5939, 0x67332667, 0xFFC00B31,
@@ -255,14 +255,14 @@ static uint32_t SHA512_H0[SHA512HashSize / 4] = {
   0x137E2179
 };
 
-#else
+#else /* !USE_32BIT_ONLY */
 
-
+/* Define the SHA shift, rotate left and rotate right macro */
 #define SHA512_SHR(bits,word)  (((uint64_t)(word)) >> (bits))
 #define SHA512_ROTR(bits,word) ((((uint64_t)(word)) >> (bits)) | \
                                 (((uint64_t)(word)) << (64-(bits))))
 
-
+/* Define the SHA SIGMA and sigma macros */
 #define SHA512_SIGMA0(word)   \
  (SHA512_ROTR(28,word) ^ SHA512_ROTR(34,word) ^ SHA512_ROTR(39,word))
 #define SHA512_SIGMA1(word)   \
@@ -272,15 +272,15 @@ static uint32_t SHA512_H0[SHA512HashSize / 4] = {
 #define SHA512_sigma1(word)   \
  (SHA512_ROTR(19,word) ^ SHA512_ROTR(61,word) ^ SHA512_SHR( 6,word))
 
-
-
-
+/*
+ * add "length" to the length
+ */
 #define SHA384_512AddLength(context, length)                   \
    (addTemp = context->Length_Low, context->Corrupted =        \
     ((context->Length_Low += length) < addTemp) &&             \
     (++context->Length_High == 0) ? 1 : 0)
 
-
+/* Local Function Prototypes */
 static void SHA384_512Finalize (SHA512Context * context, uint8_t Pad_Byte);
 static void SHA384_512PadMessage (SHA512Context * context, uint8_t Pad_Byte);
 static void SHA384_512ProcessMessageBlock (SHA512Context * context);
@@ -288,7 +288,7 @@ static int SHA384_512Reset (SHA512Context * context, uint64_t H0[]);
 static int SHA384_512ResultN (SHA512Context * context,
 			      uint8_t Message_Digest[], int HashSize);
 
-
+/* Initial Hash Values: FIPS-180-2 sections 5.3.3 and 5.3.4 */
 static uint64_t SHA384_H0[] = {
   0xCBBB9D5DC1059ED8ll, 0x629A292A367CD507ll, 0x9159015A3070DD17ll,
   0x152FECD8F70E5939ll, 0x67332667FFC00B31ll, 0x8EB44A8768581511ll,
@@ -301,49 +301,49 @@ static uint64_t SHA512_H0[] = {
   0x1F83D9ABFB41BD6Bll, 0x5BE0CD19137E2179ll
 };
 
-#endif
+#endif /* USE_32BIT_ONLY */
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384Reset
+ *
+ * Description:
+ *   This function will initialize the SHA384Context in preparation
+ *   for computing a new SHA384 message digest.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The context to reset.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA384Reset (SHA384Context * context)
 {
   return SHA384_512Reset (context, SHA384_H0);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384Input
+ *
+ * Description:
+ *   This function accepts an array of octets as the next portion
+ *   of the message.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The SHA context to update
+ *   message_array: [in]
+ *     An array of characters representing the next portion of
+ *     the message.
+ *   length: [in]
+ *     The length of the message in message_array
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA384Input (SHA384Context * context,
 	     const uint8_t * message_array, size_t length)
@@ -351,26 +351,26 @@ SHA384Input (SHA384Context * context,
   return SHA512Input (context, message_array, length);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384FinalBits
+ *
+ * Description:
+ *   This function will add in any final bits of the message.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The SHA context to update
+ *   message_bits: [in]
+ *     The final bits of the message, in the upper portion of the
+ *     byte. (Use 0b###00000 instead of 0b00000### to input the
+ *     three bits ###.)
+ *   length: [in]
+ *     The number of bits in message_bits, between 1 and 7.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA384FinalBits (SHA384Context * context,
 		 const uint8_t message_bits, size_t length)
@@ -378,78 +378,78 @@ SHA384FinalBits (SHA384Context * context,
   return SHA512FinalBits (context, message_bits, length);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384Result
+ *
+ * Description:
+ *   This function will return the 384-bit message
+ *   digest into the Message_Digest array provided by the caller.
+ *   NOTE: The first octet of hash is stored in the 0th element,
+ *      the last octet of hash in the 48th element.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The context to use to calculate the SHA hash.
+ *   Message_Digest: [out]
+ *     Where the digest is returned.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA384Result (SHA384Context * context, uint8_t Message_Digest[SHA384HashSize])
 {
   return SHA384_512ResultN (context, Message_Digest, SHA384HashSize);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA512Reset
+ *
+ * Description:
+ *   This function will initialize the SHA512Context in preparation
+ *   for computing a new SHA512 message digest.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The context to reset.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA512Reset (SHA512Context * context)
 {
   return SHA384_512Reset (context, SHA512_H0);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA512Input
+ *
+ * Description:
+ *   This function accepts an array of octets as the next portion
+ *   of the message.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The SHA context to update
+ *   message_array: [in]
+ *     An array of characters representing the next portion of
+ *     the message.
+ *   length: [in]
+ *     The length of the message in message_array
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA512Input (SHA512Context * context,
 	     const uint8_t * message_array, size_t length)
 {
 #ifdef USE_32BIT_ONLY
-
+  /* nothing */
 #else
   uint64_t addTemp;
 #endif
@@ -484,46 +484,46 @@ SHA512Input (SHA512Context * context,
   return shaSuccess;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA512FinalBits
+ *
+ * Description:
+ *   This function will add in any final bits of the message.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The SHA context to update
+ *   message_bits: [in]
+ *     The final bits of the message, in the upper portion of the
+ *     byte. (Use 0b###00000 instead of 0b00000### to input the
+ *     three bits ###.)
+ *   length: [in]
+ *     The number of bits in message_bits, between 1 and 7.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA512FinalBits (SHA512Context * context,
 		 const uint8_t message_bits, size_t length)
 {
 #ifdef USE_32BIT_ONLY
-
+  /* nothing */
 #else
   uint64_t addTemp;
 #endif
   uint8_t masks[8] = {
-      0x00,   0x80,
-      0xC0,   0xE0,
-      0xF0,   0xF8,
-      0xFC,   0xFE
+    /* 0 0b00000000 */ 0x00, /* 1 0b10000000 */ 0x80,
+    /* 2 0b11000000 */ 0xC0, /* 3 0b11100000 */ 0xE0,
+    /* 4 0b11110000 */ 0xF0, /* 5 0b11111000 */ 0xF8,
+    /* 6 0b11111100 */ 0xFC, /* 7 0b11111110 */ 0xFE
   };
   uint8_t markbit[8] = {
-      0x80,   0x40,
-      0x20,   0x10,
-      0x08,   0x04,
-      0x02,   0x01
+    /* 0 0b10000000 */ 0x80, /* 1 0b01000000 */ 0x40,
+    /* 2 0b00100000 */ 0x20, /* 3 0b00010000 */ 0x10,
+    /* 4 0b00001000 */ 0x08, /* 5 0b00000100 */ 0x04,
+    /* 6 0b00000010 */ 0x02, /* 7 0b00000001 */ 0x01
   };
 
   if (!length)
@@ -548,102 +548,102 @@ SHA512FinalBits (SHA512Context * context,
   return shaSuccess;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384_512Finalize
+ *
+ * Description:
+ *   This helper function finishes off the digest calculations.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The SHA context to update
+ *   Pad_Byte: [in]
+ *     The last byte to add to the digest before the 0-padding
+ *     and length. This will contain the last bits of the message
+ *     followed by another single bit. If the message was an
+ *     exact multiple of 8-bits long, Pad_Byte will be 0x80.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 static void
 SHA384_512Finalize (SHA512Context * context, uint8_t Pad_Byte)
 {
   int_least16_t i;
   SHA384_512PadMessage (context, Pad_Byte);
-
+  /* message may be sensitive, clear it out */
   for (i = 0; i < SHA512_Message_Block_Size; ++i)
     context->Message_Block[i] = 0;
-#ifdef USE_32BIT_ONLY
+#ifdef USE_32BIT_ONLY		/* and clear length */
   context->Length[0] = context->Length[1] = 0;
   context->Length[2] = context->Length[3] = 0;
-#else
+#else /* !USE_32BIT_ONLY */
   context->Length_Low = 0;
   context->Length_High = 0;
-#endif
+#endif /* USE_32BIT_ONLY */
   context->Computed = 1;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA512Result
+ *
+ * Description:
+ *   This function will return the 512-bit message
+ *   digest into the Message_Digest array provided by the caller.
+ *   NOTE: The first octet of hash is stored in the 0th element,
+ *      the last octet of hash in the 64th element.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The context to use to calculate the SHA hash.
+ *   Message_Digest: [out]
+ *     Where the digest is returned.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 int
 SHA512Result (SHA512Context * context, uint8_t Message_Digest[SHA512HashSize])
 {
   return SHA384_512ResultN (context, Message_Digest, SHA512HashSize);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384_512PadMessage
+ *
+ * Description:
+ *   According to the standard, the message must be padded to an
+ *   even 1024 bits. The first padding bit must be a '1'. The
+ *   last 128 bits represent the length of the original message.
+ *   All bits in between should be 0. This helper function will
+ *   pad the message according to those rules by filling the
+ *   Message_Block array accordingly. When it returns, it can be
+ *   assumed that the message digest has been computed.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The context to pad
+ *   Pad_Byte: [in]
+ *     The last byte to add to the digest before the 0-padding
+ *     and length. This will contain the last bits of the message
+ *     followed by another single bit. If the message was an
+ *     exact multiple of 8-bits long, Pad_Byte will be 0x80.
+ *
+ * Returns:
+ *   Nothing.
+ *
+ */
 static void
 SHA384_512PadMessage (SHA512Context * context, uint8_t Pad_Byte)
 {
-
-
-
-
-
-
+  /*
+   * Check to see if the current message block is too small to hold
+   * the initial padding bits and length. If so, we will pad the
+   * block, process it, and then continue padding into a second
+   * block.
+   */
   if (context->Message_Block_Index >= (SHA512_Message_Block_Size - 16))
     {
       context->Message_Block[context->Message_Block_Index++] = Pad_Byte;
@@ -658,9 +658,9 @@ SHA384_512PadMessage (SHA512Context * context, uint8_t Pad_Byte)
   while (context->Message_Block_Index < (SHA512_Message_Block_Size - 16))
     context->Message_Block[context->Message_Block_Index++] = 0;
 
-
-
-
+  /*
+   * Store the message length as the last 16 octets
+   */
 #ifdef USE_32BIT_ONLY
   context->Message_Block[112] = (uint8_t) (context->Length[0] >> 24);
   context->Message_Block[113] = (uint8_t) (context->Length[0] >> 16);
@@ -679,7 +679,7 @@ SHA384_512PadMessage (SHA512Context * context, uint8_t Pad_Byte)
   context->Message_Block[125] = (uint8_t) (context->Length[3] >> 16);
   context->Message_Block[126] = (uint8_t) (context->Length[3] >> 8);
   context->Message_Block[127] = (uint8_t) (context->Length[3]);
-#else
+#else /* !USE_32BIT_ONLY */
   context->Message_Block[112] = (uint8_t) (context->Length_High >> 56);
   context->Message_Block[113] = (uint8_t) (context->Length_High >> 48);
   context->Message_Block[114] = (uint8_t) (context->Length_High >> 40);
@@ -697,36 +697,36 @@ SHA384_512PadMessage (SHA512Context * context, uint8_t Pad_Byte)
   context->Message_Block[125] = (uint8_t) (context->Length_Low >> 16);
   context->Message_Block[126] = (uint8_t) (context->Length_Low >> 8);
   context->Message_Block[127] = (uint8_t) (context->Length_Low);
-#endif
+#endif /* USE_32BIT_ONLY */
 
   SHA384_512ProcessMessageBlock (context);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384_512ProcessMessageBlock
+ *
+ * Description:
+ *   This helper function will process the next 1024 bits of the
+ *   message stored in the Message_Block array.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The SHA context to update
+ *
+ * Returns:
+ *   Nothing.
+ *
+ * Comments:
+ *   Many of the variable names in this code, especially the
+ *   single character names, were used because those were the
+ *   names used in the publication.
+ *
+ *
+ */
 static void
 SHA384_512ProcessMessageBlock (SHA512Context * context)
 {
-
+  /* Constants defined in FIPS-180-2, section 4.2.3 */
 #ifdef USE_32BIT_ONLY
   static const uint32_t K[80 * 2] = {
     0x428A2F98, 0xD728AE22, 0x71374491, 0x23EF65CD, 0xB5C0FBCF,
@@ -762,14 +762,14 @@ SHA384_512ProcessMessageBlock (SHA512Context * context)
     0x431D67C4, 0x9C100D4C, 0x4CC5D4BE, 0xCB3E42B6, 0x597F299C,
     0xFC657E2A, 0x5FCB6FAB, 0x3AD6FAEC, 0x6C44198C, 0x4A475817
   };
-  int t, t2, t8;
-  uint32_t temp1[2], temp2[2],
+  int t, t2, t8;		/* Loop counter */
+  uint32_t temp1[2], temp2[2],	/* Temporary word values */
     temp3[2], temp4[2], temp5[2];
-  uint32_t W[2 * 80];
-  uint32_t A[2], B[2], C[2], D[2],
+  uint32_t W[2 * 80];		/* Word sequence */
+  uint32_t A[2], B[2], C[2], D[2],	/* Word buffers */
     E[2], F[2], G[2], H[2];
 
-
+  /* Initialize the first 16 words in the array W */
   for (t = t2 = t8 = 0; t < 16; t++, t8 += 8)
     {
       W[t2++] = ((((uint32_t) context->Message_Block[t8])) << 24) |
@@ -784,8 +784,8 @@ SHA384_512ProcessMessageBlock (SHA512Context * context)
 
   for (t = 16; t < 80; t++, t2 += 2)
     {
-
-
+      /* W[t] = SHA512_sigma1(W[t-2]) + W[t-7] +
+         SHA512_sigma0(W[t-15]) + W[t-16]; */
       uint32_t *Wt2 = &W[t2 - 2 * 2];
       uint32_t *Wt7 = &W[t2 - 7 * 2];
       uint32_t *Wt15 = &W[t2 - 15 * 2];
@@ -856,7 +856,7 @@ SHA384_512ProcessMessageBlock (SHA512Context * context)
   SHA512_ADDTO2 (&context->Intermediate_Hash[12], G);
   SHA512_ADDTO2 (&context->Intermediate_Hash[14], H);
 
-#else
+#else /* !USE_32BIT_ONLY */
   static const uint64_t K[80] = {
     0x428A2F98D728AE22ll, 0x7137449123EF65CDll, 0xB5C0FBCFEC4D3B2Fll,
     0xE9B5DBA58189DBBCll, 0x3956C25BF348B538ll, 0x59F111F1B605D019ll,
@@ -886,14 +886,14 @@ SHA384_512ProcessMessageBlock (SHA512Context * context)
     0x431D67C49C100D4Cll, 0x4CC5D4BECB3E42B6ll, 0x597F299CFC657E2All,
     0x5FCB6FAB3AD6FAECll, 0x6C44198C4A475817ll
   };
-  int t, t8;
-  uint64_t temp1, temp2;
-  uint64_t W[80] _U_;
-  uint64_t A, B, C, D, E, F, G, H;
+  int t, t8;			/* Loop counter */
+  uint64_t temp1, temp2;	/* Temporary word value */
+  uint64_t W[80] _U_;		/* Word sequence */
+  uint64_t A, B, C, D, E, F, G, H;	/* Word buffers */
 
-
-
-
+  /*
+   * Initialize the first 16 words in the array W
+   */
   for (t = t8 = 0; t < 16; t++, t8 += 8)
     W[t] = ((uint64_t) (context->Message_Block[t8]) << 56) |
       ((uint64_t) (context->Message_Block[t8 + 1]) << 48) |
@@ -939,36 +939,36 @@ SHA384_512ProcessMessageBlock (SHA512Context * context)
   context->Intermediate_Hash[5] += F;
   context->Intermediate_Hash[6] += G;
   context->Intermediate_Hash[7] += H;
-#endif
+#endif /* USE_32BIT_ONLY */
 
   context->Message_Block_Index = 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384_512Reset
+ *
+ * Description:
+ *   This helper function will initialize the SHA512Context in
+ *   preparation for computing a new SHA384 or SHA512 message
+ *   digest.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The context to reset.
+ *   H0
+ *     The initial hash value to use.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 #ifdef USE_32BIT_ONLY
 static int
 SHA384_512Reset (SHA512Context * context, uint32_t H0[])
-#else
+#else /* !USE_32BIT_ONLY */
 static int
 SHA384_512Reset (SHA512Context * context, uint64_t H0[])
-#endif
+#endif				/* USE_32BIT_ONLY */
 {
   int i;
   if (!context)
@@ -982,12 +982,12 @@ SHA384_512Reset (SHA512Context * context, uint64_t H0[])
 
   for (i = 0; i < SHA512HashSize / 4; i++)
     context->Intermediate_Hash[i] = H0[i];
-#else
+#else /* !USE_32BIT_ONLY */
   context->Length_High = context->Length_Low = 0;
 
   for (i = 0; i < SHA512HashSize / 8; i++)
     context->Intermediate_Hash[i] = H0[i];
-#endif
+#endif /* USE_32BIT_ONLY */
 
   context->Computed = 0;
   context->Corrupted = 0;
@@ -995,27 +995,27 @@ SHA384_512Reset (SHA512Context * context, uint64_t H0[])
   return shaSuccess;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * SHA384_512ResultN
+ *
+ * Description:
+ *   This helper function will return the 384-bit or 512-bit message
+ *   digest into the Message_Digest array provided by the caller.
+ *   NOTE: The first octet of hash is stored in the 0th element,
+ *      the last octet of hash in the 48th/64th element.
+ *
+ * Parameters:
+ *   context: [in/out]
+ *     The context to use to calculate the SHA hash.
+ *   Message_Digest: [out]
+ *     Where the digest is returned.
+ *   HashSize: [in]
+ *     The size of the hash, either 48 or 64.
+ *
+ * Returns:
+ *   sha Error Code.
+ *
+ */
 static int
 SHA384_512ResultN (SHA512Context * context,
 		   uint8_t Message_Digest[], int HashSize)
@@ -1024,7 +1024,7 @@ SHA384_512ResultN (SHA512Context * context,
 
 #ifdef USE_32BIT_ONLY
   int i2;
-#endif
+#endif /* USE_32BIT_ONLY */
 
   if (!context || !Message_Digest)
     return shaNull;
@@ -1047,11 +1047,11 @@ SHA384_512ResultN (SHA512Context * context,
       Message_Digest[i++] = (uint8_t) (context->Intermediate_Hash[i2] >> 8);
       Message_Digest[i++] = (uint8_t) (context->Intermediate_Hash[i2++]);
     }
-#else
+#else /* !USE_32BIT_ONLY */
   for (i = 0; i < HashSize; ++i)
     Message_Digest[i] = (uint8_t)
       (context->Intermediate_Hash[i >> 3] >> 8 * (7 - (i % 8)));
-#endif
+#endif /* USE_32BIT_ONLY */
 
   return shaSuccess;
 }

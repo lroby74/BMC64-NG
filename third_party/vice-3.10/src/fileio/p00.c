@@ -116,7 +116,7 @@ static int p00_read_header(struct rawfile_info_s *info, uint8_t *cbmname_return,
     }
 
     memcpy(cbmname_return, hdr + P00_HDR_CBMNAME_OFFSET, P00_HDR_CBMNAME_LEN);
-
+    /* do not trust the file to properly terminate the CBM name */
     cbmname_return[P00_HDR_CBMNAME_LEN - 1] = 0;
 
     if (recsize_return != NULL) {
@@ -400,7 +400,7 @@ fileio_info_t *p00_open(const char *file_name, const char *path,
             (command & FILEIO_COMMAND_MASK) == FILEIO_COMMAND_READ_WRITE) {
         fname = p00_file_create(file_name, path, open_type);
         command = (command & ~FILEIO_COMMAND_MASK) | FILEIO_COMMAND_WRITE;
-
+        /* p00_file_create has opened the file write-only, but this is REL and we need rw */
         reopen_read_write = 1;
     }
 
@@ -455,7 +455,7 @@ fileio_info_t *p00_open(const char *file_name, const char *path,
             break;
     }
 
-
+    /* The file and its header exist now, re-open as read+write if needed */
     if (reopen_name != NULL) {
         rawfile_destroy(rawfile);
         rawfile = rawfile_open(reopen_name, path, FILEIO_COMMAND_READ_WRITE);

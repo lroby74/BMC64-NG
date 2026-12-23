@@ -1,9 +1,9 @@
-
-
-
-
-
-
+/*
+ * bmc_ftp.c - the FTP server of the card, only while SD Card Sharing is open.
+ *
+ * The set of commands follows ftpd.cc of the 1541 Ultimate-II+, the FTP
+ * daemon for lwIP by Florian Schulze.
+ */
 
 
 

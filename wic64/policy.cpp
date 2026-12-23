@@ -14,7 +14,7 @@ bool Add(char *out, size_t *used, const char *data, size_t count) {
 bool Token(const char *text, size_t capacity) {
     const char *end = static_cast<const char *>(memchr(text, 0, capacity));
     if (!end) return false;
-
+    // Tokens are URI components, never raw separators or control characters.
     for (const char *p = text; p != end; ++p)
         if (!((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
               (*p >= '0' && *p <= '9') || *p == '-' || *p == '_' || *p == '.')) return false;
@@ -38,7 +38,7 @@ bool DeriveMac(const char *serial, char out[18]) {
         hash ^= static_cast<uint32_t>(text::HexDigit(serial[i], text::HexCase::Mixed));
         hash *= 16777619U;
     }
-
+    // Locally administered, unicast; stable across WiFi/Ethernet selection.
     snprintf(out, 18, "02:64:%02x:%02x:%02x:%02x", (hash >> 24) & 255,
              (hash >> 16) & 255, (hash >> 8) & 255, hash & 255);
     return true;
@@ -66,7 +66,7 @@ UrlStatus ExpandUrl(const uint8_t *data, size_t size, bool encoded, bool legacy,
             ++i;
         }
     }
-
+    // VICE's legacy pid compatibility is bounded, including binary PID bytes.
     if (legacy) {
         for (size_t i = 0; i + 6 < used; ++i) {
             if (!memcmp(decoded + i, "&pid=", 5)) {

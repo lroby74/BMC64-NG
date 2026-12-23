@@ -13,9 +13,9 @@
 namespace bmx { namespace network { namespace io {
 namespace {
 static_assert(FRAME_BUFFER_SIZE <= 1600, "Circle hands over whole segments");
-
+// Below any TCP MSS: CSocket::Send never splits a write, so it is all or nothing.
 const size_t kWriteBytes = 1024;
-
+// A full transmit queue (TCP_CONFIG_TX_THRESHOLD) waits at most this long.
 const unsigned kSendWaitMicroseconds = 1000;
 IoResult Error(int code) { return {IoStatus::Error, 0, code}; }
 IoResult CircleResult(int code, IoStatus pending) {
@@ -67,7 +67,7 @@ IoResult CircleTcpStream::StartTcp(const uint8_t address[4]) {
     phase_ = Phase::Connect;
     socket_ = new CSocket(network_, IPPROTO_TCP);
     if (!socket_) return Fail(Error(ENOMEM));
-
+    // Waits for the handshake: only this task, the scheduler keeps running.
     int result = socket_->Connect(CIPAddress(address), port_);
     if (result < 0) return Fail(CircleResult(result, IoStatus::Error));
     socket_->SetOptionSendTimeout(kSendWaitMicroseconds);
@@ -89,14 +89,14 @@ IoResult CircleTcpStream::BeginConnect(const char *host, uint16_t port,
     if (strcmp(host, "localhost") == 0)
         return StartTcp(network_->GetConfig()->GetIPAddress()->Get());
     phase_ = Phase::Dns;
-
+    // Per-request ephemeral UDP port plus transaction ID; accessed only on owner.
     static uint16_t transaction = 0;
     if (!query_.Initialize(host, ++transaction)) return Fail(Error(EINVAL));
     const CIPAddress *dns = network_->GetConfig()->GetDNSServer();
     if (dns->IsNull()) return Fail(Error(EHOSTUNREACH));
     socket_ = new CSocket(network_, IPPROTO_UDP);
     if (!socket_) return Fail(Error(ENOMEM));
-    int code = socket_->Connect(*dns, 53);
+    int code = socket_->Connect(*dns, 53); // UDP only: no handshake or wait
     if (code < 0) return Fail(CircleResult(code, IoStatus::PendingWrite));
     dns_attempts_ = 0;
     last_dns_send_ = context.now_microseconds;
@@ -107,7 +107,7 @@ IoResult CircleTcpStream::PollConnect(const OperationContext &context) {
     if (result.status != IoStatus::Progress) return result;
     if (phase_ == Phase::Open) return result;
     if (phase_ != Phase::Dns) return Fail(Error(EIO));
-
+    // One datagram per call. A flood cannot make a poll loop indefinitely.
     uint8_t packet[512], address[4];
     int received = socket_->Receive(packet, sizeof(packet), MSG_DONTWAIT);
     if (received < 0) return Fail(CircleResult(received, IoStatus::PendingRead));
@@ -137,7 +137,7 @@ IoResult CircleTcpStream::ReadSome(void *buffer, size_t capacity,
         if (read_eof_) return {IoStatus::EndOfStream, 0, 0};
         int received = socket_->Receive(staging_, sizeof(staging_), MSG_DONTWAIT);
         if (!received) return {IoStatus::PendingRead, 0, 0};
-
+        // Circle reports an orderly close, after the last queued byte, as a reset.
         if (received == -NET_ERROR_CONNECTION_RESET) {
             read_eof_ = true;
             return {IoStatus::EndOfStream, 0, 0};

@@ -167,13 +167,13 @@ int blackbox8_crt_attach(FILE *fd, uint8_t *rawcart)
     int i, banks = 0;
     unsigned int bank_mask = 0;
 
-
+    /* also look at a fifth CHIP, so that images with too many are rejected */
     for (i = 0; i <= 4; i++) {
         if (crt_read_chip_header(&chip, fd)) {
             break;
         }
 
-
+        /* 16KiB banks 0..3, each one at most once */
         if (chip.bank > 3 || chip.size != 0x4000
             || (bank_mask & (1U << chip.bank))) {
             return -1;
@@ -186,7 +186,7 @@ int blackbox8_crt_attach(FILE *fd, uint8_t *rawcart)
         ++banks;
     }
 
-
+    /* 2 or 4 banks, numbered 0..banks-1 */
     if (((banks != 2) && (banks != 4)) || (bank_mask != ((1U << banks) - 1))) {
         return -1;
     }

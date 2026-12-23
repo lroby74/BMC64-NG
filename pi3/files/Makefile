@@ -220,7 +220,6 @@ endif
 
 
 ifneq ($(findstring libc64sc.a,$(VICELIBS)),)
-OBJS	+= c64u_ponte.o
 endif
 
 include $(CIRCLEHOME)/Rules.mk

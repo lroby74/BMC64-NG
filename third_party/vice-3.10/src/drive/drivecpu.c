@@ -197,11 +197,11 @@ void drivecpu_reset(diskunit_context_t *drv)
 {
     int preserve_monitor;
 
-
-
-
-
-
+    /* FIXME: we should not really mess with any cpu clock values from the UI
+     * thread; interrupt_trigger_reset() essentially is async because it sets
+     * IK_RESET.  All clock changing should happen in the emulation thread when
+     * it detects IK_RESET. For the drive that is above in cpu_reset().
+     */
     *(drv->clk_ptr) = 0;
     drivecpu_reset_clk(drv);
 

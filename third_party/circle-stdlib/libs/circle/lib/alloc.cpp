@@ -44,7 +44,7 @@ void *calloc (size_t nBlocks, size_t nSize)
 	if (   nBlocks != 0
 	    && nSize > (size_t) -1 / nBlocks)
 	{
-		return 0;
+		return 0;		// nBlocks * nSize does not fit into size_t
 	}
 
 	nSize *= nBlocks;

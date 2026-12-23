@@ -12,8 +12,8 @@ struct Identity {
     char token_name[MaximumTokenName + 1];
 };
 enum class UrlStatus { Ok, Invalid, TooLarge };
-
-
+// Bounded WiC64 expansion, not an HTTP parser. The shared URL parser validates
+// the result. No network, dynamic allocation or global resource access.
 UrlStatus ExpandUrl(const uint8_t *data, size_t size, bool encoded, bool legacy,
                     const char *server, const Identity &identity,
                     char out[MaximumUrl + 1]);

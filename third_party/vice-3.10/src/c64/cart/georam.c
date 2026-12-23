@@ -715,7 +715,7 @@ int georam_read_snapshot_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* reject manipulated snapshots that would cause OOB accesses */
     if ((regs[0] > 63) || (regs[1] >= (georam_size_kb / 16))) {
         goto fail;
     }

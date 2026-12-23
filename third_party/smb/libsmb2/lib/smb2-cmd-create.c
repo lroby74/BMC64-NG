@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -82,7 +82,7 @@ smb2_encode_create_request(struct smb2_context *smb2,
                 return -1;
         }
 
-
+        /* Name */
         if (req->name && req->name[0]) {
                 name = smb2_utf8_to_utf16(req->name);
                 if (name == NULL) {
@@ -90,7 +90,7 @@ smb2_encode_create_request(struct smb2_context *smb2,
                         return -1;
                 }
                 name_byte_len = 2 * name->len;
-
+                /* name length */
                 req->name_length = name_byte_len;
                 smb2_set_uint16(iov, 46, req->name_length);
         }
@@ -105,10 +105,10 @@ smb2_encode_create_request(struct smb2_context *smb2,
         smb2_set_uint32(iov, 32, req->share_access);
         smb2_set_uint32(iov, 36, req->create_disposition);
         smb2_set_uint32(iov, 40, req->create_options);
-
+        /* name offset */
         req->name_offset = PAD_TO_32BIT(SMB2_HEADER_SIZE + (SMB2_CREATE_REQUEST_SIZE & 0xfffe));
         smb2_set_uint16(iov, 44, req->name_offset);
-
+        /* context offset */
         if (req->create_context_length) {
                 if (req->name_length == 0) {
                         req->create_context_offset = PAD_TO_64BIT(4 + req->name_offset);
@@ -123,7 +123,7 @@ smb2_encode_create_request(struct smb2_context *smb2,
         smb2_set_uint32(iov, 48, req->create_context_offset);
         smb2_set_uint32(iov, 52, req->create_context_length);
 
-
+        /* Name */
         if (name) {
                 len = PAD_TO_64BIT(name_byte_len);
                 buf = malloc(len);
@@ -142,7 +142,7 @@ smb2_encode_create_request(struct smb2_context *smb2,
                         smb2_set_error(smb2, "Failed to add iovector for create name");
                         return -1;
                 }
-
+                /* Convert '/' to '\' */
                 for (i = 0; i < name->len; i++) {
                         smb2_get_uint16(iov, i * 2, &ch);
                         if (ch == 0x002f) {
@@ -152,9 +152,9 @@ smb2_encode_create_request(struct smb2_context *smb2,
                 free(name);
         }
         else {
-
-
-
+                /* have to have at least one byte for name even if len is 0
+                 * this code pads out to a 64 bit boundary to place the
+                 * create contexts on which they require */
                 static uint8_t zero[8];
                 iov = smb2_add_iovector(smb2, &pdu->out,
                                                 zero, 8, NULL);
@@ -163,7 +163,7 @@ smb2_encode_create_request(struct smb2_context *smb2,
                         return -1;
                 }
         }
-
+        /* Create Context: note there is no encoding, we just pass along */
         if (req->create_context_length) {
                 len = PAD_TO_64BIT(req->create_context_length);
                 buf = malloc(len);
@@ -249,7 +249,7 @@ smb2_encode_create_reply(struct smb2_context *smb2,
         smb2_set_uint32(iov, 80, rep->create_context_offset);
         smb2_set_uint32(iov, 84, rep->create_context_length);
 
-
+        /* Create Context */
         if (rep->create_context_length) {
                 len = PAD_TO_64BIT(rep->create_context_length);
                 buf = malloc(len);
@@ -352,14 +352,14 @@ smb2_process_create_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
-
-
-
-
-
+        /* Both of these are 32 bit values straight off the wire and the
+         * return below adds them together in 32 bit arithmetic, so without
+         * this check a large offset plus a large length can wrap to a small
+         * positive size. The receive loop would then allocate that small
+         * buffer while smb2_process_create_variable() still indexes it at
+         * IOV_OFFSET_CREATE, handing the caller a create_context pointer
+         * far outside the allocation.
+         */
         if ((uint64_t)rep->create_context_offset +
             rep->create_context_length > (uint64_t)smb2->spl) {
                 smb2_set_error(smb2, "Create context extends beyond end of "
@@ -369,9 +369,9 @@ smb2_process_create_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
+        /* Return the amount of data that the security buffer will take up.
+         * Including any padding before the security buffer itself.
+         */
         return IOV_OFFSET_CREATE + rep->create_context_length;
 }
 
@@ -423,12 +423,12 @@ smb2_process_create_request_fixed(struct smb2_context *smb2,
         }
         pdu->payload = req;
 
-        req->name = "";
+        req->name = ""; /* avoid seg faults if accessed before set */
         smb2_get_uint8(iov, 2, &req->security_flags);
         smb2_get_uint8(iov, 3, &req->requested_oplock_level);
         smb2_get_uint32(iov, 4, &req->impersonation_level);
         smb2_get_uint64(iov, 8, &req->smb_create_flags);
-
+        /* reserved 64bits at 16 */
         smb2_get_uint32(iov, 24, &req->desired_access);
         smb2_get_uint32(iov, 28, &req->file_attributes);
         smb2_get_uint32(iov, 32, &req->share_access);
@@ -444,16 +444,16 @@ smb2_process_create_request_fixed(struct smb2_context *smb2,
                 return 0;
         }
 
-
-
-
-
-
-
-
-
-
-
+        /*
+         * The size we hand back has to cover whichever of the two regions
+         * ends last. It used to be derived from
+         * create_context_offset - name_offset whenever the contexts
+         * followed the name, which ignores name_length completely: a
+         * request with the contexts placed just after name_offset and a
+         * large NameLength sized the buffer from the small gap and then had
+         * smb2_process_create_request_variable() read name_length bytes out
+         * of it. Both regions also have to lie inside this PDU.
+         */
         end = SMB2_HEADER_SIZE + (SMB2_CREATE_REQUEST_SIZE & 0xfffe);
 
         if (req->name_length > 0) {
@@ -501,9 +501,9 @@ smb2_process_create_request_fixed(struct smb2_context *smb2,
                 }
         }
 
-
-
-
+        /* Everything from the end of the fixed part up to whichever region
+         * ends last, so that any padding in between is included too.
+         */
         return (int)(end - (SMB2_HEADER_SIZE +
                             (SMB2_CREATE_REQUEST_SIZE & 0xfffe)));
 }
@@ -522,13 +522,13 @@ smb2_process_create_request_variable(struct smb2_context *smb2,
 
         req->name = NULL;
         if (req->name_length > 0) {
-
-
-
-
-
-
-
+                /* This buffer starts at the end of the fixed part, so the
+                 * name lives at name_offset relative to that and not at
+                 * offset 0 - reading it from the start of the buffer only
+                 * happened to be right when the name immediately followed
+                 * the fixed part. smb2_process_create_request_fixed() has
+                 * checked name_offset >= base already.
+                 */
                 offset = req->name_offset - base;
                 if ((size_t)offset + req->name_length > iov->len) {
                         smb2_set_error(smb2, "name is outside of the "
@@ -557,9 +557,9 @@ smb2_process_create_request_variable(struct smb2_context *smb2,
                 }
         }
 
-
-
-
+        /* we dont parse the create contexts but we tack them on in case the
+         * the caller wants to pass them along
+         */
         req->create_context = NULL;
         if (req->create_context_length && req->create_context_offset) {
                 offset = req->create_context_offset - base;

@@ -1,12 +1,12 @@
-
-
-
-
-
-
-
-
-
+/*
+ * scpucart.h - the SuperCPU 64 as a cartridge of the C64 and of the C128.
+ *
+ * The SuperCPU code is the one of VICE (src/scpu64), written by
+ *  Kajtar Zsolt <soci@c64.rulez.org>
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ */
 
 
 #ifndef VICE_SCPUCART_H

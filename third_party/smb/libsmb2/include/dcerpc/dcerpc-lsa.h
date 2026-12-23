@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2020 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -26,7 +26,7 @@ extern "C" {
 #define LSA_LOOKUPSIDS2    0x39
 #define LSA_LOOKUPNAMES2   0x3a
 
-
+/* Access Mask. LSA policy-specific flags (MS-LSAD). */
 #define LSA_POLICY_VIEW_LOCAL_INFORMATION    0x00000001
 #define LSA_POLICY_VIEW_AUDIT_INFORMATION    0x00000002
 #define LSA_POLICY_GET_PRIVATE_INFORMATION   0x00000004
@@ -41,7 +41,7 @@ extern "C" {
 #define LSA_POLICY_LOOKUP_NAMES              0x00000800
 #define LSA_POLICY_NOTIFICATION              0x00001000
 
-
+/* SID_NAME_USE (translated name/sid Use field) */
 #define LSA_SID_TYPE_USER             1
 #define LSA_SID_TYPE_GROUP            2
 #define LSA_SID_TYPE_DOMAIN           3
@@ -54,7 +54,7 @@ extern "C" {
 #define LSA_SID_TYPE_LABEL            10
 #define LSA_SID_TYPE_LOGON_SESSION    11
 
-
+/* LSAP_LOOKUP_LEVEL */
 #define LSA_LOOKUP_WKSTA                   1
 #define LSA_LOOKUP_PDC                     2
 #define LSA_LOOKUP_TDL                     3
@@ -99,10 +99,10 @@ typedef struct _LSAPR_TRUST_INFORMATION {
 typedef struct _LSAPR_REFERENCED_DOMAIN_LIST {
         uint32_t Entries;
         LSAPR_TRUST_INFORMATION *Domains;
-        uint32_t MaxEntries;
+        uint32_t MaxEntries; /* must be ignored */
 } LSAPR_REFERENCED_DOMAIN_LIST, *PLSAPR_REFERENCED_DOMAIN_LIST;
 
-
+/* For OPENPOLICY2: RootDirectory MUST be zero. Everything else is ignored. */
 typedef struct _LSAPR_OBJECT_ATTRIBUTES {
         uint32_t Length;
         unsigned char *RootDirectory;
@@ -149,14 +149,14 @@ struct lsa_lookupsids2_rep {
         uint32_t MappedCount;
 };
 
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _LSAPR_TRANSLATED_SID_EX {
+ *   SID_NAME_USE Use;
+ *   unsigned long RelativeId;
+ *   long DomainIndex;
+ *   unsigned long Flags;
+ * } LSAPR_TRANSLATED_SID_EX;
+ */
 typedef struct _LSAPR_TRANSLATED_SID_EX {
         uint32_t Use;
         uint32_t RelativeId;
@@ -164,30 +164,30 @@ typedef struct _LSAPR_TRANSLATED_SID_EX {
         uint32_t Flags;
 } LSAPR_TRANSLATED_SID_EX, *PLSAPR_TRANSLATED_SID_EX;
 
-
-
-
-
-
-
+/*
+ * typedef struct _LSAPR_TRANSLATED_SIDS_EX {
+ *   [range(0,1000)] unsigned long Entries;
+ *   [size_is(Entries)] PLSAPR_TRANSLATED_SID_EX Sids;
+ * } LSAPR_TRANSLATED_SIDS_EX;
+ */
 typedef struct _LSAPR_TRANSLATED_SIDS_EX {
         uint32_t Entries;
         LSAPR_TRANSLATED_SID_EX *Sids;
 } LSAPR_TRANSLATED_SIDS_EX, *PLSAPR_TRANSLATED_SIDS_EX;
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * NTSTATUS LsarLookupNames2(
+ *   [in] LSAPR_HANDLE PolicyHandle,
+ *   [in, range(0,1000)] unsigned long Count,
+ *   [in, size_is(Count)] PRPC_UNICODE_STRING Names,
+ *   [out] PLSAPR_REFERENCED_DOMAIN_LIST* ReferencedDomains,
+ *   [in, out] PLSAPR_TRANSLATED_SIDS_EX TranslatedSids,
+ *   [in] LSAP_LOOKUP_LEVEL LookupLevel,
+ *   [in, out] unsigned long* MappedCount,
+ *   [in] unsigned long LookupOptions,
+ *   [in] unsigned long ClientRevision
+ * );
+ */
 struct lsa_lookupnames2_req {
         struct dcerpc_context_handle PolicyHandle;
         uint32_t Count;
@@ -243,4 +243,4 @@ extern struct dcerpc_procedure lsa_procs[];
 }
 #endif
 
-#endif
+#endif /* !_DCERPC_LSA_H_ */

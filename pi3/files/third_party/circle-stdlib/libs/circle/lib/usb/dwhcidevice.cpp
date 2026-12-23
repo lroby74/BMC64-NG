@@ -47,8 +47,8 @@
 	#define MAX_TARGET_LEVEL	IRQ_LEVEL
 #endif
 
-#define USB_BOOT_RECOVERY_MAX_ATTEMPTS   3
-#define USB_BOOT_RECOVERY_BACKOFF_MS     200
+#define USB_BOOT_RECOVERY_MAX_ATTEMPTS   3     // maximum number of retries
+#define USB_BOOT_RECOVERY_BACKOFF_MS     200   // base backoff, scaled by attempt count
 
 enum TStageState
 {
@@ -275,7 +275,7 @@ void CDWHCIDevice::ReScanDevices (void)
 			LOGTRACE ("No device connected to root port (attempt %u)",
 				  m_nRecoveryAttempts + 1);
 
-			BeginRecoveryBackoff ();
+			BeginRecoveryBackoff ();		// also back off on this failure path
 		}
 	}
 	else
@@ -304,10 +304,10 @@ void CDWHCIDevice::BeginRecoveryBackoff (void)
 		  m_nRecoveryAttempts, USB_BOOT_RECOVERY_MAX_ATTEMPTS, nBackoffMs);
 }
 
-
+// Piggy-backs on this hook, which is guaranteed to be called at TASK_LEVEL
 boolean CDWHCIDevice::UpdatePlugAndPlay (void)
 {
-	boolean bResult = CUSBHostController::UpdatePlugAndPlay ();
+	boolean bResult = CUSBHostController::UpdatePlugAndPlay ();	// existing hot-plug handling is unchanged
 
 	if (   !m_bRootPortEnabled
 	    && !m_bRecoveryGiveUp
@@ -426,15 +426,15 @@ void CDWHCIDevice::CancelDeviceTransactions (CUSBDevice *pUSBDevice)
 
 void CDWHCIDevice::AbortActiveChannels (void)
 {
-
-
-
-
-
-
-
-
-
+	// Force-disable any channel which is still actively transferring for a
+	// device that is being removed. Once !m_bRootPortEnabled (already set by
+	// DisableRootPort() before this is called), the resulting HALTED channel
+	// interrupt will be picked up by the existing cleanup path at the top of
+	// ChannelInterruptHandler(), which completes the URB with USBErrorAborted
+	// and frees the channel. Without this, a blocking control transfer that
+	// was in flight when the device disappeared would spin forever in
+	// TransferStage()'s "while (m_bWaiting[nWaitBlock])" loop, since no
+	// further interrupt would ever arrive for that channel.
 	for (unsigned nChannel = 0; nChannel < m_nChannels; nChannel++)
 	{
 		if (m_pStageData[nChannel] == 0)
@@ -976,7 +976,7 @@ void CDWHCIDevice::QueueDelayedTransaction (CDWHCITransferStageData *pStageData)
 		pStageData->SetSplitComplete (FALSE);
 		pFrameScheduler->StartSplit ();
 
-
+		// must be called after StartSplit(), to avoid a Start-Split in micro-frame 6
 		usFrameNumber = pFrameScheduler->GetFrameNumber ();
 	}
 	else
@@ -1004,13 +1004,13 @@ void CDWHCIDevice::StartTransaction (CDWHCITransferStageData *pStageData)
 
 		TPtrListElement *pPrevElement = 0;
 		TPtrListElement *pElement = m_SplitRetryList.GetFirst ();
-		while (pElement != 0)
+		while (pElement != 0)						// find last element
 		{
 			pPrevElement = pElement;
 			pElement = m_SplitRetryList.GetNext (pElement);
 		}
 
-		m_SplitRetryList.InsertAfter (pPrevElement, pStageData);
+		m_SplitRetryList.InsertAfter (pPrevElement, pStageData);	// append to list
 
 		m_SplitSpinLock.Release ();
 
@@ -1710,10 +1710,10 @@ void CDWHCIDevice::SOFInterruptHandler (void)
 		if (   pStageData->IsSplit ()
 		    && !pStageData->TryAcquireSplit ())
 		{
-
-
-
-
+			// Reschedule the Start-Split, so that the frame scheduler state (e.g.
+			// the micro-frame, which is used to compute the Complete-Split tries)
+			// matches the new start time. This must be done in the next frame at
+			// the earliest, otherwise this stage would be dequeued again at once.
 			CDWHCIFrameScheduler *pFrameScheduler = pStageData->GetFrameScheduler ();
 			assert (pFrameScheduler != 0);
 
@@ -1735,11 +1735,11 @@ void CDWHCIDevice::SOFInterruptHandler (void)
 
 		if (nChannel >= m_nChannels)
 		{
-
-
-
-
-
+			// No free channel this SOF. The assert() above is
+			// compiled out in release builds, so nChannel (== m_nChannels,
+			// out of range) was used as an array index anyway - silent
+			// out-of-bounds write into m_pStageData[]. Re-queue for the
+			// next frame instead.
 			QueueTransaction (pStageData);
 
 			break;
@@ -1923,8 +1923,8 @@ void CDWHCIDevice::TimerStub (TKernelTimerHandle /* hTimer */, void *pParam, voi
 
 void CDWHCIDevice::SplitRetry (void)
 {
-
-
+	// Try each waiting stage once. StartTransaction() re-queues those, which still have
+	// to wait for their transaction translator.
 	m_SplitSpinLock.Acquire ();
 
 	unsigned nWaiting = 0;
@@ -1958,7 +1958,7 @@ void CDWHCIDevice::SplitRetry (void)
 			break;
 		}
 
-
+		// the transfer may have been aborted meanwhile
 		unsigned nChannel;
 		for (nChannel = 0; nChannel < m_nChannels; nChannel++)
 		{

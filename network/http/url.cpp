@@ -35,7 +35,7 @@ bool Syntax(const char* input, size_t* size) {
     *size = n;
     return n < kUrlBytes;
 }
-
+// RFC 3986 5.2.4, preserving empty segments and the query verbatim.
 bool Normalize(char* target) {
     char output[kUrlBytes];
     size_t used = 0;
@@ -88,7 +88,7 @@ bool Normalize(char* target) {
     memcpy(target, output, used + 1);
     return true;
 }
-}
+}  // namespace
 bool ParseUrl(const char* input, Url* out) {
     size_t size;
     if (!out || !Syntax(input, &size)) return false;
@@ -172,6 +172,6 @@ bool ResolveUrl(const Url& base, const char* reference, Url* out) {
 bool SameOrigin(const Url& a, const Url& b) {
     return a.secure == b.secure && a.port == b.port && !strcmp(a.host, b.host);
 }
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx

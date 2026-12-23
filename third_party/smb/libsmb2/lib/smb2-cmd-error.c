@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -81,7 +81,7 @@ smb2_encode_error_reply(struct smb2_context *smb2,
         smb2_set_uint8(iov, 2, rep->error_context_count);
         smb2_set_uint32(iov, 4, rep->byte_count);
 
-
+        /* TODO - handle error data? */
         return 0;
 }
 
@@ -140,9 +140,9 @@ smb2_process_error_fixed(struct smb2_context *smb2,
         smb2_get_uint8(iov, 2, &rep->error_context_count);
         smb2_get_uint32(iov, 4, &rep->byte_count);
 
-
-
-
+        /* byte_count comes straight off the wire and is used as the size of
+         * the variable part, so make sure it stays within this PDU.
+         */
         if ((uint64_t)SMB2_HEADER_SIZE + (SMB2_ERROR_REPLY_SIZE & 0xfffe) +
             rep->byte_count > (uint64_t)smb2->spl) {
                 smb2_set_error(smb2, "Error data extends beyond end of PDU");

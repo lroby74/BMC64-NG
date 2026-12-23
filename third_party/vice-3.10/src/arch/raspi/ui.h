@@ -34,22 +34,22 @@
 #include "palette.h"
 
 
-
-
+/** \brief  Window indices
+ */
 enum {
-    PRIMARY_WINDOW,
-    SECONDARY_WINDOW,
-    MONITOR_WINDOW
+    PRIMARY_WINDOW,     /**< primary window, all emulators */
+    SECONDARY_WINDOW,   /**< secondary window, C128's VDC */
+    MONITOR_WINDOW      /**< optional monitor window/terminal */
 };
 
-
-
+/* ------------------------------------------------------------------------- */
+/* Prototypes */
 
 void ui_dispatch_events(void);
 
-
-
-
+/*
+ * New pause 'API'
+ */
 int  ui_pause_active(void);
 void ui_pause_enable(void);
 bool ui_pause_loop_iteration(void);
@@ -61,9 +61,9 @@ void ui_update_lightpen(void);
 void ui_enable_crt_controls(int enabled);
 void ui_enable_mixer_controls(int enabled);
 
-
-
-
+/* Temporary stubs for the UI action system, due to the joystick code being
+ * built with the headless UI
+ */
 
 const char *ui_action_get_name(int action);
 int         ui_action_get_id(const char *name);

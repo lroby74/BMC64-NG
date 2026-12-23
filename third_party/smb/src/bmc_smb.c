@@ -1389,7 +1389,7 @@ static struct bs_handle *handle_alloc(struct smb2_context *smb2, uint32_t tree_i
 
 
 
-
+/* The answers of the srvsvc pipe follow ZiFi-ESP32-S3-Zero: Copyright (c) 2026 Andrew Lazarev, MIT License (LICENSE-ZiFi-ESP32-S3-Zero.txt). */
 #define BS_RPC_MAX          2048
 #define BS_PIPE_EMPTY       0xC00000D9u
 #define BS_PIPE_BUSY        0xC00000AEu

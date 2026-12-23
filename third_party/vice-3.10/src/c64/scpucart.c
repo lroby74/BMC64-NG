@@ -1,17 +1,17 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * scpucart.c - the SuperCPU 64 as a cartridge of the C64 and of the C128.
+ *
+ * The SuperCPU code is the one of VICE (src/scpu64), written by
+ *  Kajtar Zsolt <soci@c64.rulez.org>
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ */
 
 
 
@@ -60,7 +60,7 @@ static int scpucart_simm_size = 16;
 static int scpucart_jiffy_switch = 1;
 static int scpucart_speed_switch = 1;
 
-
+/* ------------------------------------------------------------------------- */
 
 
 
@@ -227,7 +227,7 @@ int scpucart_cmdline_options_init(void)
     return cmdline_register_options(cmdline_options);
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 
 int scpucart_init(void)

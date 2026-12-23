@@ -7,14 +7,14 @@ class CNetSubSystem;
 namespace CircleMbedTLS {
 class CTLSSimpleSupport;
 class CTLSSimpleClientSocket;
-}
+}  // namespace CircleMbedTLS
 struct mbedtls_x509_crt;
 
 namespace bmx {
 namespace network {
 namespace tls {
 
-
+// Production admission limit; consumers must handle an unavailable slot.
 static const unsigned kMaximumClientStreams = 2;
 static const size_t kMaximumAuthorityBytes = 256U * 1024U;
 
@@ -24,7 +24,7 @@ struct Certificate {
 };
 enum class CertificateTimePolicy : uint8_t {
     Strict,
-
+    // Explicit opt-in for a trusted lower-bound clock. Expiry is still checked.
     AllowNotYetValid
 };
 struct ClientOptions {
@@ -36,9 +36,9 @@ struct ClientOptions {
     CertificateTimePolicy time_policy;
 };
 
-
-
-
+// All calls belong to the transport's single scheduler-core owner. Owns tcp;
+// support must outlive this object. Begin copies/parses options and certificates;
+// only clock_context remains borrowed. No CA/identity/session cache is shared.
 class ClientStream : public io::ByteStream {
    public:
     ClientStream(io::TcpStream* tcp, CircleMbedTLS::CTLSSimpleSupport* support);
@@ -48,12 +48,12 @@ class ClientStream : public io::ByteStream {
     io::IoResult PollConnect(const io::OperationContext& context);
     io::IoResult ReadSome(void* buffer, size_t capacity,
                           const io::OperationContext& context) override;
-
-
-
+    // At most 4096 plaintext bytes per write. After Pending, retry the same
+    // prefix (contents and length), possibly at another address. No caller
+    // buffer is retained. Do not interleave ReadSome with a pending write.
     io::IoResult WriteSome(const void* buffer, size_t size,
                            const io::OperationContext& context) override;
-    void Close() override;
+    void Close() override;  // abortive, no blocking TLS shutdown
    private:
     ClientStream(const ClientStream&) = delete;
     ClientStream& operator=(const ClientStream&) = delete;
@@ -82,11 +82,11 @@ class ClientStream : public io::ByteStream {
     uint8_t write_buffer_[4096];
 };
 
-
+// Shared hardware entropy/threading environment, separate TLS state per stream.
 ClientStream* CreateNetworkTlsStream(CNetSubSystem* network);
 uint64_t NetworkUtcSeconds(void*);
 
-}
-}
-}
+}  // namespace tls
+}  // namespace network
+}  // namespace bmx
 #endif

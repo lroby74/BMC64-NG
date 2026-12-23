@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -53,13 +53,13 @@
 #include "libsmb2.h"
 #include "libsmb2-private.h"
 
-
-
-
-
-
-
-
+/*
+ * Pull one of the utf16 names out of the path buffer of a symlink or
+ * mount point reparse buffer and return it as a utf8 string allocated
+ * off memctx. offset and len are relative to the start of the path
+ * buffer, which itself starts at pathbuffer bytes into the reparse
+ * data buffer.
+ */
 static char *
 decode_reparse_name(struct smb2_context *smb2, void *memctx,
                     struct smb2_iovec *vec, size_t pathbuffer,
@@ -88,14 +88,14 @@ decode_reparse_name(struct smb2_context *smb2, void *memctx,
         return name;
 }
 
-
-
-
-
-
-
-
-
+/*
+ * Encode a reparse data buffer into vec, returning the number of bytes
+ * used or -1 on failure. Only the tags that we can create are supported.
+ */
+/*
+ * Decode the symbolic link error response that a server returns with
+ * STATUS_STOPPED_ON_SYMLINK. [MS-SMB2] 2.2.2.2.1
+ */
 int
 smb2_decode_symlink_error_response(struct smb2_context *smb2,
                                    void *memctx,
@@ -130,7 +130,7 @@ smb2_decode_symlink_error_response(struct smb2_context *smb2,
         smb2_get_uint16(vec, 22, &printlen);
         smb2_get_uint32(vec, 24, &sl->flags);
 
-
+        /* The names live in the path buffer, which starts at 28. */
         if ((size_t)suboffset + sublen + 12 > datalen ||
             (size_t)printoffset + printlen + 12 > datalen) {
                 smb2_set_error(smb2, "Symlink error response names do not "
@@ -190,8 +190,8 @@ smb2_encode_reparse_data_buffer(struct smb2_context *smb2,
 
         sublen = 2 * (size_t)sub->len;
         printlen = 2 * (size_t)print->len;
-
-
+        /* Both names are stored nul terminated, the nul is not counted
+         * in the name lengths. */
         pathlen = sublen + 2 + printlen + 2;
         len = 8 + 12 + pathlen;
 
@@ -205,9 +205,9 @@ smb2_encode_reparse_data_buffer(struct smb2_context *smb2,
         memset(vec->buf, 0, len);
         smb2_set_uint32(vec, 0, rp->reparse_tag);
         smb2_set_uint16(vec, 4, (uint16_t)(12 + pathlen));
-        smb2_set_uint16(vec, 8, 0);
+        smb2_set_uint16(vec, 8, 0);                       /* subname offset */
         smb2_set_uint16(vec, 10, (uint16_t)sublen);
-        smb2_set_uint16(vec, 12, (uint16_t)(sublen + 2));
+        smb2_set_uint16(vec, 12, (uint16_t)(sublen + 2)); /* printname off */
         smb2_set_uint16(vec, 14, (uint16_t)printlen);
         smb2_set_uint32(vec, 16, rp->symlink.flags);
         memcpy(&vec->buf[20], sub->val, sublen);
@@ -235,18 +235,18 @@ smb2_decode_reparse_data_buffer(struct smb2_context *smb2,
         smb2_get_uint32(vec, 0, &rp->reparse_tag);
         smb2_get_uint16(vec, 4, &rp->reparse_data_length);
 
-
+        /* Do not truncate vec->len to 16 bits for this comparison. */
         if (vec->len < (size_t)rp->reparse_data_length + 8) {
                 return -1;
         }
         switch (rp->reparse_tag) {
         case SMB2_REPARSE_TAG_SYMLINK:
         case SMB2_REPARSE_TAG_MOUNT_POINT:
-
-
-
-
-
+                /*
+                 * The two buffers are the same except that the symlink
+                 * has an additional 32 bit flags field just before the
+                 * path buffer. [MS-FSCC] 2.1.2.4 and 2.1.2.5
+                 */
                 if (rp->reparse_tag == SMB2_REPARSE_TAG_SYMLINK) {
                         pathbuffer = 20;
                         if (vec->len < pathbuffer) {
@@ -268,7 +268,7 @@ smb2_decode_reparse_data_buffer(struct smb2_context *smb2,
                 smb2_get_uint16(vec, 12, &printoffset);
                 smb2_get_uint16(vec, 14, &printlen);
 
-
+                /* The names must fit inside the path buffer. */
                 if ((size_t)suboffset + sublen + pathbuffer - 8 >
                     rp->reparse_data_length) {
                         return -1;
@@ -293,10 +293,10 @@ smb2_decode_reparse_data_buffer(struct smb2_context *smb2,
                 }
                 break;
         case SMB2_REPARSE_TAG_LX_SYMLINK:
-
-
-
-
+                /*
+                 * A 32 bit version followed by the target as utf8.
+                 * The target is not nul terminated. [MS-FSCC] 2.1.2.7
+                 */
                 if (rp->reparse_data_length < 4) {
                         return -1;
                 }
@@ -312,11 +312,11 @@ smb2_decode_reparse_data_buffer(struct smb2_context *smb2,
                 rp->lx_symlink.target[targetlen] = 0;
                 break;
         default:
-
-
-
-
-
+                /*
+                 * A tag we have no decoder for. The tag itself has still
+                 * been filled in, which is all the caller needs to tell
+                 * what kind of object this is.
+                 */
                 break;
         }
 

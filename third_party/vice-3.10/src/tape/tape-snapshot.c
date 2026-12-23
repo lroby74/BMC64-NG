@@ -121,12 +121,12 @@ static int tape_snapshot_write_t64image_module(int port, snapshot_t *s)
 }
 
 
+/* Read the tape image stored in snapshot module `name' into a temporary
+   file and attach that to the datasette at `port'. The temporary file is
+   deleted when the image is detached again.
 
-
-
-
-
-
+   Returns 0 when the image was attached, 1 if the snapshot has no such
+   module, and -1 on error. */
 static int tape_snapshot_read_image_module(int port, snapshot_t *s,
                                            const char *name,
                                            uint8_t major_max,
@@ -141,7 +141,7 @@ static int tape_snapshot_read_image_module(int port, snapshot_t *s,
 
     m = snapshot_module_open(s, name, &major_version, &minor_version);
     if (m == NULL) {
-
+        /* no image found */
         return 1;
     }
 
@@ -194,7 +194,7 @@ static int tape_snapshot_read_image_module(int port, snapshot_t *s,
         return -1;
     }
 
-
+    /* delete the temporary file when the tape image is closed */
     if (zfile_close_action(filename, ZFILE_DEL, NULL) < 0) {
         log_warning(tape_snapshot_log, "Temporary file %s is not deleted.", filename);
     }

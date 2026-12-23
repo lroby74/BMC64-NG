@@ -1389,7 +1389,7 @@ int ata_snapshot_write_module(ata_drive_t *drv, snapshot_t *s)
         return -1;
     }
 
-
+    /* the alarms are not necessarily pending (pending_idx < 0) */
     if ((drv->busy & 1) && drv->spindle_alarm->pending_idx >= 0) {
         spindle_clk = drv->spindle_alarm->context->pending_alarms[drv->spindle_alarm->pending_idx].clk;
     }

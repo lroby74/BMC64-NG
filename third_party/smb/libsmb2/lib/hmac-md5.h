@@ -1,5 +1,5 @@
-
-
+/* From RFC1204  HMAC-MD5
+ */
 
 #ifndef HMAC_MD5_H
 #define HMAC_MD5_H
@@ -39,4 +39,4 @@ smb2_hmac_md5(unsigned char *text, int text_len, unsigned char *key, unsigned in
 }
 #endif
 
-#endif
+#endif /* !HMAC_MD5_H */

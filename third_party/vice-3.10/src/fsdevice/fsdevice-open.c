@@ -325,7 +325,7 @@ static int fsdevice_open_file(vdrive_t *vdrive, unsigned int secondary,
     /* Prepare for buffered reads */
     bufinfo[secondary].isbuffered = 0;
     bufinfo[secondary].iseof = 0;
-
+    /* REL files can't be read from a tape image */
     if (bufinfo[secondary].mode == Relative || tape_image_open(tape) < 0) {
         lib_free(tape->name);
         tape->name = NULL;
@@ -360,10 +360,10 @@ static int fsdevice_open_file(vdrive_t *vdrive, unsigned int secondary,
                         fileio_command, bufinfo[secondary].type,
                         &bufinfo[secondary].reclen);
 
-
-
-
-
+    /* If this turns out to be an existing REL file that was opened without
+       specifying the mode, we need to re-open it so the underlying file
+       is read+write. This can only happen with PC64-format files and we get
+       the record length from the file header. */
     if (finfo != NULL && bufinfo[secondary].mode == Read
             && bufinfo[secondary].type == CBMDOS_FT_DEL
             && finfo->type == FILEIO_TYPE_REL) {
@@ -376,7 +376,7 @@ static int fsdevice_open_file(vdrive_t *vdrive, unsigned int secondary,
                             &bufinfo[secondary].reclen);
     }
 
-
+    /* Reject attempts to read a REL file as sequential */
     if (finfo != NULL && bufinfo[secondary].mode == Read
             && finfo->type == FILEIO_TYPE_REL) {
         fileio_close(finfo);

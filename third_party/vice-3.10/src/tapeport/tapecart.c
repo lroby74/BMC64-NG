@@ -1006,7 +1006,7 @@ static clock_t transmit_fast(clock_t delay,
                              transfer_complete_t complete_callback)
 {
     if (length == 0) {
-
+        /* the firmware sends no data at all for a length of 0 */
         return dispatch_transfer_complete(complete_callback);
     }
 
@@ -1220,7 +1220,7 @@ static clock_t transmit_1bit(clock_t delay,
                              transfer_complete_t complete_callback)
 {
     if (length == 0) {
-
+        /* the firmware sends no data at all for a length of 0 */
         return dispatch_transfer_complete(complete_callback);
     }
 

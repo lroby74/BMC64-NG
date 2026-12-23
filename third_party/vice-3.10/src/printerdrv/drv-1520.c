@@ -42,10 +42,10 @@
 #include "palette.h"
 #include "types.h"
 
-
-
-
-
+/*#define DEBUG_1520 */
+/*#define DEBUG_1520_A */
+/*#define DEBUG_1520_B */
+/*#define DEBUG_1520_C */
 
 #ifdef DEBUG_1520
 #define DBG(x) log_printf  x

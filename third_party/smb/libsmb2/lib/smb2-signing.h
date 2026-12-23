@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 #ifndef _SMB2_SIGNING_H_
 #define _SMB2_SIGNING_H_
 
@@ -48,4 +48,4 @@ smb2_pdu_check_signature(struct smb2_context *smb2,
 }
 #endif
 
-#endif
+#endif /* _SMB2_SIGNING_H_ */

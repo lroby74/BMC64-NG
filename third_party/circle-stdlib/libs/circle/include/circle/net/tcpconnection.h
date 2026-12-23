@@ -72,8 +72,8 @@ public:
 			u16		 nOwnPort);
 	~CTCPConnection (void);
 
-
-
+	/// Set receive window for new connections; call before CSocket::Connect() or Listen().
+	/// \param nSegments Local MSS-sized segments (clamped to 1-44, default 10)
 
 
 	static void SetReceiveWindow (unsigned nSegments);

@@ -221,10 +221,10 @@ PLUS4EMU_EXPORT void Plus4VM_SetVideoClockFrequency(
  * Set if the 6551 ACIA should be emulated (0: no).
  */
 PLUS4EMU_EXPORT void Plus4VM_SetEnableACIAEmulation(Plus4VM *vm, int isEnabled);
-
-
-
-
+/*!
+ * Connects a serial device to the 6551 ACIA (added for BMC64). 'line' is a
+ * Plus4::ACIA6551::SerialLine *, or NULL to disconnect it.
+ */
 PLUS4EMU_EXPORT void Plus4VM_SetACIASerialLine(Plus4VM *vm, void *line);
 /*!
  * Set SID emulation parameters. 'outputVolume' should be specified in decibels

@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -72,8 +72,8 @@ smb2_decode_file_fs_volume_info(struct smb2_context *smb2,
         smb2_get_uint32(vec, 12, &fs->volume_label_length);
         smb2_get_uint8(vec,  16, &fs->supports_objects);
         smb2_get_uint8(vec,  17, &fs->reserved);
-
-
+        /* volume_label_length is attacker-controlled; the label follows the
+         * 18-byte fixed header. Do not read past the received reply. */
         if (fs->volume_label_length > vec->len - 18) {
                 return -1;
         }
@@ -218,8 +218,8 @@ smb2_decode_file_fs_attribute_info(struct smb2_context *smb2,
         smb2_get_uint32(vec, 8, &name_len);
 
         if (name_len > 0) {
-
-
+                /* name_len is attacker-controlled; the name follows the 12-byte
+                 * fixed header. Bound it against the received reply. */
                 if (name_len > vec->len - 12) {
                         return -1;
                 }

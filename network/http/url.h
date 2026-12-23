@@ -10,14 +10,14 @@ struct Url {
     bool secure;
     uint16_t port;
     char host[254];
-    char target[kUrlBytes];
+    char target[kUrlBytes];  // origin form; fragment never sent
 };
-
-
+// HTTP(S), DNS/IPv4, ASCII URI syntax. No userinfo, IPv6 or backslashes.
+// Syntax only; authorization is a separate per-hop decision.
 bool ParseUrl(const char* input, Url* out);
 bool ResolveUrl(const Url& base, const char* reference, Url* out);
 bool SameOrigin(const Url& a, const Url& b);
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx
 #endif

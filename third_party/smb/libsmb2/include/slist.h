@@ -60,4 +60,4 @@
 		(*list) = head; \
 	} while (0);
 
-#endif
+#endif /* __smb2_slist_h__ */

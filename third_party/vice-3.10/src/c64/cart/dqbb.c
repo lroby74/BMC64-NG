@@ -743,7 +743,7 @@ int dqbb_snapshot_read_module(snapshot_t *s)
         return -1;
     }
 
-
+    /* fix wrapping caused by storing the size as a byte amount of KBytes */
     if (size == 0) {
         size = 256;
     }

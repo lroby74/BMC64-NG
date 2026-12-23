@@ -166,6 +166,6 @@ const char *HttpBodyStatusString(HttpBodyStatus status) {
     return "unknown HTTP body error";
 }
 
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx

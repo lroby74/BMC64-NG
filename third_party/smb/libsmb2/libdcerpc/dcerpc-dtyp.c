@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2020 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -10,9 +10,9 @@ Redistribution and use in source and binary forms, with or without modification,
 
 THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
-
-
-
+/*
+ * MS-DTYP common data types used across DCE/RPC interfaces.
+ */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif
@@ -55,14 +55,14 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 
 unsigned char NT_SID_AUTHORITY[6] = { 0x00, 0x00, 0x00, 0x00, 0x00, 0x05 };
 
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _RPC_SID {
+ *      unsigned char Revision;
+ *      unsigned char SubAuthorityCount;
+ *      byte IdentifierAuthority[6];
+ *      [size_is(SubAuthorityCount)] uint32_t SubAuthority[];
+ * } RPC_SID, *PRPC_SID, *PSID;
+ */
 static int
 ndr_sid_coder(char *name, struct dcerpc_context *dce,
               struct dcerpc_pdu *pdu,
@@ -104,15 +104,15 @@ ndr_sid_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*
+ * YAML representation of an RPC_SID is the standard SID string form:
+ *   S-<revision>-<identifier-authority>-<subauth0>-<subauth1>-...
+ * e.g. S-1-5-32-544
+ *
+ * Identifier authority is a big-endian 48-bit value. If it fits in 32 bits
+ * it is written in decimal; otherwise as a 0x-prefixed hex value (Windows
+ * ConvertSidToStringSid rules).
+ */
 static int
 yaml_sid_coder(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                struct dcerpc_iovec *iov, int *offset, void *ptr)
@@ -248,10 +248,10 @@ yaml_sid_coder(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
         }
 }
 
-
-
-
-
+/*
+ * JSON representation of an RPC_SID is the standard SID string form,
+ * same as YAML: S-<revision>-<authority>-<subauth>...
+ */
 static int
 json_sid_coder(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                struct dcerpc_iovec *iov, int *offset, void *ptr)
@@ -414,17 +414,17 @@ dcerpc_sid_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
+/*
+ * MS-DTYP 2.4.4.1 ACE_HEADER
+ *
+ * typedef struct _ACE_HEADER {
+ *     UCHAR AceType;
+ *     UCHAR AceFlags;
+ *     USHORT AceSize;
+ * } ACE_HEADER, *PACE_HEADER;
+ */
 
-
-
-
-
-
-
-
-
-
-
+/* AceType is an exclusive enum (mask 0xffffffff matches a single value). */
 static struct dcerpc_uint32_pretty_printer ace_type_pp = {
         .fmt = "0x%02x",
         .bitfields = {
@@ -472,7 +472,7 @@ static struct dcerpc_uint32_pretty_printer ace_type_pp = {
         },
 };
 
-
+/* AceFlags is a bitfield; each flag is its own mask bit. */
 static struct dcerpc_uint32_pretty_printer ace_flags_pp = {
         .fmt = "0x%02x",
         .bitfields = {
@@ -494,10 +494,10 @@ static struct dcerpc_uint32_pretty_printer ace_flags_pp = {
         },
 };
 
-
-
-
-
+/*
+ * Encode a uint8_t field. NDR uses the native 1-byte form; YAML/JSON promote
+ * to uint32 so the shared pretty-printer can name enum/flag values.
+ */
 static int
 dcerpc_uint8_pp_coder(char *name, struct dcerpc_context *dce,
                       struct dcerpc_pdu *pdu,
@@ -543,11 +543,11 @@ ace_header_fields_coder(char *name, struct dcerpc_context *dce,
                                   &hdr->AceFlags, &ace_flags_pp)) {
                 return -1;
         }
-
-
-
-
-
+        /*
+         * AceSize is a wire-only field. It is not emitted or accepted in
+         * YAML/JSON; parent ACE coders derive it from the body (e.g. Sid).
+         * NDR still reads/writes it as required by MS-DTYP 2.4.4.1.
+         */
         if (dcerpc_pdu_encoding(pdu) == ENCODING_NDR) {
                 if (dcerpc_uint16_coder("AceSize", dce, pdu, iov, offset,
                                         &hdr->AceSize)) {
@@ -567,11 +567,11 @@ dcerpc_ACE_HEADER_coder(char *name, struct dcerpc_context *dce,
                                    ace_header_fields_coder);
 }
 
-
-
-
-
-
+/*
+ * MS-DTYP 2.4.3 ACCESS_MASK — standard / generic rights bitfield.
+ * Object-specific bits in the low 16 bits are protocol-dependent and
+ * are left as raw values.
+ */
 static struct dcerpc_uint32_pretty_printer access_mask_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -601,10 +601,10 @@ static struct dcerpc_uint32_pretty_printer access_mask_pp = {
         },
 };
 
-
-
-
-
+/*
+ * Packet SID (MS-DTYP 2.4.2.2) as used inside ACEs / ACLs / security
+ * descriptors. Unlike RPC_SID there is no leading size_is count.
+ */
 static int
 ndr_packet_sid_coder(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
@@ -630,11 +630,11 @@ ndr_packet_sid_coder(char *name, struct dcerpc_context *dce,
                 }
         }
 
-
-
-
-
-
+        /*
+         * During the conformance run SubAuthorityCount is not updated on
+         * decode; use the in-memory count (encode) or 0 (fresh decode).
+         * Alignment is already raised by Mask (uint32) in the ACE.
+         */
         count = sid->SubAuthorityCount;
         if (count > MAXSUBAUTH) {
                 return -1;
@@ -648,9 +648,9 @@ ndr_packet_sid_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/*
+ * SID field for ACE packet types: NDR = packet form; YAML/JSON = S-R-I-...
+ */
 static int
 dcerpc_packet_sid_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -668,11 +668,11 @@ dcerpc_packet_sid_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
+/*
+ * Shared layout for simple Header+Mask+Sid ACEs (allow, deny, audit, alarm,
+ * mandatory label, scoped policy id):
+ *   Header(4) + Mask(4) + SID(8 + 4*SubAuthorityCount)
+ */
 struct ace_mask_sid {
         ACE_HEADER Header;
         ACCESS_MASK Mask;
@@ -693,11 +693,11 @@ ace_mask_sid_fields_coder(char *name, struct dcerpc_context *dce,
 {
         struct ace_mask_sid *ace = ptr;
 
-
-
-
-
-
+        /*
+         * AceSize is not part of the YAML/JSON model. On NDR encode it must
+         * be filled before Header is written; on text decode it is derived
+         * after Sid is known.
+         */
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                 ace->Header.AceSize = ace_mask_sid_size(ace);
         }
@@ -722,15 +722,15 @@ ace_mask_sid_fields_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*
+ * MS-DTYP simple Header+Mask+Sid ACEs. Same packet layout; AceType only:
+ *   ACCESS_ALLOWED_ACE_TYPE (0x00)
+ *   ACCESS_DENIED_ACE_TYPE (0x01)
+ *   SYSTEM_AUDIT_ACE_TYPE (0x02)
+ *   SYSTEM_ALARM_ACE_TYPE (0x03)
+ *   SYSTEM_MANDATORY_LABEL_ACE_TYPE (0x11)
+ *   SYSTEM_SCOPED_POLICY_ID_ACE_TYPE (0x13)
+ */
 int
 dcerpc_ACCESS_ALLOWED_ACE_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -791,18 +791,18 @@ dcerpc_SYSTEM_SCOPED_POLICY_ID_ACE_coder(char *name, struct dcerpc_context *dce,
                                    ace_mask_sid_fields_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * MS-DTYP 2.4.5 ACL
+ *
+ * typedef struct _ACL {
+ *     unsigned char AclRevision;
+ *     unsigned char Sbz1;
+ *     unsigned short AclSize;
+ *     unsigned short AceCount;
+ *     unsigned short Sbz2;
+ * } ACL;
+ * followed by AceCount ACE records (packet form, no NDR size_is).
+ */
 
 static struct dcerpc_uint32_pretty_printer acl_revision_pp = {
         .fmt = "0x%02x",
@@ -816,7 +816,7 @@ static struct dcerpc_uint32_pretty_printer acl_revision_pp = {
 static uint16_t
 acl_compute_size(const ACL *acl)
 {
-        uint16_t size = 8;
+        uint16_t size = 8; /* header */
         uint16_t i;
 
         if (acl->Aces == NULL) {
@@ -830,11 +830,11 @@ acl_compute_size(const ACL *acl)
         return size;
 }
 
-
-
-
-
-
+/*
+ * Encode/decode AceCount ACEs packed after the ACL header.
+ * NDR: sequential packet ACEs (no array conformance count).
+ * YAML/JSON: named array "Aces".
+ */
 static int
 acl_aces_coder(char *name, struct dcerpc_context *dce,
                struct dcerpc_pdu *pdu,
@@ -857,7 +857,7 @@ acl_aces_coder(char *name, struct dcerpc_context *dce,
                                            ace_mask_sid_fields_coder);
         }
 
-
+        /* NDR packet form: ACEs back-to-back, no size_is prefix. */
         for (i = 0; i < acl->AceCount; i++) {
                 if (ace_mask_sid_fields_coder("Ace", dce, pdu, iov, offset,
                                               &acl->Aces[i])) {
@@ -888,7 +888,7 @@ acl_fields_coder(char *name, struct dcerpc_context *dce,
                 return -1;
         }
 
-
+        /* Sbz1: wire-only reserved zero */
         if (dcerpc_pdu_encoding(pdu) == ENCODING_NDR) {
                 if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                         zero = 0;
@@ -915,13 +915,13 @@ acl_fields_coder(char *name, struct dcerpc_context *dce,
         }
         acl->AceCount = ace_count;
 
-
+        /* Sbz2: wire-only reserved zero */
         if (dcerpc_pdu_encoding(pdu) == ENCODING_NDR) {
                 if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                         zero = 0;
-
-
-
+                        /*
+                         * Sbz2 is USHORT; write via uint16 with a zero value.
+                         */
                         {
                                 uint16_t z16 = 0;
 
@@ -970,9 +970,9 @@ dcerpc_ACL_coder(char *name, struct dcerpc_context *dce,
                                    acl_fields_coder);
 }
 
-
-
-
+/*
+ * MS-DTYP 2.4.6 SECURITY_DESCRIPTOR (self-relative packet form)
+ */
 
 static struct dcerpc_uint32_pretty_printer sd_control_pp = {
         .fmt = "0x%04x",
@@ -1027,10 +1027,10 @@ sd_read_u32_at(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
         return ndr_uint32_coder("", dce, pdu, iov, &o, val);
 }
 
-
-
-
-
+/*
+ * Optional Owner/Group SID for YAML/JSON: present key allocates on decode;
+ * missing key leaves *sidp as NULL. NDR path does not use this helper.
+ */
 static int
 sd_optional_sid_text(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
@@ -1045,7 +1045,7 @@ sd_optional_sid_text(char *name, struct dcerpc_context *dce,
                                                *sidp);
         }
 
-
+        /* DECODE */
         if (dcerpc_pdu_encoding(pdu) == ENCODING_YAML) {
                 if (dcerpc_pdu_yaml_key(pdu) == NULL ||
                     strcmp(dcerpc_pdu_yaml_key(pdu), name)) {
@@ -1073,9 +1073,9 @@ sd_optional_sid_text(char *name, struct dcerpc_context *dce,
         return dcerpc_packet_sid_coder(name, dce, pdu, iov, offset, *sidp);
 }
 
-
-
-
+/*
+ * Optional Sacl/Dacl for YAML/JSON.
+ */
 static int
 sd_optional_acl_text(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
@@ -1149,7 +1149,7 @@ sd_ndr_encode(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                 return -1;
         }
 
-
+        /* Placeholder offsets; patched after bodies are written. */
         if (sd_write_u32_at(dce, pdu, iov, base + 4, 0) ||
             sd_write_u32_at(dce, pdu, iov, base + 8, 0) ||
             sd_write_u32_at(dce, pdu, iov, base + 12, 0) ||
@@ -1324,7 +1324,7 @@ security_descriptor_fields_coder(char *name, struct dcerpc_context *dce,
                 return sd_ndr_decode(dce, pdu, iov, offset, sd);
         }
 
-
+        /* YAML / JSON — logical absolute form (no offsets / Sbz1) */
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE &&
             sd->Revision == 0) {
                 sd->Revision = 1;
@@ -1365,10 +1365,10 @@ security_descriptor_fields_coder(char *name, struct dcerpc_context *dce,
                         return -1;
                 }
         } else {
-
-
-
-
+                /*
+                 * Accept Owner/Group/Sacl/Dacl in any order. Each helper
+                 * no-ops when the current key is not its own.
+                 */
                 int i;
 
                 for (i = 0; i < 4; i++) {

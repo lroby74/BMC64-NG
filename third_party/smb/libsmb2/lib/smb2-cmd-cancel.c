@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -106,19 +106,19 @@ smb2_cmd_cancel_async(struct smb2_context *smb2,
         }
 
         if (req_pdu->header.flags & SMB2_FLAGS_ASYNC_COMMAND) {
-
-
-
-
-
+                /*
+                 * The request being cancelled has already been marked
+                 * asynchronous by an interim response, so it has to be
+                 * identified by its AsyncId (MS-SMB2 2.2.30).
+                 */
                 pdu->header.flags |= SMB2_FLAGS_ASYNC_COMMAND;
                 pdu->header.async.async_id = req_pdu->header.async.async_id;
                 pdu->header.message_id = 0xffffffffffffffffULL;
         } else {
-
-
-
-
+                /*
+                 * Otherwise it is identified by the MessageId that was
+                 * used for the original request.
+                 */
                 pdu->header.message_id = req_pdu->header.message_id;
         }
 

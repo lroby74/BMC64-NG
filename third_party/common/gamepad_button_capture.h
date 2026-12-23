@@ -1,8 +1,8 @@
-
-
-
-
-
+/*
+ * gamepad_button_capture.h
+ *
+ * Interrupt-safe state machine for learning a gamepad button assignment.
+ */
 
 #ifndef BMX_GAMEPAD_BUTTON_CAPTURE_H
 #define BMX_GAMEPAD_BUTTON_CAPTURE_H
@@ -32,18 +32,18 @@ void bmx_gamepad_button_capture_cancel(BmxGamepadButtonCapture *capture);
 BmxGamepadCaptureState bmx_gamepad_button_capture_state(
     const BmxGamepadButtonCapture *capture);
 
-
-
-
-
+/*
+ * Record a complete button report. Returns non-zero when the report belongs
+ * to the device currently being learned and must not reach normal dispatch.
+ */
 int bmx_gamepad_button_capture_report(BmxGamepadButtonCapture *capture,
                                       unsigned device, unsigned buttons,
                                       unsigned button_count);
 
-
-
-
-
+/*
+ * A completed result remains owned by the capture state machine, and reports
+ * remain consumed, until finish() or cancel() is called.
+ */
 int bmx_gamepad_button_capture_result(
     const BmxGamepadButtonCapture *capture, unsigned *device,
     unsigned *button, int *assignment);

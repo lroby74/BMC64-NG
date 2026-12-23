@@ -317,7 +317,7 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
                     if (current->device->io_source_prio == IO_PRIO_HIGH) {
                         return retval;
                     }
-
+                    /* all normal prio devices that answered take part in a collision */
                     if (current->device->io_source_prio != IO_PRIO_LOW) {
                         io_source_answered++;
                     }
@@ -331,7 +331,7 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
                         }
                         io_source_valid = 1;
                     } else if ((io_source_counter == 0) && (current->device->io_source_prio != IO_PRIO_LOW)) {
-
+                        /* first normal prio read after only low prio reads, it overrides them */
                         firstval = realval = retval;
                         lowest_order = current->device->order;
                         io_source_counter++;
@@ -366,7 +366,7 @@ static inline uint8_t io_read(io_source_list_t *list, uint16_t addr)
     if (io_source_valid == 0) {
         return vicii_read_phi1();
     }
-
+    /* only one I/O source returned a (non conflicting) valid value, return it */
     if (io_source_counter <= 1) {
         return firstval;
     }
@@ -1170,20 +1170,20 @@ static void c64u_uci_scrivi(uint16_t a, uint8_t v)
 }
 
 static io_source_t c64u_uci_dispositivo = {
-    "C64U Command Interface",
+    "C64U Command Interface", /* name of the device */
     IO_DETACH_NEVER,
-    IO_DETACH_NO_RESOURCE,
+    IO_DETACH_NO_RESOURCE,    /* does not use a resource for detach */
     0xdf18, 0xdf1f, 0x07,
-    1,
-    c64u_uci_scrivi,
+    1,                        /* read is always valid */
+    c64u_uci_scrivi,          /* store function */
+    NULL,                     /* NO poke function */
+    c64u_uci_leggi,           /* read function */
+    c64u_uci_guarda,          /* peek function */
     NULL,
-    c64u_uci_leggi,
-    c64u_uci_guarda,
-    NULL,
-    IO_CART_ID_NONE,
+    IO_CART_ID_NONE,          /* not a cartridge */
     IO_PRIO_HIGH,
-    0,
-    IO_MIRROR_NONE
+    0,                        /* insertion order, gets filled in by the registration function */
+    IO_MIRROR_NONE            /* NO mirroring */
 };
 
 
@@ -1304,10 +1304,10 @@ static int c64u_au_chip_init(sound_t *psid, int speed, int cycles_per_sec)
 static int c64u_au_chip_calcola(sound_t **psid, int16_t *pbuf, int nr, int soc, int scc, CLOCK *delta_t);
 
 static sound_chip_t c64u_audio_chip = {
-    NULL,
-    c64u_au_chip_init,
-    NULL,
-    c64u_au_chip_calcola,
+    NULL,                     /* NO sound chip open function */
+    c64u_au_chip_init,        /* sound chip init function */
+    NULL,                     /* NO sound chip close function */
+    c64u_au_chip_calcola,     /* sound chip calculate samples function */
     NULL,
     NULL,
     NULL,
@@ -1854,20 +1854,20 @@ static int c64u_au_chip_calcola(sound_t **psid, int16_t *pbuf, int nr, int soc, 
 }
 
 static io_source_t c64u_au_dispositivo = {
-    "C64U Ultimate Audio",
+    "C64U Ultimate Audio",    /* name of the device */
     IO_DETACH_NEVER,
-    IO_DETACH_NO_RESOURCE,
+    IO_DETACH_NO_RESOURCE,    /* does not use a resource for detach */
     0xdf20, 0xdfff, 0xff,
-    1,
-    c64u_au_scrivi,
+    1,                        /* read is always valid */
+    c64u_au_scrivi,           /* store function */
+    NULL,                     /* NO poke function */
+    c64u_au_leggi,            /* read function */
+    c64u_au_guarda,           /* peek function */
     NULL,
-    c64u_au_leggi,
-    c64u_au_guarda,
-    NULL,
-    IO_CART_ID_NONE,
+    IO_CART_ID_NONE,          /* not a cartridge */
     IO_PRIO_HIGH,
-    0,
-    IO_MIRROR_NONE
+    0,                        /* insertion order, gets filled in by the registration function */
+    IO_MIRROR_NONE            /* NO mirroring */
 };
 
 

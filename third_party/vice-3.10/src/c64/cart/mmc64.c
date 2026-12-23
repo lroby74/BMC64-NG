@@ -1550,8 +1550,8 @@ int mmc64_snapshot_read_module(snapshot_t *s)
 
     snapshot_module_close(m);
 
-
-
+    /* open the card image and the clockport device like set_mmc64_enabled()
+       does, detach has closed them */
     bios_changed = mmc64_bios_changed;
     mmc64_activate();
     mmc64_bios_changed = bios_changed;
@@ -1565,7 +1565,7 @@ int mmc64_snapshot_read_module(snapshot_t *s)
     mmc64_io1_list_item = io_source_register(&mmc64_io1_device);
     mmc64_io2_list_item = io_source_register(&mmc64_io2_device);
 
-
+    /* the clockport devices are always registered, see set_mmc64_enabled() */
     if (mmc64_hw_clockport == 0xde02) {
         mmc64_current_clockport_device = &mmc64_io1_clockport_device;
         mmc64_current_clockport_enable_device = &mmc64_io1_clockport_enable_device;

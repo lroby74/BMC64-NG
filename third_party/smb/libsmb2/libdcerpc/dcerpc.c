@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -55,7 +55,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #ifdef HAVE_INTTYPES_H
 #include <inttypes.h>
 #else
-
+/* PS2 IOP and other minimal libc environments lack inttypes.h */
 #ifndef PRIu64
 #define PRIu64 "llu"
 #endif
@@ -95,13 +95,13 @@ struct dcerpc_service *dcerpc_services = NULL;
         const typeof( ((type *)0)->member ) *__mptr = (ptr);    \
         (type *)(void *)( (char *)__mptr - offsetof(type,member) );})
 
-
-
-
-
-
-
-
+/*
+ * PDU-local memory allocator (no libsmb2 dependency).
+ *
+ * The primary buffer (pdu->payload) is a dcerpc_mem_header::buf.  Child
+ * allocations hang off that header.  free_pdu frees the whole tree.
+ * dcerpc_free_data() frees a transferred tree after steal (callback reply).
+ */
 struct dcerpc_alloc_entry {
         struct dcerpc_alloc_entry *next;
         char buf[0];
@@ -165,10 +165,10 @@ struct dcerpc_deferred_pointer {
 
 #define NDR32_UUID     0x8a885d04, 0x1ceb, 0x11c9, {0x9f, 0xe8, 0x08, 0x00, 0x2b, 0x10, 0x48, 0x60}
 #define NDR64_UUID     0x71710533, 0xbeba, 0x4937, {0x83, 0x19, 0xb5, 0xdb, 0xef, 0x9c, 0xcc, 0x36}
-
-
-
-
+/*
+ * NDR64 is only supported for LITTLE_ENDIAN encodings:
+ * https://docs.microsoft.com/en-us/openspecs/windows_protocols/ms-rpce/b1af93c7-f988-4a1a-ac74-063179942f32
+ */
 
 p_syntax_id_t ndr32_syntax = {
         {NDR32_UUID}, 2, 0
@@ -178,12 +178,12 @@ p_syntax_id_t ndr64_syntax = {
         {NDR64_UUID}, 1, 0
 };
 
-
-
-
-
-
-
+/*
+ * An SMB2 request in flight on behalf of a dcerpc context. Tracked so that
+ * dcerpc_destroy_context() can cancel it: the user callback is invoked
+ * with -ECANCELED and the request is marked orphaned, so that when SMB2
+ * later completes (or cancels) it, the SMB2 callback only frees it.
+ */
 struct dcerpc_pending {
         struct dcerpc_pending *next;
         int orphaned;
@@ -195,20 +195,20 @@ struct dcerpc_context {
         struct smb2_context *smb2;
         struct dcerpc_pending *pending;
         int destroying;
-
-
-
-
-
+        /*
+         * Set when dcerpc_create_context_smb() allocated/connected the
+         * smb2 context. dcerpc_destroy_context() will then disconnect
+         * the IPC$ share and free smb2.
+         */
         int owns_smb2;
         const char *path;
         p_syntax_id_t *syntax;
         smb2_file_id file_id;
 
-        uint8_t tctx_id;
+        uint8_t tctx_id; /* 0:NDR32 1:NDR64 */
         uint8_t packed_drep[4];
         uint32_t call_id;
-        uint16_t max_xmit_frag;
+        uint16_t max_xmit_frag; /* server's max_recv_frag from BIND_ACK */
 };
 
 struct dcerpc_header {
@@ -224,9 +224,9 @@ struct dcerpc_header {
 
 struct p_cont_elem_t {
           uint16_t          p_cont_id;
-          uint8_t           n_transfer_syn;
-          uint8_t           reserved;
-          p_syntax_id_t     *abstract_syntax;
+          uint8_t           n_transfer_syn;     /* number of items */
+          uint8_t           reserved;           /* alignment pad, m.b.z. */
+          p_syntax_id_t     *abstract_syntax;   /* transfer syntax list */
           p_syntax_id_t     **transfer_syntaxes;
 };
 
@@ -235,13 +235,13 @@ struct dcerpc_bind_pdu {
         uint16_t max_recv_frag;
         uint32_t assoc_group_id;
 
-
-        uint8_t          n_context_elem;
-
-
+        /* presentation context list */
+        uint8_t          n_context_elem;      /* number of items */
+        //u_int8          reserved;            /* alignment pad, m.b.z. */
+        //u_short         reserved2;           /* alignment pad, m.b.z. */
         struct p_cont_elem_t *p_cont_elem;
-
-
+        //p_cont_elem_t [size_is(n_cont_elem)] p_cont_elem[];
+        //p_syntax_id_t *abstract_syntax;
 };
 
 #define ACK_RESULT_ACCEPTANCE         0
@@ -266,7 +266,7 @@ struct dcerpc_bind_ack_pdu {
         uint16_t max_recv_frag;
         uint32_t assoc_group_id;
 
-
+        /* presentation context list */
         uint8_t num_results;
         struct dcerpc_bind_context_results results[MAX_ACK_RESULTS];
 };
@@ -276,14 +276,14 @@ struct dcerpc_request_pdu {
         uint16_t context_id;
         uint16_t opnum;
 
+      /* optional field for request, only present if the PFC_OBJECT_UUID
+         * field is non-zero */
+      /*  dcerpc_uuid_t  object;              24:16 object UID */
 
-
-
-
-
-
-
-
+      /* stub data, 8-octet aligned 
+                   .
+                   .
+                   .                 */
 };
 
 struct dcerpc_response_pdu {
@@ -291,13 +291,13 @@ struct dcerpc_response_pdu {
         uint16_t context_id;
         uint8_t cancel_count;
         uint8_t reserved;
-
-
-
-
+      /* stub data, 8-octet aligned 
+                   .
+                   .
+                   .                 */
 };
 
-
+/* PDU Types */
 #define PDU_TYPE_REQUEST             0
 #define PDU_TYPE_PING                1
 #define PDU_TYPE_RESPONSE            2
@@ -319,7 +319,7 @@ struct dcerpc_response_pdu {
 #define PDU_TYPE_ORPHANED           19
 
 
-
+/* Flags */
 #define PFC_FIRST_FRAG      0x01
 #define PFC_LAST_FRAG       0x02
 #define PFC_PENDING_CANCEL  0x04
@@ -330,9 +330,9 @@ struct dcerpc_response_pdu {
 #define PFC_OBJECT_UUID     0x80
 
 #define NSE_BUF_SIZE 128*1024
-
+/* Largest request we try to encode. */
 #define NSE_BUF_MAX (16 * 1024 * 1024)
-
+/* Fragment size to use when sending before a BIND_ACK told us one. */
 #define DCE_DEFAULT_XMIT_FRAG 4280
 
 struct dcerpc_cb_data {
@@ -353,8 +353,8 @@ struct dcerpc_pdu {
                 struct dcerpc_response_pdu rsp;
         };
 
-
-
+        /* optional authentication verifier */
+        /* following fields present iff auth_length != 0 */
 #if 0
         auth_verifier_co_t   auth_verifier; 
 #endif
@@ -366,15 +366,15 @@ struct dcerpc_pdu {
         int decode_size;
         void *payload;
 
-
-
-
-
+        /*
+         * Multi-fragment REQUEST: all fragments back to back. Fragments
+         * before the last are sent with WRITE, the last with TRANSCEIVE.
+         */
         uint8_t *frag_buf;
         size_t frag_len;
         size_t frag_pos;
 
-
+        /* Multi-fragment response reassembly (named-pipe / IOCTL) */
         uint8_t *reasm_buf;
         size_t reasm_len;
         size_t reasm_cap;
@@ -390,40 +390,40 @@ struct dcerpc_pdu {
         enum dcerpc_encoding encoding;
         void *request;
 
-
-
-
-
-
+        /* All items are parsed twice, first to handle the conformance
+         * fields and a second time to handle the data itself.
+         * During the first run we also check what the maximum alignment
+         * of the fields are.
+         */
         int is_conformance_run;
         int max_alignment;
 
-        uint32_t size_is;
-        int switch_is;
-
-
-
-
-
+        uint32_t size_is; /* Passing size_is() value through a pointer */
+        int switch_is; /* Passing switch_is() value through a pointer */
+        /*
+         * Override for RPC_UNICODE_STRING MaximumLength (bytes) and the
+         * Buffer max_count (size_is(MaximumLength/2)). 0 = derive from
+         * content. Cleared after the Buffer utf16 encode consumes it.
+         */
         uint16_t unicode_max_length;
 
 #ifdef HAVE_DCERPC_FULL
-
+        /* YAML/JSON text codecs — full libdcerpc only */
         int yaml_indentation;
         int yaml_array_prefix;
-        int yaml_array_item;
+        int yaml_array_item; /* 1 while encoding fields of a list item after "- " */
         char *yaml_key;
         char *yaml_val;
 
         int json_indentation;
-        int json_need_comma;
+        int json_need_comma; /* 1 if a comma is required before the next value */
         char *json_key;
 #endif
 };
 
-
-
-
+/*
+ * NDR
+ */
 #define RPTR 0x5270747272747052
 #define UPTR 0x5570747272747055
 static int ndr_do_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
@@ -469,9 +469,9 @@ int ndr_uuid_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pd
                    struct dcerpc_iovec *iov, int *offset, dcerpc_uuid_t *uuid);
 
 #ifdef HAVE_DCERPC_FULL
-
-
-
+/*
+ * YAML
+ */
 static int yaml_uint8_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                      struct dcerpc_iovec *iov, int *offset, void *ptr);
 static int yaml_uint16_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
@@ -511,9 +511,9 @@ static int yaml_do_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_p
                          int *offset, void *ptr,
                          dcerpc_coder coder);
 
-
-
-
+/*
+ * JSON
+ */
 static int json_uint8_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                             struct dcerpc_iovec *iov, int *offset, void *ptr);
 static int json_uint16_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
@@ -552,7 +552,7 @@ static int json_do_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_p
                          struct dcerpc_iovec *iov,
                          int *offset, void *ptr,
                          dcerpc_coder coder);
-#endif
+#endif /* HAVE_DCERPC_FULL */
 
 
 int
@@ -787,23 +787,23 @@ dcerpc_create_context(struct smb2_context *smb2)
         return ctx;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Convenience constructor: create an smb2 context from an SMB URL, apply
+ * user/domain and query args from the URL, connect IPC$, and wrap it in a
+ * dcerpc context that owns the smb2 lifecycle.
+ *
+ * URL format (same as smb2_parse_url):
+ *   smb://[[domain;]user@]server[:port]/[share[/path]][?args]
+ *
+ * Query args are applied by smb2_parse_url (e.g. ?sign, ?seal, ?sec=ntlmssp).
+ * Signing is not forced here; pass ?sign when the client wants it.
+ *
+ * The share path is ignored for tree connect; DCE/RPC named pipes always
+ * use IPC$. Call dcerpc_connect_context() afterwards to open the pipe.
+ *
+ * On success the returned context owns smb2; dcerpc_destroy_context() will
+ * disconnect IPC$ and destroy the smb2 context. On failure returns NULL.
+ */
 struct dcerpc_context *
 dcerpc_create_context_smb(const char *smb_url)
 {
@@ -880,7 +880,7 @@ static void
 dcerpc_close_cb(struct smb2_context *smb2 _U_, int status _U_,
                 void *command_data _U_, void *private_data _U_)
 {
-
+        /* best-effort close on destroy; nothing to free */
 }
 
 static void
@@ -922,10 +922,10 @@ dcerpc_destroy_context(struct dcerpc_context *dce)
         }
         dce->destroying = 1;
 
-
-
-
-
+        /*
+         * Cancel requests still in flight. Their SMB2 callbacks will run
+         * later (reply, or smb2_destroy_context()) and must not touch dce.
+         */
         while ((p = dce->pending) != NULL) {
                 dce->pending = p->next;
                 p->next = NULL;
@@ -1358,24 +1358,24 @@ dcerpc_header_coder(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                     struct dcerpc_iovec *iov, int *offset,
                     struct dcerpc_header *hdr)
 {
-
+        /* Major Version */
         if (ndr_uint8_coder("RpcVersion", ctx, pdu, iov, offset, &hdr->rpc_vers)) {
                 return -1;
         }
-
+        /* Minor Version */
         if (ndr_uint8_coder("RpcVersionMinor", ctx, pdu, iov, offset, &hdr->rpc_vers_minor)) {
                 return -1;
         }
-
+        /* Packet Type */
         if (ndr_uint8_coder("PType", ctx, pdu, iov, offset, &hdr->PTYPE)) {
                 return -1;
         }
-
+        /* Flags */
         if (ndr_uint8_coder("PFCFlags", ctx, pdu, iov, offset, &hdr->pfc_flags)) {
                 return -1;
         }
 
-
+        /* Data Representation */
         if (ndr_uint8_coder("DREP", ctx, pdu, iov, offset, &hdr->packed_drep[0])) {
                 return -1;
         }
@@ -1389,17 +1389,17 @@ dcerpc_header_coder(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 return -1;
         }
 
-
+        /* Fragment len */
         if (ndr_uint16_coder("FragmentLength", ctx, pdu, iov, offset, &hdr->frag_length)) {
                 return -1;
         }
 
-
+        /* Auth len */
         if (ndr_uint16_coder("AuthLength", ctx, pdu, iov, offset, &hdr->auth_length)) {
                 return -1;
         }
 
-
+        /* Call id */
         if (ndr_uint32_coder("CallId", ctx, pdu, iov, offset, &hdr->call_id)) {
                 return -1;
         }
@@ -1416,28 +1416,28 @@ dcerpc_bind_coder(struct dcerpc_context *ctx,
         int oo, i, j;
         uint16_t v;
 
-
+        /* Max Xmit Frag */
         if (ndr_uint16_coder("MaxXmitFrag", ctx, pdu, iov, offset, &bind->max_xmit_frag)) {
                 return -1;
         }
 
-
+        /* Max Recv Frag */
         if (ndr_uint16_coder("MaxRecvFrag", ctx, pdu, iov, offset, &bind->max_recv_frag)) {
                 return -1;
         }
 
-
+        /* Association Group */
         if (ndr_uint32_coder("AssociationGroup", ctx, pdu, iov, offset, &bind->assoc_group_id)) {
                 return -1;
         }
 
-
+        /* Number Of Context Items */
         if (ndr_uint8_coder("NumContextElement", ctx, pdu, iov, offset, &bind->n_context_elem)) {
                 return -1;
         }
         *offset += 3;
 
-
+        //qqq TODO allocate p_cont_elem on decode
         for (i = 0; i < bind->n_context_elem; i++) {
                 if (ndr_uint16_coder("PContId", ctx, pdu, iov, offset, &pdu->bind.p_cont_elem[i].p_cont_id)) {
                         return -1;
@@ -1446,8 +1446,8 @@ dcerpc_bind_coder(struct dcerpc_context *ctx,
                         return -1;
                 }
                 *offset += 1;
-
-
+                /* Abstract Syntax */
+                //qqq TODO allocate abstract_syntax on decode
                 if (ndr_uuid_coder("SyntaxUUID", ctx, pdu, iov, offset, &pdu->bind.p_cont_elem[i].abstract_syntax->uuid)) {
                         return -1;
                 }
@@ -1457,7 +1457,7 @@ dcerpc_bind_coder(struct dcerpc_context *ctx,
                 if (ndr_uint16_coder("VersMinor", ctx, pdu, iov, offset, &pdu->bind.p_cont_elem[i].abstract_syntax->vers_minor)) {
                         return -1;
                 }
-
+                //qqq TODO allocate transfer_syntaxes on decode
                 for (j = 0; j < pdu->bind.p_cont_elem[i].n_transfer_syn; j++) {
                         if (ndr_uuid_coder("TransferSyntax", ctx, pdu, iov, offset, &pdu->bind.p_cont_elem[i].transfer_syntaxes[j]->uuid)) {
                                 return -1;
@@ -1471,7 +1471,7 @@ dcerpc_bind_coder(struct dcerpc_context *ctx,
                 }
 
         }
-
+        /* Fixup fragment length */
         oo = 8;
         v = *offset;
         if (ndr_uint16_coder("v", ctx, pdu, iov, &oo, &v)) {
@@ -1487,17 +1487,17 @@ dcerpc_request_coder(struct dcerpc_context *ctx,
                      struct dcerpc_request_pdu *req,
                      struct dcerpc_iovec *iov, int *offset)
 {
-
+        /* Alloc Hint */
         if (ndr_uint32_coder("AllocHint", ctx, pdu, iov, offset, &req->alloc_hint)) {
                 return -1;
         }
 
-
+        /* Context ID */
         if (ndr_uint16_coder("ContextId", ctx, pdu, iov, offset, &req->context_id)) {
                 return -1;
         }
         
-
+        /* Opnum */
         if (ndr_uint16_coder("OpNum", ctx, pdu, iov, offset, &req->opnum)) {
                 return -1;
         }
@@ -1513,30 +1513,30 @@ dcerpc_bind_ack_coder(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         int i;
         uint16_t sec_addr_len;
 
-
+        /* Max Xmit Frag */
         if (ndr_uint16_coder("MaxXmitFrag", ctx, pdu, iov, offset, &bind_ack->max_xmit_frag)) {
                 return -1;
         }
 
-
+        /* Max Recv Frag */
         if (ndr_uint16_coder("MaxRecvFrag", ctx, pdu, iov, offset, &bind_ack->max_recv_frag)) {
                 return -1;
         }
 
-
+        /* Association Group */
         if (ndr_uint32_coder("AssociationGroup", ctx, pdu, iov, offset, &bind_ack->assoc_group_id)) {
                 return -1;
         }
 
-
+        /* Secondary Address Length */
         if (ndr_uint16_coder("SecondaryAddressLength", ctx, pdu, iov, offset, &sec_addr_len)) {
                 return -1;
         }
 
-
-
-
-
+        /* Skip the secondary address and realign to 32bit */
+        /* TODO: we need to handle the encode case.
+        *        it is something like "\\PIPE\\srvsvc"
+        */
         if (*offset < 0 ||
             (size_t)*offset + sec_addr_len > iov->len) {
                 smb2_set_error(ctx->smb2, "DCERPC bind_ack secondary address "
@@ -1551,7 +1551,7 @@ dcerpc_bind_ack_coder(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 return -1;
         }
 
-
+        /* Number Of Results */
         if (ndr_uint8_coder("NumResults", ctx, pdu, iov, offset, &bind_ack->num_results)) {
                 return -1;
         }
@@ -1594,13 +1594,13 @@ dcerpc_response_coder(struct dcerpc_context *ctx,
 #else
         const char* __mptr = (const char*)rsp;
         struct dcerpc_pdu *pdu = (struct dcerpc_pdu*)((char *)__mptr - offsetof(struct dcerpc_pdu, rsp));
-#endif
+#endif /* !_MSC_VER */
     
         if (*offset < 0) {
                 return -1;
         }
 
-
+        /* Alloc Hint */
         if (ndr_uint32_coder("AllocationHint", ctx, pdu, iov, offset, &rsp->alloc_hint)) {
                 return -1;
         }
@@ -1611,19 +1611,19 @@ dcerpc_response_coder(struct dcerpc_context *ctx,
                 return -1;
         }
 
-
+        /* Context Id */
         if (ndr_uint16_coder("ContextId", ctx, pdu, iov, offset, &rsp->context_id)) {
                 return -1;
         }
         
-
+        /* Cancel Count */
         if (ndr_uint8_coder("CancelCount", ctx, pdu, iov, offset, &rsp->cancel_count)) {
                 return -1;
         }
         *offset += 1;
 
 
-
+        /* decode the blob */
         pdu->top_level = 1;
         if (pdu->coder("Response", ctx, pdu, iov, offset, pdu->payload) < 0) {
                 return -1;
@@ -1672,17 +1672,17 @@ dcerpc_pdu_coder(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Multi-fragment RESPONSE reassembly over SMB named pipes.
+ *
+ * FSCTL_PIPE_TRANSCEIVE may return only the first fragment(s). Further
+ * fragments must be read from the pipe with SMB2 READ until PFC_LAST_FRAG.
+ *
+ * Return values for dce_frags_status():
+ *   0  complete (single fragment or full multi-fragment set in buffer)
+ *   1  need more data from the pipe
+ *  -1  hard error (corrupt headers / lengths)
+ */
 #define DCE_FRAG_DONE       0
 #define DCE_FRAG_NEED_MORE  1
 #define DCE_FRAG_ERROR     (-1)
@@ -1713,7 +1713,7 @@ dce_frags_status(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                         return DCE_FRAG_NEED_MORE;
                 }
 
-
+                /* dcerpc_header_coder only reads when decoding */
                 tmpiov.buf = (uint8_t *)(void *)(buf + offset);
                 tmpiov.len = len - offset;
                 tmpiov.free = NULL;
@@ -1727,7 +1727,7 @@ dce_frags_status(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                         return DCE_FRAG_ERROR;
                 }
 
-
+                /* Non-RESPONSE (FAULT, BIND_ACK, ...) is a single PDU */
                 if (hdr.PTYPE != PDU_TYPE_RESPONSE) {
                         if (hdr.frag_length < 16) {
                                 pdu->direction = saved_dir;
@@ -1741,7 +1741,7 @@ dce_frags_status(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                         return DCE_FRAG_DONE;
                 }
 
-
+                /* RESPONSE fragments are at least common+response header */
                 if (hdr.frag_length < 24) {
                         smb2_set_error(dce->smb2, "DCERPC fragment length out "
                                        "of bounds");
@@ -1760,11 +1760,11 @@ dce_frags_status(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
         }
 }
 
-
-
-
-
-
+/*
+ * Collapse a complete multi-fragment RESPONSE in-place into a single
+ * fragment (first header + concatenated stubs). Call only after
+ * dce_frags_status() returned DCE_FRAG_DONE.
+ */
 static int
 dce_unfragment_iov(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                    struct dcerpc_iovec *iov)
@@ -1833,18 +1833,18 @@ dce_unfragment_iov(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                 unfragment_len += next_hdr.frag_length - 24;
                 offset += next_hdr.frag_length;
 
-
-
-
-
-
+                /*
+                 * frag_length is 16-bit; combined stubs may exceed 64K.
+                 * The decoder uses alloc_hint / NDR layout, not frag_length,
+                 * once iov->len is set to the full reassembled size.
+                 */
                 if (unfragment_len <= 0xffff) {
                         hdr.frag_length = (uint16_t)unfragment_len;
                 }
                 if (next_hdr.pfc_flags & PFC_LAST_FRAG) {
                         hdr.pfc_flags |= PFC_LAST_FRAG;
                 }
-
+                /* Write updated first-fragment header back */
                 pdu->direction = DCERPC_ENCODE;
                 o = 0;
                 if (dcerpc_header_coder(dce, pdu, iov, &o, &hdr)) {
@@ -1922,7 +1922,7 @@ dcerpc_frag_read_cb(struct smb2_context *smb2, int status,
                 return;
         }
 
-
+        /* A fragment larger than our read buffer: take what we got. */
         if (status == SMB2_STATUS_BUFFER_OVERFLOW) {
                 status = SMB2_STATUS_SUCCESS;
         }
@@ -1999,10 +1999,10 @@ dcerpc_read_more_frags(struct dcerpc_context *dce, struct dcerpc_pdu *pdu)
         return 0;
 }
 
-
-
-
-
+/*
+ * Process reassembly buffer: read more if incomplete, else unfragment
+ * and deliver the decoded response.
+ */
 static void
 dcerpc_finish_call_from_reasm(struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu)
@@ -2033,11 +2033,11 @@ dcerpc_finish_call_from_reasm(struct dcerpc_context *dce,
                 return;
         }
 
-
-
-
-
-
+        /*
+         * FAULT PDUs are not handled by dcerpc_pdu_coder. Extract the
+         * fault status so callers get a useful error instead of
+         * "No decoder for PDU type 3".
+         */
         if (iov.len >= 3 && iov.buf[2] == PDU_TYPE_FAULT) {
                 uint32_t fault_status = 0;
                 int fo = 24;
@@ -2102,10 +2102,10 @@ dcerpc_call_cb(struct smb2_context *smb2, int status,
 
         pdu->direction = DCERPC_DECODE;
 
-
-
-
-
+        /*
+         * The response did not fit max_output_response: the output holds
+         * the start of it and the rest is read from the pipe.
+         */
         if (status == SMB2_STATUS_BUFFER_OVERFLOW) {
                 status = SMB2_STATUS_SUCCESS;
         }
@@ -2124,7 +2124,7 @@ dcerpc_call_cb(struct smb2_context *smb2, int status,
                 return;
         }
 
-
+        /* Seed reassembly buffer from the PIPE_TRANSCEIVE output */
         free(pdu->reasm_buf);
         pdu->reasm_buf = NULL;
         pdu->reasm_len = 0;
@@ -2142,11 +2142,11 @@ dcerpc_call_cb(struct smb2_context *smb2, int status,
         dcerpc_finish_call_from_reasm(dce, pdu);
 }
 
-
-
-
-
-
+/*
+ * Encode a REQUEST (header + stub) as a single PDU into a payload buffer
+ * of the given size. Returns the pdu with the encoded length in *len, or
+ * NULL if it did not fit (or failed to encode).
+ */
 static struct dcerpc_pdu *
 dcerpc_encode_request(struct dcerpc_context *dce, int opnum,
                       dcerpc_coder req_coder, void *req, size_t size,
@@ -2181,9 +2181,9 @@ dcerpc_encode_request(struct dcerpc_context *dce, int opnum,
                 return NULL;
         }
 
-
+        /* encode the blob */
         pdu->top_level = 1;
-
+        /* Remember the request in case we need to dereference it from the reply */
         dcerpc_set_request(pdu, req);
         if (req_coder("Request", dce, pdu, &iov, &offset, req)) {
                 dcerpc_free_pdu(dce, pdu);
@@ -2193,10 +2193,10 @@ dcerpc_encode_request(struct dcerpc_context *dce, int opnum,
         return pdu;
 }
 
-
-
-
-
+/*
+ * Write frag_length, pfc_flags and alloc_hint into the 24 byte REQUEST
+ * header at buf.
+ */
 static int
 dcerpc_fixup_request_hdr(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                          uint8_t *buf, size_t frag_len, uint8_t pfc_flags,
@@ -2221,11 +2221,11 @@ dcerpc_fixup_request_hdr(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
         return 0;
 }
 
-
-
-
-
-
+/*
+ * Split the single encoded REQUEST in buf into fragments of at most
+ * max_frag bytes, stored back to back in pdu->frag_buf. Stub data in all
+ * but the last fragment is a multiple of 8 bytes.
+ */
 static int
 dcerpc_fragment_request(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                         const uint8_t *buf, size_t len, size_t max_frag)
@@ -2298,10 +2298,10 @@ dcerpc_frag_write_cb(struct smb2_context *smb2 _U_, int status,
         }
 }
 
-
-
-
-
+/*
+ * Send the fragment at frag_pos: WRITE if more follow (continuing from
+ * dcerpc_frag_write_cb), TRANSCEIVE for the last one.
+ */
 static int
 dcerpc_send_request_frag(struct dcerpc_context *dce, struct dcerpc_pdu *pdu)
 {
@@ -2342,25 +2342,25 @@ dcerpc_send_request_frag(struct dcerpc_context *dce, struct dcerpc_pdu *pdu)
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Issue an async DCE/RPC request (FSCTL_PIPE_TRANSCEIVE).
+ *
+ * Reply memory ownership (success path)
+ * -------------------------------------
+ * On success the callback's command_data is the decoded reply root: a buffer
+ * of decode_size bytes allocated as a dcerpc mem-tree root.  Nested decode
+ * allocations (dcerpc_alloc_data: arrays, strings, pointed-to structs, …)
+ * are linked to that same root.  Freeing the root with dcerpc_free_data()
+ * (or smb2_free_data(); the header layouts match) frees the entire tree.
+ *
+ * The internal PDU is destroyed after the callback is invoked and does not
+ * own that tree.  Before free, the root is stolen out of pdu->payload so
+ * dcerpc_free_pdu() does not free it.  Lifetime of all reply allocations is
+ * therefore tied to the returned rep pointer, not to the PDU or dce context.
+ *
+ * On error, command_data is NULL; there is nothing to free for the reply.
+ * Request-side buffers supplied by the caller are never part of this tree.
+ */
 int
 dcerpc_call_async(struct dcerpc_context *dce,
                   int opnum,
@@ -2376,10 +2376,10 @@ dcerpc_call_async(struct dcerpc_context *dce,
                 return -ECANCELED;
         }
 
-
-
-
-
+        /*
+         * The NDR encoder cannot tell us how big the request will be, so
+         * retry with a doubled buffer until it fits.
+         */
         for (size = NSE_BUF_SIZE; size <= NSE_BUF_MAX; size *= 2) {
                 pdu = dcerpc_encode_request(dce, opnum, req_coder, req,
                                             size, &len);
@@ -2402,7 +2402,7 @@ dcerpc_call_async(struct dcerpc_context *dce,
                 max_frag = DCE_DEFAULT_XMIT_FRAG;
         }
         if ((size_t)len <= max_frag) {
-
+                /* fits in one fragment: send it straight from the payload */
                 pdu->frag_buf = malloc(len);
                 if (pdu->frag_buf == NULL) {
                         dcerpc_free_pdu(dce, pdu);
@@ -2431,10 +2431,10 @@ dcerpc_call_async(struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
+/*
+ * Sync wait helper (same pattern as lib/sync.c wait_for_reply).
+ * Uses struct sync_cb_data from libsmb2-private.h.
+ */
 static int
 dcerpc_wait_for_reply(struct smb2_context *smb2, struct sync_cb_data *cb_data)
 {
@@ -2511,7 +2511,7 @@ dcerpc_call(struct dcerpc_context *dce,
         }
 
         if (scb->status != (int)SMB2_STATUS_SUCCESS) {
-
+                /* Reply root may still be present on some error paths. */
                 if (scb->ptr != NULL) {
                         dcerpc_free_data(dce, scb->ptr);
                 }
@@ -2524,13 +2524,13 @@ dcerpc_call(struct dcerpc_context *dce,
         return rep;
 }
 
-
-
-
-
-
-
-
+/*
+ * Synchronous open+bind of a DCE/RPC named pipe (wraps
+ * dcerpc_connect_context_async + event wait).
+ *
+ * Returns 0 on success. On failure returns non-zero; check
+ * dcerpc_get_error() / smb2_get_error().
+ */
 int
 dcerpc_connect_context(struct dcerpc_context *dce, const char *path,
                        p_syntax_id_t *syntax)
@@ -2773,7 +2773,7 @@ smb2_open_cb(struct smb2_context *smb2, int status,
         struct dcerpc_context *dce = data->dce;
 
         if (data->pending.orphaned) {
-
+                /* context destroyed while opening: close the pipe again */
                 if (status == SMB2_STATUS_SUCCESS) {
                         struct smb2_close_request cl_req;
                         struct smb2_pdu *pdu;
@@ -2872,18 +2872,18 @@ dcerpc_get_error(struct dcerpc_context *dce)
 void
 dcerpc_free_data(struct dcerpc_context *dce _U_, void *data)
 {
-
+        /* Frees a mem tree transferred out of a PDU (e.g. call reply root). */
         dcerpc_mem_free(data);
 }
 
-
-
-
-
-
-
-
-
+/*
+ * Read filename and decode it as YAML into a structure of decode_size bytes
+ * using coder.  A temporary smb2 + dcerpc context is created for the decode
+ * and destroyed before return.  The structure is a mem-tree root; the file
+ * content is loaded with dcerpc_alloc_data() so YAML string fields that point
+ * into that buffer share the same lifetime.  Free the result with
+ * dcerpc_free_data(NULL, ptr).
+ */
 void *
 dcerpc_read_yaml_file(const char *filename,
                       dcerpc_coder coder,
@@ -2948,11 +2948,11 @@ dcerpc_read_yaml_file(const char *filename,
                 goto out;
         }
 
-
-
-
-
-
+        /*
+         * File bytes live on the same mem-tree as the decoded structure so
+         * YAML string pointers into this buffer remain valid until the
+         * caller frees the returned root with dcerpc_free_data().
+         */
         filebuf = dcerpc_alloc_data(pdu, file_size + 1);
         if (filebuf == NULL) {
                 goto out;
@@ -2974,10 +2974,10 @@ dcerpc_read_yaml_file(const char *filename,
         fd = -1;
         filebuf[total] = '\0';
 
-
-
-
-
+        /*
+         * Peek first YAML mapping key (text before first ':'), skipping
+         * blank lines and full-line # comments.
+         */
         p = filebuf;
         for (;;) {
                 while (*p == ' ' || *p == '\t' || *p == '\n' || *p == '\r') {
@@ -2996,7 +2996,7 @@ dcerpc_read_yaml_file(const char *filename,
                 p++;
         }
         key_len = (size_t)(p - start);
-
+        /* Trim trailing spaces on the key token. */
         while (key_len > 0 &&
                (start[key_len - 1] == ' ' || start[key_len - 1] == '\t')) {
                 key_len--;
@@ -3025,7 +3025,7 @@ dcerpc_read_yaml_file(const char *filename,
                 goto out;
         }
 
-
+        /* Steal root (struct + filebuf + nested allocs); free PDU only. */
         payload = pdu->payload;
         pdu->payload = NULL;
 
@@ -3043,7 +3043,7 @@ out:
                 smb2_destroy_context(smb2);
         }
         return payload;
-#endif
+#endif /* HAVE_DCERPC_FULL */
 }
 
 int
@@ -3082,7 +3082,7 @@ dcerpc_pdu_json_key(struct dcerpc_pdu *pdu)
 {
         return pdu->json_key;
 }
-#endif
+#endif /* HAVE_DCERPC_FULL */
 
 int
 dcerpc_pdu_is_conformance_run(struct dcerpc_pdu *pdu)
@@ -3113,13 +3113,13 @@ dcerpc_align_3264(struct dcerpc_context *ctx, int offset)
         return offset;
 }
 
-
+/* Used for testing. Override/force the transfer syntax. */
 void ndr_set_tctx(struct dcerpc_context *ctx, int tctx)
 {
         ctx->tctx_id = tctx;
 }
 
-
+/* Used for testing. Override/force the transfer syntax. */
 void ndr_set_endian(struct dcerpc_pdu *pdu, int little_endian)
 {
         if (little_endian) {
@@ -3155,11 +3155,11 @@ int dcerpc_get_switch_is(struct dcerpc_pdu *pdu)
 
 void dcerpc_set_unicode_max_length(struct dcerpc_pdu *pdu, uint16_t max_length)
 {
-
-
-
-
-
+        /*
+         * MaximumLength only exists on the NDR wire form of
+         * RPC_UNICODE_STRING. Ignore for YAML/JSON and for decode so
+         * procedure coders need not branch on encoding/direction.
+         */
         if (dcerpc_pdu_direction(pdu) != DCERPC_ENCODE ||
             dcerpc_pdu_encoding(pdu) != ENCODING_NDR) {
                 return;
@@ -3182,12 +3182,12 @@ void *dcerpc_get_request(struct dcerpc_pdu *pdu)
         return pdu->request;
 }
 
-
-
-
-
-
-
+/**********************
+ * typedef struct dcerpc_context_handle {
+ *    unsigned32 context_handle_attributes;
+ *    dcerpc_uuid_t context_handle_uuid;
+ * } dcerpc_context_handle;
+ **********************/
 int
 dcerpc_context_handle_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -3233,19 +3233,19 @@ dcerpc_context_handle_coder(char *name, struct dcerpc_context *dce,
 }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _RPC_UNICODE_STRING {
+ *       uint16_t Length;
+ *       uint16_t MaximumLength;
+ *       [size_is(MaximumLength/2), length_is(Length/2)] WCHAR* Buffer;
+ * } RPC_UNICODE_STRING, *PRPC_UNICODE_STRING;
+ *
+ * nult: 0 = plain RPC_UNICODE_STRING (MS-DTYP); 1 = NUL-terminated Buffer
+ * (RPC_UNICODE_STRINGz / RRP_UNICODE_STRING in MS-RRP). Same pattern as
+ * _ndr_utf16z_coder.
+ *
+ * Represented in C as char * (UTF-8). ptr is char **.
+ */
 static int
 _dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -3255,11 +3255,11 @@ _dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
         uint16_t len, maxlen;
         dcerpc_coder buffer_coder;
 
-
-
-
-
-
+        /*
+         * YAML/JSON only need the string value. NDR alignment and Length/
+         * MaxLength must not run for text encodings: align would skip past
+         * the current NUL in the text buffer and truncate the visible output.
+         */
 #ifdef HAVE_DCERPC_FULL
         if (dcerpc_pdu_encoding(pdu) == ENCODING_YAML ||
             dcerpc_pdu_encoding(pdu) == ENCODING_JSON) {
@@ -3267,15 +3267,15 @@ _dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
         }
 #endif
 
+/* TODO conformance split
+ * during the conformance run we need to do the alignment in all the
+  coders, even for the coders that do  not have any conformance data.
 
+  that will eliminate the need to manually set the alignment like
+  we do here
 
-
-
-
-
-
-
-
+  It needs to become a proper type in dcerpc.c
+*/
         *offset = dcerpc_align_3264(dce, *offset);
 
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
@@ -3288,26 +3288,26 @@ _dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
                                 len = (uint16_t)(len + 2);
                         }
                 } else if (nult) {
-
-
-
-
-
-
-
+                        /*
+                         * Empty/NULL still encode a single NUL wchar via
+                         * utf16z (actual_count=1); Length must match.
+                         * MS-RRP EnumKey-style buffer ads still use this
+                         * when content is empty; only MaximumLength is
+                         * significant for the server-side allocation.
+                         */
                         len = 2;
                 } else {
                         len = 0;
                 }
-
-
-
-
-
-
-
-
-
+                /*
+                 * MaxLength must agree with the UTF-16 array max_count that
+                 * the Buffer coder emits (size_is(MaximumLength/2)).
+                 * Non-nult utf16 rounds odd wchar counts up by one; nult
+                 * utf16z uses content+NUL with no odd-count padding.
+                 *
+                 * dcerpc_set_unicode_max_length() can raise MaximumLength
+                 * above the content size (client receive buffer size).
+                 */
                 if (nult) {
                         maxlen = len;
                 } else {
@@ -3323,13 +3323,13 @@ _dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
         if (dcerpc_uint16_coder("MaxLength", dce, pdu, iov, offset, &maxlen)) {
                 return -1;
         }
-
-
-
-
-
-
-
+        /*
+         * Unique Buffer: always pass the caller's stable char ** (ptr).
+         * Never a stack temporary — Buffer is often deferred (e.g.
+         * LookupNames2 name arrays) and must still be valid when flushed.
+         * Empty/NULL *ptr still uses ptr so the unique header is present
+         * and the utf16 coder encodes an empty (or single-NUL) array.
+         */
         buffer_coder = nult ? dcerpc_utf16z_coder : dcerpc_utf16_coder;
         if (dcerpc_ptr_coder("Buffer", dce, pdu, iov, offset, ptr,
                              PTR_UNIQUE, buffer_coder)) {
@@ -3339,7 +3339,7 @@ _dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
+/* RPC_UNICODE_STRING: Buffer not required to be NUL-terminated. */
 int
 dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -3350,10 +3350,10 @@ dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
                                                 ptr, 0);
 }
 
-
-
-
-
+/*
+ * RPC_UNICODE_STRINGz: Buffer is NUL-terminated (MS-RRP RRP_UNICODE_STRING).
+ * Same relationship as ndr_utf16z_coder vs ndr_utf16_coder.
+ */
 int
 dcerpc_RPC_UNICODE_STRINGz_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -3365,9 +3365,9 @@ dcerpc_RPC_UNICODE_STRINGz_coder(char *name, struct dcerpc_context *dce,
 }
 
 
-
-
-
+/*
+ * NDR
+ */
 static int
 ndr_do_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
              struct dcerpc_iovec *iov,
@@ -3441,7 +3441,7 @@ ndr_uint8_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         return 0;
 }
 
-
+/* Encode words that vary in size depending on the transport syntax */
 int
 ndr_uint3264_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                    struct dcerpc_iovec *iov, int *offset, void *ptr)
@@ -3627,10 +3627,10 @@ ndr_encode_ptr(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
         return 0;
 }
 
-
-
-
-
+/* TODO conformance split
+ * during the conformance run we need to do the alignment in all the
+  coders, even for the coders that do  not have any conformance data.
+*/
 static int
 ndr_decode_ptr(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                struct dcerpc_iovec *iov, int *offset, void *ptr,
@@ -3680,10 +3680,10 @@ ndr_decode_ptr(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                         return 0;
                 }
                 if (ptr == NULL) {
-
-
-
-
+                        /* Non-null wire referent but no local buffer: fail
+                         * rather than leaving the referent body unconsumed
+                         * and desynchronizing the rest of the stub.
+                         */
                         smb2_set_error(dce->smb2, "DCERPC unique pointer "
                                        "referent present but destination is "
                                        "NULL");
@@ -3703,7 +3703,7 @@ ndr_decode_ptr(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                 }
                 break;
         case PTR_FULL:
-
+                /* not implemented yet */
                 break;
         }
 
@@ -3728,7 +3728,7 @@ ndr_carray_coder(char *name, struct dcerpc_context *ctx,
         uint64_t p;
         uint8_t *data = ptr;
 
-
+        /* Conformance */
         p = num;
         if (ndr_conformance_coder(ctx, pdu, iov, offset, &p)) {
                 return -1;
@@ -3737,7 +3737,7 @@ ndr_carray_coder(char *name, struct dcerpc_context *ctx,
                 return -1;
         }
 
-
+        /* Data */
         for (i = 0; i < p; i++) {
                 if (coder(name, ctx, pdu, iov, offset, &data[i * elem_size])) {
                         return -1;
@@ -3754,14 +3754,14 @@ int ndr_union_coder(char *name, struct dcerpc_context *ctx,
 {
         uint64_t p;
 
-
+        /* Conformance */
         p = *switch_is;
         if (ndr_uint3264_coder("", ctx, pdu, iov, offset, &p)) {
                 return -1;
         }
         *switch_is = p;
 
-
+        /* Data */
         dcerpc_set_switch_is(pdu, p);
         if (coder(name, ctx, pdu, iov, offset, ptr)) {
                 return -1;
@@ -3802,7 +3802,7 @@ ndr_encode_utf16(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         uint64_t val;
         uint16_t zero = 0;
 
-
+        /* Conformance part */
         if (pdu->is_conformance_run) {
                 if (s->utf8) {
                         s->utf16 = smb2_utf8_to_utf16(s->utf8);
@@ -3825,12 +3825,12 @@ ndr_encode_utf16(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 s->max_count = (uint32_t)val;
                 s->offset    = 0;
 
-
-
-
-
-
-
+                /*
+                 * Honor dcerpc_set_unicode_max_length() so Buffer
+                 * max_count matches RPC_UNICODE_STRING.MaximumLength/2.
+                 * Override is in bytes; max_count is in wchar units.
+                 * Cleared here so the next string starts clean.
+                 */
                 if (pdu->unicode_max_length) {
                         uint32_t ovr = (uint32_t)(pdu->unicode_max_length / 2);
 
@@ -3863,7 +3863,7 @@ ndr_encode_utf16(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 return 0;
         }
 
-
+        /* Data part */
         for (i = 0; i < s->utf16->len; i++) {
                 if (ndr_uint16_coder("Utf16", ctx, pdu, iov, offset, &s->utf16->val[i])) {
                         free(s->utf16);
@@ -3889,11 +3889,11 @@ ndr_decode_utf16(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                  void *ptr, int nult)
 {
         struct dcerpc_utf16 *s = ptr;
-        uint64_t val;
+        uint64_t val; /* Any fundament of this? */
         char *str;
         const char *tmp;
 
-
+        /* Conformance part */
         if (pdu->is_conformance_run) {
                 if (ndr_conformance_coder(ctx, pdu, iov, offset, &val)) {
                         return -1;
@@ -3913,7 +3913,7 @@ ndr_decode_utf16(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 return 0;
         }
         
-
+        /* Data part */
         if (s->actual_count > s->max_count) {
                 return -1;
         }
@@ -3951,7 +3951,7 @@ ndr_decode_utf16(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         return 0;
 }
 
-
+/* ptr is char ** */
 int
 _ndr_utf16z_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                  struct dcerpc_iovec *iov, int *offset,
@@ -3964,7 +3964,7 @@ _ndr_utf16z_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu
         int ret = -1;
 
         if (pdu->is_conformance_run) {
-
+                /* Swap the char * pointer to dcerpc_utf16 * */
                 utf16 = calloc(1, sizeof(struct dcerpc_utf16));
                 if (utf16 == NULL) {
                         return -1;
@@ -3984,7 +3984,7 @@ _ndr_utf16z_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu
 
         if (pdu->is_conformance_run) {
                 if (ret) {
-
+                        /* Restore original char * and free temps on error */
                         utf16 = *u;
                         str = utf16->utf8;
                         free(utf16->utf16);
@@ -3994,7 +3994,7 @@ _ndr_utf16z_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu
                 return ret;
         }
 
-
+        /* Data run: swap the pointer back */
         utf16 = *u;
         str = utf16->utf8;
         *s = str;
@@ -4003,8 +4003,8 @@ _ndr_utf16z_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu
         return ret;
 }
 
-
-
+/* Handle \0 terminated utf16 strings */
+/* ptr is char ** */
 int
 ndr_utf16z_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                  struct dcerpc_iovec *iov, int *offset,
@@ -4013,8 +4013,8 @@ ndr_utf16z_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         return _ndr_utf16z_coder(name, ctx, pdu, iov, offset, ptr, 1);
 }
 
-
-
+/* Handle utf16 strings that are NOT \0 terminated */
+/* ptr is char ** */
 int
 ndr_utf16_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 struct dcerpc_iovec *iov, int *offset,
@@ -4048,14 +4048,14 @@ ndr_uuid_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         return 0;
 }        
 
-
-
-
+/*
+ * YAML
+ */
 #ifdef HAVE_DCERPC_FULL
-
-
-
-
+/*
+ * Append formatted text to a YAML/JSON output buffer. Fails, instead of
+ * silently truncating, when the output does not fit.
+ */
 static int
 dcerpc_text_printf(struct dcerpc_context *ctx, struct dcerpc_iovec *iov,
                    int *offset, const char *fmt, ...)
@@ -4094,19 +4094,19 @@ yaml_print_preamble(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 }
         }
         if (pdu->yaml_array_prefix) {
-
+                /* First field of a list item: "  - key: value" */
                 if (dcerpc_text_printf(ctx, iov, offset, "- ")) {
                         return -1;
                 }
                 pdu->yaml_array_prefix = 0;
                 pdu->yaml_array_item = 1;
         } else if (pdu->yaml_array_item) {
-
-
-
-
-
-
+                /*
+                 * Later fields of the same list item: align under the key
+                 * after "- " so multi-field elements form one YAML mapping:
+                 *   - Name: BUILTIN
+                 *     SID: S-1-5-32
+                 */
                 if (dcerpc_text_printf(ctx, iov, offset, "  ")) {
                         return -1;
                 }
@@ -4114,17 +4114,17 @@ yaml_print_preamble(struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Advance to the next YAML key: value (or list item "- key: value").
+ *
+ * Skips blank lines and # comments:
+ *   - full-line comments: optional indent, then '#' to end of line
+ *   - trailing comments: "key: value # comment" (space/tab before '#')
+ *
+ * '#' inside an unquoted value with no preceding whitespace is kept as
+ * part of the value (e.g. password: abc#def). Quoted strings are not
+ * special-cased by this codec.
+ */
 int
 yaml_next_kv(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
 {
@@ -4139,11 +4139,11 @@ yaml_next_kv(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
 again:
         if (*offset < 0 || (size_t)*offset >= iov->len ||
             iov->buf[*offset] == '\0') {
-
-
-
-
-
+                /*
+                 * End of buffer: leave an empty key so callers that
+                 * strcmp(yaml_key, name) for optional UNIQUE fields do not
+                 * crash (same as a blank line with no ':').
+                 */
                 pdu->yaml_key = (char *)"";
                 pdu->yaml_val = NULL;
                 return 0;
@@ -4163,11 +4163,11 @@ again:
                 str++;
                 pdu->yaml_indentation++;
         }
-
+        /* Blank line or full-line comment → try the next line. */
         if (*str == '\0' || *str == '#') {
                 goto again;
         }
-
+        /* YAML list items: "  - key: value" (optional spaces after '-'). */
         if (str[0] == '-' && (str[1] == ' ' || str[1] == '\t')) {
                 str += 2;
                 while (*str == ' ' || *str == '\t') {
@@ -4181,12 +4181,12 @@ again:
         pdu->yaml_key = str;
         str = strchr(str, ':');
         if (str == NULL) {
-
+                /* Not a key: line (e.g. ---); skip and continue. */
                 pdu->yaml_key = NULL;
                 goto again;
         }
         *str++ = 0;
-
+        /* Trim trailing whitespace from key. */
         end = pdu->yaml_key + strlen(pdu->yaml_key);
         while (end > pdu->yaml_key &&
                (end[-1] == ' ' || end[-1] == '\t')) {
@@ -4195,11 +4195,11 @@ again:
         while (*str == ' ' || *str == '\t') {
                 str++;
         }
-
-
-
-
-
+        /*
+         * Strip a trailing # comment from the value. A '#' starts a comment
+         * only when it is at the start of the value or preceded by whitespace
+         * (so password: abc#def keeps the hash; "value # note" drops the note).
+         */
         for (hash = str; *hash; hash++) {
                 if (*hash != '#') {
                         continue;
@@ -4219,11 +4219,11 @@ again:
         return 0;
 }
 
-
-
-
-
-
+/*
+ * Print a pretty-printed value as "NAME1 | NAME2 | 0x10": every matching
+ * bitfield name, followed by any bits no matching entry covers, formatted
+ * with pp->fmt. If nothing matches the plain number is printed.
+ */
 static int
 yaml_print_pp_value(struct dcerpc_context *ctx, struct dcerpc_iovec *iov,
                     int *offset, struct dcerpc_uint32_pretty_printer *pp,
@@ -4571,11 +4571,11 @@ yaml_union_coder(char *name, struct dcerpc_context *ctx,
                 }
                 pdu->yaml_key = NULL;
                 yaml_next_kv(pdu, iov, offset);
-
-
-
-
-
+                /*
+                 * Level was already decoded into *switch_is; publish it so
+                 * the case coder's dcerpc_get_switch_is() sees the right arm
+                 * (NDR does this when it reads the discriminant from the wire).
+                 */
                 dcerpc_set_switch_is(pdu, *switch_is);
                 name = pdu->yaml_key;
                 ret = coder(name, ctx, pdu, iov, offset, ptr);
@@ -4606,12 +4606,12 @@ yaml_ptr_coder(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
         if (pdu->direction == DCERPC_DECODE) {
                 yaml_next_kv(pdu, iov, offset);
                 if (strcmp(pdu->yaml_key, name)) {
-
-
-
-
-
-
+                        /*
+                         * UNIQUE pointers are optional in YAML: missing key
+                         * means a NULL referent. REF pointers always present
+                         * the referent; the nested coder validates keys
+                         * (either a struct wrapper name or the first field).
+                         */
                         if (type == PTR_UNIQUE) {
                                 return 0;
                         }
@@ -4678,11 +4678,11 @@ yaml_struct_coder(char *name, struct dcerpc_context *ctx,
                         return -1;
                 }
                 pdu->yaml_val = "";
-
-
-
-
-
+                /*
+                 * Nested fields use yaml_indentation, not the list-item
+                 * "  " padding from yaml_array_item (that is for bare
+                 * multi-field array elements without a struct wrapper).
+                 */
                 pdu->yaml_array_item = 0;
 
                 pdu->yaml_indentation++;
@@ -4712,27 +4712,27 @@ yaml_do_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
         }
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * JSON
+ *
+ * Text encoding parallel to YAML. Objects map to JSON objects, conformant
+ * arrays to JSON arrays of objects, and scalars/strings/uuids/sids to
+ * JSON numbers and strings. Example:
+ *
+ *   {
+ *     "NetrShareEnum": {
+ *       "Level": 2,
+ *       "ShareInfo": {
+ *         "EntriesRead": 1,
+ *         "ShareInfo0": [
+ *           {
+ *             "NetName": "IPC$"
+ *           }
+ *         ]
+ *       }
+ *     }
+ *   }
+ */
 
 static void
 json_write_indent(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
@@ -4748,11 +4748,11 @@ json_write_indent(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
         }
 }
 
-
-
-
-
-
+/*
+ * Emit a separator before the next value in the current object/array:
+ * optional comma, newline, then indentation. Marks that a subsequent
+ * sibling will need a leading comma.
+ */
 void
 json_sep(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
 {
@@ -4770,7 +4770,7 @@ json_sep(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
         pdu->json_need_comma = 1;
 }
 
-
+/* Append a NUL-terminated string if it fits. */
 int
 json_append(struct dcerpc_iovec *iov, int *offset, const char *s)
 {
@@ -4784,10 +4784,10 @@ json_append(struct dcerpc_iovec *iov, int *offset, const char *s)
         return 0;
 }
 
-
-
-
-
+/*
+ * Write a JSON string value (including surrounding quotes), escaping
+ * characters as required by RFC 8259.
+ */
 int
 json_append_quoted(struct dcerpc_iovec *iov, int *offset, const char *s)
 {
@@ -4864,10 +4864,10 @@ json_expect_char(struct dcerpc_iovec *iov, int *offset, char expect)
         return 0;
 }
 
-
-
-
-
+/*
+ * Parse a JSON string at *offset into the buffer in-place (unescaped).
+ * Sets *start to the unescaped string (NUL-terminated in iov buffer).
+ */
 int
 json_parse_string(struct dcerpc_iovec *iov, int *offset, char **start)
 {
@@ -4933,7 +4933,7 @@ json_parse_string(struct dcerpc_iovec *iov, int *offset, char **start)
                                                 return -1;
                                         }
                                 }
-
+                                /* BMP only; emit as ISO-8859-1 if < 256 else '?' */
                                 *dst++ = (cp < 256) ? (char)cp : '?';
                                 break;
                         }
@@ -4951,11 +4951,11 @@ json_parse_string(struct dcerpc_iovec *iov, int *offset, char **start)
         return -1;
 }
 
-
-
-
-
-
+/*
+ * Read the next object member key into pdu->json_key. If the next non-ws
+ * character is '}', leaves it and returns 1 (end of object). Returns 0 on
+ * key read, -1 on error.
+ */
 static int
 json_next_key(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
 {
@@ -4969,7 +4969,7 @@ json_next_key(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
         if (*offset < (int)iov->len && iov->buf[*offset] == '}') {
                 return 1;
         }
-
+        /* optional comma between members */
         if (*offset < (int)iov->len && iov->buf[*offset] == ',') {
                 (*offset)++;
                 json_skip_ws(iov, offset);
@@ -4984,10 +4984,10 @@ json_next_key(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset)
         return 0;
 }
 
-
-
-
-
+/*
+ * Ensure pdu->json_key holds the next object member key.
+ * Returns 0 if a key is available, 1 at end of object, -1 on error.
+ */
 int
 dcerpc_json_next_key(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov,
                      int *offset)
@@ -5018,7 +5018,7 @@ json_expect_key(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offset,
         return 0;
 }
 
-
+/* Parse a JSON number (integer) into an unsigned long. */
 static int
 json_parse_ulong(struct dcerpc_iovec *iov, int *offset, unsigned long *out)
 {
@@ -5267,7 +5267,7 @@ json_carray_coder(char *name, struct dcerpc_context *ctx,
                                         return -1;
                                 }
                         }
-
+                        /* Each element is a JSON object of its fields */
                         if (json_expect_char(iov, offset, '{') < 0) {
                                 return -1;
                         }
@@ -5301,7 +5301,7 @@ json_carray_coder(char *name, struct dcerpc_context *ctx,
 
                 pdu->json_indentation++;
                 for (i = 0; i < (int)num; i++) {
-
+                        /* Array element separator */
                         pdu->json_need_comma = (i > 0);
                         json_sep(pdu, iov, offset);
                         if (json_append(iov, offset, "{") < 0) {
@@ -5354,10 +5354,10 @@ json_union_coder(char *name, struct dcerpc_context *ctx,
                 }
                 dcerpc_set_switch_is(pdu, *switch_is);
                 pdu->json_key = NULL;
-
-
-
-
+                /*
+                 * Peek at the next key so the case coder receives the arm
+                 * field name (mirrors yaml_union_coder).
+                 */
                 if (json_next_key(pdu, iov, offset) < 0) {
                         return -1;
                 }
@@ -5412,11 +5412,11 @@ json_ptr_coder(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                         return -1;
                 }
                 if (rc > 0 || strcmp(pdu->json_key, name)) {
-
-
-
-
-
+                        /*
+                         * UNIQUE pointers are optional: missing key means a
+                         * NULL referent. Leave json_key set if present so the
+                         * next field can consume it.
+                         */
                         if (type == PTR_UNIQUE) {
                                 return 0;
                         }
@@ -5553,4 +5553,4 @@ json_do_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *pdu,
                 return ret;
         }
 }
-#endif
+#endif /* HAVE_DCERPC_FULL: YAML/JSON text codecs */

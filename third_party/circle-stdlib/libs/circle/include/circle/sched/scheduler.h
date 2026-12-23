@@ -111,9 +111,9 @@ private:
 	void AddTask (CTask *pTask);
 	friend class CTask;
 
-
-
-
+	// pState is an optional pointer to a synchronization event variable, which is
+	// atomically checked with the blocking operation. When is specified and is set,
+	// the method returns silently.
 	boolean BlockTask (CTask **ppWaitListHead, unsigned nMicroSeconds,
 			    const volatile boolean *pState = 0);
 	void WakeTasks (CTask **ppWaitListHead); // can be called from interrupt context

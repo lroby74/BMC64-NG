@@ -1,5 +1,5 @@
 //
-
+// usbkeyboardbolt.cpp
 //
 // Circle - A C++ bare metal environment for Raspberry Pi
 // Copyright (C) 2014-2026  R. Stange <rsta2@gmx.net>
@@ -22,7 +22,7 @@
 
 #define USBKEYB_BOLT_REPORT_SIZE 16
 
-
+// Bolt's bitmap starts at usage 0x04, followed by two international-key ranges.
 static int USBKeyboardBoltDecodeReport (const unsigned char *input,
 				       unsigned length, unsigned char output[8])
 {
@@ -64,7 +64,7 @@ boolean CUSBKeyboardBoltDevice::Configure (void)
 
 u16 CUSBKeyboardBoltDevice::GetHIDProtocol (void) const
 {
-
+	// Bolt shares protocol state with its report-protocol mouse interface.
 	return REPORT_PROTOCOL;
 }
 

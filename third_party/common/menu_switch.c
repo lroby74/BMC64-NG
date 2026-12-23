@@ -150,9 +150,9 @@ static int aggiungi(char *dst, size_t max, const char *src) {
   return 1;
 }
 
+// ---------------------------------------------------------------------------
 
-
-
+// ---------------------------------------------------------------------------
 #define VIDTRIAL_MARK "/vidtrial.txt"
 #define VIDTRIAL_CONFIG "/config.pre"
 #define VIDTRIAL_CMDLINE "/cmdline.pre"

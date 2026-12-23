@@ -753,7 +753,7 @@ int ramcart_snapshot_read_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* reject manipulated snapshots that would cause OOB accesses */
     if (((size_kb != 64) && (size_kb != 128))
         || (size != (size_kb << 10))
         || ((size_kb == 64) && (ramcart[1] & 1))) {

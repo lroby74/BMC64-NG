@@ -6,7 +6,7 @@ namespace network {
 namespace http {
 namespace {
 io::IoResult Error() { return {io::IoStatus::Error, 0, EINVAL}; }
-}
+}  // namespace
 CircleConnection::CircleConnection(CNetSubSystem* network, const tls::ClientOptions* options)
     : network_(network) {
     if (options && options->authorities && options->authority_count &&
@@ -54,6 +54,6 @@ io::IoResult CircleConnection::WriteSome(const void* data, size_t size,
            : plain_ ? plain_->WriteSome(data, size, context)
                     : Error();
 }
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx

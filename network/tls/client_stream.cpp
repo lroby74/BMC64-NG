@@ -12,8 +12,8 @@ namespace tls {
 using namespace io;
 namespace {
 IoResult Error(int code = MBEDTLS_ERR_SSL_BAD_INPUT_DATA) { return {IoStatus::Error, 0, code}; }
-
-
+// Compare a parsed X.509 UTC date against a connection's own UTC clock without
+// changing Mbed TLS's process-wide time hook. Certificates may predate 1970.
 bool CertificateEpoch(const mbedtls_x509_time& t, int64_t* epoch) {
     if (t.year < 1 || t.year > 9999 || t.mon < 1 || t.mon > 12 || t.day < 1 || t.day > 31 ||
         t.hour < 0 || t.hour > 23 || t.min < 0 || t.min > 59 || t.sec < 0 || t.sec > 59)
@@ -27,7 +27,7 @@ bool CertificateEpoch(const mbedtls_x509_time& t, int64_t* epoch) {
     *epoch = days * 86400 + t.hour * 3600U + t.min * 60U + t.sec;
     return true;
 }
-}
+}  // namespace
 
 ClientStream::ClientStream(TcpStream* tcp, CircleMbedTLS::CTLSSimpleSupport* support)
     : tcp_(tcp),
@@ -48,7 +48,7 @@ ClientStream::~ClientStream() {
 }
 
 void ClientStream::Close() {
-
+    // Free SSL while its per-connection RNG/config and callback context exist.
     delete socket_;
     socket_ = 0;
     if (tcp_) tcp_->Close();
@@ -88,7 +88,7 @@ IoResult ClientStream::Begin(const char* host, uint16_t port, const ClientOption
          options.time_policy != CertificateTimePolicy::AllowNotYetValid))
         return Fail(Error());
     uint8_t address[4];
-
+    // This wrapper configures DNS identity checking, not iPAddress SAN matching.
     if (io::ParseIPv4(host, address)) return Fail(Error());
     size_t host_size = 0;
     while (host_size <= 253 && host[host_size]) ++host_size;
@@ -129,7 +129,7 @@ void ClientStream::StartStep(const OperationContext& context) {
     transport_result_ = {IoStatus::Progress, 0, 0};
 }
 IoResult ClientStream::Translate(int result, bool handshake) {
-    step_ = {};
+    step_ = {};  // never retain the caller's deadline
     if (transport_result_.status == IoStatus::Canceled ||
         transport_result_.status == IoStatus::TimedOut ||
         transport_result_.status == IoStatus::Error)
@@ -194,8 +194,8 @@ IoResult ClientStream::WriteSome(const void* buffer, size_t size,
     return result;
 }
 int ClientStream::Transfer(bool write, void* buffer, size_t size) {
-
-
+    // One underlying TCP operation per public TLS call. Mbed TLS may invoke
+    // BIO repeatedly; subsequent calls return WANT without entering Circle.
     if (bio_calls_++) return write ? MBEDTLS_ERR_SSL_WANT_WRITE : MBEDTLS_ERR_SSL_WANT_READ;
     if (size > 1600) size = 1600;
     transport_result_ =
@@ -230,8 +230,8 @@ int ClientStream::Verify(void* p, mbedtls_x509_crt* cert, int, uint32_t* flags) 
     if (!stream || !cert || !flags || !stream->ClockAvailable(&now) ||
         !CertificateEpoch(cert->valid_from, &begin) || !CertificateEpoch(cert->valid_to, &end))
         return MBEDTLS_ERR_X509_FATAL_ERROR;
-
-
+    // Replace only date flags using this connection's clock. Identity, CA,
+    // signature, key-usage and algorithm flags remain untouched.
     *flags &= ~(MBEDTLS_X509_BADCERT_FUTURE | MBEDTLS_X509_BADCERT_EXPIRED);
     if (static_cast<int64_t>(now) > end) *flags |= MBEDTLS_X509_BADCERT_EXPIRED;
     if (static_cast<int64_t>(now) < begin &&
@@ -239,6 +239,6 @@ int ClientStream::Verify(void* p, mbedtls_x509_crt* cert, int, uint32_t* flags) 
         *flags |= MBEDTLS_X509_BADCERT_FUTURE;
     return 0;
 }
-}
-}
-}
+}  // namespace tls
+}  // namespace network
+}  // namespace bmx

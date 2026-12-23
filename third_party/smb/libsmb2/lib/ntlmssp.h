@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 #ifndef _GSSAPI_WRAPPER_H_
 #define _GSSAPI_WRAPPER_H_
 
@@ -81,4 +81,4 @@ ntlmssp_get_session_key(struct auth_data *auth, uint8_t **key, uint8_t *key_size
 }
 #endif
 
-#endif
+#endif /* _GSSAPI_WRAPPER_H_ */

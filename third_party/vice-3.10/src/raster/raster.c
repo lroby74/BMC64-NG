@@ -456,8 +456,8 @@ void raster_set_geometry(raster_t *raster,
     if (screen_height != geometry->screen_size.height
         || raster->cache == NULL) {
         raster_destroy_cache(raster, raster->cache_size);
-
-
+        /* reallocate only if we need more space, some chips change height
+           in every frame if they enable interlace */
         if (screen_height > raster->cache_size) {
             raster_cache_realloc(&(raster->cache), screen_height);
             raster->cache_size = screen_height;
@@ -498,9 +498,9 @@ void raster_set_geometry(raster_t *raster,
     raster->canvas->draw_buffer->visible_height = canvas_height;
 }
 
-
-
-
+/* Change the number of lines of the emulated screen.  This is for chips that
+   change the screen height at runtime and keeps the cache content,
+   unlike raster_set_geometry(). The cache is grow-only. */
 void raster_set_screen_height(raster_t *raster, unsigned int screen_height)
 {
     geometry_t *geometry;

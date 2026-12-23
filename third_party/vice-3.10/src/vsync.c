@@ -167,7 +167,7 @@ static volatile int update_thread_priority = 1;
 
 static int set_relative_speed(int val, void *param)
 {
-
+    /* same limits as the UI: 1-100000 percent or 1-100000 fps */
     if (val < -100000 || val > 100000) {
         return -1;
     }
@@ -603,13 +603,13 @@ void vsync_do_end_of_line(void)
             /* combine with leftover offset from last sync */
             sync_emulated_ticks += sync_emulated_ticks_offset;
 
-
-
-
-
-
-
-
+            /*
+             * Calculate the ideal host tick representing the emulated tick.
+             * Adding sync_emulated_ticks directly without conversion would
+             * calculate the sum as a double and the result may larger than what
+             * tick_t can hold, making that conversion UB. Calculated as tick_t
+             * we get the (fully defined) wrapping behaviour we want.
+             */
             sync_emulated_whole_ticks = (tick_t)sync_emulated_ticks;
             sync_target_tick += sync_emulated_whole_ticks;
 

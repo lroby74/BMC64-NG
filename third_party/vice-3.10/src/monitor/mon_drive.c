@@ -74,7 +74,7 @@ void mon_drive_block_cmd(int op, int track, int sector, MON_ADDR addr)
         int rc;
         MEMSPACE dest_mem;
 
-
+        /* We ignore disk error codes here, except for a block that does not exist */
         rc = vdrive_ext_read_sector(vdrive, drive, readdata, track, sector);
         if (rc < 0 || rc == CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR) {
             mon_out("Error reading track %d sector %d\n", track, sector);

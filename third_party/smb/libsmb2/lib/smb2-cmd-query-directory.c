@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -62,11 +62,11 @@ smb2_decode_fileidfulldirectoryinformation(
         uint32_t name_len;
         uint64_t t;
 
-
-
-
-
-
+        /* Make sure the name fits before end of vector.
+         * As the name is the final part of this blob this guarantees
+         * that all other fields also fit within the remainder of the
+         * vector.
+         */
         smb2_get_uint32(vec, 60, &name_len);
         if (name_len > 80 + name_len ||
             80 + name_len > vec->len) {
@@ -123,7 +123,7 @@ smb2_encode_query_directory_request(struct smb2_context *smb2,
                 return -1;
         }
 
-
+        /* Name */
         if (req->name && req->name[0]) {
                 name = smb2_utf8_to_utf16(req->name);
                 if (name == NULL) {
@@ -141,7 +141,7 @@ smb2_encode_query_directory_request(struct smb2_context *smb2,
         smb2_set_uint16(iov, 24, SMB2_HEADER_SIZE + 32);
         smb2_set_uint32(iov, 28, req->output_buffer_length);
 
-
+        /* Name */
         if (name) {
                 buf = malloc(2 * name->len);
                 if (buf == NULL) {
@@ -186,10 +186,10 @@ smb2_cmd_query_directory_async(struct smb2_context *smb2,
                 return NULL;
         }
 
-
+        /* Adjust credit charge for large payloads */
         if (smb2->supports_multi_credit) {
                 pdu->header.credit_charge =
-                        (req->output_buffer_length - 1) / 65536 + 1;
+                        (req->output_buffer_length - 1) / 65536 + 1; /* 3.1.5.2 of [MS-SMB2] */
         }
 
         return pdu;
@@ -348,7 +348,7 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
                                 smb2_set_uint32(iov, offset + 56, fs->file_attributes);
                                 smb2_set_uint32(iov, offset + 60, fname_len);
                                 smb2_set_uint32(iov, offset + 64, fs->ea_size);
-                                smb2_set_uint32(iov, offset + 68, 0);
+                                smb2_set_uint32(iov, offset + 68, 0); /* reserved */
                                 smb2_set_uint64(iov, offset + 72, fs->file_id);
                                 if (name && fname_len > 0) {
                                         memcpy(buf + offset + SMB2_FILEID_FULL_DIRECTORY_INFORMATION_SIZE, &name->val[0], fname_len);
@@ -367,9 +367,9 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
                                 smb2_set_uint32(iov, offset + 60, fname_len);
                                 smb2_set_uint32(iov, offset + 64, fs->ea_size);
                                 smb2_set_uint8(iov, offset + 68, fs->short_name_length);
-                                smb2_set_uint8(iov, offset + 69, 0);
+                                smb2_set_uint8(iov, offset + 69, 0); /* reserved */
                                 memcpy(iov->buf + offset + 70, fs->short_name, sizeof(fs->short_name));
-                                smb2_set_uint16(iov, offset + 94, 0);
+                                smb2_set_uint16(iov, offset + 94, 0); /* reserved */
                                 smb2_set_uint64(iov, offset + 96, fs->file_id);
                                 if (name && fname_len > 0) {
                                         memcpy(buf + offset + SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE, &name->val[0], fname_len);
@@ -469,9 +469,9 @@ smb2_process_query_directory_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
+        /* Return the amount of data that the output buffer will take up.
+         * Including any padding before the output buffer itself.
+         */
         return IOV_OFFSET_DIRECTORY + rep->output_buffer_length;
 }
 
@@ -546,9 +546,9 @@ smb2_process_query_directory_request_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
+        /* Return the amount of data that the name will take up.
+         * Including any padding before the name itself.
+         */
         return IOVREQ_OFFSET_DIRECTORY + req->file_name_length;
 }
 

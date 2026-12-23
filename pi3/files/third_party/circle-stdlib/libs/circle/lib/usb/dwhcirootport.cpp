@@ -111,7 +111,7 @@ boolean CDWHCIRootPort::RemoveDevice (void)
 
 	if (m_pDevice != 0)
 	{
-		m_pHost->CancelDeviceTransactions (m_pDevice);
+		m_pHost->CancelDeviceTransactions (m_pDevice);	// release any active channel before deleting the device
 	}
 
 	m_pHost->ResetRecoveryState ();

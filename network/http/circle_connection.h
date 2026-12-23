@@ -27,7 +27,7 @@ class CircleConnection : public Connection {
     tls::ClientStream* secure_ = 0;
     bool has_options_ = false;
 };
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx
 #endif

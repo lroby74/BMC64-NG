@@ -111,11 +111,11 @@ static io_source_t atomicpower_io1_device = {
     IO_DETACH_CART,              /* use cartridge ID to detach the device when involved in a read-collision */
     IO_DETACH_NO_RESOURCE,       /* does not use a resource for detach */
     0xde00, 0xdeff, 0xff,        /* range for the device, address is ignored, reg:$de00, mirrors:$de01-$deff */
-    0,
+    0,                           /* read is never valid */
     atomicpower_io1_store,       /* store function */
     NULL,                        /* NO poke function */
     atomicpower_io1_read,        /* read function */
-    atomicpower_io1_peek,
+    atomicpower_io1_peek,        /* peek function */
     atomicpower_dump,            /* device state information dump function */
     CARTRIDGE_ATOMIC_POWER,      /* cartridge ID */
     IO_PRIO_NORMAL,              /* normal priority, device read needs to be checked for collisions */

@@ -37,7 +37,7 @@ int Take(FrameBufferLayer &layer, int stage, int maximum_width,
                                              &source_width, &source_height)) return 0;
     int limit = maximum_width > 0 && maximum_width < hdmi_width ? maximum_width : hdmi_width;
     if (maximum_width > 0) {
-
+        // An explicit size may enlarge a raw emulator image, never beyond HDMI.
         source_height = (int)((int64_t)source_height * limit / source_width);
         if (source_height < 1) source_height = 1;
         source_width = limit;

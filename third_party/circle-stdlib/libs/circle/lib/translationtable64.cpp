@@ -169,7 +169,7 @@ void CTranslationTable::UnmapUnusedPages (size_t nMemSizeHigh)
 {
 	assert (m_pTable != 0);
 
-	for (unsigned nEntry = 2; nEntry < LEVEL2_TABLE_ENTRIES; nEntry++)
+	for (unsigned nEntry = 2; nEntry < LEVEL2_TABLE_ENTRIES; nEntry++) // entries a 512MB from 1GB on
 	{
 		u64 nBaseAddress = (u64) nEntry * ARMV8MMU_TABLE_ENTRIES * ARMV8MMU_LEVEL3_PAGE_SIZE;
 

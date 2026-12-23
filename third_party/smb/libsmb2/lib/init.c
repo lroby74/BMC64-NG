@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -89,10 +89,10 @@
 
 #define MAX_URL_SIZE 1024
 
-
-
-
-
+/* This is a list of all allocated contexts so servers can iterate over each
+ * it should probably be moved to the server context and a callback registered
+ * here to tell the server when a context is destroyed, but this works
+ */
 static struct smb2_context *active_contexts;
 
 static int
@@ -112,11 +112,11 @@ smb2_parse_args(struct smb2_context *smb2, char *args)
                 }
 
                 if (!strcmp(args, "seal")) {
-
-
-
-
-
+                        /* bare "seal" or "seal=1" requires encryption;
+                         * "seal=0" explicitly disables it. Leaving the
+                         * argument out entirely keeps the default
+                         * (SMB2_SEAL_MAYBE): advertise but don't require.
+                         */
                         if (value && !strcmp(value, "0")) {
                                 smb2_set_seal(smb2, 0);
                         } else {
@@ -253,35 +253,35 @@ struct smb2_url *smb2_parse_url(struct smb2_context *smb2, const char *url)
         }
         len_shared_folder = strlen(shared_folder);
 
-
+        /* domain */
         if ((tmp = strchr(ptr, ';')) != NULL && strlen(tmp) > len_shared_folder) {
                 *(tmp++) = '\0';
                 u->domain = strdup(ptr);
                 ptr = tmp;
         }
-
+        /* user */
         if ((tmp = strchr(ptr, '@')) != NULL && strlen(tmp) > len_shared_folder) {
                 *(tmp++) = '\0';
                 u->user = strdup(ptr);
                 ptr = tmp;
         }
-
+        /* server */
         if ((tmp = strchr(ptr, '/')) != NULL) {
                 *(tmp++) = '\0';
                 u->server = strdup(ptr);
                 ptr = tmp;
         }
 
-
+        /* Do we just have a share or do we have both a share and an object */
         tmp = strchr(ptr, '/');
 
-
+        /* We only have a share */
         if (tmp == NULL) {
                 u->share = strdup(ptr);
                 return u;
         }
 
-
+        /* we have both share and object path */
         *(tmp++) = '\0';
         u->share = strdup(ptr);
         u->path = strdup(tmp);
@@ -303,21 +303,21 @@ void smb2_destroy_url(struct smb2_url *url)
 }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Fill buf with len random bytes.
+ *
+ * Several of the values libsmb2 generates - the NTLMv2 client challenge,
+ * the SMB 3.1.1 preauth salt and above all the AES-CCM nonce - are only
+ * worth anything if an attacker can not predict them. A repeated or
+ * predicted CCM nonce under a given key breaks both the confidentiality
+ * and the integrity of the sealed traffic, so use a real CSPRNG where the
+ * platform has one.
+ *
+ * Not all of the platforms libsmb2 supports have one, so every strong
+ * source is optional and we always fall back to the random() based
+ * sequence rather than failing. Returns 0 when the bytes came from a
+ * strong source and -1 when the fallback was used.
+ */
 int
 smb2_random_bytes(void *buf, size_t len)
 {
@@ -326,7 +326,7 @@ smb2_random_bytes(void *buf, size_t len)
 #ifdef HAVE_ARC4RANDOM_BUF
         arc4random_buf(p, len);
         return 0;
-#else
+#else /* !HAVE_ARC4RANDOM_BUF */
 
 #ifdef HAVE_GETRANDOM
         {
@@ -347,7 +347,7 @@ smb2_random_bytes(void *buf, size_t len)
                         return 0;
                 }
         }
-#endif
+#endif /* HAVE_GETRANDOM */
 
 #ifdef HAVE_DEV_URANDOM
         {
@@ -373,13 +373,13 @@ smb2_random_bytes(void *buf, size_t len)
                         }
                 }
         }
-#endif
+#endif /* HAVE_DEV_URANDOM */
 
-
-
-
-
-
+        /*
+         * Either this platform has no strong source or the one it has
+         * failed at runtime. Fall back to the random() sequence seeded in
+         * smb2_init_context().
+         */
         {
                 size_t i;
 
@@ -388,7 +388,7 @@ smb2_random_bytes(void *buf, size_t len)
                 }
         }
         return -1;
-#endif
+#endif /* !HAVE_ARC4RANDOM_BUF */
 }
 
 struct smb2_context *smb2_init_context(void)
@@ -398,7 +398,7 @@ struct smb2_context *smb2_init_context(void)
         int ret;
         static int ctr;
 
-
+        /* Only seeds the fallback path in smb2_random_bytes(). */
         srandom((unsigned)time(NULL) ^ getpid() ^ ctr++);
 
         smb2 = calloc(1, sizeof(struct smb2_context));
@@ -508,7 +508,7 @@ void smb2_destroy_context(struct smb2_context *smb2)
         }
 #endif
         if (smb2->connect_data) {
-            free_c_data(smb2, smb2->connect_data);
+            free_c_data(smb2, smb2->connect_data);  /* sets smb2->connect_data to NULL */
         }
 
         SMB2_LIST_REMOVE(&active_contexts, smb2);
@@ -553,10 +553,10 @@ struct smb2_iovec *smb2_add_iovector(struct smb2_context *smb2,
                                     void (*free_cb)(void *))
 {
                 struct smb2_iovec *iov;
-
+                /* Bounds checking */
                 if (v->niov >= SMB2_MAX_VECTORS) {
                         smb2_set_error(smb2, "Too many I/O vectors");
-
+                        /* Avoid leaks for caller-provided buffers */
                         if (free_cb && buf) {
                                 free_cb(buf);
                         }
@@ -587,7 +587,7 @@ static void smb2_set_error_string(struct smb2_context *smb2, const char * error_
         }
         strncpy(smb2->error_string, errstr, MAX_ERROR_SIZE);
 }
-#endif
+#endif /* _IOP */
 
 
 void smb2_set_error(struct smb2_context *smb2, const char *error_string, ...)
@@ -666,17 +666,17 @@ void smb2_set_security_mode(struct smb2_context *smb2, uint16_t security_mode)
 }
 
 #if !defined(_XBOX) && !defined(_IOP) && !defined(__amigaos4__) && !defined(__AMIGA__) && !defined(__AROS__)
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Does name match the host part of the server string ?
+ *
+ * smb2->server can carry a port, and IPv6 is in [...] form, exactly as
+ * smb2_connect_async() parses it. NTLM_USER_FILE is keyed on the host
+ * alone, and a key in that file can not contain a port anyway since the
+ * colon is the field separator, so compare only the host part. Comparing
+ * the whole string meant that a URL naming a port never matched anything
+ * in the file, the client then had no password, and it silently fell
+ * back to an anonymous session.
+ */
 static int
 server_host_matches(const char *server, const char *name)
 {
@@ -702,7 +702,7 @@ server_host_matches(const char *server, const char *name)
 
         return strlen(name) == len && !strncmp(name, host, len);
 }
-#endif
+#endif /* !defined(_XBOX) && !defined(_IOP) &&  ... */
 
 void smb2_set_password_from_file(struct smb2_context *smb2)
 {
@@ -714,7 +714,7 @@ void smb2_set_password_from_file(struct smb2_context *smb2)
         int finished;
 
 #ifdef _MSC_UWP
-
+/* GetEnvironmentVariable is not available for UWP up to 10.0.16299 SDK */
 #if defined(NTDDI_WIN10_RS3) && (NTDDI_VERSION >= NTDDI_WIN10_RS3)
         uint32_t name_len = GetEnvironmentVariableA("NTLM_USER_FILE", NULL, 0);
         if (name_len > 0) {
@@ -744,7 +744,7 @@ void smb2_set_password_from_file(struct smb2_context *smb2)
 
         smb2_set_password(smb2, NULL);
 
-
+        /* Match on domain if available, else match on server name */
         while (!feof(fh)) {
                 if (fgets(buf, 256, fh) == NULL) {
                         break;
@@ -788,12 +788,12 @@ void smb2_set_password_from_file(struct smb2_context *smb2)
                         return;
                 }
                 if (!domain[0]) {
-
+                        /* wildcard. grab this as default but continue looking for a better match */
                         smb2_set_password(smb2, password);
                 }
         }
         fclose(fh);
-#endif
+#endif /* !defined(_XBOX) && !defined(_IOP) &&  ... */
 }
 
 void smb2_set_user(struct smb2_context *smb2, const char *user)

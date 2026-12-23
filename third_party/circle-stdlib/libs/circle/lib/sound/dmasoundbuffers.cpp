@@ -158,7 +158,7 @@ boolean CDMASoundBuffers::Start (TChunkCompletedHandler *pHandler, void *pParam)
 
 	if (!m_bDirectionOut)
 	{
-
+		// A dirty cache line written back after DMA starts can overwrite captured samples.
 		for (unsigned i = 0; i < 2; ++i)
 		{
 			CleanAndInvalidateDataCacheRange ((uintptr) m_pDMABuffer[i],
@@ -337,8 +337,8 @@ void CDMASoundBuffers::InterruptHandler (void)
 	{
 	case StateRunning:
 	{
-
-
+		// Completion interrupts can coalesce. Only touch the buffer which
+		// the DMA controller has already left.
 		PeripheralEntry ();
 		u32 nActive = read32 (ARM_DMACHAN_CONBLK_AD (m_nDMAChannel));
 		PeripheralExit ();

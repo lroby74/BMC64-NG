@@ -8,8 +8,8 @@ namespace bmx {
 namespace network {
 namespace http {
 
-
-
+// Strict response syntax extracted from the updater. Acceptance of status
+// codes, redirects, credentials and response headers remains with callers.
 static const size_t kMaximumHttpHeaderBytes = 32768U;
 static const size_t kMaximumHttpLocationBytes = 2048U;
 static const size_t kMaximumHttpContentTypeBytes = 96U;
@@ -45,8 +45,8 @@ struct HttpResponseHead {
     bool bodyless;
 };
 
-
-
+// Called only for a complete, validated head. Views are borrowed for the call;
+// consumers copy bounded metadata and commit side effects after body success.
 class ResponseHeaders {
 public:
     virtual ~ResponseHeaders() {}
@@ -65,8 +65,8 @@ HttpParseStatus ParseHttpResponseHead(const uint8_t *input,
 
 const char *HttpParseStatusString(HttpParseStatus status);
 
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx
 
-#endif
+#endif  // BMX_NETWORK_HTTP_RESPONSE_PARSER_H

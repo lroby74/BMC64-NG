@@ -29,8 +29,8 @@
 
 #include "vice.h"
 
-
-
+/* opencbm.h checks DBG with just #if, so define it here so we don't have
+   to edit the upstream header file to remove the related warning */
 #ifndef DBG
 #define DBG 0
 #endif

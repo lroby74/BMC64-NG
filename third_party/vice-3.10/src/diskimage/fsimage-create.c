@@ -236,8 +236,8 @@ int fsimage_create_dxm(const char *name, const char *diskname, unsigned int type
                 block[0x00] = 0x01;
                 block[0x01] = 0x22;
                 block[0x02] = 0x48;
-
-
+                /* the disk name has 16 characters at most, the same limit
+                   vdrive_bam_create_empty_bam() uses */
                 for (j = 0; j < 16 && dname[j] != '\0'; j++) {
                     block[0x04 + j] = dname[j];
                 }
@@ -608,9 +608,9 @@ int fsimage_create(const char *name, unsigned int type)
     fsimage_t *fsimage;
     int rc = -1;
 
-
-
-
+    /* An FD2000/FD4000 image needs a valid system partition and the all-zero
+       image this function creates does not qualify. fsimage_create_dxm creates
+       a proper one with a single partition. */
     if (type == DISK_IMAGE_TYPE_D1M
         || type == DISK_IMAGE_TYPE_D2M
         || type == DISK_IMAGE_TYPE_D4M) {

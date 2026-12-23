@@ -440,7 +440,7 @@ static void drivecpu65c02_set_bank_base(void *context)
 #define SNAP_MAJOR 1
 #define SNAP_MINOR 5
 
-
+/* read a CLOCK field as DWORD for pre-1.4 snapshots */
 static int read_clock(snapshot_module_t *m, CLOCK *value, int old_format)
 {
     uint32_t dword;
@@ -492,7 +492,7 @@ int drivecpu65c02_snapshot_write_module(diskunit_context_t *drv, snapshot_t *s)
 
     if (drv->type == DRIVE_TYPE_2000
         || drv->type == DRIVE_TYPE_4000) {
-
+        /* $4000-$4fff is I/O */
         if (0
             || SMW_BA(m, drv->drive_ram, 0x4000) < 0
             || SMW_BA(m, drv->drive_ram + 0x5000, 0x3000) < 0) {
@@ -535,7 +535,7 @@ int drivecpu65c02_snapshot_read_module(diskunit_context_t *drv, snapshot_t *s)
         return -1;
     }
 
-
+    /* reject snapshot modules newer than what we can handle */
     if (snapshot_version_is_bigger(major, minor, SNAP_MAJOR, SNAP_MINOR)) {
         snapshot_set_error(SNAPSHOT_MODULE_HIGHER_VERSION);
         goto fail;
@@ -583,7 +583,7 @@ int drivecpu65c02_snapshot_read_module(diskunit_context_t *drv, snapshot_t *s)
     if (drv->type == DRIVE_TYPE_2000
         || drv->type == DRIVE_TYPE_4000) {
         if (snapshot_version_is_smaller(major, minor, 1, 5)) {
-
+            /* older modules hold only $0000-$1fff */
             if (SMR_BA(m, drv->drive_ram, 0x2000) < 0) {
                 goto fail;
             }

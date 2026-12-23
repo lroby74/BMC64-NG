@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2020 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -62,9 +62,9 @@ typedef int t_socket;
 
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
-#endif
+#endif /* !WIN32_LEAN_AND_MEAN */
 
-#ifdef XBOX_PLATFORM
+#ifdef XBOX_PLATFORM /* Xbox XDK Doesn´t have stdint.h header */
 typedef char int8_t;
 typedef short int16_t;
 typedef short int_least16_t;
@@ -148,19 +148,19 @@ typedef int socklen_t;
 #endif
 
 #ifndef POLLIN
-#define POLLIN      0x0001
+#define POLLIN      0x0001    /* There is data to read */
 #endif
 #ifndef POLLPRI
-#define POLLPRI     0x0002
+#define POLLPRI     0x0002    /* There is urgent data to read */
 #endif
 #ifndef POLLOUT
-#define POLLOUT     0x0004
+#define POLLOUT     0x0004    /* Writing now will not block */
 #endif
 #ifndef POLLERR
-#define POLLERR     0x0008
+#define POLLERR     0x0008    /* Error condition */
 #endif
 #ifndef POLLHUP
-#define POLLHUP     0x0010
+#define POLLHUP     0x0010    /* Hung up */
 #endif
 
 #ifndef SO_ERROR
@@ -171,23 +171,23 @@ typedef int socklen_t;
 struct sockaddr_storage {
 #ifdef HAVE_SOCKADDR_SA_LEN
 	unsigned char ss_len;
-#endif
+#endif /* HAVE_SOCKADDR_SA_LEN */
 	unsigned char ss_family;
 	unsigned char fill[127];
 };
 
 struct addrinfo {
-	int	ai_flags;
-	int	ai_family;
-	int	ai_socktype;
-	int	ai_protocol;
-	size_t	ai_addrlen;
-	char	*ai_canonname;
-	struct sockaddr *ai_addr;
-	struct addrinfo *ai_next;
+	int	ai_flags;	/* AI_PASSIVE, AI_CANONNAME */
+	int	ai_family;	/* PF_xxx */
+	int	ai_socktype;	/* SOCK_xxx */
+	int	ai_protocol;	/* 0 or IPPROTO_xxx for IPv4 and IPv6 */
+	size_t	ai_addrlen;	/* length of ai_addr */
+	char	*ai_canonname;	/* canonical name for hostname */
+	struct sockaddr *ai_addr;	/* binary address */
+	struct addrinfo *ai_next;	/* next structure in linked list */
 };
 
-
+/* XBOX Defs end */
 struct pollfd {
         t_socket fd;
         short events;
@@ -211,7 +211,7 @@ typedef SSIZE_T ssize_t;
 
 struct iovec
 {
-  unsigned long iov_len;
+  unsigned long iov_len; /* from WSABUF */
   void *iov_base;        
 };	
 
@@ -289,11 +289,11 @@ int getpid();
 #define strdup _strdup
 
 #ifdef _XBOX
-
+/* just pretend they are the same so we compile */
 #define sockaddr_in6 sockaddr_in
 #endif
 
-#endif
+#endif /* _XBOX */
 
 #ifdef PICO_PLATFORM
 
@@ -308,7 +308,7 @@ int getpid();
 long long int be64toh(long long int x);
 int getlogin_r(char *buf, size_t size);
 
-#endif
+#endif /* PICO_PLATFORM */
 
 #ifdef __DREAMCAST__
 
@@ -324,7 +324,7 @@ ssize_t readv(t_socket fd, const struct iovec *iov, int iovcnt);
 
 int getlogin_r(char *buf, size_t size);
 
-#endif
+#endif /* __DREAMCAST__ */
 
 #if defined(__amigaos4__) || defined(__AMIGA__) || defined(__AROS__)
 
@@ -346,11 +346,11 @@ int getlogin_r(char *buf, size_t size);
 #endif
 #define strncpy(a,b,c) strcpy(a,b)
 
-#define POLLIN      0x0001
-#define POLLPRI     0x0002
-#define POLLOUT     0x0004
-#define POLLERR     0x0008
-#define POLLHUP     0x0010
+#define POLLIN      0x0001    /* There is data to read */
+#define POLLPRI     0x0002    /* There is urgent data to read */
+#define POLLOUT     0x0004    /* Writing now will not block */
+#define POLLERR     0x0008    /* Error condition */
+#define POLLHUP     0x0010    /* Hung up */
 
 struct pollfd {
         int fd;
@@ -361,14 +361,14 @@ struct pollfd {
 #ifndef HAVE_ADDRINFO
 
 struct addrinfo {
-	int	ai_flags;
-	int	ai_family;
-	int	ai_socktype;
-	int	ai_protocol;
-	size_t	ai_addrlen;
-	char	*ai_canonname;
-	struct sockaddr *ai_addr;
-	struct addrinfo *ai_next;
+	int	ai_flags;	/* AI_PASSIVE, AI_CANONNAME */
+	int	ai_family;	/* PF_xxx */
+	int	ai_socktype;	/* SOCK_xxx */
+	int	ai_protocol;	/* 0 or IPPROTO_xxx for IPv4 and IPv6 */
+	size_t	ai_addrlen;	/* length of ai_addr */
+	char	*ai_canonname;	/* canonical name for hostname */
+	struct sockaddr *ai_addr;	/* binary address */
+	struct addrinfo *ai_next;	/* next structure in linked list */
 };
 
 #endif
@@ -389,9 +389,9 @@ ssize_t readv(t_socket fd, const struct iovec *iov, int iovcnt);
 #endif
 
 #if !defined(HAVE_SOCKADDR_STORAGE)
-
-
-
+/*
+ * RFC 2553: protocol-independent placeholder for socket addresses
+ */
 #define _SS_MAXSIZE	128
 #define _SS_ALIGNSIZE	(sizeof(double))
 #define _SS_PAD1SIZE	(_SS_ALIGNSIZE - sizeof(unsigned char) * 2)
@@ -400,13 +400,13 @@ ssize_t readv(t_socket fd, const struct iovec *iov, int iovcnt);
 
 struct sockaddr_storage {
 #ifdef HAVE_SOCKADDR_LEN
-	unsigned char ss_len;
-	unsigned char ss_family;
+	unsigned char ss_len;		/* address length */
+	unsigned char ss_family;	/* address family */
 #else
 	unsigned short ss_family;
 #endif
 	char	__ss_pad1[_SS_PAD1SIZE];
-	double	__ss_align;
+	double	__ss_align;	/* force desired structure storage alignment */
 	char	__ss_pad2[_SS_PAD2SIZE];
 };
 #endif
@@ -478,23 +478,23 @@ int getpid();
 #endif
 
 #ifndef POLLIN
-#define POLLIN      0x0001
+#define POLLIN      0x0001    /* There is data to read */
 #endif
 
 #ifndef POLLPRI
-#define POLLPRI     0x0002
+#define POLLPRI     0x0002    /* There is urgent data to read */
 #endif
 
 #ifndef POLLOUT
-#define POLLOUT     0x0004
+#define POLLOUT     0x0004    /* Writing now will not block */
 #endif
 
 #ifndef POLLERR
-#define POLLERR     0x0008
+#define POLLERR     0x0008    /* Error condition */
 #endif
 
 #ifndef POLLHUP
-#define POLLHUP     0x0010
+#define POLLHUP     0x0010    /* Hung up */
 #endif
 
 struct pollfd {
@@ -520,7 +520,7 @@ int iop_connect(int sockfd, struct sockaddr *addr, socklen_t addrlen);
 #endif
 
 #ifdef __ps2sdk_iop__
-
+/* PS2 IRX has no stdlib.h; allocators are provided by smb2man. */
 void *malloc(int size);
 
 void free(void *ptr);
@@ -545,10 +545,10 @@ ssize_t readv(t_socket fd, const struct iovec *iov, int iovcnt);
 #define strerror(x) "Unknown"
 #endif
 
-
+/* just pretend they are the same so we compile */
 #define sockaddr_in6 sockaddr_in
 
-#endif
+#endif /* __PS2__ */
 
 #ifdef PS3_PPU_PLATFORM
 
@@ -562,7 +562,7 @@ int random(void);
 #define getaddrinfo smb2_getaddrinfo
 #define freeaddrinfo smb2_freeaddrinfo
 
-#define TCP_NODELAY     1
+#define TCP_NODELAY     1  /* Don't delay send to coalesce packets  */
 
 #define EAI_FAIL        4
 #define EAI_MEMORY      6
@@ -581,9 +581,9 @@ ssize_t readv(t_socket fd, const struct iovec *iov, int iovcnt);
 #define EAI_AGAIN EAGAIN
 
 #if !defined(HAVE_SOCKADDR_STORAGE)
-
-
-
+/*
+ * RFC 2553: protocol-independent placeholder for socket addresses
+ */
 #define _SS_MAXSIZE	128
 #define _SS_ALIGNSIZE	(sizeof(double))
 #define _SS_PAD1SIZE	(_SS_ALIGNSIZE - sizeof(unsigned char) * 2)
@@ -592,19 +592,19 @@ ssize_t readv(t_socket fd, const struct iovec *iov, int iovcnt);
 
 struct sockaddr_storage {
 #ifdef HAVE_SOCKADDR_LEN
-	unsigned char ss_len;
-	unsigned char ss_family;
+	unsigned char ss_len;		/* address length */
+	unsigned char ss_family;	/* address family */
 #else
 	unsigned short ss_family;
 #endif
 	char	__ss_pad1[_SS_PAD1SIZE];
-	double	__ss_align;
+	double	__ss_align;	/* force desired structure storage alignment */
 	char	__ss_pad2[_SS_PAD2SIZE];
 };
 #endif
 
 
-
+/* just pretend they are the same so we compile */
 #define sockaddr_in6 sockaddr_in
 
 #endif
@@ -621,7 +621,7 @@ struct sockaddr_storage {
 
 #include <stdint.h>
 
-#endif
+#endif /* PS4_PLATFORM */
 
 #ifdef __linux__
 #include <stdint.h>
@@ -670,23 +670,23 @@ struct iovec {
 
 #if !defined(HAVE_STRUCT_ADDRINFO)
 struct addrinfo {
-	int	ai_flags;
-	int	ai_family;
-	int	ai_socktype;
-	int	ai_protocol;
-	size_t	ai_addrlen;
-	char	*ai_canonname;
-	struct sockaddr *ai_addr;
-	struct addrinfo *ai_next;
+	int	ai_flags;	/* AI_PASSIVE, AI_CANONNAME */
+	int	ai_family;	/* PF_xxx */
+	int	ai_socktype;	/* SOCK_xxx */
+	int	ai_protocol;	/* 0 or IPPROTO_xxx for IPv4 and IPv6 */
+	size_t	ai_addrlen;	/* length of ai_addr */
+	char	*ai_canonname;	/* canonical name for hostname */
+	struct sockaddr *ai_addr;	/* binary address */
+	struct addrinfo *ai_next;	/* next structure in linked list */
 };
 #endif
 
 #if defined(__wii__) || defined(__gamecube__)
 #if !defined(HAVE_SOCKADDR_STORAGE)
-
-
-
-
+/*
+ * RFC 2553: protocol-independent placeholder for socket addresses.
+ * libogc's <network.h> has no sockaddr_storage of its own.
+ */
 #define _SS_MAXSIZE     128
 #define _SS_ALIGNSIZE   (sizeof(double))
 #define _SS_PAD1SIZE    (_SS_ALIGNSIZE - sizeof(unsigned short))
@@ -730,23 +730,23 @@ struct sockaddr_storage {
 #endif
 
 #ifndef POLLIN
-#define POLLIN      0x0001
+#define POLLIN      0x0001    /* There is data to read */
 #endif
 #ifndef POLLPRI
-#define POLLPRI     0x0002
+#define POLLPRI     0x0002    /* There is urgent data to read */
 #endif
 #ifndef POLLOUT
-#define POLLOUT     0x0004
+#define POLLOUT     0x0004    /* Writing now will not block */
 #endif
 #ifndef POLLERR
-#define POLLERR     0x0008
+#define POLLERR     0x0008    /* Error condition */
 #endif
 #ifndef POLLHUP
-#define POLLHUP     0x0010
+#define POLLHUP     0x0010    /* Hung up */
 #endif
 
 #ifndef TCP_NODELAY
-#define TCP_NODELAY     1
+#define TCP_NODELAY     1  /* Don't delay send to coalesce packets  */
 #endif
 
 #ifndef __NDS__
@@ -837,11 +837,11 @@ int getlogin_r(char *buf, size_t size);
 
 #ifdef __ANDROID__
 #include <stddef.h>
-
+/* getlogin_r() was added in API 28 */
 #if __ANDROID_API__ < 28
 int getlogin_r(char *buf, size_t size);
 #endif
-#endif
+#endif /* __ANDROID__ */
 
 #ifndef O_RDONLY
 #define O_RDONLY	00000000
@@ -857,7 +857,7 @@ int getlogin_r(char *buf, size_t size);
 
 #ifndef O_DSYNC
 #define O_DSYNC		040000
-#endif
+#endif /* !O_DSYNC */
 
 #ifndef __O_SYNC 
 #define __O_SYNC	020000000
@@ -865,11 +865,11 @@ int getlogin_r(char *buf, size_t size);
 
 #ifndef O_SYNC
 #define O_SYNC		(__O_SYNC|O_DSYNC)
-#endif
+#endif /* !O_SYNC */
 
 #ifndef O_ACCMODE
 #define O_ACCMODE (O_RDWR|O_WRONLY|O_RDONLY)
-#endif
+#endif /* !O_ACCMODE */
 
 #ifndef ENOMEM
 #define ENOMEM 12
@@ -891,4 +891,4 @@ int getlogin_r(char *buf, size_t size);
 }
 #endif
 
-#endif
+#endif /* _COMPAT_H_ */

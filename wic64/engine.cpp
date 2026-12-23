@@ -53,7 +53,7 @@ void Engine::CloseTcp() {
 }
 void Engine::Cancel() {
     http_.Close(); delete connection_; connection_ = nullptr;
-
+    // A canceled partial connect/write has an indeterminate stream position.
     if (phase_ == Connecting || phase_ == Writing) CloseTcp();
     phase_ = Idle; buffer_.Clear(); reply_ = {};
 }
@@ -68,8 +68,8 @@ void Engine::Tick() {
     io::IoResult r = tcp_->ReadSome(receive_ + tail, count, {platform_.Now(), nullptr, false});
     if (r.status == io::IoStatus::Progress && r.bytes && r.bytes <= count) received_ += r.bytes;
     else if (!Pending(r.status)) {
-
-
+        // Keep final receive bytes/EOF for the client, not a closed transport.
+        // A client may stop polling reads after a concurrent write fails.
         eof_ = true; tcp_->Close(); delete tcp_; tcp_ = nullptr;
     }
 }
@@ -91,14 +91,14 @@ int Engine::Bytes(const void *data, size_t size, const char *legacy) {
 bool Engine::Authorize(const http::Url &url, http::Method method, unsigned hop) {
     uint8_t address[4];
     if (strlen(url.target) > MaximumUrl || (url.secure && io::ParseIPv4(url.host, address)))
-        return false;
+        return false; // TLS currently verifies DNS identities, not IP SANs.
     if (!hop) {
         credential_origin_ = url;
         sensitive_url_ = ContainsToken(url.target, identity_.token);
         return true;
     }
-
-
+    // A WiC64 token expanded into the URI cannot be stripped like a header.
+    // Do not forward it, or replay a POST body, to a different authority.
     return !(sensitive_url_ || method == http::Method::Post) ||
            SameCredentialOrigin(credential_origin_, url);
 }
@@ -132,13 +132,13 @@ int Engine::StartHttp(const Request &request) {
     if (!connection_) return Finish(1, "Out of memory");
     http::Request h;
     h.url = url_;
-
-
-
+    // Servers such as DemoBox require the firmware version in revised requests.
+    // Match the 2.1.0 version advertised by the VICE WiC64 protocol handler,
+    // retaining the original firmware's legacy Arduino HTTPClient identifier.
     h.user_agent = request.protocol == 'W' ? "ESP32HTTPClient" : "WiC64/2.1.0 (BMX)";
     h.response_headers = this;
     if (post) {
-
+        // Fixed maximum work even if a hostile payload contains the first choices.
         bool unique = false;
         for (unsigned i = 0; i < 4; ++i) {
             snprintf(boundary_, sizeof boundary_, "BMX-WiC64-%016llx-%016llx-%u",
@@ -174,7 +174,7 @@ bool Engine::UpdateIdentity(const Request &request, size_t *offset) {
     if (!preferences && !token_seen_ && !name_seen_) return true;
     http::Url server;
     if (!http::ParseUrl(request.server, &server) || !SameCredentialOrigin(server, http_.url()))
-        return !preferences;
+        return !preferences; // Untrusted origins cannot change persistent identity.
     if (preferences) {
         uint8_t prefix[MaximumToken + MaximumTokenName + 4] = {};
         size_t n = buffer_.Size(); if (n > sizeof prefix) n = sizeof prefix;
@@ -261,7 +261,7 @@ int Engine::Start(const Request &r, bool ready) {
           int n = snprintf(value, sizeof value, "0%c%s%c%d%c%c", sep, net.ssid, sep, -net.rssi, sep, 255);
           return Bytes(value, n + !legacy); }
     case 0x02: case 0x0d: return Finish(2, "Use BMX Network settings");
-    case 0x28: return StartHttp(r);
+    case 0x28: return StartHttp(r); // Staging a URL does not require a connection.
     case 0x2e: CloseTcp(); return Bytes(nullptr, 0, "0");
     default: break;
     }
@@ -305,14 +305,14 @@ int Engine::PollTcp(const Request &r) {
         if (received_) {
             uint8_t data[240]; size_t n = received_ < sizeof data ? received_ : sizeof data;
             for (size_t i = 0; i < n; ++i) data[i] = receive_[(read_offset_ + i) % sizeof receive_];
-
+            // Consume only after successful allocation; no data loss on OOM.
             int result = Bytes(data, n);
             if (!reply_.code) { received_ -= n; read_offset_ = (read_offset_ + n) % sizeof receive_; }
             return result;
         }
         if (eof_) { CloseTcp(); return Finish(4, "TCP connection closed"); }
-
-
+        // WiC64 TCP_READ polls currently available data. Applications such as
+        // Telnet must get an empty success to keep scanning their keyboard.
         return Bytes(nullptr, 0);
     }
     io::IoResult result;

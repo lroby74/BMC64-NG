@@ -546,9 +546,9 @@ void CDMA4Channel::InterruptHandler (void)
 
 	if (m_nBuffers > 1)
 	{
-
-
-
+		// Completion interrupts can coalesce, if the interrupt is delayed for longer than
+		// one buffer. Determine the completed buffer from the control block, which the DMA
+		// processes now (it has already left the previous one).
 		for (unsigned i = 0; i < m_nBuffers; i++)
 		{
 			if (nActiveBlock == (uintptr) m_pControlBlock[i] >> CONBLK_AD4_ADDR_SHIFT)

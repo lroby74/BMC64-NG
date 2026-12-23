@@ -260,8 +260,8 @@ static void debug_log(const char *col, const int lv, const char *fmt, ...)
 static void wic64_log_hexdump(const char *col, const char *buf, int len)
 {
 #ifdef HAVE_BMX_WIC64
-
-
+    /* Command logging deliberately excludes payloads (URLs, tokens, WiFi
+       credentials and arbitrary application data). */
     return;
 #endif
     int i;
@@ -348,7 +348,7 @@ static int bmx_set_report_ssid(const char *value, void *unused) {
     if (!value || strlen(value) >= sizeof r.ssid) return -1;
     strcpy(r.ssid, value);
     if (!bmx_wic64_reporting_valid(&r)) return -1;
-
+    /* util_string_set returns -1 for an unchanged value, not a setter error. */
     util_string_set(&bmx_report_ssid, value);
     return 0;
 }
@@ -1970,7 +1970,7 @@ static void cmd_wifi(int cmd)
     default:
         break;
     }
-#endif
+#endif /* !HAVE_BMX_WIC64 */
 }
 
 /* get wic64 ip address */
@@ -2910,8 +2910,8 @@ static void userport_wic64_reset(void)
     if (cmd_remote_timeout_alarm) alarm_unset(cmd_remote_timeout_alarm);
     if (flag2_alarm) alarm_unset(flag2_alarm);
     if (cycle_alarm) { alarm_destroy(cycle_alarm); cycle_alarm = NULL; }
-
-
+    /* Identity and actual adapter values arrive with the P6 backend. Reset
+       never performs DNS, network I/O, or allocates a fabricated address. */
 #else
     if (curl) {
         /* connection closed */

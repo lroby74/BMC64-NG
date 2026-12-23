@@ -2075,7 +2075,7 @@ uint8_t mem_bank_peek(int bank, uint16_t addr, void *context)
                     break;
                 }
             }
-
+            /* Another exception for the optional kernal 1 patch */
             if (petres.rompatch && (addr & 0xFF00) == 0xEF00) {
                 break;
             }

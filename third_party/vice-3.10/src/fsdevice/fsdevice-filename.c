@@ -183,7 +183,7 @@ static char *expand_shortname(vdrive_t *vdrive, char *shortname, int mode)
     char *longname;
     int longnames;
 
-
+    /* no name given, e.g. "CD" or "RD" without a colon */
     if (shortname == NULL) {
         return NULL;
     }
@@ -303,7 +303,7 @@ int fsdevice_limit_createnamelength(vdrive_t *vdrive, char *name)
 {
     int longnames;
 
-
+    /* no name given, e.g. "MD" without a colon */
     if (name == NULL) {
         return -1;
     }

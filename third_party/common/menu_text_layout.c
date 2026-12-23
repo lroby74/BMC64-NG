@@ -38,7 +38,7 @@ typedef struct {
   char shifted;
 } menu_text_key_t;
 
-
+/* Simbolica: la tastiera americana. Questa e' di Randy, tale e quale. */
 static const menu_text_key_t us_text_keys[] = {
  {KEYCODE_1, '1', '!'}, {KEYCODE_2, '2', '@'}, {KEYCODE_3, '3', '#'},
  {KEYCODE_4, '4', '$'}, {KEYCODE_5, '5', '%'}, {KEYCODE_6, '6', '^'},
@@ -116,7 +116,7 @@ static const menu_text_key_t positional_text_keys[] = {
  {KEYCODE_Space, ' ', ' '},
 };
 
-
+/* Maxi: la tastiera del THEC64 Maxi. Di Randy. */
 static const menu_text_key_t maxi_text_keys[] = {
  {KEYCODE_1, '1', '!'}, {KEYCODE_2, '2', '"'}, {KEYCODE_3, '3', '#'},
  {KEYCODE_4, '4', '$'}, {KEYCODE_5, '5', '%'}, {KEYCODE_6, '6', '&'},
@@ -167,7 +167,7 @@ char menu_text_layout_key_to_char(long key, int shifted,
 
   if (keyboard_mapping == KEYBOARD_MAPPING_POS ||
       keyboard_mapping == KEYBOARD_MAPPING_CUSTOM ||
-      keyboard_mapping == KEYBOARD_MAPPING_KEYRAH) {
+      keyboard_mapping == KEYBOARD_MAPPING_KEYRAH) {   /* (18 nov) la Keyrah V3 parte dalla posizionale */
     text_keys = positional_text_keys;
     text_key_count = QUANTI(positional_text_keys);
   } else if (keyboard_mapping == KEYBOARD_MAPPING_TYNEMOUTH) {

@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
   SMB2MAN
   Ronnie Sahlberg <ronniesahlberg@gmail.com> 2021
@@ -30,8 +30,8 @@
 #include <smb2/smb2.h>
 #include <smb2/libsmb2.h>
 
-
-
+/* Uncomment to enable debug logging */
+/*#define DEBUG*/
 #ifdef DEBUG
 #define SMB2_LOG_URL      "smb://10.10.10.11/PS2SMB/ps2.log"
 #define SMB2_LOG_USER     "user"
@@ -60,10 +60,10 @@ int smb2man_io_sema;
 static char *smb2_curdir;
 
 
-
-
-
-
+/*
+ * Linked list of all connected shares.
+ * Each share is presented as smb:/<name>
+ */
 struct smb2_share_list
 {
     struct smb2_share_list *next;
@@ -75,10 +75,10 @@ struct smb2_share_list *shares;
 #define smb2_io_lock()   WaitSema(smb2man_io_sema)
 #define smb2_io_unlock() SignalSema(smb2man_io_sema)
 
-
-
-
-
+/*
+ * Takes a path of the form <share>/<path> and returns the context that
+ * represents <share> and return the path within that share as **remainder.
+ */
 static struct smb2_context *find_context(char *path, char **remainder)
 {
     char *tmp;
@@ -128,7 +128,7 @@ static char *prepare_path(const char *path)
         }
     }
 
-
+    /* strip trailing /. */
     if (strlen(p) > 2) {
         p2 = p + strlen(p) - 2;
         if (!strcmp(p2, "/.")) {
@@ -136,7 +136,7 @@ static char *prepare_path(const char *path)
         }
     }
 
-
+    /* strip trailing <component>/.. */
     if (strlen(p) > 3) {
         p2 = p + strlen(p) - 3;
         if (!strcmp(p2, "/..")) {
@@ -265,7 +265,7 @@ int SMB2_open(iop_file_t *f, const char *filename, int flags, int mode)
 
     SMB2LOG("SMB2_OPEN %s flags:%x\n", filename, flags);
 
-
+    /* no writing, yet */
     if (flags != O_RDONLY) {
         return -EROFS;
     }
@@ -345,10 +345,10 @@ int SMB2_dopen(iop_file_t *f, const char *dirname)
     if (path == NULL) {
         return -ENOMEM;
     }
-
-
-
-
+    /* TODO:
+     * If path[0] == 0 then we are at the virtual root and should return
+     * all the shares that are mounted.
+     */
 
     smb2 = find_context(path, &p);
     if (smb2 == NULL) {
@@ -412,13 +412,13 @@ static void FileTimeToDate(u64 t, u8 *datetime)
     u16 years, days;
     u8 leapdays, months, hours, minutes, seconds;
 
-    time = t / 10000000;
+    time = t / 10000000; /* convert to seconds from 100-nanosecond intervals */
 
-    years = (u16)(time / ((u64)60 * 60 * 24 * 365));
-    time -= years * ((u64)60 * 60 * 24 * 365);
+    years = (u16)(time / ((u64)60 * 60 * 24 * 365)); /* hurray for interger division */
+    time -= years * ((u64)60 * 60 * 24 * 365);       /* truncate off the years */
 
     leapdays = (years / 4) - (years / 100) + (years / 400);
-    years += 1601;
+    years += 1601; /* add base year from FILETIME struct; */
 
     days = (u16)(time / (60 * 60 * 24));
     time -= (u32)days * (60 * 60 * 24);

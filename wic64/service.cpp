@@ -53,7 +53,7 @@ int Service::Submit(uint8_t command, uint8_t protocol, const void *payload,
     if (!enabled_ || device_ != generation) status = BMX_WIC64_STALE;
     else if (state_ != Idle) status = BMX_WIC64_BUSY;
     else {
-
+        // TCP open/close also establish a new connection lifecycle.
         if (command == 0x21 || command == 0x2e) ++connection_;
         request_ = Request{{device_, connection_, ++sequence_}, command,
                            protocol, copy, length, timeout, {0}, BMX_WIC64_REPORTING_DEFAULT};
@@ -144,9 +144,9 @@ void Service::Step(bool network_ready) {
         bool first = false;
         if (!processing_) {
             if (!Take(&running_)) return;
-
-
-
+            // Reset+Submit may have occurred after the state snapshot above.
+            // Align the owner with the request actually taken, so the next
+            // poll does not cancel that new generation as if it were old.
             if (running_.token.device != owner_device_) {
                 backend_->Reset(); owner_device_ = running_.token.device;
             }
@@ -154,7 +154,7 @@ void Service::Step(bool network_ready) {
         }
         const int result = backend_->Process(running_, first, network_ready);
         if (result != BMX_WIC64_PENDING) {
-
+            // The backend's page table is immutable until owner Release.
             const bmx_wic64_reply reply = backend_->Reply();
             Lock(); reply_ = reply; Unlock();
             Complete(running_.token, result);
@@ -164,7 +164,7 @@ void Service::Step(bool network_ready) {
     }
     Request request;
     if (!Take(&request)) return;
-
+    // Without a backend, retain the deterministic device-shell test profile.
     Complete(request.token, network_ready ? BMX_WIC64_UNSUPPORTED :
                                           BMX_WIC64_UNAVAILABLE);
 }

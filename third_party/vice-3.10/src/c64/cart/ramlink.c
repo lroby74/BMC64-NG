@@ -2222,7 +2222,7 @@ int ramlink_snapshot_read_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* reject manipulated snapshots that would cause OOB accesses */
     if ((rl_rombase & ~0xc000) || (rl_kernbase & ~0xc000) || (rl_rambase & ~0x1f00)) {
         goto fail;
     }

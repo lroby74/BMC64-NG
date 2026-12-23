@@ -741,14 +741,14 @@ static int vdrive_rel_open_existing(vdrive_t *vdrive, unsigned int secondary)
     return 0;
 
 fail:
-
-
+    /* pass read errors as-is, illegal t/s for everything else because
+       vdrive_read_sector returns NOT READY (74) for sectors outside the image */
     if (err < CBMDOS_IPE_READ_ERROR_BNF || err > CBMDOS_IPE_DISK_ID_MISMATCH) {
         err = CBMDOS_IPE_ILLEGAL_TRACK_OR_SECTOR;
     }
     vdrive_command_set_error(vdrive, err, track, sector);
 
-
+    /* clean up allocations */
     vdrive_rel_shutdown_ss_buffers(vdrive, secondary);
     lib_free(p->slot);
     p->slot = NULL;
@@ -1251,8 +1251,8 @@ static int vdrive_rel_position_internal(vdrive_t *vdrive, unsigned int secondary
     return CBMDOS_IPE_OK;
 }
 
-
-
+/* Move the read pointer from the end of the buffered sector to the start of
+   the sector it links to. Returns 0 on success. */
 static int vdrive_rel_read_next_sector(vdrive_t *vdrive, bufferinfo_t *p)
 {
     int status = 0;
@@ -1363,9 +1363,9 @@ int vdrive_rel_read(vdrive_t *vdrive, uint8_t *data, unsigned int secondary)
         if (p->record >= p->record_max) {
             goto out;
         }
-
-
-
+        /* Any record may cross a sector boundary, but we only keep one sector
+           ahead in the buffer. Make sure that the record starts in the
+           current part rather than the readahead. */
         if (p->bufptr >= 256) {
             if (p->buffer[0] == 0 || vdrive_rel_read_next_sector(vdrive, p) != 0) {
                 goto out;

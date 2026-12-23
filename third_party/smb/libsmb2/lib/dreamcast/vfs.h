@@ -12,4 +12,4 @@ int kos_smb_init(const char *url);
 
 void kos_smb_shutdown(void);
 
-#endif
+#endif /* __KOS_SMB_VFS_H__ */

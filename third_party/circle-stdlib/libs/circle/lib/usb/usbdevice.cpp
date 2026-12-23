@@ -492,10 +492,10 @@ boolean CUSBDevice::Initialize (void)
 			LogWrite (LogWarning, "Cannot reset configuration");
 		}
 
-
-
-
-
+		// Keep the device (unconfigured) instead of deleting it. Deleting it
+		// would free its address number while the device still answers at that
+		// address, so the next device could get the same address and both would
+		// reply at once. It would also be re-enumerated on every hub scan.
 		m_bIdle = TRUE;
 
 		return TRUE;
@@ -514,7 +514,7 @@ boolean CUSBDevice::Configure (void)
 		return FALSE;
 	}
 
-	if (m_bIdle)
+	if (m_bIdle)			// no driver: nothing to configure
 	{
 		return TRUE;
 	}

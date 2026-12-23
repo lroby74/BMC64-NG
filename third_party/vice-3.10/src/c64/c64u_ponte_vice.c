@@ -1,10 +1,10 @@
-
-
-
-
-
-
-
+/*
+ * c64u_ponte_vice.c - a DMA window on the bus of the C64: reads and writes
+ * with the current memory map, the rows of the keyboard, the reset.
+ *
+ * The rules of the window follow UE2-C64U-Emulator by Jondalar
+ * (GPL-3.0-or-later), docs/hw/10-c64-machine.md.
+ */
 
 
 

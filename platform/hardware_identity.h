@@ -5,7 +5,7 @@
 #include <stdio.h>
 #endif
 namespace bmx { namespace platform {
-
+// Firmware board identity, independent of the active network adapter.
 inline bool ReadBoardSerial(char serial[17]) {
 #if defined(RASPI_COMPILE)
     if (!serial) return false;

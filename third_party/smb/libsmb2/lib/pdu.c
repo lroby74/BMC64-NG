@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -102,9 +102,9 @@ smb2_allocate_pdu(struct smb2_context *smb2, enum smb2_command command,
 
         memcpy(hdr->protocol_id, magic, 4);
 
-
-
-
+        /* ZERO out the signature
+         * Signature calculation happens by zeroing out
+         */
         memset(hdr->signature, 0, 16);
 
         hdr->struct_size = SMB2_HEADER_SIZE;
@@ -115,22 +115,22 @@ smb2_allocate_pdu(struct smb2_context *smb2, enum smb2_command command,
         if (smb2->dialect == SMB2_VERSION_0202) {
                 hdr->credit_charge = 0;
         } else if (hdr->command == SMB2_NEGOTIATE) {
-
-
-
+                /* We don't have any credits yet during negprot by
+                 * looking at traces.
+                 */
                 hdr->credit_charge = 0;
         } else if (hdr->command == SMB2_CANCEL) {
-
-
-
-
+                /* CANCEL reuses the MessageId (or AsyncId) of the request
+                 * it cancels instead of consuming a new one, so it must
+                 * not charge any credits of its own.
+                 */
                 hdr->credit_charge = 0;
         } else {
-
-
-
-
-
+                /* Assume the credits for this PDU will be 1.
+                 * READ/WRITE/IOCTL/QUERYDIR that consumes more than
+                 * 1 credit will adjusted this after it has marshalled the
+                 * fixed part of the PDU.
+                 */
                 hdr->credit_charge = 1;
         }
         hdr->credit_request_response = MAX_CREDITS - smb2->credits;
@@ -144,7 +144,7 @@ smb2_allocate_pdu(struct smb2_context *smb2, enum smb2_command command,
                 hdr->sync.tree_id = 0;
                 break;
         case SMB2_TREE_CONNECT:
-
+                /* [MS-SMB2] 2.2.1.2 */
                 hdr->sync.tree_id = 0;
                 break;
         default:
@@ -304,8 +304,8 @@ smb2_disconnect_tree_id(struct smb2_context *smb2, uint32_t tree_id)
                                smb2->tree_id[j] = smb2->tree_id[j + 1];
                        }
                        smb2->tree_id_top--;
-
-
+                        /* not sure what tree id should be after a disconnect but
+                         * this makes sure its not invalid */
                         if (smb2->tree_id_cur > smb2->tree_id_top) {
                                 smb2->tree_id_cur = smb2->tree_id_top;
                         }
@@ -330,13 +330,13 @@ _smb2_add_compound_pdu(struct smb2_context *smb2,
 {
         int i, offset;
 
-
+        /* find the last pdu in the chain */
         while (pdu->next_compound) {
                 pdu = pdu->next_compound;
         }
         pdu->next_compound = next_pdu;
 
-
+        /* Fixup the next offset in the header */
         for (i = 0, offset = 0; i < pdu->out.niov; i++) {
                 offset += (int)pdu->out.iov[i].len;
         }
@@ -345,20 +345,20 @@ _smb2_add_compound_pdu(struct smb2_context *smb2,
         smb2_set_uint32(&pdu->out.iov[0], 20, pdu->header.next_command);
 
         if (is_related) {
-
+                /* Fixup flags */
                 next_pdu->header.flags |= SMB2_FLAGS_RELATED_OPERATIONS;
         } else {
-
-
-
-
+                /*
+                 * This is an UNRELATED compound.
+                 * Do NOT set SMB2_FLAGS_RELATED_OPERATIONS.
+                 */
                 pdu->header.flags &= ~SMB2_FLAGS_RELATED_OPERATIONS;
                 next_pdu->header.flags &= ~SMB2_FLAGS_RELATED_OPERATIONS;
 
-
-
-
-
+                /*
+                 * Mark both PDUs so the receive path knows
+                 * not to enforce compound ordering.
+                 */
                 pdu->unrelated_compound = 1;
                 next_pdu->unrelated_compound = 1;
         }
@@ -545,10 +545,10 @@ smb2_decode_header(struct smb2_context *smb2, struct smb2_iovec *iov,
                 return -1;
         }
         if (!memcmp(iov->buf, smb1sign, 4)) {
-
-
+                /* an SMBv1 request. if it is a negotiate request
+                 * allow it through, else ingore */
                 if (iov->buf[4] == SMB1_NEGOTIATE) {
-
+                        /*printf("Handling SMBv1 Negotiate\n");*/
                         memset(hdr, 0, sizeof *hdr);
                         hdr->command = SMB1_NEGOTIATE;
                         return 0;
@@ -580,8 +580,8 @@ smb2_decode_header(struct smb2_context *smb2, struct smb2_iovec *iov,
 
 
 
-
-
+                /* for requests, set the context tree id to the header value
+                */
                 if (!(hdr->flags & SMB2_FLAGS_SERVER_TO_REDIR)) {
                         switch (hdr->command) {
                         case SMB2_NEGOTIATE:
@@ -593,15 +593,15 @@ smb2_decode_header(struct smb2_context *smb2, struct smb2_iovec *iov,
                         case SMB2_TREE_CONNECT:
                                 break;
                         default:
-
+                                /* TODO - care about not having this already connected */
                                 smb2_select_tree_id(smb2, hdr->sync.tree_id);
                                 break;
                         }
                 }
         }
         if (smb2_is_server(smb2)) {
-
-
+                /* remember message id to format a reply for this
+                 * request (or ack this notification) */
                 smb2->message_id = hdr->message_id;
         }
         smb2_get_uint64(iov, 40, &hdr->session_id);
@@ -615,7 +615,7 @@ smb2_add_to_outqueue(struct smb2_context *smb2, struct smb2_pdu *pdu)
 {
         SMB2_LIST_ADD_END(&smb2->outqueue, pdu);
 
-
+        /* opportunistically try to write it to the socket right away */
         if (smb2->outqueue == pdu) {
                 smb2_write_to_socket(smb2);
         }
@@ -637,7 +637,7 @@ smb2_correlate_reply(struct smb2_context *smb2, struct smb2_pdu *pdu)
                                         pdu->header.command, pdu->header.message_id);
                         return -1;
                 } else {
-
+                        /* sending an unsolicited break */
                         pdu->header.message_id = 0xffffffffffffffffULL;
                         pdu->header.sync.tree_id = 0;
                         pdu->header.session_id = 0;
@@ -645,12 +645,12 @@ smb2_correlate_reply(struct smb2_context *smb2, struct smb2_pdu *pdu)
         }  else {
                 uint16_t credit_grant = req_pdu->header.credit_request_response;
 
-
-
-
-
-
-
+                /* some clients (lookin at you nautilus) break if their credits
+                 * increment too far (and probably wrap to 0) so limit credits
+                 * to what the client requests only and if the clients charge
+                 * is greater than ours, charge the larger amount so they cant
+                 * accumulate on the client
+                 */
                 if (credit_grant > 0xf000) {
                         pdu->header.credit_request_response = 0xffff;
                 } else {
@@ -661,33 +661,33 @@ smb2_correlate_reply(struct smb2_context *smb2, struct smb2_pdu *pdu)
                         pdu->header.credit_charge = req_pdu->header.credit_charge;
                 }
 
-
-
-
-
-
+                /* replies always have to have the same message-id and tree-id as
+                 * the request we sent, so use the request from the wait queue
+                 * to make sure that is the case. (exception is tree-connect where
+                 * the reply has the new tree-id and request was 0)
+                 */
                 pdu->header.message_id = req_pdu->header.message_id;
                 if (pdu->header.command != SMB2_TREE_CONNECT) {
                         pdu->header.sync.tree_id = req_pdu->header.sync.tree_id;
                 }
 
-
-
-
+                /* remove the request from the waitqueue when we get its reply
+                 * unless this is an async status-pending reply
+                */
                 if ((pdu->header.flags & SMB2_FLAGS_ASYNC_COMMAND) &&
                                (pdu->header.status == SMB2_STATUS_PENDING)) {
-
-
-
-
-
+                        /* the real reply will be queued later so we leave the request
+                         * in the list to be correlated with that. we will also mark the
+                         * request as async as well so when the real reply gets here
+                         * we will know to set the async-id and flag
+                         */
                         pdu->header.async.async_id = ++smb2->async_id;
                         req_pdu->header.async.async_id = pdu->header.async.async_id;
                         req_pdu->header.flags |= SMB2_FLAGS_ASYNC_COMMAND;
                } else {
-
-
-
+                       /* if this is the real-reply to an async operation, also
+                        * set the async flag and id (MS-SMB2 3.2.5.1.5)
+                        */
                        if (req_pdu->header.flags & SMB2_FLAGS_ASYNC_COMMAND) {
                                pdu->header.flags |= SMB2_FLAGS_ASYNC_COMMAND;
                                pdu->header.async.async_id = req_pdu->header.async.async_id;
@@ -705,20 +705,20 @@ smb2_queue_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
         struct smb2_pdu *p;
         uint64_t prev_compound_mid = 0;
 
-
+        /* Update all the PDU headers in this chain */
         for (p = pdu; p; p = p->next_compound) {
                 if (smb2_is_server(smb2)) {
-
+                        /* set reply flag, servers will only reply */
                         pdu->header.flags |= SMB2_FLAGS_SERVER_TO_REDIR;
 
-
+                        /* set async flag for status==pending */
                         if (pdu->header.status == SMB2_STATUS_PENDING) {
                                 pdu->header.flags |= SMB2_FLAGS_ASYNC_COMMAND;
                         }
 
-
-
-
+                        /* the server handler functions must set message id unless this
+                         * is a negotiate request, in which case it should be 0
+                         */
                         if (!pdu->header.message_id && pdu->header.command != SMB2_NEGOTIATE) {
                                 smb2_set_error(smb2, "Queued pdu has no message id");
                                 smb2_free_pdu(smb2, pdu);
@@ -726,19 +726,19 @@ smb2_queue_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
                         }
 
                         smb2_correlate_reply(smb2, p);
-
+                        /* TODO - care about check reply failures? */
                 }
                 smb2_encode_header(smb2, &p->out.iov[0], &p->header);
                 if (!smb2_is_server(smb2)) {
-
-
-
-
-
-
-
-
-
+                        /*
+                         * Track the mid of the previous command in the chain
+                         * so we can enforce ordering on receive.
+                         *
+                         * Related compounds require replies to be processed
+                         * in order.
+                         *
+                         * Unrelated compounds do not have this dependency.
+                         */
                         if (p->unrelated_compound) {
                                 p->prev_compound_mid = 0;
                         } else {
@@ -760,14 +760,14 @@ smb2_queue_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
 
         smb3_encrypt_pdu(smb2, pdu);
 
-
-
-
-
-
-
-
-
+        /*
+         * The preauth hash has to cover the bytes we actually put on the
+         * wire, so it can only be taken now that the header is encoded and
+         * the pdu is signed. It also has to be taken before the pdu goes
+         * on the outqueue, because a server writes its replies out from
+         * there straight away and frees them, and reading the pdu back
+         * afterwards is a use after free.
+         */
         if (pdu->update_preauth_hash) {
                 smb3_update_preauth_hash(smb2, pdu->out.niov, &pdu->out.iov[0]);
         }
@@ -909,8 +909,8 @@ smb2_get_fixed_reply_size(struct smb2_context *smb2, struct smb2_pdu *pdu)
         case SMB2_IOCTL:
                 return SMB2_IOCTL_REPLY_SIZE;
         case SMB2_OPLOCK_BREAK:
-
-
+                /* need to read the struct size to see what
+                 * type (oplock or lease) the pdu is */
                 return sizeof(uint16_t);
         }
         return -1;
@@ -957,8 +957,8 @@ smb2_get_fixed_request_size(struct smb2_context *smb2, struct smb2_pdu *pdu)
         case SMB2_IOCTL:
                 return SMB2_IOCTL_REQUEST_SIZE;
         case SMB2_OPLOCK_BREAK:
-
-
+                /* need to read the struct size to see what
+                 * type (oplock or lease) the pdu is */
                 return sizeof(uint16_t);
         }
         return -1;
@@ -1018,7 +1018,7 @@ smb2_process_reply_payload_fixed(struct smb2_context *smb2, struct smb2_pdu *pdu
         case SMB2_IOCTL:
                 return smb2_process_ioctl_fixed(smb2, pdu);
         case SMB2_OPLOCK_BREAK:
-
+                /* notice that op/lease lock breaks can be notification or response here */
                 return smb2_process_oplock_break_fixed(smb2, pdu);
         }
         return 0;
@@ -1115,7 +1115,7 @@ smb2_process_request_payload_fixed(struct smb2_context *smb2, struct smb2_pdu *p
         case SMB2_IOCTL:
                 return smb2_process_ioctl_request_fixed(smb2, pdu);
         case SMB2_OPLOCK_BREAK:
-
+                /* note oplock/lease break from a client is an acknowlegement here */
                 return smb2_process_oplock_break_request_fixed(smb2, pdu);
         default:
                 smb2_set_error(smb2, "No handler for fixed request");

@@ -482,7 +482,7 @@ boolean CDWHCITransferStageData::TryAcquireSplit (void)
 {
 	assert (m_bSplitTransaction);
 
-
+	// split transactions only need to be serialized, if they share a single TT
 	if (!m_pDevice->IsSingleTT ())
 	{
 		return TRUE;

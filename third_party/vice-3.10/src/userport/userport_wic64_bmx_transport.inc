@@ -1,5 +1,5 @@
-
-
+/* Network owner publishes immutable pages; the VICE core only frames and
+ * consumes bytes. Release occurs after the last byte is latched on the port. */
 static bmx_wic64_token bmx_token;
 static int bmx_pending, bmx_reply_held;
 static bmx_wic64_reply bmx_reply;
@@ -108,7 +108,7 @@ static void cmd_http_post(int cmd) { bmx_submit_transport(); }
 static void cmd_tcp_open(void) { bmx_submit_transport(); }
 static void cmd_tcp_available(void) { bmx_submit_transport(); }
 static void cmd_tcp_read(void) {
-
+    /* TCP replies keep their normal header after a legacy big-loader GET. */
     big_load = 0;
     bmx_submit_transport();
 }

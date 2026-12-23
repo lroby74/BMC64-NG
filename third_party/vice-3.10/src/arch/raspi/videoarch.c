@@ -703,6 +703,11 @@ unsigned long vsyncarch_frequency(void) { return video_freq; }
 
 unsigned long vsyncarch_gettime(void) { return video_ticks; }
 
+// ---------------------------------------------------------------------------
+
+//
+
+
 
 
 //
@@ -710,15 +715,10 @@ unsigned long vsyncarch_gettime(void) { return video_ticks; }
 
 
 
-//
-
-
-
-
 
 //
 
-
+// ---------------------------------------------------------------------------
 
 
 

@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2020 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -100,7 +100,7 @@ struct MinList __filelist = { (struct MinNode *) &__filelist.mlh_Tail, NULL, (st
 
 #define login_num 1 
 
-#endif
+#endif /* PICO_PLATFORM */
 
 #ifdef __PS2__
 
@@ -176,10 +176,10 @@ int iop_connect(int sockfd, struct sockaddr *addr, socklen_t addrlen)
 
 #endif
 
-#endif
+#endif /* __PS2__ */
 
 #ifdef __ANDROID__
-
+/* getlogin_r() was added in API 28 */
 #if __ANDROID_API__ < 28
 #include <errno.h>
 #define NEED_GETLOGIN_R
@@ -198,7 +198,7 @@ int iop_connect(int sockfd, struct sockaddr *addr, socklen_t addrlen)
 #define smb2_random rand
 #define smb2_srandom srand
 
-#endif
+#endif /* PS3_PPU_PLATFORM */
 
 #ifdef __vita__
 #include <string.h>
@@ -371,7 +371,7 @@ int smb2_net_select(int nfds, fd_set *readfds, fd_set *writefds, fd_set *exceptf
 }
 #endif
 
-#endif
+#endif /* __SWITCH__ */
 
 #ifdef NEED_GETADDRINFO
 int smb2_getaddrinfo(const char *node, const char*service,
@@ -395,7 +395,7 @@ int smb2_getaddrinfo(const char *node, const char*service,
         sin->sin_family=AF_INET;
 
 #if defined(__amigaos4__) || defined(__AMIGA__) || defined(__AROS__)
-
+        /* Some error checking would be nice */
         if (sscanf(node, "%d.%d.%d.%d", ip, ip+1, ip+2, ip+3) == 4) {
                 for (i = 0; i < 4; i++) {
                         ((char *)&sin->sin_addr.s_addr)[i] = ip[i];
@@ -418,7 +418,7 @@ int smb2_getaddrinfo(const char *node, const char*service,
 
         *res = calloc(1, sizeof(struct addrinfo));
 #else
-
+        /* Some error checking would be nice */
         sin->sin_addr.s_addr = inet_addr(node);
 
         sin->sin_port=0;
@@ -489,7 +489,7 @@ int getlogin_r(char *buf, size_t size)
 #ifdef NEED_WRITEV
 ssize_t writev(t_socket fd, const struct iovec* vector, int count)
 {
-
+        /* Find the total number of bytes to be written.  */
         size_t bytes = 0;
         int i;
         char *buffer;
@@ -497,7 +497,7 @@ ssize_t writev(t_socket fd, const struct iovec* vector, int count)
         char *bp;
 	ssize_t bytes_written;
         for (i = 0; i < count; ++i) {
-
+                /* Check for ssize_t overflow.  */
                 if (((ssize_t)-1) - bytes < vector[i].iov_len) {
                         errno = EINVAL;
                         return -1;
@@ -507,10 +507,10 @@ ssize_t writev(t_socket fd, const struct iovec* vector, int count)
 
         buffer = (char *)malloc(bytes);
         if (buffer == NULL)
-
-
+                /* XXX I don't know whether it is acceptable to try writing
+                the data in chunks.  Probably not so we just fail here.  */
                 return -1;
-
+        /* Copy the data into BUFFER.  */
         to_copy = bytes;
         bp = buffer;
         for (i = 0; i < count; ++i) {
@@ -533,7 +533,7 @@ ssize_t writev(t_socket fd, const struct iovec* vector, int count)
 #ifdef NEED_READV
 ssize_t readv(t_socket fd, const struct iovec* vector, int count)
 {
-
+        /* Find the total number of bytes to be read.  */
         size_t bytes = 0;
         int i;
         char *buffer;
@@ -541,7 +541,7 @@ ssize_t readv(t_socket fd, const struct iovec* vector, int count)
         char *bp;
         for (i = 0; i < count; ++i)
         {
-
+                /* Check for ssize_t overflow.  */
                 if (((ssize_t)-1) - bytes < vector[i].iov_len) {
                         errno = EINVAL;
                         return -1;
@@ -552,14 +552,14 @@ ssize_t readv(t_socket fd, const struct iovec* vector, int count)
         if (buffer == NULL)
                 return -1;
 
-
+        /* Read the data.  */
         bytes_read = read((int)fd, buffer, bytes);
         if (bytes_read < 0) {
                 free(buffer);
                 return -1;
         }
 
-
+        /* Copy the data from BUFFER into the memory specified by VECTOR.  */
         bytes = bytes_read;
 	bp = buffer;
         for (i = 0; i < count; ++i) {
@@ -699,14 +699,14 @@ char *strdup(const char *s)
         if (str == NULL) {
 #ifndef _IOP
                 errno = ENOMEM;
-#endif
+#endif /* !_IOP */
                 return NULL;
         }
-
+        /* len already includes the NULL terminator */
         memcpy(str, s, len);
         return str;
 }
-#endif
+#endif /* NEED_STRDUP */
 
 #ifdef NEED_BE64TOH
 long long int be64toh(long long int x)
@@ -718,4 +718,4 @@ long long int be64toh(long long int x)
   val ^= ntohl(x >> 32);
   return val;
 }
-#endif
+#endif /* NEED_BE64TOH */

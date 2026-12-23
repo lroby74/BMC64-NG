@@ -44,8 +44,8 @@ static inline int bmx_wic64_config_valid(const bmx_wic64_config *c) {
            c->timezone <= 31 && c->timeout >= 1 && c->timeout <= 255 &&
            c->loglevel >= 0 && c->loglevel <= 1 && bmx_wic64_reporting_valid(&c->reporting);
 }
-
-
+/* Value is already percent-decoded by the existing boot/menu parser.
+ * Invalid values leave the previous/default setting intact. */
 static inline int bmx_wic64_config_parse(bmx_wic64_config *c,
                                         const char *key, const char *value) {
     bmx_wic64_config next = *c;
@@ -64,7 +64,7 @@ static inline int bmx_wic64_config_parse(bmx_wic64_config *c,
         else { out = next.token_name; size = sizeof next.token_name; }
         if (strlen(value) >= size) return -1;
         strcpy(out, value);
-
+        /* Explicit empty token persists independently of the default token. */
         if (out != next.reporting.ssid && !strcmp(out, "~")) out[0] = 0;
     } else {
         if (!value[0]) return -1;

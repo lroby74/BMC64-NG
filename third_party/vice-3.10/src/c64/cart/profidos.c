@@ -117,7 +117,7 @@ static io_source_t profidos_io2_device = {
     profidos_io2_store,      /* store function */
     NULL,                    /* NO poke function */
     profidos_io2_read,       /* read function */
-    profidos_io2_peek,
+    profidos_io2_peek,       /* peek function */
     profidos_dump,           /* device state information dump function */
     CARTRIDGE_PROFIDOS,      /* cartridge ID */
     IO_PRIO_NORMAL,          /* normal priority, device read needs to be checked for collisions */

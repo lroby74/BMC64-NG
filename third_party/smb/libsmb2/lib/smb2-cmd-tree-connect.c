@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -80,12 +80,12 @@ smb2_encode_tree_connect_request(struct smb2_context *smb2,
 
         smb2_set_uint16(iov, 0, SMB2_TREE_CONNECT_REQUEST_SIZE);
         smb2_set_uint16(iov, 2, req->flags);
-
+        /* path offset */
         smb2_set_uint16(iov, 4, SMB2_HEADER_SIZE + len);
         smb2_set_uint16(iov, 6, req->path_length);
 
 
-
+        /* Path */
         buf = malloc(req->path_length);
         if (buf == NULL) {
                 smb2_set_error(smb2, "Failed to allocate tcon path");
@@ -176,7 +176,7 @@ smb2_cmd_tree_connect_reply_async(struct smb2_context *smb2,
         }
 
         if (!tree_id) {
-
+                /* invent a tree-id and use it while tree connected */
                 tree_id = s_tree_id++;
         }
         smb2_connect_tree_id(smb2, tree_id);
@@ -227,13 +227,13 @@ smb2_process_tree_connect_fixed(struct smb2_context *smb2,
         smb2_get_uint32(iov, 8, &rep->capabilities);
         smb2_get_uint32(iov, 12, &rep->maximal_access);
 
-
-
-
-
-
-
-
+        /*
+         * Auto-enable sealing if the share mandates it, unless the caller
+         * explicitly disabled encryption (SMB2_SEAL_NONE) -- in that case
+         * we never advertised SMB2_GLOBAL_CAP_ENCRYPTION during negotiate,
+         * so there is no negotiated cipher to actually seal with even if
+         * the share reports SMB2_SHAREFLAG_ENCRYPT_DATA.
+         */
         if (!smb2->seal && smb2->seal_requested != SMB2_SEAL_NONE)
                 smb2->seal = !!(rep->share_flags & SMB2_SHAREFLAG_ENCRYPT_DATA);
 

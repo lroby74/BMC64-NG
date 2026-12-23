@@ -41,35 +41,35 @@
 #include "sid.h"
 #include "vicii-mem.h"
 
+/*
 
+ missing: BA,CAS(not needed),RW(through tables),AEC
 
+ bit 7 - boot
+ bit 6 - dos
+ bit 5 - hw
+ bit 4 - !game
+ bit 3 - !exrom
+ bit 2 - loram
+ bit 1 - hiram
+ bit 0 - charen
 
-
-
-
-
-
-
-
-
-
-
-
+*/
 
 enum {
-    R0,
-    R1,
-    RC,
-    UM,
-    RL,
-    RH,
-    IO,
-    CR,
-    F8,
-    KS,
-    KT,
-    CO,
-    OP,
+    R0, /* SRAM bank 0 */
+    R1, /* SRAM bank 1 */
+    RC, /* RAM */
+    UM, /* Ultimax */
+    RL, /* ROML */
+    RH, /* ROML */
+    IO, /* I/O */
+    CR, /* CHARROM */
+    F8, /* EPROM */
+    KS, /* Kernal shadow */
+    KT, /* Kernal trap */
+    CO, /* Color RAM */
+    OP, /* Internal Color RAM */
 };
 
 #define AREAS 10
@@ -88,7 +88,7 @@ static const unsigned int areas[AREAS][2] = {
 
 static const uint8_t config[AREAS][256] =
 {
-    {
+    { /* 0000-0fff */
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
@@ -105,7 +105,7 @@ static const uint8_t config[AREAS][256] =
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         RC, RC, RC, RC, RC, RC, RC, RC,  RC, RC, RC, RC, RC, RC, RC, RC,
         RC, RC, RC, RC, RC, RC, RC, RC,  RC, RC, RC, RC, RC, RC, RC, RC },
-    {
+    {  /* 1000-5fff */
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
@@ -122,7 +122,7 @@ static const uint8_t config[AREAS][256] =
         R1, R1, R1, R1, R1, R1, R1, R1,  R1, R1, R1, R1, R1, R1, R1, R1,
         RC, RC, RC, RC, RC, RC, RC, RC,  RC, RC, RC, RC, RC, RC, RC, RC,
         UM, UM, UM, UM, UM, UM, UM, UM,  RC, RC, RC, RC, RC, RC, RC, RC },
-    {
+    {  /* 6000-7fff */
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
@@ -139,7 +139,7 @@ static const uint8_t config[AREAS][256] =
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         RC, RC, RC, RC, RC, RC, RC, RC,  RC, RC, RC, RC, RC, RC, RC, RC,
         UM, UM, UM, UM, UM, UM, UM, UM,  RC, RC, RC, RC, RC, RC, RC, RC },
-    {
+    {  /* 8000-9fff */
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, RL, R0, R0, R0, RL,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, RL, R0, R0, R0, RL,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, RL, R0, R0, R0, RL,
@@ -156,7 +156,7 @@ static const uint8_t config[AREAS][256] =
         F8, F8, F8, F8, F8, F8, F8, F8,  F8, F8, F8, F8, F8, F8, F8, F8,
         RC, RC, RC, RC, RC, RC, RC, RC,  RL, RL, RL, RL, RL, RL, RL, RL,
         UM, UM, UM, UM, UM, UM, UM, UM,  RL, RL, RL, RL, RL, RL, RL, RL },
-    {
+    {  /* a000-bfff */
         R0, R0, R0, R1, R0, R0, R0, R1,  R0, R0, R0, R1, R0, R0, R0, R1,
         R0, R0, R0, R1, R0, R0, R0, R1,  R0, R0, RH, RH, R0, R0, RH, RH,
         R0, R0, R0, R1, R0, R0, R0, R1,  R0, R0, R0, R1, R0, R0, R0, R1,
@@ -173,7 +173,7 @@ static const uint8_t config[AREAS][256] =
         F8, F8, F8, F8, F8, F8, F8, F8,  F8, F8, F8, F8, F8, F8, F8, F8,
         F8, F8, F8, F8, F8, F8, F8, F8,  F8, F8, F8, F8, F8, F8, F8, F8,
         UM, UM, UM, UM, UM, UM, UM, UM,  RH, RH, RH, RH, RH, RH, RH, RH },
-    {
+    {  /* c000-cfff */
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
         R0, R0, R0, R0, R0, R0, R0, R0,  R0, R0, R0, R0, R0, R0, R0, R0,
@@ -190,7 +190,7 @@ static const uint8_t config[AREAS][256] =
         F8, F8, F8, F8, F8, F8, F8, F8,  F8, F8, F8, F8, F8, F8, F8, F8,
         RC, RC, RC, RC, RC, RC, RC, RC,  RC, RC, RC, RC, RC, RC, RC, RC,
         UM, UM, UM, UM, UM, UM, UM, UM,  RC, RC, RC, RC, RC, RC, RC, RC },
-    {
+    {  /* d000-d7ff */
         R0, CR, CR, CR, R0, IO, IO, IO,  R0, CR, CR, CR, R0, IO, IO, IO,
         R0, CR, CR, CR, R0, IO, IO, IO,  R0, R0, CR, CR, R0, IO, IO, IO,
         R0, CR, CR, CR, R0, IO, IO, IO,  R0, CR, CR, CR, R0, IO, IO, IO,
@@ -207,7 +207,7 @@ static const uint8_t config[AREAS][256] =
         F8, CR, CR, CR, F8, IO, IO, IO,  F8, F8, CR, CR, F8, IO, IO, IO,
         CR, CR, CR, CR, CR, IO, IO, IO,  CR, CR, CR, CR, CR, IO, IO, IO,
         CR, CR, CR, CR, CR, IO, IO, IO,  CR, CR, CR, CR, CR, IO, IO, IO },
-    {
+    {  /* d800-dbff */
         R0, CR, CR, CR, R0, CO, CO, CO,  R0, CR, CR, CR, R0, CO, CO, CO,
         R0, CR, CR, CR, R0, CO, CO, CO,  R0, R0, CR, CR, R0, CO, CO, CO,
         R0, CR, CR, CR, R0, CO, CO, CO,  R0, CR, CR, CR, R0, CO, CO, CO,
@@ -224,7 +224,7 @@ static const uint8_t config[AREAS][256] =
         F8, CR, CR, CR, F8, CO, CO, CO,  F8, F8, CR, CR, F8, CO, CO, CO,
         CR, CR, CR, CR, CR, OP, OP, OP,  CR, CR, CR, CR, CR, OP, OP, OP,
         CR, CR, CR, CR, CR, OP, OP, OP,  CR, CR, CR, CR, CR, OP, OP, OP },
-    {
+    {  /* dc00-dfff */
         R0, CR, CR, CR, R0, IO, IO, IO,  R0, CR, CR, CR, R0, IO, IO, IO,
         R0, CR, CR, CR, R0, IO, IO, IO,  R0, R0, CR, CR, R0, IO, IO, IO,
         R0, CR, CR, CR, R0, IO, IO, IO,  R0, CR, CR, CR, R0, IO, IO, IO,
@@ -241,7 +241,7 @@ static const uint8_t config[AREAS][256] =
         F8, CR, CR, CR, F8, IO, IO, IO,  F8, F8, CR, CR, F8, IO, IO, IO,
         CR, CR, CR, CR, CR, IO, IO, IO,  CR, CR, CR, CR, CR, IO, IO, IO,
         CR, CR, CR, CR, CR, IO, IO, IO,  CR, CR, CR, CR, CR, IO, IO, IO },
-    {
+    {  /* e000-ffff */
         R0, R0, KT, KT, R0, R0, KT, KT,  R0, R0, KT, KT, R0, R0, KT, KT,
         R0, R0, KT, KT, R0, R0, KT, KT,  R0, R0, KT, KT, R0, R0, KT, KT,
         R0, R0, KS, KS, R0, R0, KS, KS,  R0, R0, KS, KS, R0, R0, KS, KS,
@@ -271,12 +271,12 @@ void scpu64meminit(void)
                 case R0:
                     mem_read_tab_set(k, j, ram_read);
                     mem_read_base_set(k, j, mem_sram);
-
+                    /* write hook preset, ram */
                     break;
                 case R1:
                     mem_read_tab_set(k, j, ram1_read);
                     mem_read_base_set(k, j, mem_sram + 0x10000);
-
+                    /* write hook preset, ram */
                     break;
                 case KT:
                     mem_read_tab_set(k, j, ram1_read);
@@ -286,12 +286,12 @@ void scpu64meminit(void)
                     mem_read_base_set(k, j, (uint8_t*)(0 - 0xe000));
                     mem_read_addr_set(k, j, (uintptr_t)mem_trap_ram);
 #endif
-
+                    /* write hook preset, ram */
                     break;
                 case KS:
                     mem_read_tab_set(k, j, scpu64_kernalshadow_read);
                     mem_read_base_set(k, j, mem_sram + 0x8000);
-
+                    /* write hook preset, ram */
                     break;
                 case RC:
                     mem_read_tab_set(k, j, ram_read_int);
@@ -333,12 +333,12 @@ void scpu64meminit(void)
                 case RL:
                     mem_read_tab_set(k, j, scpu64_roml_read);
                     mem_read_base_set(k, j, NULL);
-
+                    /* write hook preset, ram */
                     break;
                 case RH:
                     mem_read_tab_set(k, j, scpu64_romh_read);
                     mem_read_base_set(k, j, NULL);
-
+                    /* write hook preset, ram */
                     break;
                 case IO:
                     switch (j) {
@@ -417,7 +417,7 @@ void scpu64meminit(void)
                 case F8:
                     mem_read_tab_set(k, j, scpu64rom_scpu64_read);
                     mem_read_base_set(k, j, scpu64rom_scpu64_rom);
-
+                    /* write hook preset, ram */
                     break;
                 case CR:
                     mem_read_tab_set(k, j, chargen_read);
@@ -427,7 +427,7 @@ void scpu64meminit(void)
                     mem_read_base_set(k, j, (uint8_t*)(0 - 0xd000));
                     mem_read_addr_set(k, j, (uintptr_t)mem_chargen_rom);
 #endif
-
+                    /* write hook preset, ram */
                     break;
                 }
             }

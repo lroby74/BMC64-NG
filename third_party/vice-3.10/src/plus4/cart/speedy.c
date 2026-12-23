@@ -310,7 +310,7 @@ int speedy_snapshot_read_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* detach has freed the ROM, attach allocates it again */
     if (speedy_common_attach() < 0) {
         goto fail;
     }

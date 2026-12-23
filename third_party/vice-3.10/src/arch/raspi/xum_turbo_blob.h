@@ -1,13 +1,13 @@
-
-
-
-
-
-
-
-
-
-
+/*
+ * xum_turbo_blob.h - drive code of OpenCBM (opencbm/libcbmcopy), assembled
+ * with cc65: turboread1541.a65, turboread1571.a65 and turboread1581.a65,
+ * Copyright (C) 1994-2004 Joe Forster/STA <sta(at)c64(dot)org>; s2r.a65 and
+ * s2r-1581.a65, Copyright 1999 Michael Klein
+ * <michael(dot)klein(at)puffin(dot)lb(dot)shuttle(dot)de>.
+ *
+ * All rights reserved. Modified BSD license: LICENSE-OpenCBM.txt, in this
+ * folder.
+ */
 
 
 

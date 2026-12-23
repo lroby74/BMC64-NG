@@ -103,7 +103,7 @@ bool Writer::Write(const char *volume_directory, const char *directory, Reader r
     if (fclose(fp) != 0) ok = false;
     write_us = circle_get_ticks64() - start - render_us;
     if (!ok) {
-        remove(path);
+        remove(path);  // full volume is a short FatFs write
         return false;
     }
     if (name && name_size) snprintf(name, name_size, "%s", path + strlen(directory) + 1);

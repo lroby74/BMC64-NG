@@ -2,8 +2,8 @@
 #define BMX_NETWORK_TLS_WEB_PROFILE_H
 #include "client_stream.h"
 namespace bmx { namespace network { namespace tls {
-
-
+// A lower bound, not synchronized wall time. Callers explicitly opt into the
+// not-before exception; expiry, identity and chain verification stay required.
 class LowerBoundClock {
 public:
     using Read = uint64_t (*)(void *);
@@ -16,8 +16,8 @@ private:
     void *context_;
 };
 uint64_t WebCaEpoch();
-
-
+// Immutable versioned web roots, independent of updater roots and settings.
+// UTC/context must outlive connections; policy is deliberately mandatory.
 ClientOptions WebClientOptions(uint64_t (*utc)(void *), void *context,
                                CertificateTimePolicy policy);
 } } }

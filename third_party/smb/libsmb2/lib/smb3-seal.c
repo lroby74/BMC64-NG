@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2019 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -83,7 +83,7 @@ smb3_encrypt_pdu(struct smb2_context *smb2,
                 return 0;
         }
 
-        spl = 52;
+        spl = 52;  /* transform header */
         for (tmp_pdu = pdu; tmp_pdu; tmp_pdu = tmp_pdu->next_compound) {
                 for (i = 0; i < tmp_pdu->out.niov; i++) {
                         spl += (uint32_t)tmp_pdu->out.iov[i].len;
@@ -96,11 +96,11 @@ smb3_encrypt_pdu(struct smb2_context *smb2,
         }
 
         memcpy(&pdu->crypt[0], xfer, 4);
-
-
-
-
-
+        /*
+         * The 11 byte AES-CCM nonce. CCM provides no confidentiality and no
+         * integrity at all once a nonce repeats under the same key, so this
+         * has to come from the strong source and not from random().
+         */
         smb2_random_bytes(&pdu->crypt[20], 11);
         u32 = htole32(spl - 52);
         memcpy(&pdu->crypt[36], &u32, 4);
@@ -108,7 +108,7 @@ smb3_encrypt_pdu(struct smb2_context *smb2,
         memcpy(&pdu->crypt[42], &u16, 2);
         *(uint64_t *)(void *)&pdu->crypt[44] = htole64(smb2->session_id);
 
-        spl = 52;
+        spl = 52;  /* transform header */
         for (tmp_pdu = pdu; tmp_pdu; tmp_pdu = tmp_pdu->next_compound) {
                 for (i = 0; i < tmp_pdu->out.niov; i++) {
                         memcpy(&pdu->crypt[spl], tmp_pdu->out.iov[i].buf,
@@ -149,11 +149,11 @@ smb3_do_decrypt_pdu(struct smb2_context *smb2)
                 smb2->in.iov[smb2->in.niov - 1].free = NULL;
                 smb2_free_iovector(smb2, &smb2->in);
 
-
-
-
-
-
+                /*
+                 * The decrypted blob is fed back through the same receive
+                 * state machine with enc_len standing in for the SPL, so it
+                 * needs the same sanity check the on-the-wire SPL gets.
+                 */
                 if (smb2->enc_len < SMB2_HEADER_SIZE ||
                     smb2->enc_len > SMB2_MAX_PDU_SIZE) {
                         smb2_set_error(smb2, "Invalid decrypted PDU length %zu",
@@ -186,15 +186,15 @@ smb3_decrypt_pdu(struct smb2_context *smb2)
 {
         int rc;
 
-
-
-
-
-
-
-
-
-
+        /*
+         * The decrypted payload is fed back through the same receive state
+         * machine, whose SMB2_RECV_HEADER case tests for the transform
+         * magic and calls us again on a match. SMB3 never nests transform
+         * headers, so a payload that contains one is a peer trying to
+         * recurse us off the end of the stack - and each level also
+         * overwrites smb2->enc, leaking the outer buffer and corrupting the
+         * outer read state. Refuse to go more than one deep.
+         */
         if (smb2->enc_depth > 0) {
                 smb2_set_error(smb2, "Nested SMB3 transform header");
                 return -1;

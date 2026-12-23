@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -78,9 +78,9 @@ enum smb2_command {
         SMB1_NEGOTIATE       = 114,
 };
 
-
-
-
+/*
+ * SMB2 NEGOTIATE
+ */
 #define SMB2_NEGOTIATE_SIGNING_ENABLED  0x0001
 #define SMB2_NEGOTIATE_SIGNING_REQUIRED 0x0002
 
@@ -144,10 +144,10 @@ struct smb2_negotiate_reply {
         uint8_t *security_buffer;
 };
 
-
+/* session setup flags */
 #define SMB2_SESSION_FLAG_BINDING 0x01
 
-
+/* session setup capabilities */
 #define SMB2_GLOBAL_CAP_DFS     0x00000001
 #define SMB2_GLOBAL_CAP_UNUSED1 0x00000002
 #define SMB2_GLOBAL_CAP_UNUSED2 0x00000004
@@ -238,7 +238,7 @@ struct smb2_tree_connect_reply {
 #define SMB2_IMPERSONATION_IMPERSONATION  0x00000002
 #define SMB2_IMPERSONATION_DELEGATE       0x00000003
 
-
+/* Access mask common to all objects */
 #define SMB2_FILE_READ_EA           0x00000008
 #define SMB2_FILE_WRITE_EA          0x00000010
 #define SMB2_FILE_DELETE_CHILD      0x00000040
@@ -256,19 +256,19 @@ struct smb2_tree_connect_reply {
 #define SMB2_GENERIC_WRITE          0x40000000
 #define SMB2_GENERIC_READ           0x80000000
 
-
+/* Access mask unique for file/pipe/printer */
 #define SMB2_FILE_READ_DATA         0x00000001
 #define SMB2_FILE_WRITE_DATA        0x00000002
 #define SMB2_FILE_APPEND_DATA       0x00000004
 #define SMB2_FILE_EXECUTE           0x00000020
 
-
+/* Access mask unique for directories */
 #define SMB2_FILE_LIST_DIRECTORY    0x00000001
 #define SMB2_FILE_ADD_FILE          0x00000002
 #define SMB2_FILE_ADD_SUBDIRECTORY  0x00000004
 #define SMB2_FILE_TRAVERSE          0x00000020
 
-
+/* File attributes */
 #define SMB2_FILE_ATTRIBUTE_READONLY            0x00000001
 #define SMB2_FILE_ATTRIBUTE_HIDDEN              0x00000002
 #define SMB2_FILE_ATTRIBUTE_SYSTEM              0x00000004
@@ -285,12 +285,12 @@ struct smb2_tree_connect_reply {
 #define SMB2_FILE_ATTRIBUTE_INTEGRITY_STREAM    0x00008000
 #define SMB2_FILE_ATTRIBUTE_NO_SCRUB_DATA       0x00020000
 
-
+/* Share access */
 #define SMB2_FILE_SHARE_READ 0x00000001
 #define SMB2_FILE_SHARE_WRITE 0x00000002
 #define SMB2_FILE_SHARE_DELETE 0x00000004
 
-
+/* Create disposition */
 #define SMB2_FILE_SUPERSEDE    0x00000000
 #define SMB2_FILE_OPEN         0x00000001
 #define SMB2_FILE_CREATE       0x00000002
@@ -298,7 +298,7 @@ struct smb2_tree_connect_reply {
 #define SMB2_FILE_OVERWRITE    0x00000004
 #define SMB2_FILE_OVERWRITE_IF 0x00000005
 
-
+/* Create options */
 #define SMB2_FILE_DIRECTORY_FILE            0x00000001
 #define SMB2_FILE_WRITE_THROUGH             0x00000002
 #define SMB2_FILE_SEQUENTIAL_ONLY           0x00000004
@@ -333,7 +333,7 @@ struct smb2_create_request {
         uint32_t create_options;
         uint16_t name_offset;
         uint16_t name_length;
-        const char *name;
+        const char *name;       /* name in UTF8 */
         uint32_t create_context_offset;
         uint32_t create_context_length;
         uint8_t *create_context;
@@ -369,10 +369,10 @@ struct smb2_srv_copychunk_reply {
 struct smb2fh;
 smb2_file_id *smb2_get_file_id(struct smb2fh *fh);
 
-
-
-
-
+/*
+ * This creates a new smb2fh based on fileid.
+ * Free it with smb2_close_async()
+ */
 struct smb2_context;
 struct smb2fh *smb2_fh_from_file_id(struct smb2_context *smb2,
                                     smb2_file_id *fileid);
@@ -438,14 +438,14 @@ struct smb2_echo_request {
 
 #define SMB2_QUERY_DIRECTORY_REQUEST_SIZE 33
 
-
+/* File information class */
 #define SMB2_FILE_DIRECTORY_INFORMATION         0x01
 #define SMB2_FILE_FULL_DIRECTORY_INFORMATION    0x02
 #define SMB2_FILE_BOTH_DIRECTORY_INFORMATION    0x03
 #define SMB2_FILE_ID_BOTH_DIRECTORY_INFORMATION 0x25
 #define SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION 0x26
 
-
+/* query flags */
 #define SMB2_RESTART_SCANS       0x01
 #define SMB2_RETURN_SINGLE_ENTRY 0x02
 #define SMB2_INDEX_SPECIFIED     0x04
@@ -453,9 +453,9 @@ struct smb2_echo_request {
 
 #define SMB2_FILEID_FULL_DIRECTORY_INFORMATION_SIZE  80
 
-
-
-
+/* Structure for SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION.
+ * This is also used as the dirent content.
+ */
 struct smb2_fileidfulldirectoryinformation {
         uint32_t next_entry_offset;
         uint32_t file_index;
@@ -469,13 +469,13 @@ struct smb2_fileidfulldirectoryinformation {
         uint32_t file_name_length;
         uint32_t ea_size;
         uint64_t file_id;
-        const char *name;
+        const char *name; /* or "reserved" for replys */
 };
 
 #define SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE  104
 
-
-
+/* Structure for SMB2_FILE_ID_BOTH_DIRECTORY_INFORMATION.
+ */
 struct smb2_fileidbothdirectoryinformation {
         uint32_t next_entry_offset;
         uint32_t file_index;
@@ -491,7 +491,7 @@ struct smb2_fileidbothdirectoryinformation {
         uint8_t short_name_length;
         uint8_t short_name[24];
         uint64_t file_id;
-        const char *name;
+        const char *name; /* or "reserved" for replys */
 };
 
 struct smb2_iovec;
@@ -508,7 +508,7 @@ struct smb2_query_directory_request {
         uint32_t output_buffer_length;
         uint16_t file_name_offset;
         uint16_t file_name_length;
-        const char *name;
+        const char *name;       /* name in UTF8 */
 };
 
 #define SMB2_QUERY_DIRECTORY_REPLY_SIZE 9
@@ -552,13 +552,13 @@ struct smb2_read_reply {
 
 #define SMB2_QUERY_INFO_REQUEST_SIZE 41
 
-
+/* info type */
 #define SMB2_0_INFO_FILE       0x01
 #define SMB2_0_INFO_FILESYSTEM 0x02
 #define SMB2_0_INFO_SECURITY   0x03
 #define SMB2_0_INFO_QUOTA      0x04
 
-
+/* File information class : for SMB2_0_INFO_FILE */
 #define SMB2_FILE_DIRECTORY_INFORMATION         0x01
 #define SMB2_FILE_FULL_DIRECTORY_INFORMATION    0x02
 #define SMB2_FILE_BOTH_DIRECTORY_INFORMATION    0x03
@@ -598,7 +598,7 @@ struct smb2_read_reply {
 #define SMB2_FILE_REPARSE_POINT_INFORMATION     0x21
 #define SMB2_FILE_NETWORK_OPEN_INFORMATION      0x22
 
-
+/* Filesystem information class : for SMB2_0_INFO_FILESYSTEM */
 #define SMB2_FILE_FS_VOLUME_INFORMATION            1
 #define SMB2_FILE_FS_SIZE_INFORMATION              3
 #define SMB2_FILE_FS_DEVICE_INFORMATION            4
@@ -610,7 +610,7 @@ struct smb2_read_reply {
 
 #define SMB2_FILE_INFO_CLASS_RESERVED           0x40
 
-
+/* additional info */
 #define SMB2_OWNER_SECURITY_INFORMATION     0x00000001
 #define SMB2_GROUP_SECURITY_INFORMATION     0x00000002
 #define SMB2_DACL_SECURITY_INFORMATION      0x00000004
@@ -620,14 +620,14 @@ struct smb2_read_reply {
 #define SMB2_SCOPE_SECURITY_INFORMATION     0x00000040
 #define SMB2_BACKUP_SECURITY_INFORMATION    0x00010000
 
-
+/* flags */
 #define SL_RESTART_SCAN        0x00000001
 #define SL_RETURN_SINGLE_ENTRY 0x00000002
 #define SL_INDEX_SPECIFIED     0x00000004
 
-
-
-
+/*
+ * FILE_BASIC_INFORMATION
+ */
 struct smb2_file_basic_info {
         struct smb2_timeval creation_time;
         struct smb2_timeval last_access_time;
@@ -635,32 +635,32 @@ struct smb2_file_basic_info {
         struct smb2_timeval change_time;
         uint32_t file_attributes;
 
-
-
-
-
-
-
+        /* Raw, unconverted 100ns-resolution Windows FILETIME values,
+         * preserved alongside the lossy (whole-microsecond) timeval
+         * fields above -- smb2_win_to_timeval() only has microsecond
+         * resolution, so any caller needing bit-exact precision must
+         * read these instead.
+         */
         uint64_t creation_time_raw;
         uint64_t last_access_time_raw;
         uint64_t last_write_time_raw;
         uint64_t change_time_raw;
 };
 
-
-
-
-
-
-
+/*
+ * FILE_ATTRIBUTE_TAG_INFORMATION
+ * This is the only way to learn the reparse tag of a file we have open.
+ * reparse_tag is only valid if file_attributes has
+ * SMB2_FILE_ATTRIBUTE_REPARSE_POINT set.
+ */
 struct smb2_file_attribute_tag_info {
         uint32_t file_attributes;
         uint32_t reparse_tag;
 };
 
-
-
-
+/*
+ * FILE_STANDARD_INFORMATION
+ */
 struct smb2_file_standard_info {
         uint64_t allocation_size;
         uint64_t end_of_file;
@@ -669,9 +669,9 @@ struct smb2_file_standard_info {
         uint8_t directory;
 };
 
-
-
-
+/*
+ * FILE_STREAM_INFORMATION
+ */
 struct smb2_file_stream_info {
         uint32_t next_entry_offset;
         uint32_t stream_name_length;
@@ -680,24 +680,24 @@ struct smb2_file_stream_info {
         const char *stream_name;
 };
 
-
-
-
+/*
+ * FILE_POSITION_INFORMATION
+ */
 struct smb2_file_position_info {
         uint64_t current_byte_offset;
 };
 
-
-
-
+/*
+ * FILE_NAME_INFORMATION
+ */
 struct smb2_file_name_info {
         uint32_t file_name_length;
         const uint8_t *name;
 };
 
-
-
-
+/*
+ * FILE_ALL_INFORMATION.
+ */
 struct smb2_file_all_info {
         struct smb2_file_basic_info basic;
         struct smb2_file_standard_info standard;
@@ -723,39 +723,39 @@ struct smb2_query_info_request {
         const uint8_t *input;
 };
 
-
-
-
+/*
+ * FILE_END_OF_FILE_INFORMATION.
+ */
 struct smb2_file_end_of_file_info {
         uint64_t end_of_file;
 };
 
-
-
-
+/*
+ * FILE_DISPOSITION_INFORMATION.
+ */
 struct smb2_file_disposition_info {
         uint8_t delete_pending;
 };
 
-
-
-
+/*
+ * SMB2_FILE_RENAME_INFORMATION.
+ */
 struct smb2_file_rename_info {
         uint8_t replace_if_exist;
         const uint8_t* file_name;
 };
 
-
-
-
+/*
+ * SMB2_FILE_LINK_INFORMATION.
+ */
 struct smb2_file_link_info {
         uint8_t replace_if_exist;
         const uint8_t* file_name;
 };
 
-
-
-
+/*
+ * FILE_NETWORK_OPEN_INFORMATION
+ */
 struct smb2_file_network_open_info {
         struct smb2_timeval creation_time;
         struct smb2_timeval last_access_time;
@@ -780,14 +780,14 @@ struct smb2_set_info_request {
 
 #define SMB2_SET_INFO_REPLY_SIZE 2
 
-
-
-
+/*
+ * SID
+ */
 #define SID_ID_AUTH_LEN 6
 
 #ifdef _MSC_VER
 #pragma warning(push)
-#pragma warning( disable : 4200 )
+#pragma warning( disable : 4200 ) /* Silence c4200 warning. */
 #endif
 
 struct smb2_sid {
@@ -801,31 +801,31 @@ struct smb2_sid {
 #pragma warning(pop)
 #endif
 
-
-
-
-
+/*
+ * ACE
+ */
+/* ace type */
 #define SMB2_ACCESS_ALLOWED_ACE_TYPE                 0x00
 #define SMB2_ACCESS_DENIED_ACE_TYPE                  0x01
 #define SMB2_SYSTEM_AUDIT_ACE_TYPE                   0x02
-
-
-
-
+/*
+ * Reserved for future use
+ * #define SMB2_SYSTEM_ALARM_ACE_TYPE                   0x03
+ */
 #define SMB2_ACCESS_ALLOWED_OBJECT_ACE_TYPE          0x05
 #define SMB2_ACCESS_DENIED_OBJECT_ACE_TYPE           0x06
 #define SMB2_SYSTEM_AUDIT_OBJECT_ACE_TYPE            0x07
-
-
-
-
+/*
+ * Reserved for future use
+ * #define SMB2_SYSTEM_ALARM_OBJECT_ACE_TYPE            0x08
+ */
 #define SMB2_ACCESS_ALLOWED_CALLBACK_ACE_TYPE        0x09
 #define SMB2_ACCESS_DENIED_CALLBACK_ACE_TYPE         0x10
 #define SMB2_SYSTEM_MANDATORY_LABEL_ACE_TYPE         0x11
 #define SMB2_SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE      0x12
 #define SMB2_SYSTEM_SCOPED_POLICY_ID_ACE_TYPE        0x13
 
-
+/* ace flags */
 #define SMB2_OBJECT_INHERIT_ACE         0x01
 #define SMB2_CONTAINER_INHERIT_ACE      0x02
 #define SMB2_NO_PROPAGATE_INHERIT_ACE   0x04
@@ -843,29 +843,29 @@ struct smb2_ace {
         uint8_t ace_flags;
         uint16_t ace_size;
 
-
+        /* Which fields are valid depends on the ace type */
         uint32_t mask;
         uint32_t flags;
         struct smb2_sid *sid;
         uint8_t object_type[SMB2_OBJECT_TYPE_SIZE];
         uint8_t inherited_object_type[SMB2_OBJECT_TYPE_SIZE];
 
-
-
-
-
-
+        /* ApplicationData/AttributeData. Used by
+         * SMB2_ACCESS_ALLOWED_CALLBACK_ACE_TYPE,
+         * SMB2_DENIED_ALLOWED_CALLBACK_ACE_TYPE,
+         * SMB2_SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE
+         */
         size_t ad_len;
         char *ad_data;
 
-
+        /* raw blob, used for unknown ACE types */
         size_t   raw_len;
         char *raw_data;
 };
 
-
-
-
+/*
+ * ACL
+ */
 #define SMB2_ACL_REVISION    0x02
 #define SMB2_ACL_REVISION_DS 0x04
 
@@ -875,10 +875,10 @@ struct smb2_acl {
         struct smb2_ace *aces;
 };
 
-
-
-
-
+/*
+ * SECURITY_DESCRIPTOR
+ */
+/* Security descriptor control flags */
 #define SMB2_SD_CONTROL_OD 0x0001
 #define SMB2_SD_CONTROL_GD 0x0002
 #define SMB2_SD_CONTROL_DP 0x0004
@@ -927,11 +927,11 @@ struct smb2_file_fs_attribute_info {
         const uint8_t *filesystem_name;
 };
 
-
+/* Device type */
 #define FILE_DEVICE_CD_ROM 0x00000002
 #define FILE_DEVICE_DISK   0x00000007
 
-
+/* Characteristics */
 #define FILE_REMOVABLE_MEDIA                     0x00000001
 #define FILE_READ_ONLY_DEVICE                    0x00000002
 #define FILE_FLOPPY_DISKETTE                     0x00000004
@@ -950,7 +950,7 @@ struct smb2_file_fs_device_info {
         uint32_t characteristics;
 };
 
-
+/* File System Control Flags */
 #define FILE_VC_QUOTA_TRACK            0x00000001
 #define FILE_VC_QUOTA_ENFORCE          0x00000002
 #define FILE_VC_CONTENT_INDEX_DISABLED 0x00000008
@@ -983,7 +983,7 @@ struct smb2_file_fs_object_id_info {
         uint8_t extended_info[48];
 };
 
-
+/* Flags */
 #define SSINFO_FLAGS_ALIGNED_DEVICE              0x00000001
 #define SSINFO_FLAGS_PARTITION_ALIGNED_ON_DEVICE 0x00000002
 #define SSINFO_FLAGS_NO_SEEK_PENALTY             0x00000004
@@ -1009,7 +1009,7 @@ struct smb2_query_info_reply {
 
 #define SMB2_IOCTL_REQUEST_SIZE 57
 
-
+/* CtlCode */
 #define SMB2_FSCTL_DFS_GET_REFERRALS            0x00060194
 #define SMB2_FSCTL_PIPE_PEEK                    0x0011400C
 #define SMB2_FSCTL_PIPE_WAIT                    0x00110018
@@ -1027,48 +1027,48 @@ struct smb2_query_info_reply {
 #define SMB2_FSCTL_FILE_LEVEL_TRIM              0x00098208
 #define SMB2_FSCTL_VALIDATE_NEGOTIATE_INFO      0x00140204
 
-
+/* Flags */
 #define SMB2_0_IOCTL_IS_FSCTL                   0x00000001
 
 #define SMB2_SYMLINK_FLAG_RELATIVE 0x00000001
-
-
-
-
-
-
+/*
+ * Used for both IO_REPARSE_TAG_SYMLINK and IO_REPARSE_TAG_MOUNT_POINT.
+ * The two buffers are identical except that the mount point has no
+ * flags field, in which case flags is reported as 0.
+ * [MS-FSCC] 2.1.2.4 and 2.1.2.5
+ */
 struct smb2_symlink_reparse_buffer {
         uint32_t flags;
         char *subname;
         char *printname;
 };
 
-
-
-
-
+/*
+ * IO_REPARSE_TAG_LX_SYMLINK, the symlinks that WSL creates.
+ * [MS-FSCC] 2.1.2.7
+ */
 struct smb2_lx_symlink_reparse_buffer {
         uint32_t version;
         char *target;
 };
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Reparse point tags. [MS-FSCC] 2.1.2.1
+ *
+ * The top four bits of a tag describe the tag itself :
+ *   M  Microsoft owned tag.
+ *   R  Reserved.
+ *   N  Name surrogate. The object names some other entity in the system,
+ *      i.e. it is a link of some sort.
+ *   D  A directory with this tag can have children.
+ *
+ * Only a handful of tags actually redirect to another name and thus
+ * behave like a posix symlink. Most of them are just private data for a
+ * filter driver (deduplication, compression, cloud storage, hsm, ...)
+ * where the file is still an ordinary file that reads and writes as
+ * usual. For tags we do not know about, the name surrogate bit is
+ * microsofts generic way of telling us which of the two it is.
+ */
 #define SMB2_REPARSE_TAG_MICROSOFT_BIT          0x80000000
 #define SMB2_REPARSE_TAG_RESERVED_BIT           0x40000000
 #define SMB2_REPARSE_TAG_NAME_SURROGATE_BIT     0x20000000
@@ -1114,17 +1114,17 @@ struct smb2_lx_symlink_reparse_buffer {
 #define SMB2_REPARSE_TAG_STORAGE_SYNC_FOLDER    0x90000027
 #define SMB2_REPARSE_TAG_WCI_LINK_1             0xa0001027
 
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Symbolic link error response. [MS-SMB2] 2.2.2.2.1
+ *
+ * A server that walks into a symlink while resolving a path fails the
+ * request with STATUS_STOPPED_ON_SYMLINK and returns this, so that the
+ * client can work out what the link pointed at and try again.
+ *
+ * unparsed_path_length is the number of bytes at the end of the path we
+ * asked for that the server never got to look at, because it stopped at
+ * the link.
+ */
 #define SMB2_SYMLINK_ERROR_TAG 0x4c4d5953
 
 struct smb2_symlink_error_response {
@@ -1134,9 +1134,9 @@ struct smb2_symlink_error_response {
         char *printname;
 };
 
-
-
-
+/*
+ * Reparse_data_buffer
+ */
 struct smb2_reparse_data_buffer {
         uint32_t reparse_tag;
         uint16_t reparse_data_length;
@@ -1304,9 +1304,9 @@ struct smb2_lease_break_reply {
         uint64_t lease_duration;
 };
 
-
-
-
+/* note that for oplocks, notifications (request) and responses (reply)
+ * come from the server, while acknowledgements come from the client
+ */
 struct smb2_oplock_or_lease_break_reply {
         uint16_t struct_size;
         int break_type;
@@ -1364,7 +1364,7 @@ struct smb2_lock_element {
         uint32_t reserved;
 };
 
-
+/* Note that this size includes 1 lock element */
 #define SMB2_LOCK_REQUEST_SIZE 48
 
 struct smb2_lock_request {
@@ -1394,4 +1394,4 @@ struct smb2_lock_request {
 }
 #endif
 
-#endif
+#endif /* !_SMB2_H_ */

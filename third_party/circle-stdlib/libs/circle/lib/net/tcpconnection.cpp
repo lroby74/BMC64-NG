@@ -147,7 +147,7 @@ u32 CTCPConnection::s_nReceiveWindow = TCP_CONFIG_WINDOW;
 
 void CTCPConnection::SetReceiveWindow (unsigned nSegments)
 {
-
+	// Without window scaling, the advertised window must fit in the 16-bit TCP field.
 	const unsigned nMaxSegments = 0xFFFF / TCP_CONFIG_MSS;
 	nSegments = min (max (nSegments, 1U), nMaxSegments);
 	s_nReceiveWindow = nSegments * TCP_CONFIG_MSS;

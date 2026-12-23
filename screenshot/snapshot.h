@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <stdint.h>
 namespace bmx { namespace screenshot {
-
+// Owned pixels and metadata only; no renderer objects survive the handoff.
 struct SnapshotLayer {
     const uint8_t *pixels;
     int width, height, pitch, bpp;

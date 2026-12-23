@@ -367,8 +367,8 @@ boolean CSerialDevice::Initialize (unsigned nBaudrate,
 	unsigned nFractDiv = nFractDiv2 / 2 + nFractDiv2 % 2;
 	assert (nFractDiv <= 0x3F);
 
-
-
+	// A previous kernel may have left a UART interrupt pending on chain boot.
+	// Quiesce this device before connecting the interrupt controller.
 	PeripheralEntry ();
 	write32 (ARM_UART_IMSC, 0);
 	write32 (ARM_UART_ICR,  0x7FF);

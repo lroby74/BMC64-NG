@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -171,7 +171,7 @@ smb2_calc_signature(struct smb2_context *smb2, uint8_t *signature,
                     struct smb2_iovec *iov, size_t niov)
 
 {
-
+        /* Clear the smb2 header signature field field */
         memset(iov[0].buf + 48, 0, 16);
 
         if (smb2->dialect > SMB2_VERSION_0210) {
@@ -225,9 +225,9 @@ smb2_pdu_add_signature(struct smb2_context *smb2,
         int niov;
 
         if (pdu->header.command == SMB2_SESSION_SETUP) {
-
-
-
+                /* the first session setup response with ok status
+                 * is the first signed message
+                 */
                 if (pdu->header.status != 0 ||
                                 !(pdu->header.flags & SMB2_FLAGS_SERVER_TO_REDIR)) {
                         return 0;
@@ -243,7 +243,7 @@ smb2_pdu_add_signature(struct smb2_context *smb2,
                 return -1;
         }
         if (smb2->session_id == 0) {
-                return 0;
+                return 0; /* DO NOT sign the PDU if session id is 0 */
         }
 
 
@@ -257,15 +257,15 @@ smb2_pdu_add_signature(struct smb2_context *smb2,
 
         hdr = &pdu->header;
 
-
+        /* Set the flag before calculating signature */
         iov = &pdu->out.iov[0];
         niov = pdu->out.niov;
         hdr->flags |= SMB2_FLAGS_SIGNED;
         smb2_set_uint32(iov, 16, hdr->flags);
 
-
-
-
+        /* sign the pdu and store the signature in pdu->header.signature
+         * if pdu is signed then add SMB2_FLAGS_SIGNED to pdu->header.flags
+         */
         if (smb2_calc_signature(smb2, signature, iov, niov) < 0) {
                 return -1;
         }

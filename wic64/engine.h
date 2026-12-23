@@ -21,8 +21,8 @@ public:
     virtual NetworkSnapshot Snapshot() = 0;
     virtual bool SaveIdentity(const Identity &identity) = 0;
 };
-
-
+// Owner-only protocol policy over shared HTTP and byte streams. No VICE state,
+// sockets or callbacks cross the service mailbox. One TCP + one HTTP maximum.
 class Engine : public Backend, private network::http::RequestPolicy,
                private network::http::ResponseHeaders {
 public:

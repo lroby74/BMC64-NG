@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -86,8 +86,8 @@ static struct dcerpc_uint32_pretty_printer share_type_pp = {
         },
 };
 
-#ifdef HAVE_DCERPC_FULL
-
+#ifdef HAVE_DCERPC_FULL /* server/platform pretty printers */
+/* MS-SRVS 2.2.2.7 Software Type Flags (SERVER_INFO_* .type / SV_TYPE_*) */
 static struct dcerpc_uint32_pretty_printer server_type_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -153,7 +153,7 @@ static struct dcerpc_uint32_pretty_printer server_type_pp = {
         },
 };
 
-
+/* PLATFORM_ID_* (SERVER_INFO_*.platform_id) — enum, exact match */
 static struct dcerpc_uint32_pretty_printer platform_id_pp = {
         .fmt = "%u",
         .bitfields = {
@@ -166,8 +166,8 @@ static struct dcerpc_uint32_pretty_printer platform_id_pp = {
         },
 };
 
-#endif
-
+#endif /* HAVE_DCERPC_FULL: server/platform pretty printers */
+/* Legacy share access bits (SHARE_INFO_2.permissions / ACCESS_*) */
 static struct dcerpc_uint32_pretty_printer share_access_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -183,8 +183,8 @@ static struct dcerpc_uint32_pretty_printer share_access_pp = {
         },
 };
 
-#ifdef HAVE_DCERPC_FULL
-
+#ifdef HAVE_DCERPC_FULL /* file/session pretty printers and share_type_uint32 */
+/* Open file permissions (FILE_INFO_3.permissions / PERM_FILE_*) */
 static struct dcerpc_uint32_pretty_printer file_perm_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -198,7 +198,7 @@ static struct dcerpc_uint32_pretty_printer file_perm_pp = {
         },
 };
 
-
+/* MS-SRVS Session User Flags (SESSION_INFO_*.user_flags) */
 static struct dcerpc_uint32_pretty_printer sess_user_flags_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -210,7 +210,7 @@ static struct dcerpc_uint32_pretty_printer sess_user_flags_pp = {
         },
 };
 
-
+/* For [out] DWORD *Type via ptr_coder (NetrShareCheck) */
 static int
 share_type_uint32_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov,
@@ -220,17 +220,17 @@ share_type_uint32_coder(char *name, struct dcerpc_context *dce,
                                       &share_type_pp);
 }
 
-#endif
+#endif /* HAVE_DCERPC_FULL: file/session pretty printers and share_type_uint32 */
+/*
+ * SRVSVC BEGIN:  DEFINITIONS FROM SRVSVC.IDL
+ * [MS-SRVS].pdf
+ */
 
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_0 {
+ *     [string] wchar_t * shi0_netname;
+ * } SHARE_INFO_0, *PSHARE_INFO_0, *LPSHARE_INFO_0;
+ */
 int
 srvsvc_SHARE_INFO_0_coder(char *name, struct dcerpc_context *dce,
                            struct dcerpc_pdu *pdu,
@@ -256,9 +256,9 @@ srvsvc_SHARE_INFO_0_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SHARE_INFO_0_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSHARE_INFO_0 Buffer;
+ */
 static int
 srvsvc_SHARE_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -271,12 +271,12 @@ srvsvc_SHARE_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SHARE_INFO_0_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_0_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSHARE_INFO_0 Buffer;
+ * } SHARE_INFO_0_CONTAINER;
+*/
 int
 srvsvc_SHARE_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -313,13 +313,13 @@ srvsvc_SHARE_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_1 {
+ *       [string] wchar_t *netname;
+ *       DWORD shi1_type;
+ *       [string] wchar_t *remark;
+ * } SHARE_INFO_1, *PSHARE_INFO_1, *LPSHARE_INFO_1;
+ */
 int
 srvsvc_SHARE_INFO_1_coder(char *name, struct dcerpc_context *dce,
                           struct dcerpc_pdu *pdu,
@@ -352,9 +352,9 @@ srvsvc_SHARE_INFO_1_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SHARE_INFO_1_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSHARE_INFO_1 Buffer;
+ */
 static int
 srvsvc_SHARE_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -367,12 +367,12 @@ srvsvc_SHARE_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SHARE_INFO_1_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_1_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSHARE_INFO_1 Buffer;
+ * } SHARE_INFO_1_CONTAINER;
+*/
 int
 srvsvc_SHARE_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -410,18 +410,18 @@ srvsvc_SHARE_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
 }
 
 
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_2 {
+ *       [string] wchar_t *netname;
+ *       DWORD type;
+ *       [string] wchar_t *remark;
+ *       DWORD permissions;
+ *       DWORD max_uses;
+ *       DWORD current_users;
+ *       [string] wchar_t *path;
+ *       [string] wchar_t *passwd;
+ * } SHARE_INFO_2, *PSHARE_INFO_2, *LPSHARE_INFO_2;
+ */
 int
 srvsvc_SHARE_INFO_2_coder(char *name, struct dcerpc_context *dce,
                           struct dcerpc_pdu *pdu,
@@ -472,9 +472,9 @@ srvsvc_SHARE_INFO_2_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SHARE_INFO_2_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSHARE_INFO_2 Buffer;
+ */
 static int
 srvsvc_SHARE_INFO_2_carray_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -487,12 +487,12 @@ srvsvc_SHARE_INFO_2_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SHARE_INFO_2_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_2_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSHARE_INFO_2 Buffer;
+ * } SHARE_INFO_2_CONTAINER;
+*/
 int
 srvsvc_SHARE_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -529,21 +529,21 @@ srvsvc_SHARE_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-#ifdef HAVE_DCERPC_FULL
-
-
-
-
+#ifdef HAVE_DCERPC_FULL /* SHARE_INFO_502 */
+/*
+ * SHARE_INFO_502: self-relative SD as [size_is(reserved)] unique byte array.
+ * Blob lives on the PDU payload so deferred unique bodies stay valid.
+ */
 struct srvsvc_sd_blob {
         uint32_t len;
         uint8_t *data;
-        SECURITY_DESCRIPTOR **sd_out;
+        SECURITY_DESCRIPTOR **sd_out; /* decode: where to store parsed SD */
 };
 
-
-
-
-
+/*
+ * Deferred body for unique [size_is] byte array: max_count + bytes.
+ * On decode, parse the self-relative blob into a SECURITY_DESCRIPTOR.
+ */
 static int
 srvsvc_sd_blob_body_coder(char *name, struct dcerpc_context *dce,
                           struct dcerpc_pdu *pdu,
@@ -578,7 +578,7 @@ srvsvc_sd_blob_body_coder(char *name, struct dcerpc_context *dce,
                 return 0;
         }
 
-
+        /* DECODE */
         max_count = 0;
         if (dcerpc_uint32_coder("MaxCount", dce, pdu, iov, offset, &max_count)) {
                 return -1;
@@ -628,11 +628,11 @@ srvsvc_sd_blob_body_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
+/*
+ * Serialize a SECURITY_DESCRIPTOR to a self-relative byte buffer on the
+ * parent PDU payload. Used so Reserved can be written before the unique
+ * pointer body is deferred.
+ */
 static int
 srvsvc_sd_to_bytes(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                    SECURITY_DESCRIPTOR *sd, uint8_t **bytes, uint32_t *len)
@@ -658,20 +658,20 @@ srvsvc_sd_to_bytes(struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_502_I {
+ *   [string] WCHAR* shi502_netname;
+ *   DWORD shi502_type;
+ *   [string] WCHAR* shi502_remark;
+ *   DWORD shi502_permissions;
+ *   DWORD shi502_max_uses;
+ *   DWORD shi502_current_uses;
+ *   [string] WCHAR* shi502_path;
+ *   [string] WCHAR* shi502_passwd;
+ *   DWORD shi502_reserved;
+ *   [size_is(shi502_reserved)] unsigned char* shi502_security_descriptor;
+ * } SHARE_INFO_502_I;
+ */
 int
 srvsvc_SHARE_INFO_502_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -716,10 +716,10 @@ srvsvc_SHARE_INFO_502_coder(char *name, struct dcerpc_context *dce,
         }
 
         if (dcerpc_pdu_encoding(pdu) != ENCODING_NDR) {
-
-
-
-
+                /*
+                 * YAML/JSON: no Reserved; SecurityDescriptor is an optional
+                 * nested structured object.
+                 */
                 if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                         if (nsi->security_descriptor) {
                                 if (dcerpc_SECURITY_DESCRIPTOR_coder(
@@ -730,7 +730,7 @@ srvsvc_SHARE_INFO_502_coder(char *name, struct dcerpc_context *dce,
                         }
                         return 0;
                 }
-
+                /* DECODE optional SecurityDescriptor */
                 if (dcerpc_pdu_encoding(pdu) == ENCODING_YAML) {
                         if (dcerpc_pdu_yaml_key(pdu) &&
                             !strcmp(dcerpc_pdu_yaml_key(pdu),
@@ -773,7 +773,7 @@ srvsvc_SHARE_INFO_502_coder(char *name, struct dcerpc_context *dce,
                 return 0;
         }
 
-
+        /* NDR: Reserved + unique [size_is(Reserved)] SD bytes */
         if (!dcerpc_get_cr(pdu) &&
             dcerpc_pdu_direction(pdu) == DCERPC_ENCODE &&
             nsi->security_descriptor) {
@@ -822,7 +822,7 @@ srvsvc_SHARE_INFO_502_coder(char *name, struct dcerpc_context *dce,
                 return 0;
         }
 
-
+        /* ENCODE */
         if (reserved == 0 || blob == NULL) {
                 if (dcerpc_ptr_coder("SecurityDescriptor", dce, pdu, iov, offset,
                                      NULL, PTR_UNIQUE,
@@ -860,12 +860,12 @@ srvsvc_SHARE_INFO_502_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SHARE_INFO_502_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_INFO_502_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSHARE_INFO_502_I Buffer;
+ * } SHARE_INFO_502_CONTAINER;
+ */
 int
 srvsvc_SHARE_INFO_502_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -905,17 +905,17 @@ srvsvc_SHARE_INFO_502_CONTAINER_coder(char *name, struct dcerpc_context *dce,
 }
 
 
-#endif
-
-
-
-
-
-
-
-
-
-
+#endif /* HAVE_DCERPC_FULL: SHARE_INFO_502 */
+/*
+ * typedef [switch_type(DWORD)] union _SHARE_ENUM_UNION {
+ * [case(0)] SHARE_INFO_0_CONTAINER* Level0;
+ * [case(1)] SHARE_INFO_1_CONTAINER* Level1;
+ * [case(2)] SHARE_INFO_2_CONTAINER* Level2;
+ * [case(501)] SHARE_INFO_501_CONTAINER* Level501;
+ * [case(502)] SHARE_INFO_502_CONTAINER* Level502;
+ * [case(503)] SHARE_INFO_503_CONTAINER* Level503;
+ * } SHARE_ENUM_UNION;
+ */
 static int
 srvsvc_SHARE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -943,7 +943,7 @@ srvsvc_SHARE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                         return -1;
                 }
                 break;
-#ifdef HAVE_DCERPC_FULL
+#ifdef HAVE_DCERPC_FULL /* SHARE_ENUM level 502 */
         case 502:
                 if (dcerpc_ptr_coder("ShareInfo502Container", dce, pdu, iov, offset,
                                      &info->Level502,
@@ -951,7 +951,7 @@ srvsvc_SHARE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                         return -1;
                 }
                 break;
-#endif
+#endif /* HAVE_DCERPC_FULL: SHARE_ENUM level 502 */
         default:
                 return -1;
         };
@@ -959,12 +959,12 @@ srvsvc_SHARE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SHARE_ENUM_STRUCT {
+ *       DWORD Level;
+ *       [switch_is(Level)] SHARE_ENUM_UNION ShareInfo;
+ * } SHARE_ENUM_STRUCT, *PSHARE_ENUM_STRUCT, *LPSHARE_ENUM_STRUCT;
+ */
 int
 srvsvc_SHARE_ENUM_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -997,22 +997,22 @@ srvsvc_SHARE_ENUM_STRUCT_struct_coder(char *name, struct dcerpc_context *dce,
 }
 
 
-#ifdef HAVE_DCERPC_FULL
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+#ifdef HAVE_DCERPC_FULL /* SHARE_INFO GetInfo/SetInfo and other srvsvc ops before NetrShareEnum */
+/*
+ * typedef [switch_type(unsigned long)] union _SHARE_INFO {
+ *   [case(0)] LPSHARE_INFO_0 ShareInfo0;
+ *   [case(1)] LPSHARE_INFO_1 ShareInfo1;
+ *   [case(2)] LPSHARE_INFO_2 ShareInfo2;
+ *   [case(502)] LPSHARE_INFO_502_I ShareInfo502;
+ *   [case(1004)] LPSHARE_INFO_1004 ShareInfo1004;
+ *   [case(1006)] LPSHARE_INFO_1006 ShareInfo1006;
+ *   [case(1501)] LPSHARE_INFO_1501_I ShareInfo1501;
+ *   [default];
+ *   [case(1005)] LPSHARE_INFO_1005 ShareInfo1005;
+ *   [case(501)] LPSHARE_INFO_501 ShareInfo501;
+ *   [case(503)] LPSHARE_INFO_503_I ShareInfo503;
+ * } SHARE_INFO, *PSHARE_INFO, *LPSHARE_INFO;
+ */
 static int
 srvsvc_SHARE_INFO_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -1070,12 +1070,12 @@ srvsvc_SHARE_INFO_STRUCT_coder(char *name, struct dcerpc_context *dce, struct dc
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SERVER_INFO_100 {
+ *   DWORD sv100_platform_id;
+ *  [string] wchar_t* sv100_name;
+ * } SERVER_INFO_100, *PSERVER_INFO_100, *LPSERVER_INFO_100;
+ */
 int
 srvsvc_SERVER_INFO_100_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -1106,16 +1106,16 @@ srvsvc_SERVER_INFO_100_STRUCT_coder(char *name, struct dcerpc_context *dce,
 }
 
 
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SERVER_INFO_101 {
+ *   DWORD sv101_platform_id;
+ *   [string] wchar_t* sv101_name;
+ *   DWORD sv101_version_major;
+ *   DWORD sv101_version_minor;
+ *   DWORD sv101_type;
+ *   [string] wchar_t * sv101_comment;
+ * } SERVER_INFO_101, *PSERVER_INFO_101, *LPSERVER_INFO_101;
+ */
 int
 srvsvc_SERVER_INFO_101_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -1327,28 +1327,28 @@ srvsvc_SERVER_INFO_103_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                     srvsvc_SERVER_INFO_103_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SERVER_INFO_502 {
+ *   DWORD sv502_sessopens;
+ *   DWORD sv502_sessvcs;
+ *   DWORD sv502_opensearch;
+ *   DWORD sv502_sizreqbuf;
+ *   DWORD sv502_initworkitems;
+ *   DWORD sv502_maxworkitems;
+ *   DWORD sv502_rawworkitems;
+ *   DWORD sv502_irpstacksize;
+ *   DWORD sv502_maxrawbuflen;
+ *   DWORD sv502_sessusers;
+ *   DWORD sv502_sessconns;
+ *   DWORD sv502_maxpagedmemoryusage;
+ *   DWORD sv502_maxnonpagedmemoryusage;
+ *   int sv502_enablesoftcompat;
+ *   int sv502_enableforcedlogoff;
+ *   int sv502_timesource;
+ *   int sv502_acceptdownlevelapis;
+ *   int sv502_lmannounce;
+ * } SERVER_INFO_502, *PSERVER_INFO_502, *LPSERVER_INFO_502;
+ */
 int
 srvsvc_SERVER_INFO_502_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -1424,52 +1424,52 @@ srvsvc_SERVER_INFO_502_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                     srvsvc_SERVER_INFO_502_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SERVER_INFO_503 {
+ *   DWORD sv503_sessopens;
+ *   DWORD sv503_sessvcs;
+ *   DWORD sv503_opensearch;
+ *   DWORD sv503_sizreqbuf;
+ *   DWORD sv503_initworkitems;
+ *   DWORD sv503_maxworkitems;
+ *   DWORD sv503_rawworkitems;
+ *   DWORD sv503_irpstacksize;
+ *   DWORD sv503_maxrawbuflen;
+ *   DWORD sv503_sessusers;
+ *   DWORD sv503_sessconns;
+ *   DWORD sv503_maxpagedmemoryusage;
+ *   DWORD sv503_maxnonpagedmemoryusage;
+ *   int sv503_enablesoftcompat;
+ *   int sv503_enableforcedlogoff;
+ *   int sv503_timesource;
+ *   int sv503_acceptdownlevelapis;
+ *   int sv503_lmannounce;
+ *   [string] wchar_t* sv503_domain;
+ *   DWORD sv503_maxcopyreadlen;
+ *   DWORD sv503_maxcopywritelen;
+ *   DWORD sv503_minkeepsearch;
+ *   DWORD sv503_maxkeepsearch;
+ *   DWORD sv503_minkeepcomplsearch;
+ *   DWORD sv503_maxkeepcomplsearch;
+ *   DWORD sv503_threadcountadd;
+ *   DWORD sv503_numblockthreads;
+ *   DWORD sv503_scavtimeout;
+ *   DWORD sv503_minrcvqueue;
+ *   DWORD sv503_minfreeworkitems;
+ *   DWORD sv503_xactmemsize;
+ *   DWORD sv503_threadpriority;
+ *   DWORD sv503_maxmpxct;
+ *   DWORD sv503_oplockbreakwait;
+ *   DWORD sv503_oplockbreakresponsewait;
+ *   int sv503_enableoplocks;
+ *   int sv503_enableoplockforceclose;
+ *   int sv503_enablefcbopens;
+ *   int sv503_enableraw;
+ *   int sv503_enablesharednetdrives;
+ *   DWORD sv503_minfreeconnections;
+ *   DWORD sv503_maxfreeconnections;
+ * } SERVER_INFO_503, *PSERVER_INFO_503, *LPSERVER_INFO_503;
+ */
 int
 srvsvc_SERVER_INFO_503_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -1618,61 +1618,61 @@ srvsvc_SERVER_INFO_503_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                     srvsvc_SERVER_INFO_503_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef [switch_type(unsigned long)] union _SERVER_INFO {
+ *   [case(100)]  LPSERVER_INFO_100 ServerInfo100;
+ *   [case(101)]  LPSERVER_INFO_101 ServerInfo101;
+ *   [case(102)]  LPSERVER_INFO_102 ServerInfo102;
+ *   [case(103)]  LPSERVER_INFO_103 ServerInfo103;
+ *   [case(502)]  LPSERVER_INFO_502 ServerInfo502;
+ *   [case(503)]  LPSERVER_INFO_503 ServerInfo503;
+ *   [case(599)]  LPSERVER_INFO_599 ServerInfo599;
+ *   [case(1005)] LPSERVER_INFO_1005 ServerInfo1005;
+ *   [case(1107)] LPSERVER_INFO_1107 ServerInfo1107;
+ *   [case(1010)] LPSERVER_INFO_1010 ServerInfo1010;
+ *   [case(1016)] LPSERVER_INFO_1016 ServerInfo1016;
+ *   [case(1017)] LPSERVER_INFO_1017 ServerInfo1017;
+ *   [case(1018)] LPSERVER_INFO_1018 ServerInfo1018;
+ *   [case(1501)] LPSERVER_INFO_1501 ServerInfo1501;
+ *   [case(1502)] LPSERVER_INFO_1502 ServerInfo1502;
+ *   [case(1503)] LPSERVER_INFO_1503 ServerInfo1503;
+ *   [case(1506)] LPSERVER_INFO_1506 ServerInfo1506;
+ *   [case(1510)] LPSERVER_INFO_1510 ServerInfo1510;
+ *   [case(1511)] LPSERVER_INFO_1511 ServerInfo1511;
+ *   [case(1512)] LPSERVER_INFO_1512 ServerInfo1512;
+ *   [case(1513)] LPSERVER_INFO_1513 ServerInfo1513;
+ *   [case(1514)] LPSERVER_INFO_1514 ServerInfo1514;
+ *   [case(1515)] LPSERVER_INFO_1515 ServerInfo1515;
+ *   [case(1516)] LPSERVER_INFO_1516 ServerInfo1516;
+ *   [case(1518)] LPSERVER_INFO_1518 ServerInfo1518;
+ *   [case(1523)] LPSERVER_INFO_1523 ServerInfo1523;
+ *   [case(1528)] LPSERVER_INFO_1528 ServerInfo1528;
+ *   [case(1529)] LPSERVER_INFO_1529 ServerInfo1529;
+ *   [case(1530)] LPSERVER_INFO_1530 ServerInfo1530;
+ *   [case(1533)] LPSERVER_INFO_1533 ServerInfo1533;
+ *   [case(1534)] LPSERVER_INFO_1534 ServerInfo1534;
+ *   [case(1535)] LPSERVER_INFO_1535 ServerInfo1535;
+ *   [case(1536)] LPSERVER_INFO_1536 ServerInfo1536;
+ *   [case(1538)] LPSERVER_INFO_1538 ServerInfo1538;
+ *   [case(1539)] LPSERVER_INFO_1539 ServerInfo1539;
+ *   [case(1540)] LPSERVER_INFO_1540 ServerInfo1540;
+ *   [case(1541)] LPSERVER_INFO_1541 ServerInfo1541;
+ *   [case(1542)] LPSERVER_INFO_1542 ServerInfo1542;
+ *   [case(1543)] LPSERVER_INFO_1543 ServerInfo1543;
+ *   [case(1544)] LPSERVER_INFO_1544 ServerInfo1544;
+ *   [case(1545)] LPSERVER_INFO_1545 ServerInfo1545;
+ *   [case(1546)] LPSERVER_INFO_1546 ServerInfo1546;
+ *   [case(1547)] LPSERVER_INFO_1547 ServerInfo1547;
+ *   [case(1548)] LPSERVER_INFO_1548 ServerInfo1548;
+ *   [case(1549)] LPSERVER_INFO_1549 ServerInfo1549;
+ *   [case(1550)] LPSERVER_INFO_1550 ServerInfo1550;
+ *   [case(1552)] LPSERVER_INFO_1552 ServerInfo1552;
+ *   [case(1553)] LPSERVER_INFO_1553 ServerInfo1553;
+ *   [case(1554)] LPSERVER_INFO_1554 ServerInfo1554;
+ *   [case(1555)] LPSERVER_INFO_1555 ServerInfo1555;
+ *   [case(1556)] LPSERVER_INFO_1556 ServerInfo1556;
+ * } SERVER_INFO, *PSERVER_INFO, *LPSERVER_INFO;
+ */
 static int
 srvsvc_SERVER_INFO_coder(char *name, struct dcerpc_context *dce,
                          struct dcerpc_pdu *pdu,
@@ -1740,11 +1740,11 @@ srvsvc_SERVER_INFO_STRUCT_coder(char *name, struct dcerpc_context *dce, struct d
         return 0;
 }
 
-
-
-
-
-
+/*
+ * typedef struct _CONNECTION_INFO_0 {
+ *       DWORD coni0_id;
+ * } CONNECTION_INFO_0, *PCONNECTION_INFO_0, *LPCONNECTION_INFO_0;
+ */
 int
 srvsvc_CONNECTION_INFO_0_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -1769,9 +1769,9 @@ srvsvc_CONNECTION_INFO_0_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_CONNECTION_INFO_0_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPCONNECTION_INFO_0 Buffer;
+ */
 static int
 srvsvc_CONNECTION_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -1784,12 +1784,12 @@ srvsvc_CONNECTION_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_CONNECTION_INFO_0_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _CONNECT_INFO_0_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPCONNECTION_INFO_0 Buffer;
+ * } CONNECT_INFO_0_CONTAINER;
+ */
 int
 srvsvc_CONNECT_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -1826,17 +1826,17 @@ srvsvc_CONNECT_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _CONNECTION_INFO_1 {
+ *       DWORD coni1_id;
+ *       DWORD coni1_type;
+ *       DWORD coni1_num_opens;
+ *       DWORD coni1_num_users;
+ *       DWORD coni1_time;
+ *       [string] wchar_t *coni1_username;
+ *       [string] wchar_t *coni1_netname;
+ * } CONNECTION_INFO_1, *PCONNECTION_INFO_1, *LPCONNECTION_INFO_1;
+ */
 int
 srvsvc_CONNECTION_INFO_1_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -1882,9 +1882,9 @@ srvsvc_CONNECTION_INFO_1_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_CONNECTION_INFO_1_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPCONNECTION_INFO_1 Buffer;
+ */
 static int
 srvsvc_CONNECTION_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -1897,12 +1897,12 @@ srvsvc_CONNECTION_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_CONNECTION_INFO_1_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _CONNECT_INFO_1_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPCONNECTION_INFO_1 Buffer;
+ * } CONNECT_INFO_1_CONTAINER;
+ */
 int
 srvsvc_CONNECT_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -1939,12 +1939,12 @@ srvsvc_CONNECT_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef [switch_type(DWORD)] union _CONNECT_ENUM_UNION {
+ * [case(0)] CONNECT_INFO_0_CONTAINER* Level0;
+ * [case(1)] CONNECT_INFO_1_CONTAINER* Level1;
+ * } CONNECT_ENUM_UNION;
+ */
 static int
 srvsvc_CONNECT_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -1973,12 +1973,12 @@ srvsvc_CONNECT_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _CONNECT_ENUM_STRUCT {
+ *       DWORD Level;
+ *       [switch_is(Level)] CONNECT_ENUM_UNION ConnectInfo;
+ * } CONNECT_ENUM_STRUCT, *PCONNECT_ENUM_STRUCT, *LPCONNECT_ENUM_STRUCT;
+ */
 int
 srvsvc_CONNECT_ENUM_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -2010,17 +2010,17 @@ srvsvc_CONNECT_ENUM_STRUCT_struct_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_CONNECT_ENUM_STRUCT_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x08
+ * NET_API_STATUS NetrConnectionEnum (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in,string,unique] WCHAR * Qualifier,
+ *   [in,out] LPCONNECT_ENUM_STRUCT InfoStruct,
+ *   [in] DWORD PreferedMaximumLength,
+ *   [out] DWORD * TotalEntries,
+ *   [in,out,unique] DWORD * ResumeHandle
+ * );
+ */
 int
 srvsvc_NetrConnectionEnum_req_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -2080,11 +2080,11 @@ srvsvc_NetrConnectionEnum_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
+/*
+ * typedef struct _FILE_INFO_2 {
+ *       DWORD fi2_id;
+ * } FILE_INFO_2, *PFILE_INFO_2, *LPFILE_INFO_2;
+ */
 int
 srvsvc_FILE_INFO_2_coder(char *name, struct dcerpc_context *dce,
                          struct dcerpc_pdu *pdu,
@@ -2109,9 +2109,9 @@ srvsvc_FILE_INFO_2_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_FILE_INFO_2_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPFILE_INFO_2 Buffer;
+ */
 static int
 srvsvc_FILE_INFO_2_carray_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -2124,12 +2124,12 @@ srvsvc_FILE_INFO_2_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_FILE_INFO_2_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _FILE_INFO_2_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPFILE_INFO_2 Buffer;
+ * } FILE_INFO_2_CONTAINER;
+ */
 int
 srvsvc_FILE_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -2166,15 +2166,15 @@ srvsvc_FILE_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _FILE_INFO_3 {
+ *       DWORD fi3_id;
+ *       DWORD fi3_permissions;
+ *       DWORD fi3_num_locks;
+ *       [string] wchar_t *fi3_pathname;
+ *       [string] wchar_t *fi3_username;
+ * } FILE_INFO_3, *PFILE_INFO_3, *LPFILE_INFO_3;
+ */
 int
 srvsvc_FILE_INFO_3_coder(char *name, struct dcerpc_context *dce,
                          struct dcerpc_pdu *pdu,
@@ -2214,9 +2214,9 @@ srvsvc_FILE_INFO_3_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_FILE_INFO_3_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPFILE_INFO_3 Buffer;
+ */
 static int
 srvsvc_FILE_INFO_3_carray_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -2229,12 +2229,12 @@ srvsvc_FILE_INFO_3_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_FILE_INFO_3_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _FILE_INFO_3_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPFILE_INFO_3 Buffer;
+ * } FILE_INFO_3_CONTAINER;
+ */
 int
 srvsvc_FILE_INFO_3_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -2271,12 +2271,12 @@ srvsvc_FILE_INFO_3_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef [switch_type(DWORD)] union _FILE_ENUM_UNION {
+ * [case(2)] FILE_INFO_2_CONTAINER* Level2;
+ * [case(3)] FILE_INFO_3_CONTAINER* Level3;
+ * } FILE_ENUM_UNION;
+ */
 static int
 srvsvc_FILE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -2299,11 +2299,11 @@ srvsvc_FILE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                 }
                 break;
         default:
-
-
-
-
-
+                /*
+                 * During the NDR conformance pass the discriminant is not
+                 * read yet (switch_is stays 0). Levels for this union are
+                 * only 2 and 3, so tolerate unknown switch on the CR pass.
+                 */
                 if (dcerpc_get_cr(pdu)) {
                         return 0;
                 }
@@ -2313,12 +2313,12 @@ srvsvc_FILE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _FILE_ENUM_STRUCT {
+ *       DWORD Level;
+ *       [switch_is(Level)] FILE_ENUM_UNION FileInfo;
+ * } FILE_ENUM_STRUCT, *PFILE_ENUM_STRUCT, *LPFILE_ENUM_STRUCT;
+ */
 int
 srvsvc_FILE_ENUM_STRUCT_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -2350,18 +2350,18 @@ srvsvc_FILE_ENUM_STRUCT_struct_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_FILE_ENUM_STRUCT_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x09
+ * NET_API_STATUS NetrFileEnum (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in,string,unique] WCHAR * BasePath,
+ *   [in,string,unique] WCHAR * UserName,
+ *   [in,out] PFILE_ENUM_STRUCT InfoStruct,
+ *   [in] DWORD PreferedMaximumLength,
+ *   [out] DWORD * TotalEntries,
+ *   [in,out,unique] DWORD * ResumeHandle
+ * );
+ */
 int
 srvsvc_NetrFileEnum_req_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -2376,11 +2376,11 @@ srvsvc_NetrFileEnum_req_coder(char *name, struct dcerpc_context *dce,
                              PTR_UNIQUE, dcerpc_utf16z_coder)) {
                 return -1;
         }
-
-
-
-
-
+        /*
+         * BasePath/UserName are [unique]. On encode, a NULL char* must be
+         * sent as a null referent (not an empty string). On decode, always
+         * pass the address of the char* so a non-null referent can be stored.
+         */
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                 if (req->BasePath == NULL) {
                         basepath_ptr = NULL;
@@ -2440,12 +2440,12 @@ srvsvc_NetrFileEnum_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef [switch_type(unsigned long)] union _FILE_INFO {
+ *   [case(2)] LPFILE_INFO_2 FileInfo2;
+ *   [case(3)] LPFILE_INFO_3 FileInfo3;
+ * } FILE_INFO, *PFILE_INFO, *LPFILE_INFO;
+ */
 static int
 srvsvc_FILE_INFO_coder(char *name, struct dcerpc_context *dce,
                        struct dcerpc_pdu *pdu,
@@ -2494,15 +2494,15 @@ srvsvc_FILE_INFO_STRUCT_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x0a
+ * NET_API_STATUS NetrFileGetInfo (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in] DWORD FileId,
+ *   [in] DWORD Level,
+ *   [out, switch_is(Level)] LPFILE_INFO InfoStruct
+ * );
+ */
 int
 srvsvc_NetrFileGetInfo_req_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -2533,7 +2533,7 @@ srvsvc_NetrFileGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
                                  void *ptr)
 {
         struct srvsvc_NetrFileGetInfo_rep *rep = ptr;
-
+        /* There is no Level in the reply so we must reference it from the request */
         struct srvsvc_NetrFileGetInfo_req *req = dcerpc_get_request(pdu);
 
         dcerpc_set_switch_is(pdu, req->Level);
@@ -2549,13 +2549,13 @@ srvsvc_NetrFileGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x0b
+ * NET_API_STATUS NetrFileClose (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in] DWORD FileId
+ * );
+ */
 int
 srvsvc_NetrFileClose_req_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -2590,11 +2590,11 @@ srvsvc_NetrFileClose_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_0 {
+ *       [string] wchar_t *sesi0_cname;
+ * } SESSION_INFO_0, *PSESSION_INFO_0, *LPSESSION_INFO_0;
+ */
 int
 srvsvc_SESSION_INFO_0_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -2620,9 +2620,9 @@ srvsvc_SESSION_INFO_0_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_0_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSESSION_INFO_0 Buffer;
+ */
 static int
 srvsvc_SESSION_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -2635,12 +2635,12 @@ srvsvc_SESSION_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_0_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_0_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSESSION_INFO_0 Buffer;
+ * } SESSION_INFO_0_CONTAINER;
+ */
 int
 srvsvc_SESSION_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -2677,16 +2677,16 @@ srvsvc_SESSION_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_1 {
+ *       [string] wchar_t *sesi1_cname;
+ *       [string] wchar_t *sesi1_username;
+ *       DWORD sesi1_num_opens;
+ *       DWORD sesi1_time;
+ *       DWORD sesi1_idle_time;
+ *       DWORD sesi1_user_flags;
+ * } SESSION_INFO_1, *PSESSION_INFO_1, *LPSESSION_INFO_1;
+ */
 int
 srvsvc_SESSION_INFO_1_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -2729,9 +2729,9 @@ srvsvc_SESSION_INFO_1_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_1_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSESSION_INFO_1 Buffer;
+ */
 static int
 srvsvc_SESSION_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -2744,12 +2744,12 @@ srvsvc_SESSION_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_1_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_1_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSESSION_INFO_1 Buffer;
+ * } SESSION_INFO_1_CONTAINER;
+ */
 int
 srvsvc_SESSION_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -2786,17 +2786,17 @@ srvsvc_SESSION_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_2 {
+ *       [string] wchar_t *sesi2_cname;
+ *       [string] wchar_t *sesi2_username;
+ *       DWORD sesi2_num_opens;
+ *       DWORD sesi2_time;
+ *       DWORD sesi2_idle_time;
+ *       DWORD sesi2_user_flags;
+ *       [string] wchar_t *sesi2_cltype_name;
+ * } SESSION_INFO_2, *PSESSION_INFO_2, *LPSESSION_INFO_2;
+ */
 int
 srvsvc_SESSION_INFO_2_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -2843,9 +2843,9 @@ srvsvc_SESSION_INFO_2_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_2_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSESSION_INFO_2 Buffer;
+ */
 static int
 srvsvc_SESSION_INFO_2_carray_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -2858,12 +2858,12 @@ srvsvc_SESSION_INFO_2_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_2_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_2_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSESSION_INFO_2 Buffer;
+ * } SESSION_INFO_2_CONTAINER;
+ */
 int
 srvsvc_SESSION_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                       struct dcerpc_pdu *pdu,
@@ -2900,14 +2900,14 @@ srvsvc_SESSION_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_10 {
+ *       [string] wchar_t *sesi10_cname;
+ *       [string] wchar_t *sesi10_username;
+ *       DWORD sesi10_time;
+ *       DWORD sesi10_idle_time;
+ * } SESSION_INFO_10, *PSESSION_INFO_10, *LPSESSION_INFO_10;
+ */
 int
 srvsvc_SESSION_INFO_10_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -2943,9 +2943,9 @@ srvsvc_SESSION_INFO_10_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_10_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSESSION_INFO_10 Buffer;
+ */
 static int
 srvsvc_SESSION_INFO_10_carray_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -2958,12 +2958,12 @@ srvsvc_SESSION_INFO_10_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_10_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_10_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSESSION_INFO_10 Buffer;
+ * } SESSION_INFO_10_CONTAINER;
+ */
 int
 srvsvc_SESSION_INFO_10_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                        struct dcerpc_pdu *pdu,
@@ -3000,18 +3000,18 @@ srvsvc_SESSION_INFO_10_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_502 {
+ *       [string] wchar_t *sesi502_cname;
+ *       [string] wchar_t *sesi502_username;
+ *       DWORD sesi502_num_opens;
+ *       DWORD sesi502_time;
+ *       DWORD sesi502_idle_time;
+ *       DWORD sesi502_user_flags;
+ *       [string] wchar_t *sesi502_cltype_name;
+ *       [string] wchar_t *sesi502_transport;
+ * } SESSION_INFO_502, *PSESSION_INFO_502, *LPSESSION_INFO_502;
+ */
 int
 srvsvc_SESSION_INFO_502_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -3062,9 +3062,9 @@ srvsvc_SESSION_INFO_502_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_502_coder);
 }
 
-
-
-
+/*
+ *       [size_is(EntriesRead)] LPSESSION_INFO_502 Buffer;
+ */
 static int
 srvsvc_SESSION_INFO_502_carray_coder(char *name, struct dcerpc_context *dce,
                                      struct dcerpc_pdu *pdu,
@@ -3077,12 +3077,12 @@ srvsvc_SESSION_INFO_502_carray_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_INFO_502_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_INFO_502_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead)] LPSESSION_INFO_502 Buffer;
+ * } SESSION_INFO_502_CONTAINER;
+ */
 int
 srvsvc_SESSION_INFO_502_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                         struct dcerpc_pdu *pdu,
@@ -3119,15 +3119,15 @@ srvsvc_SESSION_INFO_502_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*
+ * typedef [switch_type(DWORD)] union _SESSION_ENUM_UNION {
+ * [case(0)] SESSION_INFO_0_CONTAINER* Level0;
+ * [case(1)] SESSION_INFO_1_CONTAINER* Level1;
+ * [case(2)] SESSION_INFO_2_CONTAINER* Level2;
+ * [case(10)] SESSION_INFO_10_CONTAINER* Level10;
+ * [case(502)] SESSION_INFO_502_CONTAINER* Level502;
+ * } SESSION_ENUM_UNION;
+ */
 static int
 srvsvc_SESSION_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -3168,11 +3168,11 @@ srvsvc_SESSION_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                 }
                 break;
         default:
-
-
-
-
-
+                /*
+                 * During the NDR conformance pass the discriminant is not
+                 * read yet (switch_is stays 0). Levels include non-zero
+                 * values (10, 502), so tolerate unknown switch on the CR pass.
+                 */
                 if (dcerpc_get_cr(pdu)) {
                         return 0;
                 }
@@ -3182,12 +3182,12 @@ srvsvc_SESSION_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _SESSION_ENUM_STRUCT {
+ *       DWORD Level;
+ *       [switch_is(Level)] SESSION_ENUM_UNION SessionInfo;
+ * } SESSION_ENUM_STRUCT, *PSESSION_ENUM_STRUCT, *LPSESSION_ENUM_STRUCT;
+ */
 int
 srvsvc_SESSION_ENUM_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -3219,18 +3219,18 @@ srvsvc_SESSION_ENUM_STRUCT_struct_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_SESSION_ENUM_STRUCT_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x0c
+ * NET_API_STATUS NetrSessionEnum (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in,string,unique] WCHAR * ClientName,
+ *   [in,string,unique] WCHAR * UserName,
+ *   [in,out] PSESSION_ENUM_STRUCT InfoStruct,
+ *   [in] DWORD PreferedMaximumLength,
+ *   [out] DWORD * TotalEntries,
+ *   [in,out,unique] DWORD * ResumeHandle
+ * );
+ */
 int
 srvsvc_NetrSessionEnum_req_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -3245,11 +3245,11 @@ srvsvc_NetrSessionEnum_req_coder(char *name, struct dcerpc_context *dce,
                              PTR_UNIQUE, dcerpc_utf16z_coder)) {
                 return -1;
         }
-
-
-
-
-
+        /*
+         * ClientName/UserName are [unique]. On encode, a NULL char* must be
+         * sent as a null referent (not an empty string). On decode, always
+         * pass the address of the char* so a non-null referent can be stored.
+         */
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                 if (req->ClientName == NULL) {
                         clientname_ptr = NULL;
@@ -3309,14 +3309,14 @@ srvsvc_NetrSessionEnum_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x0d
+ * NET_API_STATUS NetrSessionDel (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in,string,unique] WCHAR * ClientName,
+ *   [in,string,unique] WCHAR * UserName
+ * );
+ */
 int
 srvsvc_NetrSessionDel_req_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -3331,11 +3331,11 @@ srvsvc_NetrSessionDel_req_coder(char *name, struct dcerpc_context *dce,
                              PTR_UNIQUE, dcerpc_utf16z_coder)) {
                 return -1;
         }
-
-
-
-
-
+        /*
+         * ClientName/UserName are [unique]. On encode, a NULL char* must be
+         * sent as a null referent (not an empty string). On decode, always
+         * pass the address of the char* so a non-null referent can be stored.
+         */
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                 if (req->ClientName == NULL) {
                         clientname_ptr = NULL;
@@ -3371,15 +3371,15 @@ srvsvc_NetrSessionDel_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x0e
+ * NET_API_STATUS NetrShareAdd (
+ * [in,string,unique] SRVSVC_HANDLE ServerName,
+ * [in] DWORD Level,
+ * [in, switch_is(Level)] LPSHARE_INFO InfoStruct,
+ * [in,out,unique] DWORD * ParmErr
+ *);
+ */
 int
 srvsvc_NetrShareAdd_req_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -3428,17 +3428,17 @@ srvsvc_NetrShareAdd_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-#endif
-
-
-
-
-
-
-
-
-
-
+#endif /* HAVE_DCERPC_FULL: SHARE_INFO GetInfo/SetInfo and other srvsvc ops before NetrShareEnum */
+/*****************
+ * Function: 0x0f
+ * NET_API_STATUS NetrShareEnum (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in,out] LPSHARE_ENUM_STRUCT InfoStruct,
+ *   [in] DWORD PreferedMaximumLength,
+ *   [out] DWORD * TotalEntries,
+ *   [in,out,unique] DWORD * ResumeHandle
+ * );
+ */
 int
 srvsvc_NetrShareEnum_req_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -3494,15 +3494,15 @@ srvsvc_NetrShareEnum_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-#ifdef HAVE_DCERPC_FULL
-
-
-
-
-
-
-
-
+#ifdef HAVE_DCERPC_FULL /* other Netr* ops after NetrShareEnum */
+/******************
+ * Function: 0x10
+ * NET_API_STATUS NetrShareGetInfo (
+ *    [in,string,unique] SRVSVC_HANDLE ServerName,
+ *    [in,string] WCHAR * NetName,
+ *    [in] DWORD Level,
+ *    [out, switch_is(Level)] LPSHARE_INFO InfoStruct
+*/
 int
 srvsvc_NetrShareGetInfo_req_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -3535,7 +3535,7 @@ srvsvc_NetrShareGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
                                   void *ptr)
 {
         struct srvsvc_NetrShareGetInfo_rep *rep = ptr;
-
+        /* There is no Level in the reply so we must reference it from the request */
         struct srvsvc_NetrShareGetInfo_req *req = dcerpc_get_request(pdu);
 
         dcerpc_set_switch_is(pdu, req->Level);
@@ -3551,16 +3551,16 @@ srvsvc_NetrShareGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
+/******************
+ * Function: 0x11
+ * NET_API_STATUS NetrShareSetInfo (
+ * [in,string,unique] SRVSVC_HANDLE ServerName,
+ * [in,string] WCHAR * NetName,
+ * [in] DWORD Level,
+ * [in, switch_is(Level)] LPSHARE_INFO ShareInfo,
+ * [in,out,unique] DWORD * ParmErr
+ * );
+*/
 int
 srvsvc_NetrShareSetInfo_req_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -3614,14 +3614,14 @@ srvsvc_NetrShareSetInfo_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
+/******************
+ * Function: 0x12
+ * NET_API_STATUS NetrShareDel (
+ * [in,string,unique] SRVSVC_HANDLE ServerName,
+ * [in,string] WCHAR *NetName,
+ * [in] DWORD reserved
+ * );
+ */
 int
 srvsvc_NetrShareDel_req_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -3660,14 +3660,14 @@ srvsvc_NetrShareDel_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
+/******************
+ * Function: 0x13
+ * NET_API_STATUS NetrShareCheck (
+ * [in,string,unique] SRVSVC_HANDLE ServerName,
+ * [in,string] WCHAR *Device,
+ * [out] DWORD Type
+ * );
+ */
 int
 srvsvc_NetrShareCheck_req_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -3708,13 +3708,13 @@ srvsvc_NetrShareCheck_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/***********
+ * NetrServerGetInfo (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in] DWORD Level,
+ *   [out, switch_is(Level)] LPSERVER_INFO InfoStruct
+ *);
+*/
 int srvsvc_NetrServerGetInfo_req_coder(char *name, struct dcerpc_context *dce,
                                        struct dcerpc_pdu *pdu,
                                        struct dcerpc_iovec *iov, int *offset,
@@ -3740,7 +3740,7 @@ int srvsvc_NetrServerGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
                                        void *ptr)
 {
         struct srvsvc_NetrServerGetInfo_rep *rep = ptr;
-
+        /* There is no Level in the reply so we must reference it from the request */
         struct srvsvc_NetrServerGetInfo_req *req = dcerpc_get_request(pdu);
 
         dcerpc_set_switch_is(pdu, req->Level);
@@ -3756,15 +3756,15 @@ int srvsvc_NetrServerGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x16
+ * NET_API_STATUS NetrServerSetInfo (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in] DWORD Level,
+ *   [in, switch_is(Level)] LPSERVER_INFO ServerInfo,
+ *   [in,out,unique] DWORD * ParmError
+ * );
+ */
 int
 srvsvc_NetrServerSetInfo_req_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -3813,15 +3813,15 @@ srvsvc_NetrServerSetInfo_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*
+ * [string] WCHAR Disk[3] is encoded by MIDL as a varying UTF-16 string:
+ *   offset, actual_count, data[actual_count]
+ * (no max_count on the wire; the IDL bound of 3 is not transmitted).
+ *
+ * Encode/decode the full varying string during the data pass only so that
+ * an array of DISK_INFO keeps each entry self-contained
+ * (offset/actual/data before the next entry).
+ */
 static int
 srvsvc_DISK_varying_string_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -3839,11 +3839,11 @@ srvsvc_DISK_varying_string_coder(char *name, struct dcerpc_context *dce,
         uint16_t ch;
 
         if (dcerpc_pdu_encoding(pdu) != ENCODING_NDR) {
-
+                /* YAML/JSON: plain string field */
                 return dcerpc_utf16z_coder(name, dce, pdu, iov, offset, str);
         }
 
-
+        /* NDR: nothing during the conformance run */
         if (dcerpc_get_cr(pdu)) {
                 return 0;
         }
@@ -3857,7 +3857,7 @@ srvsvc_DISK_varying_string_coder(char *name, struct dcerpc_context *dce,
                 if (utf16 == NULL) {
                         return -1;
                 }
-                actual = (uint32_t)utf16->len + 1;
+                actual = (uint32_t)utf16->len + 1; /* include NUL */
                 if (dcerpc_uint32_coder("Offset", dce, pdu, iov, offset, &off)) {
                         free(utf16);
                         return -1;
@@ -3881,7 +3881,7 @@ srvsvc_DISK_varying_string_coder(char *name, struct dcerpc_context *dce,
                 return 0;
         }
 
-
+        /* DECODE */
         if (dcerpc_uint32_coder("Offset", dce, pdu, iov, offset, &off)) {
                 return -1;
         }
@@ -3914,11 +3914,11 @@ srvsvc_DISK_varying_string_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
+/*
+ * typedef struct _DISK_INFO {
+ *       [string] WCHAR Disk[3];
+ * } DISK_INFO, *PDISK_INFO, *LPDISK_INFO;
+ */
 int
 srvsvc_DISK_INFO_coder(char *name, struct dcerpc_context *dce,
                        struct dcerpc_pdu *pdu,
@@ -3944,12 +3944,12 @@ srvsvc_DISK_INFO_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_DISK_INFO_coder);
 }
 
-
-
-
-
-
-
+/*
+ * Buffer is [size_is(EntriesRead), length_is(EntriesRead)] LPDISK_INFO
+ * i.e. a conformant-varying array: max_count, offset, actual_count, then
+ * EntriesRead elements. Write the full headers during the data pass so
+ * each DISK_INFO can keep its varying string self-contained.
+ */
 static int
 srvsvc_DISK_INFO_carray_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -3987,7 +3987,7 @@ srvsvc_DISK_INFO_carray_coder(char *name, struct dcerpc_context *dce,
                 if (actual > max_count || actual > num) {
                         return -1;
                 }
-
+                /* Prefer the wire actual_count (size_is came from EntriesRead). */
                 num = actual;
         }
         for (i = 0; i < num; i++) {
@@ -4000,12 +4000,12 @@ srvsvc_DISK_INFO_carray_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _DISK_ENUM_CONTAINER {
+ *       DWORD EntriesRead;
+ *       [size_is(EntriesRead), length_is(EntriesRead)] LPDISK_INFO Buffer;
+ * } DISK_ENUM_CONTAINER;
+ */
 int
 srvsvc_DISK_ENUM_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -4052,17 +4052,17 @@ srvsvc_DISK_ENUM_CONTAINER_struct_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_DISK_ENUM_CONTAINER_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x17
+ * NET_API_STATUS NetrServerDiskEnum (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in] DWORD Level,
+ *   [in,out] DISK_ENUM_CONTAINER * DiskInfoStruct,
+ *   [in] DWORD PreferedMaximumLength,
+ *   [out] DWORD * TotalEntries,
+ *   [in,out,unique] DWORD * ResumeHandle
+ * );
+ */
 int
 srvsvc_NetrServerDiskEnum_req_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -4121,27 +4121,27 @@ srvsvc_NetrServerDiskEnum_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _STAT_SERVER_0 {
+ *   DWORD sts0_start;
+ *   DWORD sts0_fopens;
+ *   DWORD sts0_devopens;
+ *   DWORD sts0_jobsqueued;
+ *   DWORD sts0_sopens;
+ *   DWORD sts0_stimedout;
+ *   DWORD sts0_serrorout;
+ *   DWORD sts0_pwerrors;
+ *   DWORD sts0_permerrors;
+ *   DWORD sts0_syserrors;
+ *   DWORD sts0_bytessent_low;
+ *   DWORD sts0_bytessent_high;
+ *   DWORD sts0_bytesrcvd_low;
+ *   DWORD sts0_bytesrcvd_high;
+ *   DWORD sts0_avresponse;
+ *   DWORD sts0_reqbufneed;
+ *   DWORD sts0_bigbufneed;
+ * } STAT_SERVER_0, *PSTAT_SERVER_0, *LPSTAT_SERVER_0;
+ */
 int
 srvsvc_STAT_SERVER_0_coder(char *name, struct dcerpc_context *dce,
                            struct dcerpc_pdu *pdu,
@@ -4214,16 +4214,16 @@ srvsvc_STAT_SERVER_0_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_STAT_SERVER_0_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x18
+ * NET_API_STATUS NetrServerStatisticsGet (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [in,string,unique] WCHAR * Service,
+ *   [in] DWORD Level,
+ *   [in] DWORD Options,
+ *   [out] LPSTAT_SERVER_0 * InfoStruct
+ * );
+ */
 int
 srvsvc_NetrServerStatisticsGet_req_coder(char *name, struct dcerpc_context *dce,
                                          struct dcerpc_pdu *pdu,
@@ -4237,10 +4237,10 @@ srvsvc_NetrServerStatisticsGet_req_coder(char *name, struct dcerpc_context *dce,
                              PTR_UNIQUE, dcerpc_utf16z_coder)) {
                 return -1;
         }
-
-
-
-
+        /*
+         * Service is [unique]. On encode, a NULL char* must be sent as a
+         * null referent. On decode, always pass the address of the char*.
+         */
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                 if (req->Service == NULL) {
                         service_ptr = NULL;
@@ -4279,22 +4279,22 @@ srvsvc_NetrServerStatisticsGet_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _TIME_OF_DAY_INFO {
+ *   DWORD tod_elapsedt;
+ *   DWORD tod_msecs;
+ *   DWORD tod_hours;
+ *   DWORD tod_mins;
+ *   DWORD tod_secs;
+ *   DWORD tod_hunds;
+ *   long  tod_timezone;
+ *   DWORD tod_tinterval;
+ *   DWORD tod_day;
+ *   DWORD tod_month;
+ *   DWORD tod_year;
+ *   DWORD tod_weekday;
+ * } TIME_OF_DAY_INFO, *PTIME_OF_DAY_INFO, *LPTIME_OF_DAY_INFO;
+ */
 int
 srvsvc_TIME_OF_DAY_INFO_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -4302,8 +4302,8 @@ srvsvc_TIME_OF_DAY_INFO_coder(char *name, struct dcerpc_context *dce,
                               void *ptr)
 {
         struct srvsvc_TIME_OF_DAY_INFO *tod = ptr;
-
-
+        /* Not named "timezone": that shadows the POSIX global of
+         * the same name declared by <time.h> on some platforms. */
         uint32_t tz = 0;
 
         if (dcerpc_uint32_coder("Elapsedt", dce, pdu, iov, offset, &tod->elapsedt)) {
@@ -4361,13 +4361,13 @@ srvsvc_TIME_OF_DAY_INFO_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    srvsvc_TIME_OF_DAY_INFO_coder);
 }
 
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x1c
+ * NET_API_STATUS NetrRemoteTOD (
+ *   [in,string,unique] SRVSVC_HANDLE ServerName,
+ *   [out] LPTIME_OF_DAY_INFO * BufferPtr
+ * );
+ */
 int
 srvsvc_NetrRemoteTOD_req_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -4404,7 +4404,7 @@ srvsvc_NetrRemoteTOD_rep_coder(char *name, struct dcerpc_context *dce,
 }
 
 
-#endif
+#endif /* HAVE_DCERPC_FULL: other Netr* ops after NetrShareEnum */
 struct dcerpc_procedure srvsvc_procs[] = {
 #ifdef HAVE_DCERPC_FULL
         {SRVSVC_NETRCONNECTIONENUM, "NetrConnectionEnum",
@@ -4435,7 +4435,7 @@ struct dcerpc_procedure srvsvc_procs[] = {
          srvsvc_NetrShareAdd_req_coder, sizeof(struct srvsvc_NetrShareAdd_req),
          srvsvc_NetrShareAdd_rep_coder, sizeof(struct srvsvc_NetrShareAdd_rep),
         },
-#endif
+#endif /* HAVE_DCERPC_FULL */
         {SRVSVC_NETRSHAREENUM, "NetrShareEnum",
          srvsvc_NetrShareEnum_req_coder, sizeof(struct srvsvc_NetrShareEnum_req),
          srvsvc_NetrShareEnum_rep_coder, sizeof(struct srvsvc_NetrShareEnum_rep),
@@ -4481,7 +4481,7 @@ struct dcerpc_procedure srvsvc_procs[] = {
          srvsvc_NetrRemoteTOD_req_coder, sizeof(struct srvsvc_NetrRemoteTOD_req),
          srvsvc_NetrRemoteTOD_rep_coder, sizeof(struct srvsvc_NetrRemoteTOD_rep),
         },
-#endif
+#endif /* HAVE_DCERPC_FULL */
         {-1, NULL, NULL, 0, NULL, 0}
 };
 

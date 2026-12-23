@@ -32,7 +32,7 @@ cp "$SRC_DIR/sdcard/wpa_supplicant.conf.example" "$OUT/wpa_supplicant.conf"
 cp "$SRC_DIR/LICENSE" "$SRC_DIR/README.md" "$OUT/"
 
 echo "== boot firmware (Pi 4 only: no bootcode.bin, it lives in the EEPROM)"
-for f in start4.elf fixup4.dat bcm2711-rpi-400.dtb bcm2711-rpi-4-b.dtb
+for f in start4.elf fixup4.dat bcm2711-rpi-400.dtb bcm2711-rpi-4-b.dtb LICENCE.broadcom COPYING.linux
 do
     cp "$SRC_DIR/release/common_release_files/$f" "$OUT/"
 done

@@ -384,7 +384,7 @@ int CSoundBaseDevice::Write (const void *pBuffer, size_t nCount)
 
 			if (m_nWriteChannels > nMinChannels)
 			{
-
+				// skip the channels, which are not available on the hardware
 				pBuffer8 += (m_nWriteChannels - nMinChannels) * m_nWriteSampleSize;
 			}
 
@@ -733,7 +733,7 @@ void CSoundBaseDevice::ConvertSoundFormat (void *pTo, const void *pFrom)
 		} break;
 
 	case SoundFormatSigned24: {
-
+		// occupies 3 bytes, do not read the following byte
 		const u8 *pValue = reinterpret_cast<const u8 *> (pFrom);
 		nValue = pValue[0] | pValue[1] << 8 | pValue[2] << 16;
 		nValue <<= 8;
@@ -767,7 +767,7 @@ void CSoundBaseDevice::ConvertSoundFormat (void *pTo, const void *pFrom)
 		} break;
 
 	case SoundFormatSigned24: {
-
+		// occupies 3 bytes, do not overwrite the following byte (the next sample)
 		u8 *pValue = reinterpret_cast<u8 *> (pTo);
 		u32 nValue24 = (u32) nValue >> 8;
 		pValue[0] = nValue24 & 0xFF;
@@ -1020,7 +1020,7 @@ void CSoundBaseDevice::ConvertReadSoundFormat (void *pTo, const void *pFrom)
 		} break;
 
 	case SoundFormatSigned24: {
-
+		// occupies 3 bytes, do not read the following byte
 		const u8 *pValue = reinterpret_cast<const u8 *> (pFrom);
 		nValue = pValue[0] | pValue[1] << 8 | pValue[2] << 16;
 		} break;
@@ -1049,7 +1049,7 @@ void CSoundBaseDevice::ConvertReadSoundFormat (void *pTo, const void *pFrom)
 		} break;
 
 	case SoundFormatSigned24: {
-
+		// occupies 3 bytes, do not write behind the sample (end of the buffer)
 		u8 *pValue = reinterpret_cast<u8 *> (pTo);
 		pValue[0] = nValue & 0xFF;
 		pValue[1] = (nValue >> 8) & 0xFF;

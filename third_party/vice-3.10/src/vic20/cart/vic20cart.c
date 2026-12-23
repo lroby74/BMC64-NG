@@ -760,7 +760,7 @@ int cartridge_attach_image(int type, const char *filename)
     rawcart = lib_malloc(VIC20CART_IMAGE_LIMIT);
 
     memset(rawcart, 0, VIC20CART_IMAGE_LIMIT);
-
+    /* filename can belong to the cart that gets detached below */
     name = lib_strdup(filename);
 
     DBG(("CART: cartridge_attach_image type: %d ID: %d", type, carttype));

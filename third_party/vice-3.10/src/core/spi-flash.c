@@ -367,7 +367,7 @@ int spi_flash_snapshot_write_module(snapshot_t *s)
     return 0;
 }
 
-
+/* 0.1 saved the shift registers and the address as single bytes */
 static int read_wide(snapshot_module_t *m, int old, unsigned int *value)
 {
     if (old) {

@@ -3,8 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 namespace bmx { namespace screenshot {
-
-
+// Streaming RGB8 PNG encoder. All allocation, filtering and compression runs
+// on the screenshot worker, after the immutable native snapshot is captured.
 class Png {
 public:
     typedef bool (*Reader)(void *, size_t, uint8_t *, size_t);

@@ -18,9 +18,9 @@
 
 #include "aes.h"
 
-
-
-
+/* Use Apple's CommonCrypto only where it actually exists; otherwise fall
+ * back to the portable reference AES implementation, e.g. when building
+ * with a toolchain that doesn't see Apple's framework headers at all. */
 #if defined(__APPLE__) && defined(HAVE_COMMONCRYPTO_COMMONCRYPTOR_H)
 #include "aes_apple.h"
 #else

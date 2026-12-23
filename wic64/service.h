@@ -17,7 +17,7 @@ struct Request {
     char server[BMX_WIC64_SERVER_SIZE];
     bmx_wic64_reporting reporting;
 };
-
+// All methods execute on the network owner, including storage reclamation.
 class Backend {
 public:
     virtual ~Backend() {}
@@ -29,13 +29,13 @@ public:
     virtual bmx_wic64_reply Reply() const = 0;
     virtual bmx_wic64_stats Stats() const { return {}; }
 };
-
+// Single owner on Core 0. Heap work and transport work stay outside the lock.
 class Service {
 public:
     typedef void *(*Allocate)(size_t);
     typedef void (*Free)(void *);
     Service(Allocate allocate, Free free, Backend *backend = nullptr);
-    ~Service();
+    ~Service(); // Both cores must be stopped before destruction.
     int Submit(uint8_t command, uint8_t protocol, const void *payload,
                size_t length, unsigned timeout, bmx_wic64_token *token,
                const char *server = nullptr, const bmx_wic64_reporting *reporting = nullptr);
@@ -74,7 +74,7 @@ private:
     uint64_t owner_device_;
     bmx_wic64_stats stats_{};
 };
-
+// Installed once by the NetworkService-owned task before emulator startup.
 void InstallService(Service *service);
 } }
 #endif

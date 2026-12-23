@@ -21,7 +21,7 @@ IoResult ReplyBuffer::WriteSome(const uint8_t *data, size_t size) {
     }
     size_t count = PageBytes - offset;
     if (count > size) count = size;
-
+    // Same progress bound as the shared HTTP client, even for direct callers.
     if (count > 4096) count = 4096;
     memcpy(data_[index] + offset, data, count);
     size_ += count;

@@ -2165,7 +2165,7 @@ int viacore_snapshot_read_module(via_context_t *via_context, snapshot_t *s)
 
     via_context->ca2_out_state = (byte6 & 0x80) != 0;
     if (snapshot_version_is_smaller(vmajor, vminor, 2, 3)) {
-
+        /* older versions stored only the OR of the in and out states */
         via_context->cb2_out_state = (byte6 & 0x40) != 0;
         via_context->cb2_in_state =  (byte6 & 0x40) != 0;
         via_context->cb1_in_state =  (byte6 & 0x20) != 0;

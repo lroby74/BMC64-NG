@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2017 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -197,7 +197,7 @@ smb2_decode_file_stream_info(struct smb2_context *smb2,
         do {
                 size_t avail;
 
-
+                /* The 24 byte fixed part of the entry must be present. */
                 if (offset + 24 > vec->len) {
                         smb2_set_error(smb2, "Not enough data for stream "
                                        "info entry");
@@ -211,7 +211,7 @@ smb2_decode_file_stream_info(struct smb2_context *smb2,
                                 &fs->stream_allocation_size);
 
                 if (fs->stream_name_length > 0) {
-
+                        /* The name follows the fixed part of the entry. */
                         avail = vec->len - offset - 24;
                         name_len = (fs->stream_name_length > avail) ?
                                 (int)avail : (int)fs->stream_name_length;
@@ -238,15 +238,15 @@ smb2_decode_file_stream_info(struct smb2_context *smb2,
                 }
 
                 if (next_offset) {
-
-
-
-
-
-
-
-
-
+                        /*
+                         * NextEntryOffset has to skip at least the 24 byte
+                         * fixed part of the entry we just decoded, and must
+                         * stay inside the buffer. Callers size the output
+                         * array as 1 + vec->len / 24 entries, so a smaller
+                         * NextEntryOffset would let a malicious server drive
+                         * many more iterations than there are entries and
+                         * walk 'fs' off the end of that allocation.
+                         */
                         if (next_offset < 24 ||
                             next_offset > vec->len - offset) {
                                 smb2_set_error(smb2, "Invalid NextEntryOffset "
@@ -257,21 +257,21 @@ smb2_decode_file_stream_info(struct smb2_context *smb2,
                         offset += next_offset;
                 }
 
-
-
-
-
-
-
-
+                /*
+                 * Only advertise a next entry if we are actually going to
+                 * decode one. NextEntryOffset may point exactly at the end
+                 * of the buffer, in which case the loop terminates here and
+                 * whoever walks the chain would otherwise follow
+                 * next_entry_offset into an entry we never filled in.
+                 */
                 if (!next_offset || (offset + 24) > vec->len) {
                         fs->next_entry_offset = 0;
                         break;
                 }
 
-
-
-
+                /* note - since name is now a separate alloc, our offset is just
+                 * sizeof struct alone, so update our struct
+                 */
                 our_offset += sizeof(struct smb2_file_stream_info);
                 fs->next_entry_offset = our_offset;
                 fs++;
@@ -293,9 +293,9 @@ smb2_encode_file_stream_info(struct smb2_context *smb2,
                 uint32_t entry_len, padded_len, i;
                 size_t avail;
 
-
-
-
+                /* The 24 byte fixed part of the entry must fit in the buffer
+                 * we were handed.
+                 */
                 if ((size_t)offset + 24 > vec->len) {
                         smb2_set_error(smb2, "Not enough space for stream "
                                        "info entry");
@@ -319,12 +319,12 @@ smb2_encode_file_stream_info(struct smb2_context *smb2,
                         }
                 }
 
-
-
-
-
-
-
+                /* StreamNameLength is the length of the name we are about to
+                 * write, in bytes. Derive it from the converted name rather
+                 * than from fs->stream_name_length, which the caller sets in
+                 * whatever units it likes and which the decoder fills in with
+                 * the length of the UTF-8 name.
+                 */
                 smb2_set_uint32(vec, offset + 4, name_len);
                 smb2_set_uint64(vec, offset + 8, fs->stream_size);
                 smb2_set_uint64(vec, offset + 16, fs->stream_allocation_size);
@@ -342,11 +342,11 @@ smb2_encode_file_stream_info(struct smb2_context *smb2,
                         break;
                 }
 
-
-
-
-
-
+                /* NextEntryOffset is relative to the start of this entry, not
+                 * an absolute offset into the buffer, and the next entry has
+                 * to start on an 8 byte boundary. offset stays 8 byte aligned
+                 * because every entry but the last advances by padded_len.
+                 */
                 padded_len = PAD_TO_64BIT(entry_len);
                 if ((size_t)offset + padded_len > vec->len) {
                         smb2_set_error(smb2, "Not enough space for stream "
@@ -421,7 +421,7 @@ smb2_decode_file_all_info(struct smb2_context *smb2,
 
         if (name_len > 0) {
                 if (name_len > vec->len - 100) {
-
+                        /* truncate if the server supplied a short reply */
                         name_len = (uint32_t)(vec->len - 100);
                 }
                 name = smb2_utf16_to_utf8((uint16_t *)(void *)&vec->buf[100], name_len / 2);
@@ -577,14 +577,14 @@ smb2_decode_file_normalized_name_info(struct smb2_context *smb2,
 
         if (fs->file_name_length > 0) {
                 name_len = fs->file_name_length;
-
-
-
-
-
-
+                /* Compare against what is left of the buffer rather than
+                 * adding to name_len: the addition is done in uint32 and a
+                 * FileNameLength of 0xfffffffc..0xffffffff wraps it to
+                 * 0..3, so the clamp below would never fire and we would
+                 * read ~2GB past the end of vec. vec->len >= 4 above.
+                 */
                 if (name_len > vec->len - 4) {
-
+                        /* name can be truncated if client supplied small buffer */
                         name_len = (uint32_t)(vec->len - 4);
                 }
                 if (name_len > 0) {
@@ -619,11 +619,11 @@ smb2_encode_file_normalized_name_info(struct smb2_context *smb2,
         struct smb2_utf16 *name = NULL;
         uint32_t name_len;
 
-
-
-
-
-
+        /* Compare against what is left of the buffer rather than adding to
+         * file_name_length: the addition is done in uint32 and a caller
+         * supplied length of 0xfffffffc..0xffffffff wraps it to 0..3, so the
+         * check would pass and the memset below would run off the end.
+         */
         if (vec->len < 4 || fs->file_name_length > vec->len - 4) {
                 return -1;
         }
@@ -639,7 +639,7 @@ smb2_encode_file_normalized_name_info(struct smb2_context *smb2,
                                 return -1;
                         }
                         if (fs->file_name_length < name_len) {
-
+                                /* should be set already */
                                 fs->file_name_length = name_len;
                         }
                         memcpy((uint16_t *)(void *)&vec->buf[4], name->val, name_len);

@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2026 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -20,16 +20,16 @@ extern "C" {
 
 #include <dcerpc/dcerpc.h>
 
-
-
-
-
-
-
-
-
-
-
+/*
+ * MS-DTYP 2.4.2 SID / RPC_SID
+ *
+ * typedef struct _RPC_SID {
+ *     unsigned char Revision;
+ *     unsigned char SubAuthorityCount;
+ *     byte IdentifierAuthority[6];
+ *     [size_is(SubAuthorityCount)] unsigned long SubAuthority[];
+ * } RPC_SID, *PRPC_SID, *PSID;
+ */
 extern unsigned char NT_SID_AUTHORITY[6];
 
 #define MAXSUBAUTH 10
@@ -40,14 +40,14 @@ typedef struct RPC_SID {
         uint32_t SubAuthority[MAXSUBAUTH];
 } RPC_SID, *PRPC_SID;
 
-
-
-
-
-
+/*
+ * MS-DTYP 2.4.3 ACCESS_MASK
+ *
+ * typedef DWORD ACCESS_MASK;
+ */
 typedef uint32_t ACCESS_MASK;
 
-
+/* Standard / generic rights (MS-DTYP 2.4.3) */
 #define DELETE                          0x00010000
 #define READ_CONTROL                    0x00020000
 #define WRITE_DAC                       0x00040000
@@ -61,17 +61,17 @@ typedef uint32_t ACCESS_MASK;
 #define GENERIC_WRITE                   0x40000000
 #define GENERIC_READ                    0x80000000
 
+/*
+ * MS-DTYP 2.4.4.1 ACE_HEADER
+ *
+ * typedef struct _ACE_HEADER {
+ *     UCHAR AceType;
+ *     UCHAR AceFlags;
+ *     USHORT AceSize;
+ * } ACE_HEADER, *PACE_HEADER;
+ */
 
-
-
-
-
-
-
-
-
-
-
+/* AceType values (MS-DTYP 2.4.4.1) */
 #define ACCESS_ALLOWED_ACE_TYPE                 0x00
 #define ACCESS_DENIED_ACE_TYPE                  0x01
 #define SYSTEM_AUDIT_ACE_TYPE                   0x02
@@ -93,7 +93,7 @@ typedef uint32_t ACCESS_MASK;
 #define SYSTEM_RESOURCE_ATTRIBUTE_ACE_TYPE      0x12
 #define SYSTEM_SCOPED_POLICY_ID_ACE_TYPE        0x13
 
-
+/* AceFlags values (MS-DTYP 2.4.4.1) */
 #define OBJECT_INHERIT_ACE              0x01
 #define CONTAINER_INHERIT_ACE           0x02
 #define NO_PROPAGATE_INHERIT_ACE        0x04
@@ -105,10 +105,10 @@ typedef uint32_t ACCESS_MASK;
 typedef struct _ACE_HEADER {
         uint8_t AceType;
         uint8_t AceFlags;
-
-
-
-
+        /*
+         * Wire-only: present in NDR, omitted from YAML/JSON. Parent ACE
+         * coders set this from the body (e.g. Sid length) as needed.
+         */
         uint16_t AceSize;
 } ACE_HEADER, *PACE_HEADER;
 
@@ -117,25 +117,25 @@ int dcerpc_ACE_HEADER_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_iovec *iov, int *offset,
                             void *ptr);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * MS-DTYP simple ACEs (Header + Mask + packet Sid):
+ *   2.4.4.2  ACCESS_ALLOWED_ACE              (AceType 0x00)
+ *   2.4.4.4  ACCESS_DENIED_ACE               (AceType 0x01)
+ *   2.4.4.10 SYSTEM_AUDIT_ACE                (AceType 0x02)
+ *   2.4.4.x  SYSTEM_ALARM_ACE                (AceType 0x03, reserved)
+ *   2.4.4.13 SYSTEM_MANDATORY_LABEL_ACE      (AceType 0x11)
+ *   2.4.4.16 SYSTEM_SCOPED_POLICY_ID_ACE     (AceType 0x13)
+ *
+ * Packet form:
+ *   Header (ACE_HEADER)
+ *   Mask   (ACCESS_MASK)
+ *   Sid    (packet SID, length a multiple of 4)
+ *
+ * All share the same wire layout; only AceType differs. C representation
+ * uses a full RPC_SID for Sid. On NDR the Sid is written in packet form
+ * (no RPC size_is prefix); YAML/JSON use the S-R-I-S... string. AceSize is
+ * wire-only (omitted from YAML/JSON; derived from Sid).
+ */
 typedef struct _ACCESS_ALLOWED_ACE {
         ACE_HEADER Header;
         ACCESS_MASK Mask;
@@ -199,37 +199,37 @@ int dcerpc_SYSTEM_SCOPED_POLICY_ID_ACE_coder(char *name,
                                              struct dcerpc_iovec *iov,
                                              int *offset, void *ptr);
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * MS-DTYP 2.4.5 ACL
+ *
+ * Packet form:
+ *   AclRevision (1) Sbz1 (1) AclSize (2)
+ *   AceCount (2) Sbz2 (2)
+ *   followed by AceCount ACE records
+ *
+ * Sbz1, Sbz2, and AclSize are wire-only (omitted from YAML/JSON; AclSize is
+ * derived from the ACE bodies). AceCount is present in text encodings so
+ * the Aces array can be allocated on decode.
+ *
+ * Aces holds Header+Mask+Sid ACEs (allow, deny, and other simple types);
+ * the concrete type is Header.AceType. Object ACEs are not represented yet.
+ */
 #define ACL_REVISION    0x02
 #define ACL_REVISION_DS 0x04
 
 typedef struct _ACL {
         uint8_t AclRevision;
-
+        /* Wire-only; always 0. Not present in YAML/JSON. */
         uint8_t Sbz1;
-
+        /* Wire-only; size of entire ACL including ACEs. Derived for text. */
         uint16_t AclSize;
         uint16_t AceCount;
-
+        /* Wire-only; always 0. Not present in YAML/JSON. */
         uint16_t Sbz2;
-
-
-
-
+        /*
+         * AceCount elements of Header+Mask+Sid form. AceType selects allow
+         * vs deny (and later audit / mandatory label, etc.).
+         */
         ACCESS_ALLOWED_ACE *Aces;
 } ACL, *PACL;
 
@@ -238,18 +238,18 @@ int dcerpc_ACL_coder(char *name, struct dcerpc_context *dce,
                      struct dcerpc_iovec *iov, int *offset,
                      void *ptr);
 
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * MS-DTYP 2.4.6 SECURITY_DESCRIPTOR
+ *
+ * Self-relative (packet) form on the wire:
+ *   Revision (1) Sbz1 (1) Control (2)
+ *   OffsetOwner, OffsetGroup, OffsetSacl, OffsetDacl (4 each)
+ *   then OwnerSid / GroupSid / Sacl / Dacl at those offsets
+ *
+ * C / YAML / JSON use a logical absolute layout with optional pointers.
+ * Offsets and Sbz1 are wire-only. SE_SELF_RELATIVE is set on NDR encode.
+ * SE_DACL_PRESENT / SE_SACL_PRESENT are set when Dacl / Sacl are non-NULL.
+ */
 #define SE_OWNER_DEFAULTED              0x0001
 #define SE_GROUP_DEFAULTED              0x0002
 #define SE_DACL_PRESENT                 0x0004
@@ -267,7 +267,7 @@ int dcerpc_ACL_coder(char *name, struct dcerpc_context *dce,
 
 typedef struct _SECURITY_DESCRIPTOR {
         uint8_t Revision;
-
+        /* Wire-only unless RM is set; omitted from YAML/JSON. */
         uint8_t Sbz1;
         uint16_t Control;
         RPC_SID *Owner;
@@ -285,4 +285,4 @@ int dcerpc_SECURITY_DESCRIPTOR_coder(char *name, struct dcerpc_context *dce,
 }
 #endif
 
-#endif
+#endif /* !_DCERPC_DTYP_H_ */

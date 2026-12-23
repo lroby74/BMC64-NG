@@ -1045,7 +1045,7 @@ int event_snapshot_read_module(struct snapshot_s *s, int event_mode)
         return 0;
     }
 
-
+    /* read into a new list, the current one is only replaced on success */
     base = lib_calloc(1, sizeof(event_list_t));
     curr = base;
     num_of_timestamps = 0;
@@ -1074,7 +1074,7 @@ int event_snapshot_read_module(struct snapshot_s *s, int event_mode)
             }
         } while (type == EVENT_TIMESTAMP);
 
-
+        /* size is untrusted data from the snapshot, validate against remaining byte count */
         if (size > snapshot_module_get_remaining(m)) {
             goto fail;
         }
@@ -1092,7 +1092,7 @@ int event_snapshot_read_module(struct snapshot_s *s, int event_mode)
         }
 
         if (type == EVENT_INITIAL) {
-
+            /* the start mode is the first data byte */
             if (size == 0) {
                 goto fail;
             }

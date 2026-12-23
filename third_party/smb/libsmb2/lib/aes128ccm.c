@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2019 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -43,10 +43,10 @@ static void aes_ccm_generate_b0(unsigned char *nonce, size_t nlen,
 
         memset(buf, 0, 16);
         if (alen) {
-                buf[0] |= 0x40;
+                buf[0] |= 0x40;                   /* Adata */
         }
-        buf[0] |= (((mlen - 2) / 2) << 3) & 0x38;
-        buf[0] |= (15 - nlen - 1) & 0x07;
+        buf[0] |= (((mlen - 2) / 2) << 3) & 0x38; /* M' */
+        buf[0] |= (15 - nlen - 1) & 0x07;         /* L' */
 
         len = htobe32((uint32_t)plen);
         memcpy(&buf[12], &len, 4);
@@ -74,9 +74,9 @@ static void ccm_generate_T(unsigned char *key,
         aes_ccm_generate_b0(nonce, nlen, alen, plen, mlen, &b[0]);
         AES128_ECB_encrypt(b, key, y);
 
-
+        /* Create Aad */
         if (alen) {
-
+                /* First block */
                 memset(b, 0, 16);
                 l = htobe16((uint16_t)alen);
                 memcpy(b, &l, 2);
@@ -101,7 +101,7 @@ static void ccm_generate_T(unsigned char *key,
                 }
         }
 
-
+        /* Create Payload */
         while (plen) {
                 memset(b, 0, 16);
                 l = (plen > 16) ? 16 : (uint16_t)plen;

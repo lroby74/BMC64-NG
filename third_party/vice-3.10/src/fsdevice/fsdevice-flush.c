@@ -125,7 +125,7 @@ static int fsdevice_flush_mkdir(vdrive_t *vdrive, char *arg)
 
     DBG(("fsdevice_flush_mkdir '%s'\n", arg));
 
-
+    /* no name given */
     if (arg == NULL || *arg == '\0') {
         return CBMDOS_IPE_SYNTAX;
     }
@@ -198,7 +198,7 @@ static int fsdevice_flush_rmdir(vdrive_t *vdrive, char *arg)
 
     DBG(("fsdevice_flush_rmdir '%s'\n", arg));
 
-
+    /* no name given */
     if (arg == NULL || *arg == '\0') {
         return CBMDOS_IPE_SYNTAX;
     }
@@ -394,7 +394,7 @@ static unsigned int get_bammask(unsigned int trk, unsigned int sec)
     return 1U << ((((trk - 1) * FSDEVICE_SECTOR_MAX) + sec) & 7);
 }
 
-
+/* check if a track/sector fits into the fake bam */
 static int check_track_sector(unsigned int dnr, unsigned int trk, unsigned int sec)
 {
     if (trk < 1 || trk > FSDEVICE_TRACK_MAX || sec >= FSDEVICE_SECTOR_MAX) {
@@ -636,7 +636,7 @@ static int fsdevice_flush_position(vdrive_t *vdrive, char *buf, int length)
     DBG(("fsdevice_flush_position: secadr=%d  recno=%d  pos=%d\n", channel, recno, position));
     bufinfo = &fsdevice_dev[dnr].bufinfo[channel];
 
-
+    /* the channel must be open (e.g. not a closed REL file) */
     if (bufinfo->fileio_info == NULL) {
         return CBMDOS_IPE_NO_CHANNEL;
     }

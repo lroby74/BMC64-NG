@@ -238,9 +238,9 @@ namespace Plus4 {
      * Set if the 6551 ACIA should be emulated.
      */
     virtual void setEnableACIAEmulation(bool isEnabled);
-
-
-
+    /*!
+     * Connect a serial device to the ACIA (NULL: none).
+     */
     void setACIASerialLine(ACIA6551::SerialLine *line)
     {
       acia_.setSerialLine(line);

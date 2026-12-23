@@ -34,8 +34,8 @@ struct Request {
     BodySource* body = 0;
     ResponseHeaders* response_headers = 0;
 };
-
-
+// Strict defaults retain the updater's acceptance policy. General clients
+// explicitly enable framing, status and redirect capabilities they need.
 struct Profile {
     bool allow_chunked = false, allow_close_delimited = false;
     bool reject_content_encoding = true, reject_set_cookie = true, reject_location = true;
@@ -88,17 +88,17 @@ struct Result {
     unsigned http_status = 0, redirects = 0;
     uint64_t body_bytes = 0;
 };
-
+// Caller-owned heap/static scratch; never place this on a small task stack.
 struct ClientWorkspace {
     Url url, next_url;
     HttpResponseHead head;
     char metadata[4096], request[4096];
     uint8_t headers[kMaximumHttpHeaderBytes], io[4096];
 };
-
-
-
-
+// Single owner. One transport/source/sink call per Poll. Body reads default to
+// 4096 bytes; a borrowed receive buffer may raise that bound to 16384 bytes.
+// Metadata is copied; connection, workspace, policy and bodies remain borrowed.
+// All callbacks including connection methods must be bounded and nonblocking.
 class Client {
    public:
     explicit Client(ClientWorkspace* workspace, uint8_t* receive_buffer = 0,
@@ -146,7 +146,7 @@ class Client {
     alignas(HttpBodyDecoder) uint8_t decoder_storage_[sizeof(HttpBodyDecoder)];
     HttpBodyDecoder* decoder_ = 0;
 };
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx
 #endif

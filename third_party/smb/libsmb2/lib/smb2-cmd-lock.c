@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Brian Dodge <bdodge09@gmail.com>
 
@@ -285,9 +285,9 @@ smb2_process_lock_request_fixed(struct smb2_context *smb2,
         }
         req->locks = ptr;
 
-
-
-
+        /* the fixed size includes 1 lock (the most common use) so
+         * there is no more data in that case
+         */
         if (req->lock_count > 0) {
                 struct smb2_iovec vec;
 
@@ -305,7 +305,7 @@ smb2_process_lock_request_variable(struct smb2_context *smb2,
         struct smb2_lock_request *req = pdu->payload;
         struct smb2_iovec *iov = &smb2->in.iov[smb2->in.niov - 1];
 
-
+        /* parse remaining locks, there is already one parsed */
         return smb2_parse_locks(smb2, iov, 0, req->lock_count - 1,
                (uint8_t*)(req->locks + 1));
 }

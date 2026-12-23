@@ -240,7 +240,7 @@ int rexep256_crt_attach(FILE *fd, uint8_t *rawcart)
             return -1;
         }
 
-
+        /* max. 256KiB in total (8 * 32KiB EPROMs) */
         if ((rexep256_total_size + chip.size) > 0x40000) {
             return -1;
         }

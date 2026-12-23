@@ -9,7 +9,7 @@ namespace {
 void BigEndian(uint8_t *p, uint32_t n) {
     p[0] = n >> 24; p[1] = n >> 16; p[2] = n >> 8; p[3] = n;
 }
-
+// Data has already been written at out + 8.
 size_t Chunk(uint8_t *out, const char *type, size_t bytes) {
     BigEndian(out, bytes);
     memcpy(out + 4, type, 4);
@@ -32,7 +32,7 @@ bool Png::Begin(int width, int height) {
     row_bytes_ = (size_t)width * 3 + 1; row_offset_ = row_bytes_;
     compressor_ = malloc(sizeof(tdefl_compressor));
     row_ = static_cast<uint8_t *>(malloc(row_bytes_));
-
+    // Fast greedy LZ compression; no full RGB image or compressed image buffer.
     if (!compressor_ || !row_ || tdefl_init(static_cast<tdefl_compressor *>(compressor_),
         nullptr, nullptr, 1 | TDEFL_GREEDY_PARSING_FLAG | TDEFL_WRITE_ZLIB_HEADER) != TDEFL_STATUS_OKAY) {
         Reset(); return false;
@@ -58,7 +58,7 @@ bool Png::Next(Reader reader, void *context, uint8_t *out, size_t capacity,
     if (phase_ != 1) return false;
     if (row_offset_ == row_bytes_ && y_ < height_) {
         if (!reader(context, (size_t)y_ * (row_bytes_ - 1), row_ + 1, row_bytes_ - 1)) return false;
-
+        // PNG Sub filter: subtract the preceding pixel in the original row.
         for (size_t i = row_bytes_ - 1; i > 3; --i) row_[i] -= row_[i - 3];
         row_[0] = 1; row_offset_ = 0; ++y_;
     }

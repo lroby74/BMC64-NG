@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -60,7 +60,7 @@
 
 #include "compat.h"
 
-
+/* Rename internal DCE/RPC symbols so they do not clash with libdcerpc. */
 #include "libsmb2-dcerpc-prefix.h"
 
 #include "smb2.h"

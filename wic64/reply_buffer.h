@@ -3,9 +3,9 @@
 #include "network/http/body_sink.h"
 #include <stdlib.h>
 namespace bmx { namespace wic64 {
-
-
-
+// Owner-core storage. Published pages are immutable until the emulator releases
+// its response. Fixed bounds keep unknown-length HTTP responses finite without
+// moving megabytes during realloc or copying the entire body to the VICE core.
 class ReplyBuffer : public network::http::BodySink {
 public:
     static const size_t PageBytes = 65536;

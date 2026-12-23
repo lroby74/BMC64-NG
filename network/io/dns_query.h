@@ -5,8 +5,8 @@
 namespace bmx { namespace network { namespace io {
 
 bool ParseIPv4(const char *host, uint8_t address[4]);
-
-
+// IPv4 DNS over UDP, one question, bounded compression and CNAME handling.
+// No search domains, cache, mDNS, EDNS or TCP fallback.
 class DnsQuery {
 public:
     DnsQuery() : size_(0) {}

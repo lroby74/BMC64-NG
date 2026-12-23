@@ -515,7 +515,7 @@ int rexramfloppy_snapshot_read_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* attach allocates the RAM */
     if (rexramfloppy_common_attach() < 0) {
         snapshot_module_close(m);
         return -1;

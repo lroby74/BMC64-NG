@@ -431,8 +431,8 @@ void CUSBMouseDevice::DecodeReport (void)
 			{
 				foundMouseUsage = TRUE;
 
-
-
+				// some mice (e.g. Microsoft 045e:0737) declare the buttons
+				// before the Pointer usage, so start parsing here
 				if (id == 0)
 				{
 					parse = TRUE;
@@ -527,7 +527,7 @@ void CUSBMouseDevice::DecodeReport (void)
 				{
 					CLogger::Get ()->Write (FromUSBMouse, LogError,
 								"Non-differential mode not supported");
-
+					// TODO: return;
 				}
 			}
 			break;

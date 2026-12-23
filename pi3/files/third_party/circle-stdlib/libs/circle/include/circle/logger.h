@@ -40,7 +40,7 @@ enum TLogSeverity
 	LogWarning,	///< Non-severe problem, component continues to work
 	LogNotice,	///< Informative message, which is interesting for the system user
 	LogDebug,	///< Message, which is only interesting for debugging this component
-	LogTrace
+	LogTrace	///< Message, which is only interesting to trace this component
 };
 
 struct TLogEvent;

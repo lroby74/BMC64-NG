@@ -42,7 +42,7 @@
 #include "vdc.h"
 #include "vdctypes.h"
 
-
+/* store four pixels at once without alignment restrictions */
 inline static void store_dword(uint8_t *p, uint32_t value)
 {
     memcpy(p, &value, sizeof(value));
@@ -258,7 +258,7 @@ static void calculate_draw_masks(void)
     if (displayedpixels > 0) {
         semi_gfx_mask = semigfxmask[displayedpixels - 1];   /* mask for any extra pixels to turn on if semigrfx mode is active */
     } else {
-        semi_gfx_mask = 0x00;
+        semi_gfx_mask = 0x00;   /* do not access semigfxmask[-1] if we are not displaying any pixels */
     }
 
 }

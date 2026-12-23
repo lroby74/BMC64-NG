@@ -56,21 +56,21 @@ namespace
         return static_cast<int32_t>(threshold + (value * max_val));
     }
 
-
-
-
+    /*
+     * Soft Clipping implementation, splitted for test.
+     */
     inline int32_t softClipImpl(int32_t x)
     {
         return x < 0 ? -clipper<32768>(-x) : clipper<32767>(x);
     }
-}
+} // anon namespace
 
-
-
-
+    /*
+     * Soft Clipping into 16 bit range [-32768,32767]
+     */
     inline int16_t softClip(int32_t x) { return static_cast<int16_t>(softClipImpl(x)); }
-}
+} // namespace Limiter
 
-}
+} // namespace reSIDfp
 
 #endif

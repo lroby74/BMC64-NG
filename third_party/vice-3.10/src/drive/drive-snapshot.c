@@ -430,7 +430,7 @@ int drive_snapshot_read_module(snapshot_t *s)
                     return -1;
                 }
 
-
+                /* snapshots older than 2.1 keep the current phase */
                 if (!snapshot_version_is_smaller(major_version, minor_version, 2, 1)) {
                     double wobble;
 
@@ -441,7 +441,7 @@ int drive_snapshot_read_module(snapshot_t *s)
                     }
                     drive->wobble_sin_count = (float)wobble;
                 }
-
+                /* drive_set_half_track() below rescales the offset */
                 head_offset[unr][dnr] = drive->GCR_head_offset;
             }
         }
@@ -561,13 +561,13 @@ int drive_snapshot_read_module(snapshot_t *s)
         unit = diskunit_context[unr];
 
         if (unit->type != DRIVE_TYPE_NONE) {
-
-
+            /* drive_enable() resyncs stop_clk to the drive clock, keep the
+               one read from the snapshot */
             CLOCK stop_clk = unit->cpu->stop_clk;
 
             DBG(("enable drive %d\n", 8 + unr));
             drive_enable(diskunit_context[unr]);
-
+            /* the clocks are only in the snapshot with true drive emulation */
             if (has_tde[unr]) {
                 unit->cpu->stop_clk = stop_clk;
                 for (dnr = 0; dnr < has_drives[unr]; dnr++) {
@@ -599,8 +599,8 @@ int drive_snapshot_read_module(snapshot_t *s)
                 }
                 DBG(("set half track for drive %d:%d\n", 8 + unr, dnr));
                 drive_set_half_track(ht, side, drive);
-
-
+                /* the stored head position belongs to the stored track already,
+                   it is a bit offset into the current track */
                 if (drive->GCR_current_track_size != 0
                     && head_offset[unr][dnr] >= (drive->GCR_current_track_size << 3)) {
                     return -1;

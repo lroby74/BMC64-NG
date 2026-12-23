@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -120,9 +120,9 @@ smb2_encode_read_request(struct smb2_context *smb2,
                 }
         }
 
-
-
-
+        /* The buffer must contain at least one byte, even if we do not
+         * have any read channel info.
+         */
         if (req->read_channel_info_length == 0) {
                 static uint8_t zero;
 
@@ -151,10 +151,10 @@ smb2_cmd_read_async(struct smb2_context *smb2,
                 return NULL;
         }
 
-
+        /* Add a vector for the reply buffer that the application gave us */
         if (req->length) {
                 if (!req->buf) {
-
+                        /* need a place to put read data, so fail if app doesn't supply one */
                         smb2_set_error(smb2, "No buffer for read reply data");
                         smb2_free_pdu(smb2, pdu);
                         return NULL;
@@ -171,9 +171,9 @@ smb2_cmd_read_async(struct smb2_context *smb2,
                 return NULL;
         }
 
-
+        /* Adjust credit charge for large payloads */
         if (smb2->supports_multi_credit) {
-                pdu->header.credit_charge = (req->length - 1) / 65536 + 1;
+                pdu->header.credit_charge = (req->length - 1) / 65536 + 1; /* 3.1.5.2 of [MS-SMB2] */
         }
 
         return pdu;
@@ -276,11 +276,11 @@ smb2_process_read_fixed(struct smb2_context *smb2,
                 return 0;
         }
 
-
-
-
-
-
+        /* DataLength is handed back to the receive loop as the size of the
+         * variable part and drives a malloc of that size, so a server that
+         * claims more data than the PDU can hold must not get us to
+         * allocate (and try to read) it.
+         */
         if ((uint64_t)rep->data_offset + rep->data_length >
             (uint64_t)smb2->spl) {
                 smb2_set_error(smb2, "Read data extends beyond end of PDU");
@@ -325,7 +325,7 @@ smb2_process_read_variable(struct smb2_context *smb2,
                 memcpy(rep->data, iov->buf, rep->data_length);
         }
         else {
-
+                /* allow app to get data direct from iov to avoid copy */
                 rep->data = iov->buf;
         }
         return 0;
@@ -364,10 +364,10 @@ smb2_process_read_request_fixed(struct smb2_context *smb2,
         smb2_get_uint32(iov, 32, &req->minimum_count);
         smb2_get_uint32(iov, 36, &req->channel);
         smb2_get_uint32(iov, 40, &req->remaining_bytes);
-
-
-
-
+        /* The length has to be read before it can be tested, otherwise the
+         * offset is never decoded and every request that carries channel
+         * info gets rejected below.
+         */
         smb2_get_uint16(iov, 46, &req->read_channel_info_length);
         if (req->read_channel_info_length) {
                 req->read_channel_info_offset = (SMB2_READ_REQUEST_SIZE & 0xfffffffe) + SMB2_HEADER_SIZE;

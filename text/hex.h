@@ -7,7 +7,7 @@
 namespace bmx {
 namespace text {
 
-
+// Callers explicitly select their format's case policy; no locale involved.
 enum class HexCase { Lower, Mixed };
 
 inline int HexDigit(unsigned char value, HexCase policy) {
@@ -19,7 +19,7 @@ inline int HexDigit(unsigned char value, HexCase policy) {
     return -1;
 }
 
-
+// Bounded text, not a C string. Empty text is valid; null pointers are not.
 inline bool IsHex(const char *input, size_t size, HexCase policy) {
     if (input == 0) return false;
     for (size_t i = 0; i < size; ++i) {
@@ -28,8 +28,8 @@ inline bool IsHex(const char *input, size_t size, HexCase policy) {
     return true;
 }
 
-
-
+// Decode exactly output_size bytes. All validation precedes writes, so output
+// is unchanged on failure. Input/output must not overlap; neither may be null.
 inline bool DecodeHex(const char *input, size_t input_size, uint8_t *output,
                       size_t output_size, HexCase policy) {
     if (output == 0 || input_size % 2U != 0U ||
@@ -44,8 +44,8 @@ inline bool DecodeHex(const char *input, size_t input_size, uint8_t *output,
     return true;
 }
 
-
-
+// Lowercase, NUL-terminated output. Capacity includes the terminator. No writes
+// on failure; no overlapping buffers. Division avoids size arithmetic overflow.
 inline bool EncodeHex(const uint8_t *input, size_t input_size, char *output,
                       size_t capacity) {
     if (input == 0 || output == 0 || capacity == 0U ||
@@ -59,6 +59,6 @@ inline bool EncodeHex(const uint8_t *input, size_t input_size, char *output,
     return true;
 }
 
-}
-}
+}  // namespace text
+}  // namespace bmx
 #endif

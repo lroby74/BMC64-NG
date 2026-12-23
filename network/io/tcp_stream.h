@@ -8,8 +8,8 @@ public:
                                   const OperationContext &context) = 0;
     virtual IoResult PollConnect(const OperationContext &context) = 0;
 };
-
-
+// Production owner-core factory and clock; the RS232 ring facade depends on
+// this seam, while host tests supply a controlled transport.
 TcpStream *CreateNetworkTcpStream();
 uint64_t NetworkMonotonicMicroseconds();
 }}}

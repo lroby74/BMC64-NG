@@ -3398,6 +3398,13 @@ static bool bmc_v3d_qualche_effetto(const v3dcrt::EffectParams &p) {
          p.enable_edge_glow || p.enable_noise || p.enable_output_response;
 }
 
+// ---------------------------------------------------------------------------
+
+//
+
+
+
+
 
 
 //
@@ -3407,17 +3414,10 @@ static bool bmc_v3d_qualche_effetto(const v3dcrt::EffectParams &p) {
 
 
 
-//
 
 
 
-
-
-
-
-
-
-
+// ---------------------------------------------------------------------------
 extern "C" {
 void sem_dec(uint32_t *semaphore);
 void sem_inc(uint32_t *semaphore);

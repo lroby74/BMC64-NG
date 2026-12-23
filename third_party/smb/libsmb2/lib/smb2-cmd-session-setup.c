@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -88,7 +88,7 @@ smb2_encode_session_setup_request(struct smb2_context *smb2,
         smb2_set_uint64(iov, 16, req->previous_session_id);
 
 
-
+        /* Security buffer */
         buf = malloc(req->security_buffer_length);
         if (buf == NULL) {
                 smb2_set_error(smb2, "Failed to allocate secbuf");
@@ -164,7 +164,7 @@ smb2_encode_session_setup_reply(struct smb2_context *smb2,
         if (rep->security_buffer_length) {
                 len = rep->security_buffer_length;
                 len = PAD_TO_32BIT(len);
-
+                /* Security buffer */
                 buf = malloc(len);
                 if (buf == NULL) {
                         smb2_set_error(smb2, "Failed to allocate secbuf");
@@ -181,7 +181,7 @@ smb2_encode_session_setup_reply(struct smb2_context *smb2,
                         return -1;
                 }
         }
-
+        /* TODO append neg contexts? */
         return 0;
 }
 
@@ -250,7 +250,7 @@ smb2_process_session_setup_fixed(struct smb2_context *smb2,
                 free(rep);
                 return -1;
         }
-
+        /* Update session ID to use for future PDUs */
         smb2->session_id = smb2->hdr.session_id;
 
         if (rep->security_buffer_length == 0) {
@@ -265,9 +265,9 @@ smb2_process_session_setup_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
+        /* Return the amount of data that the security buffer will take up.
+         * Including any padding before the security buffer itself.
+         */
         return IOV_OFFSET_SESSION + rep->security_buffer_length;
 }
 
@@ -312,12 +312,12 @@ smb2_process_session_setup_request_fixed(struct smb2_context *smb2,
         smb2_get_uint8(iov, 3, &req->security_mode);
         smb2_get_uint32(iov, 4, &req->capabilities);
         smb2_get_uint32(iov, 8, &req->channel);
-
+/*        smb2_get_uint16(iov, 12, &req->security_buffer_offset); */
         smb2_get_uint16(iov, 14, &req->security_buffer_length);
-
-
-
-
+        /* PreviousSessionId is at offset 16, which is also where
+         * smb2_encode_session_setup_request() writes it. Reading it at 18
+         * ran off the end of the 24 byte structure and left it unset.
+         */
         smb2_get_uint64(iov, 16, &req->previous_session_id);
 
         return req->security_buffer_length;

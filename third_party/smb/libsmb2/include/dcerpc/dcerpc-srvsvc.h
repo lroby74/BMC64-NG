@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -19,15 +19,15 @@ extern "C" {
 #endif
 
 #include <dcerpc/dcerpc.h>
-
-
-
-
-
+/*
+ * MS-DTYP types (SECURITY_DESCRIPTOR, ACL, …) are only needed for full
+ * srvsvc (SHARE_INFO_502). Skip them for libsmb2's minimal NetrShareEnum
+ * path — those names collide with the Windows SDK.
+ */
 #ifndef LIBSMB2_DCERPC_MINIMAL
 #include <dcerpc/dcerpc-dtyp.h>
 #endif
-
+/* SHARE_INFO 0/1/2, NetrShareEnum structs, smb2_share_enum_*, share type bits */
 #include <smb2/libsmb2-share-enum.h>
 
 #define SRVSVC_NETRCONNECTIONENUM 0x08
@@ -52,14 +52,14 @@ extern "C" {
 struct dcerpc_context;
 struct dcerpc_pdu;
 
-
+/* PLATFORM_ID_* — SERVER_INFO / WKSTA_INFO platform_id */
 #define SRVSVC_PLATFORM_ID_DOS  300
 #define SRVSVC_PLATFORM_ID_OS2  400
 #define SRVSVC_PLATFORM_ID_NT   500
 #define SRVSVC_PLATFORM_ID_OSF  600
 #define SRVSVC_PLATFORM_ID_VMS  700
 
-
+/* Legacy share access bits (SHARE_INFO_2.permissions / ACCESS_*) */
 #define SRVSVC_ACCESS_READ    0x00000001
 #define SRVSVC_ACCESS_WRITE   0x00000002
 #define SRVSVC_ACCESS_CREATE  0x00000004
@@ -69,16 +69,16 @@ struct dcerpc_pdu;
 #define SRVSVC_ACCESS_PERM    0x00000040
 #define SRVSVC_ACCESS_ALL     0x0000007f
 
-
+/* Open file permissions (FILE_INFO_3.permissions / PERM_FILE_*) */
 #define SRVSVC_PERM_FILE_READ    0x00000001
 #define SRVSVC_PERM_FILE_WRITE   0x00000002
 #define SRVSVC_PERM_FILE_CREATE  0x00000004
 
-
+/* Session user flags (SESSION_INFO_*.user_flags) */
 #define SRVSVC_SESS_GUEST         0x00000001
 #define SRVSVC_SESS_NOENCRYPTION  0x00000002
 
-
+/* Software type flags (SERVER_INFO_*.type / SV_TYPE_*) */
 #define SRVSVC_SV_TYPE_WORKSTATION        0x00000001
 #define SRVSVC_SV_TYPE_SERVER             0x00000002
 #define SRVSVC_SV_TYPE_SQLSERVER          0x00000004
@@ -134,16 +134,16 @@ int srvsvc_SHARE_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                         struct dcerpc_iovec *iov, int *offset,
                                         void *ptr);
 
-
-
-
-
-
-
-
-
-
-
+/*
+ * MS-SRVS SHARE_INFO_502_I
+ *
+ * Same fields as level 2, plus a self-relative SECURITY_DESCRIPTOR.
+ * On the wire the SD is [size_is(reserved)] unsigned char*; reserved is
+ * wire-only and derived from the SD on encode. YAML/JSON expose
+ * SecurityDescriptor as a nested structured object.
+ * (struct srvsvc_SHARE_INFO_502 is incomplete in libsmb2-share-enum.h;
+ *  full definition needs dcerpc-dtyp.h — not available in minimal builds.)
+ */
 #ifndef LIBSMB2_DCERPC_MINIMAL
 struct srvsvc_SHARE_INFO_502 {
         char *netname;
@@ -165,7 +165,7 @@ int srvsvc_SHARE_INFO_502_CONTAINER_coder(char *name, struct dcerpc_context *dce
                                           struct dcerpc_pdu *pdu,
                                           struct dcerpc_iovec *iov, int *offset,
                                           void *ptr);
-#endif
+#endif /* !LIBSMB2_DCERPC_MINIMAL */
 
 union srvsvc_SHARE_INFO {
         struct srvsvc_SHARE_INFO_0 ShareInfo0;
@@ -298,9 +298,9 @@ union srvsvc_SERVER_INFO {
         struct srvsvc_SERVER_INFO_503 ServerInfo503;
 };
         
-
-
-
+/*
+ * CONNECTION_INFO / CONNECT_ENUM (NetrConnectionEnum)
+ */
 enum CONNECTION_INFO_enum {
         CONNECTION_INFO_0 = 0,
         CONNECTION_INFO_1 = 1,
@@ -364,9 +364,9 @@ struct srvsvc_NetrConnectionEnum_rep {
         uint32_t status;
 };
 
-
-
-
+/*
+ * FILE_INFO / FILE_ENUM (NetrFileEnum)
+ */
 enum FILE_INFO_enum {
         FILE_INFO_2 = 2,
         FILE_INFO_3 = 3,
@@ -429,13 +429,13 @@ struct srvsvc_NetrFileEnum_rep {
         uint32_t status;
 };
 
-
-
-
-
-
-
-
+/*
+ * FILE_INFO union used by NetrFileGetInfo
+ * typedef [switch_type(unsigned long)] union _FILE_INFO {
+ *   [case(2)] LPFILE_INFO_2 FileInfo2;
+ *   [case(3)] LPFILE_INFO_3 FileInfo3;
+ * } FILE_INFO, *PFILE_INFO, *LPFILE_INFO;
+ */
 union srvsvc_FILE_INFO {
         struct srvsvc_FILE_INFO_2 FileInfo2;
         struct srvsvc_FILE_INFO_3 FileInfo3;
@@ -462,9 +462,9 @@ struct srvsvc_NetrFileClose_rep {
         uint32_t status;
 };
 
-
-
-
+/*
+ * SESSION_INFO / SESSION_ENUM (NetrSessionEnum)
+ */
 enum SESSION_INFO_enum {
         SESSION_INFO_0 = 0,
         SESSION_INFO_1 = 1,
@@ -684,16 +684,16 @@ struct srvsvc_NetrServerSetInfo_rep {
         uint32_t status;
 };
 
-
-
-
-
-
-
-
-
-
-
+/*
+ * DISK_INFO / DISK_ENUM (NetrServerDiskEnum)
+ *
+ * typedef struct _DISK_INFO {
+ *   [string] WCHAR Disk[3];
+ * } DISK_INFO;
+ *
+ * MIDL encodes Disk as a varying UTF-16 string (offset + actual_count +
+ * data), not a conformant-varying string.
+ */
 struct srvsvc_DISK_INFO {
         char *disk;
 };
@@ -723,9 +723,9 @@ struct srvsvc_NetrServerDiskEnum_rep {
         uint32_t status;
 };
 
-
-
-
+/*
+ * STAT_SERVER_0 / NetrServerStatisticsGet
+ */
 struct srvsvc_STAT_SERVER_0 {
         uint32_t start;
         uint32_t fopens;
@@ -763,9 +763,9 @@ struct srvsvc_NetrServerStatisticsGet_rep {
         uint32_t status;
 };
 
-
-
-
+/*
+ * TIME_OF_DAY_INFO / NetrRemoteTOD
+ */
 struct srvsvc_TIME_OF_DAY_INFO {
         uint32_t elapsedt;
         uint32_t msecs;
@@ -773,7 +773,7 @@ struct srvsvc_TIME_OF_DAY_INFO {
         uint32_t mins;
         uint32_t secs;
         uint32_t hunds;
-        int32_t timezone;
+        int32_t timezone;       /* minutes from UTC (signed) */
         uint32_t tinterval;
         uint32_t day;
         uint32_t month;
@@ -922,4 +922,4 @@ extern struct dcerpc_procedure srvsvc_procs[];
 }
 #endif
 
-#endif
+#endif /* !_DCERPC_SRVSVC_H_ */

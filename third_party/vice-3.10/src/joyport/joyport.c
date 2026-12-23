@@ -245,11 +245,11 @@ static int joyport_pots_unplugged(int port)
 {
     if (pot_unplug_active[port]) {
         if (maincpu_clk < pot_unplug_clk[port]) {
-
+            /* still unplugged */
             return 1;
         }
         DBG(("joyport_pots_unplugged port:%d plug in again", port));
-
+        /* time out, plug in again */
         pot_unplug_active[port] = 0;
     }
     return 0;
@@ -342,14 +342,14 @@ static int joyport_set_device(int port, int id)
             joystick_set_hook(port, 0, 0);
         }
     }
-
-
-
-
-
-
+    /* On real hardware one POT device can't be swapped for another without
+       unplugging it, and while nothing is plugged in the POT lines read $ff.
+       Some software (for example the 1351 driver in mousetest) relies on
+       seeing that value to reset its calibration, so emulate a short
+       "unplugged" period when one POT device is swapped directly for
+       another (from the settings, the command line or the monitor). */
     if (joyport_device_uses_pots(joy_port[port]) && joyport_device_uses_pots(id)) {
-        joyport_set_plugged(port, 0);
+        joyport_set_plugged(port, 0); /* unplug */
     }
 
     if (joyport_device[id].set_enabled) {

@@ -756,7 +756,7 @@ int magicdeskplus_snapshot_read_module(snapshot_t *s) {
         return -1;
     }
 
-
+    /* the SRAM and EEPROM sizes depend on the revision */
     set_magicdeskplus_revision(revision, NULL);
 
     /* SRAM */

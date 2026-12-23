@@ -227,7 +227,7 @@ static char *cartridge_file = NULL; /* (resource) file name */
 static int cartridge_type = CARTRIDGE_NONE; /* (resource) is == CARTRIDGE_CRT (0) if CRT file */
 /* actually in use for the "Main Slot" */
 static char *cartfile = NULL; /* file name */
-static uint8_t *rawcart_buffer = NULL;
+static uint8_t *rawcart_buffer = NULL; /* reused by cartridge_attach_image() */
 static int c64cart_type = CARTRIDGE_NONE; /* is == CARTRIDGE_CRT (0) if CRT file */
 static int crttype = CARTRIDGE_NONE; /* contains CRT ID if c64cart_type == 0 */
 

@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 #ifndef _ASN1_BER_H_
 #define _ASN1_BER_H_
 
@@ -35,12 +35,12 @@ extern "C" {
 #define BER_MAX_OID_ELEMENTS     (32)
 typedef uint32_t  beroid_type_t;
         
+/* Notes: BER = ASN.1 Basic Encoding Rules defined in  ITU-TX.690
+ *              https://www.itu.int/ITU-T/studygroups/com17/languages/X.690-0207.pdf
+*/
 
-
-
-
-
-
+/** ASN.1 Type Tags in BER per X.208
+*/
 #define asnUNIVERSAL        (0x0)
 #define asnBOOLEAN          (0x1)
 #define asnINTEGER          (0x2)
@@ -54,8 +54,8 @@ typedef uint32_t  beroid_type_t;
 #define asnPRINTABLE_STR    (0x13)
 #define asnUTC_TIME         (0x17)
 
-
-
+/** ASN.1 Type Class in BER per X.690
+*/
 #define asnEXTENSION_ID     (0x1F)
 #define asnCONSTRUCTOR      (0x20)
 #define asnSTRUCT           (0x30)
@@ -65,8 +65,8 @@ typedef uint32_t  beroid_type_t;
 
 typedef enum
 {
-
-
+        /** SNMP Basic Types per ASN.1 BER
+        */
         BER_BOOLEAN        = (asnBOOLEAN),
         BER_INTEGER        = (asnINTEGER),
         BER_BIT_STRING     = (asnBIT_STRING),
@@ -79,8 +79,8 @@ typedef enum
         BER_PRINTABLE_STR  = (asnPRINTABLE_STR),
         BER_UTC_TIME       = (asnUTC_TIME),
         
-
-
+        /** BER Types as per RFC-1442, pre-formatted per BER
+        */
         BER_IPADDRESS      = (asnAPPLICATION | 0x0),
         BER_COUNTER        = (asnAPPLICATION | 0x1),
         BER_GAUGE          = (asnAPPLICATION | 0x2),
@@ -93,8 +93,8 @@ typedef enum
         BER_FLOAT          = (asnAPPLICATION | 0x8),
         BER_DOUBLE         = (asnAPPLICATION | 0x9),
         
-
-
+        /** BER Types per RFC3781 = (Next gen SMI)
+        */
         BER_INTEGER64      = (asnAPPLICATION | 0xA),
         BER_UNSIGNED64     = (asnAPPLICATION | 0xB),
         BER_FLOAT32        = (asnAPPLICATION | 0xC),
@@ -157,5 +157,5 @@ int asn1ber_ber_from_string(struct asn1ber_context *actx, const char *val, uint3
 }
 #endif
 
-#endif
+#endif /* ASN1_BER_H_ */
 

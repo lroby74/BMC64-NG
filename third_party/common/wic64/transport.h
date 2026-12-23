@@ -29,9 +29,9 @@ typedef struct {
     uint8_t tcp_open, http_open;
 } bmx_wic64_stats;
 void bmx_wic64_read_stats(bmx_wic64_stats *stats);
-
-
-
+/* Core 1 only. Submit copies the payload; no VICE pointers cross cores.
+ * A terminal reply remains valid until release/reset. No callback into VICE.
+ * Reset invalidates both device and connection generations immediately. */
 int bmx_wic64_submit(uint8_t command, uint8_t protocol, const void *payload,
                      size_t length, unsigned timeout, bmx_wic64_token *token);
 int bmx_wic64_poll(bmx_wic64_token token);

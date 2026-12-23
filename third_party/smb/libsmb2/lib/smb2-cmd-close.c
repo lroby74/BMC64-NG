@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -133,7 +133,7 @@ smb2_encode_close_reply(struct smb2_context *smb2,
 
         smb2_set_uint16(iov, 0, SMB2_CLOSE_REPLY_SIZE);
         smb2_set_uint16(iov, 2, rep->flags);
-
+        /* 4 bytes reserved at offset 4 */
         smb2_set_uint64(iov, 8, rep->creation_time);
         smb2_set_uint64(iov, 16, rep->last_access_time);
         smb2_set_uint64(iov, 24, rep->last_write_time);

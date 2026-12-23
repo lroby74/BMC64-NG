@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 #ifndef SPEGNO_WRAPPER_H
 #define SPEGNO_WRAPPER_H 1
 
@@ -70,5 +70,5 @@ int smb2_spnego_unwrap_blob(struct smb2_context *smb2,
 }
 #endif
 
-#endif
+#endif /* SPEGNO_WRAPPER_H */
 

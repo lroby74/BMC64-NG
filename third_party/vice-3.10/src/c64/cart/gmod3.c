@@ -586,23 +586,23 @@ void gmod3_detach(void)
 
 /* ---------------------------------------------------------------------*/
 
+/* CARTGMOD3 0.3 snapshot module format:
 
+   type  | name                  | version | description
+   ---------------------------------------------------
+   BYTE  | gmod3_cmode           |   0.1+  |
+   BYTE  | gmod3_bank            |   0.1+  |
+   DWORD | gmod3_flashsize       |   0.2+  | size of the flash chip
+   ARRAY | gmod3_rom             |   0.1+  | gmod3_flashsize (0.2) or GMOD3_16MB_FLASH_SIZE (0.1)
+   BYTE  | gmod3_bitbang_enabled |   0.3+  | bitbang (SPI) mode flag
+   BYTE  | gmod3_vectors_enabled |   0.3+  | hardware vectors flag
+   BYTE  | eeprom_cs             |   0.3+  | SPI chip select line (active low)
+   BYTE  | eeprom_clock          |   0.3+  | SPI clock line
+   BYTE  | eeprom_data_in        |   0.3+  | SPI data line to the flash
+   BYTE  | eeprom_data_out       |   0.3+  | last SPI data read from the flash
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+   followed by SPI flash module
+*/
 
 static const char snap_module_name[] = "CARTGMOD3";
 #define SNAP_MAJOR   0
@@ -672,7 +672,7 @@ int gmod3_snapshot_read_module(snapshot_t *s)
         goto fail;
     }
 
-
+    /* new in 0.2 */
     if (!snapshot_version_is_smaller(vmajor, vminor, 0, 2)) {
         if (SMR_DW(m, &gmod3_flashsize) < 0) {
             goto fail;
@@ -706,7 +706,7 @@ int gmod3_snapshot_read_module(snapshot_t *s)
 
     snapshot_module_close(m);
 
-
+    /* point at the new data block */
     spi_flash_set_image(gmod3_rom, gmod3_flashsize);
 
     if (spi_flash_snapshot_read_module(s) < 0) {

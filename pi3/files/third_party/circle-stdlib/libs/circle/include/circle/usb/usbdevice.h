@@ -66,10 +66,10 @@ public:
 	u8 GetHubAddress (void) const;		// xHCI: slot ID
 	u8 GetHubPortNumber (void) const;
 	CUSBDevice *GetTTHubDevice (void) const;
-	boolean IsSingleTT (void) const;
+	boolean IsSingleTT (void) const;	// TT hub has a single transaction translator
 
-
-
+	// Only one split transaction at a time may use a single transaction translator (TT).
+	// Called for the TT hub device. Returns TRUE if the right has been acquired.
 	boolean TryAcquireTT (void);
 	void ReleaseTT (void);
 
@@ -124,14 +124,14 @@ private:
 	u8		    m_ucHubPortNumber;
 	CUSBDevice	   *m_pTTHubDevice;
 	boolean		    m_bSingleTT;
-	volatile int	    m_nTTBusy;
+	volatile int	    m_nTTBusy;		// 1, while a split transaction uses the TT
 
 	TUSBDeviceDescriptor	    *m_pDeviceDesc;
 	TUSBConfigurationDescriptor *m_pConfigDesc;
 
 	CUSBConfigurationParser *m_pConfigParser;
 
-	boolean m_bIdle;
+	boolean m_bIdle;	// enumerated, but no driver: kept to hold its address
 
 	CUSBFunction *m_pFunction[USBDEV_MAX_FUNCTIONS];
 

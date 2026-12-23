@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -55,10 +55,10 @@
 #include "libsmb2.h"
 #include "libsmb2-private.h"
 
-
-
-
-
+/*
+ * FILE_RENAME_INFORMATION and FILE_LINK_INFORMATION share the same wire
+ * format: ReplaceIfExists, Reserved, RootDirectory, FileNameLength, FileName.
+ */
 static int
 smb2_encode_new_name(struct smb2_context *smb2, struct smb2_pdu *pdu,
                      struct smb2_iovec *iov, uint8_t replace_if_exist,
@@ -73,7 +73,7 @@ smb2_encode_new_name(struct smb2_context *smb2, struct smb2_pdu *pdu,
                 smb2_set_error(smb2, "Could not convert name into UTF-16");
                 return -1;
         }
-
+        /* Convert '/' to '\' in-place before copying into the iovec */
         for (i = 0; i < name->len; i++) {
                 if (name->val[i] == 0x002f) {
                         name->val[i] = 0x005c;
@@ -81,7 +81,7 @@ smb2_encode_new_name(struct smb2_context *smb2, struct smb2_pdu *pdu,
         }
 
         len = 28 + name->len * 2;
-        smb2_set_uint32(iov, 4, len);
+        smb2_set_uint32(iov, 4, len); /* buffer length */
 
         buf = calloc(len, sizeof(uint8_t));
         if (buf == NULL) {
@@ -135,7 +135,7 @@ smb2_encode_set_info_request(struct smb2_context *smb2,
         smb2_set_uint16(iov, 0, SMB2_SET_INFO_REQUEST_SIZE);
         smb2_set_uint8(iov, 2, req->info_type);
         smb2_set_uint8(iov, 3, req->file_info_class);
-        smb2_set_uint16(iov,8, SMB2_HEADER_SIZE + 32);
+        smb2_set_uint16(iov,8, SMB2_HEADER_SIZE + 32); /* buffer offset */
         smb2_set_uint32(iov,12, req->additional_information);
         memcpy(iov->buf + 16, req->file_id, SMB2_FD_SIZE);
 
@@ -164,7 +164,7 @@ smb2_encode_set_info_request(struct smb2_context *smb2,
                 switch (req->file_info_class) {
                 case SMB2_FILE_BASIC_INFORMATION:
                         len = 40;
-                        smb2_set_uint32(iov, 4, len);
+                        smb2_set_uint32(iov, 4, len); /* buffer length */
 
                         buf = calloc(len, sizeof(uint8_t));
                         if (buf == NULL) {
@@ -182,7 +182,7 @@ smb2_encode_set_info_request(struct smb2_context *smb2,
                         break;
                 case SMB2_FILE_END_OF_FILE_INFORMATION:
                         len = 8;
-                        smb2_set_uint32(iov, 4, len);
+                        smb2_set_uint32(iov, 4, len); /* buffer length */
 
                         buf = calloc(len, sizeof(uint8_t));
                         if (buf == NULL) {
@@ -218,7 +218,7 @@ smb2_encode_set_info_request(struct smb2_context *smb2,
                         break;
                 case SMB2_FILE_DISPOSITION_INFORMATION:
                         len = 1;
-                        smb2_set_uint32(iov, 4, len);
+                        smb2_set_uint32(iov, 4, len); /* buffer length */
 
                         buf = calloc(len, sizeof(uint8_t));
                         if (buf == NULL) {
@@ -249,7 +249,7 @@ smb2_encode_set_info_request(struct smb2_context *smb2,
                 sd = req->input_data;
 
                 len = smb2_security_descriptor_size(sd);
-                smb2_set_uint32(iov, 4, len);
+                smb2_set_uint32(iov, 4, len); /* buffer length */
 
                 buf = calloc(len, sizeof(uint8_t));
                 if (buf == NULL) {
@@ -401,16 +401,16 @@ smb2_process_set_info_request_variable(struct smb2_context *smb2,
         struct smb2_set_info_request *req = (struct smb2_set_info_request*)pdu->payload;
         struct smb2_iovec *iov = &smb2->in.iov[smb2->in.niov - 1];
 
-
-
-
-
-
-
-
-
-
-
+        /*
+         * We have no decoders for the set-info payloads, but a server still
+         * has to answer them and windows clients send them all the time, so
+         * refusing everything unless the application asked for passthrough
+         * made libsmb2 unusable as a server for those clients.
+         *
+         * Hand the raw buffer over instead. The application knows which
+         * structure it is from info_type and file_info_class, and how much
+         * of it there is from buffer_length.
+         */
         if (iov->len < req->buffer_length) {
                 smb2_set_error(smb2, "Set-info buffer is shorter than the "
                                "advertised length");

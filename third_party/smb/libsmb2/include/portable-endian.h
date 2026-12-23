@@ -1,8 +1,8 @@
 // "License": Public Domain
-
-
+// I, Mathias Panzenbck, place this file hereby into the public domain. Use it at your own risk for whatever you like.
+// In case there are jurisdictions that don't support putting things in the public domain you can also consider it to
 // be "dual licensed" under the BSD, MIT and Apache licenses, if you want to. This code is trivial anyway. Consider it
-
+// an example on how to get the endian conversion functions on different platforms.
 
 #ifndef PORTABLE_ENDIAN_H__
 #define PORTABLE_ENDIAN_H__
@@ -60,7 +60,7 @@
 
 #if defined(__linux__) || defined(__CYGWIN__) || defined(PS4_PLATFORM) || defined(ESP_PLATFORM) || defined(__GNU__)
 #include <endian.h>
-
+/* Include byteswap.h on linux since it might not be automatically included in some cases (e.g. alpine / musl) */
 #if defined(__linux__) || defined(__GLIBC__)
 #include <byteswap.h>
 #endif
@@ -68,7 +68,7 @@
 #include <sys/endian.h>
 #endif
 
-
+/* These 4 #defines may be needed with older esp-idf environments */
 #ifndef _LITTLE_ENDIAN
 #define _LITTLE_ENDIAN LITTLE_ENDIAN
 #endif

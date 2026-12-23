@@ -749,7 +749,7 @@ snapshot_module_t *snapshot_module_open(snapshot_t *s, const char *name, uint8_t
             goto fail;
         }
 
-
+        /* reject modules that claim to be smaller than the required header */
         if (m->size < SNAPSHOT_MODULE_NAME_LEN + 1 + 1 + 4) {
             snapshot_error = SNAPSHOT_MODULE_HEADER_READ_ERROR;
             goto fail;
@@ -814,7 +814,7 @@ int snapshot_module_close(snapshot_module_t *m)
     return 0;
 }
 
-
+/* Get the number of bytes that can still be read from a module */
 
 
 uint32_t snapshot_module_get_remaining(snapshot_module_t *m)
@@ -823,7 +823,7 @@ uint32_t snapshot_module_get_remaining(snapshot_module_t *m)
     long end;
     long file_end;
 
-
+    /* check remaining bytes in file */
     pos = ftell(m->file);
     if (pos < 0 || fseek(m->file, 0, SEEK_END) < 0) {
         return 0;
@@ -835,7 +835,7 @@ uint32_t snapshot_module_get_remaining(snapshot_module_t *m)
 
     end = m->offset + (long)m->size;
 
-
+    /* m->size comes from the snapshot, so clamp instead of trusting blindly */
     if (file_end < end) {
         end = file_end;
     }

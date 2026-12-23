@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -116,9 +116,9 @@ static void sync_connect_cb(struct smb2_context *smb2, int status,
         cb_data->status = status;
 }
 
-
-
-
+/*
+ * Connect to the server and mount the share.
+ */
 int smb2_connect_share(struct smb2_context *smb2,
                        const char *server,
                        const char *share,
@@ -145,9 +145,9 @@ int smb2_connect_share(struct smb2_context *smb2,
 	return rc;
 }
 
-
-
-
+/*
+ * Disconnect from share
+ */
 int smb2_disconnect_share(struct smb2_context *smb2)
 {
         struct sync_cb_data *cb_data;
@@ -172,9 +172,9 @@ int smb2_disconnect_share(struct smb2_context *smb2)
 	return rc;
 }
 
-
-
-
+/*
+ * opendir()
+ */
 static void sync_opendir_cb(struct smb2_context *smb2, int status,
                        void *command_data, void *private_data)
 {
@@ -217,7 +217,7 @@ struct smb2dir *smb2_opendir(struct smb2_context *smb2, const char *path)
 
 	dir = cb_data->ptr;
         if (dir) {
-
+                /* Give ownership of cb_data to dir. It will be freed when dir is freed */
                 dir->free_cb_data = free;
         } else {
                 free(cb_data);
@@ -226,9 +226,9 @@ struct smb2dir *smb2_opendir(struct smb2_context *smb2, const char *path)
         return dir;
 }
 
-
-
-
+/*
+ * open()
+ */
 static void sync_open_cb(struct smb2_context *smb2, int status,
                     void *command_data, void *private_data)
 {
@@ -269,9 +269,9 @@ struct smb2fh *smb2_open(struct smb2_context *smb2, const char *path, int flags)
         return ptr;
 }
 
-
-
-
+/*
+ * close()
+ */
 static void sync_close_cb(struct smb2_context *smb2, int status,
                     void *command_data, void *private_data)
 {
@@ -318,9 +318,9 @@ int smb2_close(struct smb2_context *smb2, struct smb2fh *fh)
 	return rc;
 }
 
-
-
-
+/*
+ * fsync()
+ */
 static void sync_fsync_cb(struct smb2_context *smb2, int status,
                      void *command_data, void *private_data)
 {
@@ -364,9 +364,9 @@ int smb2_fsync(struct smb2_context *smb2, struct smb2fh *fh)
 	return rc;
 }
 
-
-
-
+/*
+ * pread()
+ */
 static void sync_generic_status_cb(struct smb2_context *smb2, int status,
                     void *command_data, void *private_data)
 {
@@ -862,7 +862,7 @@ static void readlink_cb(struct smb2_context *smb2, int status,
         cb_data->is_finished = 1;
         cb_data->status = status;
 
-
+        /* There is no target to report unless the call succeeded. */
         if (status || command_data == NULL || rl_data->len <= 0) {
                 return;
         }
@@ -1059,9 +1059,9 @@ static void sync_echo_cb(struct smb2_context *smb2, int status,
         cb_data->status = status;
 }
 
-
-
-
+/*
+ * Send SMB2_ECHO command to the server
+ */
 int smb2_echo(struct smb2_context *smb2)
 {
         struct sync_cb_data *cb_data;
@@ -1110,9 +1110,9 @@ static void sync_notify_change_cb(struct smb2_context *smb2, int status,
 }
 
 
-
-
-
+/**
+ * One-off sync command for getting notify change response
+ */
 struct smb2_file_notify_change_information *smb2_notify_change(struct smb2_context *smb2, const char *path, uint16_t flags, uint32_t filter)
 {
         struct sync_cb_data *cb_data;
@@ -1157,9 +1157,9 @@ static void sync_share_enum_cb(struct smb2_context *smb2, int status,
         cb_data->ptr = command_data;
 }
 
-
-
-
+/*
+ * Send SRVSVC ShareEnum call to the server
+ */
 struct srvsvc_NetrShareEnum_rep *
 smb2_share_enum_sync(struct smb2_context *smb2, enum SHARE_INFO_enum level)
 {

@@ -1,18 +1,18 @@
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * scpucart_cpu.c - the 65816 of the SuperCPU 64 as a cartridge (x64sc).
+ *
+ * From scpu64cpu.c and main65816cpu.c of VICE, written by
+ *  Kajtar Zsolt <soci@c64.rulez.org>
+ *  Marco van den Heuvel <blackystardust68@yahoo.com>
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ */
 
 
 
@@ -58,7 +58,7 @@
 #define EXIT_FAILURE 1
 #endif
 
-
+/* ------------------------------------------------------------------------- */
 
 
 #define CYCLE_EXACT_ALARM
@@ -196,11 +196,11 @@ void scpu64_clock_read_stretch_io(void)
             scpu64_maincpu_inc();
         }
         scpu64_maincpu_inc();
-        maincpu_accu = SCPU_FASE(11500000 + SHIFT);
+        maincpu_accu = SCPU_FASE(11500000 + SHIFT); /* measured */
     }
 }
 
-void scpu64_clock_write_stretch_io_start(void)
+void scpu64_clock_write_stretch_io_start(void) /* before write! */
 {
     if (scpu64_fastmode) {
         wait_buffer();
@@ -213,7 +213,7 @@ void scpu64_clock_write_stretch_io_start(void)
     }
 }
 
-void scpu64_clock_write_stretch_io_start_cia(void)
+void scpu64_clock_write_stretch_io_start_cia(void) /* before write! */
 {
     if (scpu64_fastmode) {
         wait_buffer();
@@ -221,32 +221,32 @@ void scpu64_clock_write_stretch_io_start_cia(void)
             scpu64_maincpu_inc();
         }
         scpu64_maincpu_inc();
-        if (maincpu_ba_low_flags) {
+        if (maincpu_ba_low_flags) { /* yes it's not an ordinary write, can't be performed in the BA delay */
             maincpu_steal_cycles();
         }
     }
 }
 
-void scpu64_clock_write_stretch_io_cia(void)
+void scpu64_clock_write_stretch_io_cia(void) /* after write! */
 {
     if (scpu64_fastmode) {
-        maincpu_accu = SCPU_FASE(16800000 + SHIFT);
+        maincpu_accu = SCPU_FASE(16800000 + SHIFT); /* measured */
         scpu64_maincpu_inc();
     }
 }
 
-void scpu64_clock_write_stretch_io(void)
+void scpu64_clock_write_stretch_io(void) /* before write! */
 {
     if (scpu64_fastmode) {
-        maincpu_accu = SCPU_FASE(11500000 + SHIFT);
+        maincpu_accu = SCPU_FASE(11500000 + SHIFT); /* measured */
         scpu64_maincpu_inc();
     }
 }
 
-void scpu64_clock_write_stretch_io_long(void)
+void scpu64_clock_write_stretch_io_long(void) /* before write! */
 {
     if (scpu64_fastmode) {
-        maincpu_accu = SCPU_FASE(17600000 + SHIFT);
+        maincpu_accu = SCPU_FASE(17600000 + SHIFT); /* measured */
         scpu64_maincpu_inc();
     }
 }
@@ -268,7 +268,7 @@ void scpu64_set_fastmode(int mode)
     if (scpu64_fastmode != mode) {
         if (!mode) {
             scpu64_maincpu_inc();
-            maincpu_accu = SCPU_FASE(17700000 + SHIFT);
+            maincpu_accu = SCPU_FASE(17700000 + SHIFT); /* measured */
         }
         scpu64_fastmode = mode;
         maincpu_resync_limits();
@@ -283,7 +283,7 @@ void scpu64_set_fastmode_nosync(int mode)
     }
 }
 
-
+/* TODO: refresh */
 static uint32_t simm_cell;
 static uint32_t simm_row_mask = ~(2048 * 4 - 1);
 
@@ -296,15 +296,15 @@ void scpu64_clock_read_stretch_simm(uint32_t addr)
 {
     if (scpu64_fastmode) {
         if (!((simm_cell ^ addr) & ~3)) {
-            return;
+            return; /* same cell, no delay */
         } else if ((simm_cell ^ addr) & simm_row_mask) {
-
+            /* different row, two and half delay */
             maincpu_accu += maincpu_diff * 2 + (maincpu_diff >> 1);
         } else if (!(((simm_cell + 4) ^ addr) & ~3)) {
             simm_cell = addr;
-            return;
+            return; /* next cell, no delay */
         } else {
-            maincpu_accu += maincpu_diff;
+            maincpu_accu += maincpu_diff;/* same row, one delay */
         }
         simm_cell = addr;
         if (maincpu_accu > SCPU_SOGLIA) {
@@ -322,9 +322,9 @@ void scpu64_clock_write_stretch_simm(uint32_t addr)
 {
     if (scpu64_fastmode) {
         if ((simm_cell ^ addr) & simm_row_mask) {
-            maincpu_accu += maincpu_diff * 2;
+            maincpu_accu += maincpu_diff * 2;/* different row, two delay */
         } else {
-            maincpu_accu += maincpu_diff;
+            maincpu_accu += maincpu_diff;/* same row, one delay */
         }
         simm_cell = addr;
         if (maincpu_accu > SCPU_SOGLIA) {
@@ -334,10 +334,10 @@ void scpu64_clock_write_stretch_simm(uint32_t addr)
     }
 }
 
-void scpu64_clock_read_ioram(void)
+void scpu64_clock_read_ioram(void) /* scpu64 v1 $d200-$d3ff one extra 20 Mhz cycle */
 {
     if (scpu64_fastmode) {
-        maincpu_accu += maincpu_diff;
+        maincpu_accu += maincpu_diff; /* one delay */
     }
 }
 
@@ -395,7 +395,7 @@ int scpu64_snapshot_write_cpu_state(snapshot_module_t *m)
         || SMW_CLOCK(m, maincpu_ba_low_start) < 0;
 }
 
-
+/* XXX: Assumes `CLOCK' is the same size as a `DWORD'.  */
 int scpu64_snapshot_read_cpu_state(snapshot_module_t *m)
 {
     return SMR_B(m, &scpu64_fastmode) < 0
@@ -425,10 +425,10 @@ int scpu64_snapshot_read_cpu_state(snapshot_module_t *m)
         reg_pc |= LOAD_LONG(addr + 1) << 8;        \
     }
 
+/* ------------------------------------------------------------------------- */
 
 
-
-
+/* Implement the hack to make opcode fetches faster.  */
 #define JUMP(addr)                            \
     do {                                      \
         reg_pc = (unsigned int)(addr);        \
@@ -488,11 +488,11 @@ static void cpu_reset(void)
         interrupt_monitor_trap_on(maincpu_int_status);
     }
 
-    maincpu_clk = 6;
+    maincpu_clk = 6; /* # of clock cycles needed for RESET.  */
 
     CPU_ADDITIONAL_RESET();
 
-
+    /* Do machine-specific initialization.  */
     machine_reset();
 }
 

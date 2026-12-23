@@ -68,19 +68,19 @@
 
 
 
-static int scpu64_version_v2 = 1;
+static int scpu64_version_v2 = 1; /* for future v1 emulation */
 
-
+/* Dummy processor port.  */
 pport_t pport;
 
+/* C64 memory-related resources.  */
 
+/* ------------------------------------------------------------------------- */
 
-
-
-
+/* Number of possible memory configurations.  */
 #define NUM_CONFIGS     256
 
-
+/* Number of possible mirroring configurations.  */
 #define NUM_MIRRORS     16
 
 static const uint16_t mem_mirrors[NUM_MIRRORS] = {
@@ -90,7 +90,7 @@ static const uint16_t mem_mirrors[NUM_MIRRORS] = {
     0x00ff, 0x02ff, 0x00ff, 0x02ff
 };
 
-
+/* The C64 memory.  */
 
 extern uint8_t mem_ram[];
 uint8_t mem_sram[SCPU64_SRAM_SIZE];
@@ -106,21 +106,21 @@ static int traps_pending;
 
 extern uint8_t mem_chargen_rom[];
 
-
+/* Internal color memory.  */
 
 extern uint8_t *mem_color_ram_cpu, *mem_color_ram_vicii;
 #define mem_color_ram mem_color_ram_cpu
 
-
+/* Pointer to the chargen ROM.  */
 extern uint8_t *mem_chargen_rom_ptr;
 
-
+/* Pointers to the currently used memory read and write tables.  */
 read_func_ptr_t *_mem_read_tab_ptr;
 store_func_ptr_t *_mem_write_tab_ptr;
 static uint8_t **_mem_read_base_tab_ptr;
 static uint32_t *mem_read_limit_tab_ptr;
 
-
+/* Memory read and write tables.  */
 
 
 
@@ -143,31 +143,31 @@ void scpucart_tavole_alloca(void)
 static store_func_ptr_t mem_write_tab_watch[0x101];
 static read_func_ptr_t mem_read_tab_watch[0x101];
 
-
+/* Current mirror config */
 static int mirror;
 
-
+/* Current memory configuration.  */
 static int mem_config;
 
-
+/* Current watchpoint state. 1 = watchpoints active, 0 = no watchpoints */
 static int watchpoints_active;
 
 
-static int mem_reg_sw_1mhz;
-static int mem_reg_sw_jiffy = 1;
-int mem_reg_soft_1mhz;
-int mem_reg_sys_1mhz;
-int mem_reg_hwenable;
-int mem_reg_dosext;
-int mem_reg_ramlink;
-int mem_reg_optim;
-int mem_reg_bootmap;
-int mem_reg_simm;
-int mem_pport;
+static int mem_reg_sw_1mhz;     /* 1MHz physical switch */
+static int mem_reg_sw_jiffy = 1;/* Jiffy physical switch */
+int mem_reg_soft_1mhz;          /* 1MHz software enabled */
+int mem_reg_sys_1mhz;           /* 1MHz system enabled */
+int mem_reg_hwenable;           /* hardware enabled */
+int mem_reg_dosext;             /* dos extension enable */
+int mem_reg_ramlink;            /* ramlink registers enable */
+int mem_reg_optim;              /* optimization mode */
+int mem_reg_bootmap;            /* boot map */
+int mem_reg_simm;               /* simm configuration */
+int mem_pport;                  /* processor "port" */
 
 static int dma_in_progress = 0;
 
-
+/* ------------------------------------------------------------------------- */
 
 inline static void check_ba_read(void)
 {
@@ -182,7 +182,7 @@ inline static void check_ba_write(void)
         maincpu_steal_cycles();
     }
 }
-
+/* ------------------------------------------------------------------------- */
 
 static uint8_t zero_read_watch(uint16_t addr)
 {
@@ -222,17 +222,17 @@ void mem_toggle_watchpoints(int flag, void *context)
     watchpoints_active = flag;
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 void scpu64_mem_init(void)
 {
 
 
 
-
+    /* FIXME: xscpu64 does not (yet) support the "sc" way of handling the REU */
 #if 0
-
-
+    /* Initialize REU BA low interface (FIXME find a better place for this) */
+    /*reu_ba_register(vicii_cycle, vicii_steal_cycles, &maincpu_ba_low_flags, MAINCPU_BA_LOW_REU);*/
     reu_ba_register(vicii_cycle_reu, vicii_steal_cycles, &maincpu_ba_low_flags, MAINCPU_BA_LOW_REU);
 #endif
 }
@@ -264,7 +264,7 @@ static void pport_store(uint16_t addr, uint8_t value)
     }
 }
 
-
+/* reads zeropage, 0/1 comes from RAM */
 uint8_t zero_read_dma(uint16_t addr)
 {
     addr &= 0xff;
@@ -272,7 +272,7 @@ uint8_t zero_read_dma(uint16_t addr)
     return mem_ram[addr & 0xff];
 }
 
-
+/* reads zeropage, 0/1 comes from CPU port */
 uint8_t zero_read(uint16_t addr)
 {
     addr &= 0xff;
@@ -287,13 +287,13 @@ uint8_t zero_read(uint16_t addr)
     return zero_read_dma(addr);
 }
 
-
+/* store zeropage, 0/1 goes to RAM */
 void zero_store_dma(uint16_t addr, uint8_t value)
 {
     mem_sram[addr] = value;
 }
 
-
+/* store zeropage, 0/1 goes to CPU port */
 void zero_store(uint16_t addr, uint8_t value)
 {
     zero_store_dma(addr, value);
@@ -326,7 +326,7 @@ static void zero_store_int(uint16_t addr, uint8_t value)
     mem_ram[addr] = value;
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 uint8_t chargen_read(uint16_t addr)
 {
@@ -378,8 +378,8 @@ static void ram_store_mirrored(uint16_t addr, uint8_t value)
     mem_sram[addr] = value;
     mem_ram[addr] = value;
 }
-
-static void ram_hi_store_mirrored(uint16_t addr, uint8_t value)
+/* ------------------------------------ */
+static void ram_hi_store_mirrored(uint16_t addr, uint8_t value) /* mirrored, no vbank */
 {
     if (addr == 0xff00) {
         if (!dma_in_progress) {
@@ -400,7 +400,7 @@ static void ram_hi_store_mirrored(uint16_t addr, uint8_t value)
     }
 }
 
-static void ram_hi_store(uint16_t addr, uint8_t value)
+static void ram_hi_store(uint16_t addr, uint8_t value) /* not mirrored */
 {
     if (addr == 0xff00) {
         if (!dma_in_progress) {
@@ -417,7 +417,7 @@ static void ram_hi_store(uint16_t addr, uint8_t value)
     }
 }
 
-static void ram_hi_store_int(uint16_t addr, uint8_t value)
+static void ram_hi_store_int(uint16_t addr, uint8_t value) /* internal */
 {
     if (addr == 0xff00) {
         if (!dma_in_progress) {
@@ -436,7 +436,7 @@ static void ram_hi_store_int(uint16_t addr, uint8_t value)
     }
 }
 
-
+/* ------------------------------------ */
 
 uint8_t scpu64_kernalshadow_read(uint16_t addr)
 {
@@ -458,16 +458,16 @@ uint8_t scpu64rom_scpu64_read(uint16_t addr)
     return scpu64rom_scpu64_rom[addr];
 }
 
+/* ------------------------------------------------------------------------- */
 
-
-
-
+/* DMA memory access, this is the same as generic memory access, but needs to
+   bypass the CPU port, so it accesses RAM at $00/$01 */
 
 void mem_dma_store(uint16_t addr, uint8_t value)
 {
     dma_in_progress = 1;
     if ((addr & 0xff00) == 0) {
-
+        /* exception: 0/1 accesses RAM! */
         zero_store_dma(addr, value);
     } else {
         _mem_write_tab_ptr[addr >> 8](addr, value);
@@ -481,7 +481,7 @@ uint8_t mem_dma_read(uint16_t addr)
 
     dma_in_progress = 1;
     if ((addr & 0xff00) == 0) {
-
+        /* exception: 0/1 accesses RAM! */
         retval = zero_read_dma(addr);
     } else {
         retval = _mem_read_tab_ptr[addr >> 8](addr);
@@ -492,9 +492,9 @@ uint8_t mem_dma_read(uint16_t addr)
 }
 
 
+/* ------------------------------------------------------------------------- */
 
-
-
+/* Generic memory access.  */
 
 void mem_store(uint16_t addr, uint8_t value)
 {
@@ -661,7 +661,7 @@ void mem_store_without_romlh(uint16_t addr, uint8_t value)
     write_tab_ptr[addr >> 8](addr, value);
 }
 
-
+/* ------------------------------------------------------------------------- */
 static uint8_t scpu64_hardware_read(uint16_t addr)
 {
     uint8_t value = 0x00;
@@ -672,8 +672,8 @@ static uint8_t scpu64_hardware_read(uint16_t addr)
         break;
     case 0xd0b1:
         break;
-    case 0xd0b2:
-
+    case 0xd0b2:       /* bit 7 - hwreg enabled (1)/disabled (0) */
+                       /* bit 6 - system 1 MHz enabled (1)/disabled (0) */
         value = (mem_reg_hwenable ? 0x80 : 0x00) | (mem_reg_sys_1mhz ? 0x40 : 0x00);
         break;
     case 0xd0b3:
@@ -684,18 +684,18 @@ static uint8_t scpu64_hardware_read(uint16_t addr)
     case 0xd0b4:
         value = mem_reg_optim & 0xc0;
         break;
-    case 0xd0b5:
-
+    case 0xd0b5:      /* bit 7 - Jiffy (1)/No jiffy (0) switch */
+                      /* bit 6 - 1 MHz (1)/20 MHz (0) switch */
         value = (mem_reg_sw_jiffy ? 0x80 : 0x00) | (mem_reg_sw_1mhz ? 0x40 : 0x00);
         break;
-    case 0xd0b6:
+    case 0xd0b6:      /* bit 7 - Emulation mode (1)/Native (0) */
         value = scpu64_emulation_mode ? 0x80 : 0x00;
         break;
     case 0xd0b7:
         break;
-    case 0xd0b9:
-    case 0xd0b8:
-
+    case 0xd0b9:      /* same as 0xd0b8 */
+    case 0xd0b8:      /* bit 7 - software 1 MHz enabled (1)/disabled (0) */
+                      /* bit 6 - 1 MHz (1)/20 MHz (2) switch+software+system */
         value = (mem_reg_soft_1mhz ? 0x80 : 0x00) | ((mem_reg_soft_1mhz
                  || (mem_reg_sw_1mhz && !mem_reg_hwenable) || mem_reg_sys_1mhz) ? 0x40 : 0x00);
         break;
@@ -721,19 +721,19 @@ static void scpu64_hardware_store(uint16_t addr, uint8_t value)
     switch (addr) {
     case 0xd071:
         break;
-    case 0xd072:
+    case 0xd072: /* System 1MHz enable */
         if (!mem_reg_sys_1mhz) {
             mem_reg_sys_1mhz = 1;
             scpu64_set_fastmode(0);
         }
         break;
-    case 0xd073:
+    case 0xd073: /* System 1MHz disable */
         if (mem_reg_sys_1mhz) {
             mem_reg_sys_1mhz = 0;
             scpu64_set_fastmode(!(mem_reg_soft_1mhz || (mem_reg_sw_1mhz && !mem_reg_hwenable)));
         }
         break;
-    case 0xd074:
+    case 0xd074: /* Optimization modes */
     case 0xd075:
     case 0xd076:
     case 0xd077:
@@ -742,20 +742,20 @@ static void scpu64_hardware_store(uint16_t addr, uint8_t value)
             mem_set_mirroring(mem_reg_optim);
         }
         break;
-    case 0xd078:
+    case 0xd078: /* SIMM configuration */
         if (mem_reg_hwenable && mem_reg_simm != value) {
             mem_reg_simm = value;
             mem_set_simm(mem_reg_simm);
         }
         break;
-    case 0xd07a:
+    case 0xd07a: /* Software 1MHz enable */
         if (!mem_reg_soft_1mhz) {
             mem_reg_soft_1mhz = 1;
             scpu64_set_fastmode(0);
         }
         break;
-    case 0xd079:
-    case 0xd07b:
+    case 0xd079: /* same as 0xd07b */
+    case 0xd07b: /* Software 1MHz disable */
         if (mem_reg_soft_1mhz) {
             mem_reg_soft_1mhz = 0;
             scpu64_set_fastmode(!(mem_reg_sys_1mhz || (mem_reg_sw_1mhz && !mem_reg_hwenable)));
@@ -763,15 +763,15 @@ static void scpu64_hardware_store(uint16_t addr, uint8_t value)
         break;
     case 0xd07c:
         break;
-    case 0xd07e:
+    case 0xd07e: /* hwreg enable */
         if (!mem_reg_hwenable) {
             mem_reg_hwenable = 1;
             scpu64_set_fastmode(!(mem_reg_sys_1mhz || mem_reg_soft_1mhz));
             mem_pla_config_changed();
         }
         break;
-    case 0xd07d:
-    case 0xd07f:
+    case 0xd07d: /* same as 0xd07d */
+    case 0xd07f: /* hwreg disable */
         if (mem_reg_hwenable) {
             mem_reg_hwenable = 0;
             scpu64_set_fastmode(!(mem_reg_sys_1mhz || mem_reg_soft_1mhz || mem_reg_sw_1mhz));
@@ -781,7 +781,7 @@ static void scpu64_hardware_store(uint16_t addr, uint8_t value)
     case 0xd0b0:
     case 0xd0b1:
         break;
-    case 0xd0b2:
+    case 0xd0b2: /* hwenable and set system 1 MHz */
         if (mem_reg_hwenable) {
             mem_reg_sys_1mhz = !!(value & 0x40);
             if (!(value & 0x80)) {
@@ -791,13 +791,13 @@ static void scpu64_hardware_store(uint16_t addr, uint8_t value)
             scpu64_set_fastmode(!(mem_reg_sys_1mhz || mem_reg_soft_1mhz || (mem_reg_sw_1mhz && !mem_reg_hwenable)));
         }
         break;
-    case 0xd0b3:
+    case 0xd0b3: /* set optim mode */
         if (mem_reg_hwenable && scpu64_version_v2) {
             mem_reg_optim = (mem_reg_optim & 0x38) | (value & 0xc7);
             mem_set_mirroring(mem_reg_optim);
         }
         break;
-    case 0xd0b4:
+    case 0xd0b4: /* set optim mode */
         if (mem_reg_hwenable) {
             mem_reg_optim = (mem_reg_optim & 0x3f) | (value & 0xc0);
             mem_set_mirroring(mem_reg_optim);
@@ -805,19 +805,19 @@ static void scpu64_hardware_store(uint16_t addr, uint8_t value)
         break;
     case 0xd0b5:
         break;
-    case 0xd0b6:
+    case 0xd0b6: /* disable bootmap */
         if (mem_reg_hwenable && mem_reg_bootmap) {
             mem_reg_bootmap = 0;
             mem_pla_config_changed();
         }
         break;
-    case 0xd0b7:
+    case 0xd0b7: /* enable bootmap */
         if (mem_reg_hwenable && !mem_reg_bootmap) {
             mem_reg_bootmap = 1;
             mem_pla_config_changed();
         }
         break;
-    case 0xd0b8:
+    case 0xd0b8: /* set software 1 MHz */
         if (mem_reg_hwenable) {
             mem_reg_soft_1mhz = value >> 7;
             scpu64_set_fastmode(!(mem_reg_sys_1mhz || mem_reg_soft_1mhz || (mem_reg_sw_1mhz && !mem_reg_hwenable)));
@@ -827,20 +827,20 @@ static void scpu64_hardware_store(uint16_t addr, uint8_t value)
     case 0xd0ba:
     case 0xd0bb:
         break;
-    case 0xd0bc:
+    case 0xd0bc: /* set dos extension */
         if (mem_reg_hwenable && (mem_reg_dosext != (value >> 7))) {
             mem_reg_dosext = value >> 7;
             mem_pla_config_changed();
         }
         break;
-    case 0xd0be:
+    case 0xd0be: /* dos extension enable */
         if (mem_reg_hwenable && !mem_reg_dosext) {
             mem_reg_dosext = 1;
             mem_pla_config_changed();
         }
         break;
-    case 0xd0bd:
-    case 0xd0bf:
+    case 0xd0bd: /* same as 0xd0bf */
+    case 0xd0bf: /* dos extension disable */
         if (mem_reg_dosext) {
             mem_reg_dosext = 0;
             mem_pla_config_changed();
@@ -888,24 +888,24 @@ static void scpu64_d300_store(uint16_t addr, uint8_t value)
         mem_sram[0x10000 + addr] = value;
     }
 }
-
+/* ------------------------------------------------------------------------- */
 
 uint8_t scpu64io_d000_read(uint16_t addr)
 {
     if ((addr & 0xfff0) == 0xd0b0) {
         if (scpu64_version_v2) {
             check_ba_read();
-            return scpu64_hardware_read(addr);
+            return scpu64_hardware_read(addr); /* not an i/o read! */
         }
         if (!dma_in_progress) {
             scpu64_clock_read_stretch_io();
         }
-        return scpu64_hardware_read(addr);
+        return scpu64_hardware_read(addr); /* i/o read! */
     }
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return c64io_d000_read(addr);
+    return c64io_d000_read(addr); /* i/o read */
 }
 
 static uint8_t scpu64io_d000_peek(uint16_t addr)
@@ -929,7 +929,7 @@ void scpu64io_d000_store(uint16_t addr, uint8_t value)
         oldfastmode = scpu64_fastmode;
         scpu64_hardware_store(addr, value);
         if (!oldfastmode && scpu64_fastmode) {
-            return;
+            return; /* stretch already handled */
         }
     } else {
         c64io_d000_store(addr, value);
@@ -944,7 +944,7 @@ uint8_t scpu64io_d100_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return c64io_d100_read(addr);
+    return c64io_d100_read(addr); /* i/o read */
 }
 
 void scpu64io_d100_store(uint16_t addr, uint8_t value)
@@ -965,7 +965,7 @@ uint8_t scpu64io_d200_read(uint16_t addr)
     if (!scpu64_version_v2) {
         scpu64_clock_read_ioram();
     }
-    return scpu64_d200_read(addr);
+    return scpu64_d200_read(addr); /* not an i/o read! */
 }
 
 void scpu64io_d200_store(uint16_t addr, uint8_t value)
@@ -982,7 +982,7 @@ uint8_t scpu64io_d300_read(uint16_t addr)
     if (!scpu64_version_v2) {
         scpu64_clock_read_ioram();
     }
-    return scpu64_d300_read(addr);
+    return scpu64_d300_read(addr); /* not an i/o read! */
 }
 
 void scpu64io_d300_store(uint16_t addr, uint8_t value)
@@ -998,7 +998,7 @@ uint8_t scpu64io_d400_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return c64io_d400_read(addr);
+    return c64io_d400_read(addr); /* i/o read */
 }
 
 void scpu64io_d400_store(uint16_t addr, uint8_t value)
@@ -1018,7 +1018,7 @@ uint8_t scpu64io_d500_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return c64io_d500_read(addr);
+    return c64io_d500_read(addr); /* i/o read */
 }
 
 void scpu64io_d500_store(uint16_t addr, uint8_t value)
@@ -1045,14 +1045,14 @@ uint8_t scpu64io_d600_read(uint16_t addr)
 
     return vicii_read_phi1();
 #else
-    return c64io_d600_read(addr);
+    return c64io_d600_read(addr); /* i/o read */
 #endif
 }
 
 void scpu64io_d600_store(uint16_t addr, uint8_t value)
 {
     if (!dma_in_progress) {
-        scpu64_clock_write_stretch();
+        scpu64_clock_write_stretch(); /* strange, but not i/o ! */
     }
 #ifndef SCPUCART_C128
     c64io_d600_store(addr, value);
@@ -1065,7 +1065,7 @@ uint8_t scpu64io_d700_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return c64io_d700_read(addr);
+    return c64io_d700_read(addr); /* i/o read */
 }
 
 void scpu64io_d700_store(uint16_t addr, uint8_t value)
@@ -1083,12 +1083,12 @@ uint8_t scpu64io_colorram_read(uint16_t addr)
 {
     if (scpu64_version_v2) {
         check_ba_read();
-        return mem_sram[0x10000 + addr];
+        return mem_sram[0x10000 + addr]; /* not an i/o read! */
     }
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return mem_color_ram[addr & 0x3ff] | (vicii_read_phi1() & 0xf0);
+    return mem_color_ram[addr & 0x3ff] | (vicii_read_phi1() & 0xf0); /* i/o read */
 }
 
 void scpu64io_colorram_store(uint16_t addr, uint8_t value)
@@ -1120,7 +1120,7 @@ uint8_t scpu64_cia1_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return cia1_read(addr);
+    return cia1_read(addr); /* i/o read */
 }
 
 void scpu64_cia1_store(uint16_t addr, uint8_t value)
@@ -1140,7 +1140,7 @@ uint8_t scpu64_cia2_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return cia2_read(addr);
+    return cia2_read(addr); /* i/o read */
 }
 
 void scpu64_cia2_store(uint16_t addr, uint8_t value)
@@ -1160,7 +1160,7 @@ uint8_t scpu64io_de00_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return c64io_de00_read(addr);
+    return c64io_de00_read(addr); /* i/o read */
 }
 
 void scpu64io_de00_store(uint16_t addr, uint8_t value)
@@ -1179,7 +1179,7 @@ uint8_t scpu64io_df00_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return c64io_df00_read(addr);
+    return c64io_df00_read(addr); /* i/o read */
 }
 
 void scpu64io_df00_store(uint16_t addr, uint8_t value)
@@ -1197,13 +1197,13 @@ void scpu64io_df00_store(uint16_t addr, uint8_t value)
         break;
     case 0xdf7e:
         if (!dma_in_progress) {
-            scpu64_clock_write_stretch_io();
+            scpu64_clock_write_stretch_io(); /* TODO: verify */
         }
         mem_reg_ramlink = 1;
         break;
     case 0xdf7f:
         if (!dma_in_progress) {
-            scpu64_clock_write_stretch_io();
+            scpu64_clock_write_stretch_io(); /* TODO: verify */
         }
         mem_reg_ramlink = 0;
         break;
@@ -1220,7 +1220,7 @@ uint8_t scpu64_roml_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return roml_read(addr);
+    return roml_read(addr); /* i/o read */
 }
 
 void scpu64_roml_store(uint16_t addr, uint8_t value)
@@ -1228,7 +1228,7 @@ void scpu64_roml_store(uint16_t addr, uint8_t value)
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io_start();
     }
-    roml_store(addr, value);
+    roml_store(addr, value); /* i/o write */
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io();
     }
@@ -1239,7 +1239,7 @@ uint8_t scpu64_romh_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return romh_read(addr);
+    return romh_read(addr); /* i/o read */
 }
 
 void scpu64_romh_store(uint16_t addr, uint8_t value)
@@ -1247,7 +1247,7 @@ void scpu64_romh_store(uint16_t addr, uint8_t value)
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io_start();
     }
-    romh_store(addr, value);
+    romh_store(addr, value); /* i/o write */
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io();
     }
@@ -1258,7 +1258,7 @@ uint8_t scpu64_ultimax_1000_7fff_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return ultimax_1000_7fff_read(addr);
+    return ultimax_1000_7fff_read(addr); /* i/o read */
 }
 
 void scpu64_ultimax_1000_7fff_store(uint16_t addr, uint8_t value)
@@ -1266,7 +1266,7 @@ void scpu64_ultimax_1000_7fff_store(uint16_t addr, uint8_t value)
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io_start();
     }
-    ultimax_1000_7fff_store(addr, value);
+    ultimax_1000_7fff_store(addr, value); /* i/o write */
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io();
     }
@@ -1277,7 +1277,7 @@ uint8_t scpu64_ultimax_a000_bfff_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return ultimax_a000_bfff_read(addr);
+    return ultimax_a000_bfff_read(addr); /* i/o read */
 }
 
 void scpu64_ultimax_a000_bfff_store(uint16_t addr, uint8_t value)
@@ -1285,7 +1285,7 @@ void scpu64_ultimax_a000_bfff_store(uint16_t addr, uint8_t value)
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io_start();
     }
-    ultimax_a000_bfff_store(addr, value);
+    ultimax_a000_bfff_store(addr, value); /* i/o write */
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io();
     }
@@ -1296,7 +1296,7 @@ uint8_t scpu64_ultimax_c000_cfff_read(uint16_t addr)
     if (!dma_in_progress) {
         scpu64_clock_read_stretch_io();
     }
-    return ultimax_c000_cfff_read(addr);
+    return ultimax_c000_cfff_read(addr); /* i/o read */
 }
 
 void scpu64_ultimax_c000_cfff_store(uint16_t addr, uint8_t value)
@@ -1304,13 +1304,13 @@ void scpu64_ultimax_c000_cfff_store(uint16_t addr, uint8_t value)
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io_start();
     }
-    ultimax_c000_cfff_store(addr, value);
+    ultimax_c000_cfff_store(addr, value); /* i/o write */
     if (!dma_in_progress) {
         scpu64_clock_write_stretch_io();
     }
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 void mem_set_write_hook(int config, int page, store_func_t *f)
 {
@@ -1326,13 +1326,13 @@ void mem_read_tab_set(unsigned int base, unsigned int index, read_func_ptr_t rea
     mem_read_tab[base][index] = read_func;
 }
 
-
+/* set c64 base */
 void mem_read_base_set(unsigned int base, unsigned int index, uint8_t *mem_ptr)
 {
     mem_read_base_tab[base][index] = mem_ptr;
 }
 
-
+/* add actual pointer */
 void mem_read_addr_set(unsigned int base, unsigned int index, uintptr_t addr)
 {
     mem_read_base_tab[base][index] += addr;
@@ -1344,7 +1344,7 @@ void mem_initialize_memory(void)
 
 
 
-
+    /* setup watchpoint tables */
     mem_read_tab_watch[0] = zero_read_watch;
     mem_write_tab_watch[0] = zero_store_watch;
     for (i = 1; i <= 0x100; i++) {
@@ -1352,15 +1352,15 @@ void mem_initialize_memory(void)
         mem_write_tab_watch[i] = store_watch;
     }
 
-
-
+    /* Default is RAM.  */
+    /* normal RAM maps */
     for (i = 0; i < NUM_CONFIGS - 0x20; i++) {
         for (j = 0; j <= 0xff; j++) {
             mem_read_tab[i][j] = ram_read;
             mem_read_base_tab[i][j] = mem_sram;
             for (l = 0; l < NUM_MIRRORS; l++) {
                 if (mem_mirrors[l] && (mem_mirrors[l] >> 8) <= j && (mem_mirrors[l] & 0xff) >= j) {
-
+                    /* mirrored */
                     if (j == 0) {
                         mem_write_tab[l][i][j] = zero_store_mirrored;
                     } else if (j == 0xff) {
@@ -1368,7 +1368,7 @@ void mem_initialize_memory(void)
                     } else {
                         mem_write_tab[l][i][j] = ram_store_mirrored;
                     }
-                } else {
+                } else { /* nothing to see here */
                     if (j == 0) {
                         mem_write_tab[l][i][j] = zero_store;
                     } else if (j == 0xff) {
@@ -1380,7 +1380,7 @@ void mem_initialize_memory(void)
             }
         }
     }
-
+    /* internal RAM maps */
     for (i = NUM_CONFIGS - 0x20; i < NUM_CONFIGS; i++) {
         for (j = 0; j <= 0xff; j++) {
             mem_read_tab[i][j] = ram_read_int;
@@ -1407,7 +1407,7 @@ void mem_initialize_memory(void)
         mem_read_base_tab[i][0x100] = mem_read_base_tab[i][0];
     }
 
-
+    /* A fully automatic limit filler ;) */
     for (i = 0; i < NUM_CONFIGS; i++) {
         for (j = 0, l = 1; j <= 0xff; l++) {
             uint8_t *p = mem_read_base_tab[i][j];
@@ -1417,7 +1417,7 @@ void mem_initialize_memory(void)
             while (l <= 0xff && p == mem_read_base_tab[i][l]) {
                 l++;
             }
-
+            /* Some areas are I/O or cartridge (NULL) or too slow and need cycle stretching */
             range = (p == NULL || f == ram_read_int || f == scpu64rom_scpu64_read || f == chargen_read) ? 0 : ((j << 24) | ((l << 8)-3));
             while (j < l) {
                 mem_read_limit_tab[i][j] = range;
@@ -1433,7 +1433,7 @@ void mem_initialize_memory(void)
 
     mem_reg_bootmap = 1;
 
-
+    /* Setup initial memory configuration.  */
     mem_pla_config_changed();
 
 }
@@ -1492,9 +1492,9 @@ void mem_mmu_translate(unsigned int addr, uint8_t **base, int *start, int *limit
     }
 }
 
+/* ------------------------------------------------------------------------- */
 
-
-
+/* Initialize RAM for power-up.  */
 void mem_powerup(void)
 {
 
@@ -1502,10 +1502,10 @@ void mem_powerup(void)
     ram_init(mem_trap_ram, SCPU64_KERNAL_ROM_SIZE);
 }
 
+/* ------------------------------------------------------------------------- */
 
-
-
-
+/* Change the current video bank.  Call this routine only when the vbank
+   has really changed.  */
 void mem_set_vbank(int new_vbank)
 {
     vicii_set_vbank(new_vbank);
@@ -1516,7 +1516,7 @@ void mem_set_mirroring(int new_mirroring)
     mirror = ((new_mirroring & 0x1) ? 1 : 0) | ((new_mirroring & 0x4) ? 2 : 0)
            | ((new_mirroring & 0x40) ? 4 : 0) | ((new_mirroring & 0x80) ? 8 : 0);
 
-
+    /* Do not override watchpoints on vbank switches.  */
     if (_mem_write_tab_ptr != mem_write_tab_watch) {
         _mem_write_tab_ptr = mem_write_tab[mirror][mem_config];
     }
@@ -1565,14 +1565,14 @@ void scpu64_hardware_reset(void)
     mem_pla_config_changed();
 }
 
-
+/* Set the tape nonsense status.  */
 void mem_set_tape_sense(int sense)
 {
 }
 
+/* ------------------------------------------------------------------------- */
 
-
-
+/* FIXME: this part needs to be checked.  */
 
 void mem_get_basic_text(uint16_t *start, uint16_t *end)
 {
@@ -1592,11 +1592,11 @@ void mem_set_basic_text(uint16_t start, uint16_t end)
     mem_sram[0x2e] = mem_sram[0x30] = mem_sram[0x32] = mem_sram[0xaf] = end >> 8;
 }
 
-
-
-
-
-
+/* this function should always read from the screen currently used by the kernal
+   for output, normally this does just return system ram - except when the
+   videoram is not memory mapped.
+   used by autostart to "read" the kernal messages
+*/
 uint8_t mem_read_screen(uint16_t addr)
 {
     return ram_read(addr);
@@ -1604,22 +1604,22 @@ uint8_t mem_read_screen(uint16_t addr)
 
 void mem_inject(uint32_t addr, uint8_t value)
 {
-
+    /* could be made to handle various internal expansions in some sane way */
     mem_ram[addr & 0xffff] = mem_sram[addr & 0xffff] = value;
 }
 
-
-
-
-
-
-
+/* In banked memory architectures this will always write to the bank that
+   contains the keyboard buffer and "number of keys in buffer", regardless of
+   what the CPU "sees" currently.
+   In all other cases this just writes to the first 64kb block, usually by
+   wrapping to mem_inject().
+*/
 void mem_inject_key(uint16_t addr, uint8_t value)
 {
     mem_inject(addr, value);
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 int mem_rom_trap_allowed(uint16_t addr)
 {
@@ -1646,9 +1646,9 @@ int mem_rom_trap_allowed(uint16_t addr)
     return 0;
 }
 
+/* ------------------------------------------------------------------------- */
 
-
-
+/* Banked memory access functions for the monitor.  */
 
 void store_bank_io(uint16_t addr, uint8_t byte)
 {
@@ -1778,16 +1778,16 @@ static uint8_t peek_bank_io(uint16_t addr)
     return 0xff;
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 int scpu64_interrupt_reroute(void)
 {
     return (_mem_read_tab_ptr[0xff] == scpu64_kernalshadow_read || _mem_read_tab_ptr[0xff] == ram1_read) && (!scpu64_emulation_mode || mem_reg_hwenable || mem_reg_sys_1mhz || mem_reg_dosext || mem_reg_ramlink);
 }
 
+/* ------------------------------------------------------------------------- */
 
-
-
+/* Exported banked memory access functions for the monitor.  */
 #define MAXBANKS (6 + 0x100)
 
 static const char *banknames[MAXBANKS + 1] = {
@@ -1797,7 +1797,7 @@ static const char *banknames[MAXBANKS + 1] = {
     "rom",
     "io",
     "cart",
-
+    /* by convention, a "bank array" has a 2-hex-digit bank index appended */
     "ram00", "ram01", "ram02", "ram03", "ram04", "ram05", "ram06", "ram07",
     "ram08", "ram09", "ram0a", "ram0b", "ram0c", "ram0d", "ram0e", "ram0f",
     "ram10", "ram11", "ram12", "ram13", "ram14", "ram15", "ram16", "ram17",
@@ -1939,7 +1939,7 @@ const int *mem_bank_list_flags(void) {
 }
 #endif
 
-
+/* return bank number for a given literal bank name */
 int mem_bank_from_name(const char *name)
 {
     int i = 0;
@@ -1953,7 +1953,7 @@ int mem_bank_from_name(const char *name)
     return -1;
 }
 
-
+/* return current index for a given bank */
 int mem_bank_index_from_bank(int bank)
 {
     int i = 0;
@@ -1980,11 +1980,11 @@ int mem_bank_flags_from_bank(int bank)
     return -1;
 }
 
-
+/* read memory with side-effects */
 uint8_t mem_bank_read(int bank, uint16_t addr, void *context)
 {
     if ((bank >= 5) && (bank <= 6)) {
-        return mem_sram[((bank - 5) << 16) + addr];
+        return mem_sram[((bank - 5) << 16) + addr]; /* ram00..01 */
     }
     if ((bank >= 7) && (bank <= 252)) {
         int addr2 = addr + ((bank - ((bank >= 251) ? 251 : 5)) << 16);
@@ -1992,29 +1992,29 @@ uint8_t mem_bank_read(int bank, uint16_t addr, void *context)
             addr2 = ((addr2 >> mem_conf_page_size) << mem_simm_page_size) | (addr2 & ((1 << mem_simm_page_size)-1));
         }
         if (mem_simm_ram_mask && addr2 < mem_conf_size) {
-            return mem_simm_ram[addr2 & mem_simm_ram_mask];
+            return mem_simm_ram[addr2 & mem_simm_ram_mask]; /* ram02..f6 */
         }
         return bank - 5;
     }
     if ((bank >= 253) && (bank <= 260)) {
-        return scpu64rom_scpu64_rom[(((bank - 253) << 16) + addr) & (SCPU64_SCPU64_ROM_MAXSIZE-1)];
+        return scpu64rom_scpu64_rom[(((bank - 253) << 16) + addr) & (SCPU64_SCPU64_ROM_MAXSIZE-1)]; /* romf8..ff */
     }
 
     switch (bank) {
-        case 0:
+        case 0:                   /* current */
             bank = WDC65816_REGS_GET_PBR(maincpu_monitor_interface->cpu_65816_regs);
             if (bank > 0) {
                 return mem_peek2(addr + (bank << 16));
             }
             return mem_read(addr);
-        case 3:
+        case 3:                   /* io */
             if (addr >= 0xd000 && addr < 0xe000) {
                 return read_bank_io(addr);
             }
-
-        case 4:
+            /* FALL THROUGH */
+        case 4:                   /* cart */
             return cartridge_peek_mem(addr);
-        case 2:
+        case 2:                   /* rom */
             if (addr >= 0xa000 && addr <= 0xbfff) {
                 return ram1_read(addr);
             }
@@ -2029,27 +2029,27 @@ uint8_t mem_bank_read(int bank, uint16_t addr, void *context)
 
                 return mem_reg_hwenable ? scpu64_kernalshadow_read(addr) : ram1_read(addr);
             }
-
-        case 1:
+            /* FALL THROUGH */
+        case 1:                   /* ram */
             break;
     }
     return mem_sram[addr];
 }
 
-
+/* read memory without side-effects */
 uint8_t mem_bank_peek(int bank, uint16_t addr, void *context)
 {
     if ((bank >= 5) && (bank <= 260)) {
-        return mem_bank_read(bank, addr, context);
+        return mem_bank_read(bank, addr, context); /* ram00..ff */
     }
     switch (bank) {
-        case 0:
+        case 0:                   /* current */
             bank = WDC65816_REGS_GET_PBR(maincpu_monitor_interface->cpu_65816_regs);
             if (bank > 0) {
                 return mem_peek2(addr + (bank << 16));
             }
-
-
+            /* we must check for which bank is currently active, and only use peek_bank_io
+               when needed to avoid side effects */
             if ((addr >= 0xd000) && (addr < 0xe000)) {
                 if (_mem_read_base_tab_ptr[0xd2] == mem_sram + 0x10000) {
                     return peek_bank_io(addr);
@@ -2057,30 +2057,30 @@ uint8_t mem_bank_peek(int bank, uint16_t addr, void *context)
             }
             return mem_read(addr);
             break;
-        case 3:
+        case 3:                   /* io */
             if ((addr >= 0xd000) && (addr < 0xe000)) {
                 return peek_bank_io(addr);
             }
             break;
-        case 4:
+        case 4:                   /* cart */
             return cartridge_peek_mem(addr);
     }
     return mem_bank_read(bank, addr, context);
 }
 
 int mem_get_current_bank_config(void) {
-    return 0;
+    return 0; /* TODO: not implemented yet */
 }
 
 uint8_t mem_peek_with_config(int config, uint16_t addr, void *context) {
-
-    return mem_bank_peek(0  , addr, context);
+    /* TODO, config not implemented yet */
+    return mem_bank_peek(0 /* current */, addr, context);
 }
 
 void mem_bank_write(int bank, uint16_t addr, uint8_t byte, void *context)
 {
     if ((bank >= 5) && (bank <= 6)) {
-        mem_sram[((bank - 5) << 16) + addr] = byte;
+        mem_sram[((bank - 5) << 16) + addr] = byte; /* ram00..01 */
         return;
     }
     if ((bank >= 7) && (bank <= 252)) {
@@ -2089,16 +2089,16 @@ void mem_bank_write(int bank, uint16_t addr, uint8_t byte, void *context)
             addr2 = ((addr2 >> mem_conf_page_size) << mem_simm_page_size) | (addr2 & ((1 << mem_simm_page_size)-1));
         }
         if (mem_simm_ram_mask && addr2 < mem_conf_size) {
-            mem_simm_ram[addr2 & mem_simm_ram_mask] = byte;
+            mem_simm_ram[addr2 & mem_simm_ram_mask] = byte; /* ram02..f6 */
         }
         return;
     }
     if ((bank >= 253) && (bank <= 260)) {
-        scpu64rom_scpu64_rom[(((bank - 253) << 16) + addr) & (SCPU64_SCPU64_ROM_MAXSIZE-1)] = byte;
+        scpu64rom_scpu64_rom[(((bank - 253) << 16) + addr) & (SCPU64_SCPU64_ROM_MAXSIZE-1)] = byte; /* romf8..ff */
         return;
     }
     switch (bank) {
-        case 0:
+        case 0:                   /* current */
             bank = WDC65816_REGS_GET_PBR(maincpu_monitor_interface->cpu_65816_regs);
             if (bank > 0) {
                 mem_store2(addr + (bank << 16), byte);
@@ -2106,13 +2106,13 @@ void mem_bank_write(int bank, uint16_t addr, uint8_t byte, void *context)
             }
             mem_store(addr, byte);
             return;
-        case 3:
+        case 3:                   /* io */
             if (addr >= 0xd000 && addr < 0xe000) {
                 store_bank_io(addr, byte);
                 return;
             }
-
-        case 2:
+            /* FALL THROUGH */
+        case 2:                   /* rom */
             if (addr >= 0xa000 && addr <= 0xbfff) {
                 return;
             }
@@ -2122,14 +2122,14 @@ void mem_bank_write(int bank, uint16_t addr, uint8_t byte, void *context)
             if (addr >= 0xe000) {
                 return;
             }
-
-        case 1:
+            /* FALL THROUGH */
+        case 1:                   /* ram */
             break;
     }
     mem_sram[addr] = byte;
 }
 
-
+/* used by monitor if sfx off */
 void mem_bank_poke(int bank, uint16_t addr, uint8_t byte, void *context)
 {
     mem_bank_write(bank, addr, byte, context);
@@ -2149,7 +2149,7 @@ mem_ioreg_list_t *mem_ioreg_list_get(void *context)
 {
     mem_ioreg_list_t *mem_ioreg_list = NULL;
 
-    io_source_ioreg_add_list(&mem_ioreg_list);
+    io_source_ioreg_add_list(&mem_ioreg_list);  /* VIC-II, SID first so it's in address order */
 
     mon_ioreg_add_list(&mem_ioreg_list, "CIA1", 0xdc00, 0xdc0f, mem_dump_io, NULL, IO_MIRROR_NONE);
     mon_ioreg_add_list(&mem_ioreg_list, "CIA2", 0xdd00, 0xdd0f, mem_dump_io, NULL, IO_MIRROR_NONE);
@@ -2165,20 +2165,20 @@ void mem_get_screen_parameter(uint16_t *base, uint8_t *rows, uint8_t *columns, i
     *bank = 0;
 }
 
-
-
-
-
+/* used by autostart to locate and "read" kernal output on the current screen
+ * this function should return whatever the kernal currently uses, regardless
+ * what is currently visible/active in the UI
+ */
 void mem_get_cursor_parameter(uint16_t *screen_addr, uint8_t *cursor_column, uint8_t *line_length, int *blinking)
 {
-
+    /* Cursor Blink enable: 1 = Flash Cursor, 0 = Cursor disabled, -1 = n/a */
     *blinking = mem_sram[0xcc] ? 0 : 1;
-    *screen_addr = mem_sram[0xd1] + mem_sram[0xd2] * 256;
-    *cursor_column = mem_sram[0xd3];
-    *line_length = mem_sram[0xd5] + 1;
+    *screen_addr = mem_sram[0xd1] + mem_sram[0xd2] * 256; /* Cursor Blink enable: 0 = Flash Cursor */
+    *cursor_column = mem_sram[0xd3];    /* Cursor Column on Current Line */
+    *line_length = mem_sram[0xd5] + 1;  /* Physical Screen Line Length */
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 void mem_set_simm_size(int val)
 {
@@ -2193,14 +2193,14 @@ void mem_set_simm_size(int val)
 
     switch (val) {
         case 1:
-            mem_simm_page_size = 9 + 2;
+            mem_simm_page_size = 9 + 2; /* 0 */
             break;
-        case 4:
-        case 8:
-            mem_simm_page_size = 10 + 2;
+        case 4:                             /* 1 */
+        case 8:                             /* 2 */
+            mem_simm_page_size = 10 + 2;  /* 3 */
             break;
         default:
-            mem_simm_page_size = 11 + 2;
+            mem_simm_page_size = 11 + 2;  /* 4,3 */
             break;
     }
     maincpu_resync_limits();
@@ -2219,7 +2219,7 @@ void mem_set_speed_switch(int val)
     }
 }
 
-
+/* ------------------------------------------------------------------------- */
 
 uint8_t scpu64_trap_read(uint16_t addr)
 {

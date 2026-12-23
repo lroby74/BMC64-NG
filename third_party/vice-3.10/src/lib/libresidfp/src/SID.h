@@ -191,7 +191,7 @@ private:
         return externalFilter.clock(exFiltInput);
     }
 
-
+    /// scale and limit output
     inline int16_t getOutput()
     {
         const int32_t out = (scaleFactor * resampler->output()) / 2;
@@ -447,9 +447,9 @@ public:
      */
     void enableStrongPS(bool enable);
 
-
-
-
+    /*
+     * Set the background noise level.
+     */
     void setNoiseLevel(int level);
 
 #ifdef RESIDFP_INVILUPPI_VISIBILI

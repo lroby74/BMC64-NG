@@ -295,7 +295,7 @@ int fsdevice_relative_switch_record(vdrive_t *vdrive, bufinfo_t *bufinfo,
 
 static int relative_read(vdrive_t *vdrive, bufinfo_t *bufinfo, uint8_t *data)
 {
-
+    /* the file isn't open (any more) */
     if (bufinfo->fileio_info == NULL) {
         return FLOPPY_ERROR;
     }

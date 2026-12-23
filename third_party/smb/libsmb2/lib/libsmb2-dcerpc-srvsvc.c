@@ -1,8 +1,8 @@
-
-
-
-
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
+/*
+ * libsmb2-internal minimal srvsvc (NetrShareEnum levels 0/1/2) with
+ * libsmb2_ symbol prefix.
+ */
 #ifdef HAVE_CONFIG_H
 #include "config.h"
 #endif

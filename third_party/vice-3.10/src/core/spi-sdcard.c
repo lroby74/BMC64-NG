@@ -108,13 +108,13 @@ static uint8_t mmc_card_reset_count;
 
 static uint32_t mmc_block_size;
 
-
+/* Largest allowable block size in CMD16 is 512 for standard-capacity SD cards */
 #define MMC_MAX_BLOCK_SIZE  512
 
-
+/* R1 response bits */
 #define MMC_R1_PARAMETER_ERROR  0x40
 
-
+/* R1 response of the last executed command, returned while the card is idle */
 static uint8_t mmc_r1_status = 0;
 
 /* Gets set when dummy byte is read */
@@ -158,8 +158,8 @@ static void mmc_read_buffer_set(uint8_t * data, int size)
     }
 }
 
-
-
+/* Queue the response of a command that answers like a block read: the
+   response bytes, then zeros up to MMC_RESPONSE_BLOCK_SIZE bytes. */
 #define MMC_RESPONSE_BLOCK_SIZE 0x200
 
 static void mmc_read_buffer_set_response(uint8_t *data, int size)
@@ -656,9 +656,9 @@ static void mmc_execute_cmd(void)
                       (mmc_cmd_buffer[2] * 0x1000000U);
 
                 if (mmc_card_type == CARD_TYPE_SDHC) {
-
+                    /* SDHC always uses 512-byte blocks */
                 } else if (len == 0 || len > MMC_MAX_BLOCK_SIZE) {
-
+                    /* unsupported block lengths keep the previus one and report an error */
                     mmc_r1_status = MMC_R1_PARAMETER_ERROR;
                 } else {
                     mmc_block_size = len;

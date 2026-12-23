@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 #ifndef _SMB3_SEAL_H_
 #define _SMB3_SEAL_H_
 
@@ -40,4 +40,4 @@ smb3_decrypt_pdu(struct smb2_context *smb2);
 }
 #endif
 
-#endif
+#endif /* _SMB3_SEAL_H_ */

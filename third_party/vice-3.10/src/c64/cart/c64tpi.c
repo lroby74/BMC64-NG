@@ -671,19 +671,19 @@ int tpi_disable(void)
 
 /* ---------------------------------------------------------------------*/
 
+/* CARTIEEE snapshot module format:
 
+   type  | name        | description
+   ----------------------------------
+   BYTE  | rom_enabled | ROM enabled flag
+   BYTE  | extexrom    | EXROM line of the passthrough port
+   BYTE  | extgame     | GAME line of the passthrough port
+   ARRAY | ROM         | 4096 BYTES of ROM data
 
+   followed by the TPI module
 
-
-
-
-
-
-
-
-
-
-
+   Snapshots made before this module existed only contain the TPI module.
+ */
 
 static const char snap_module_name[] = "CARTIEEE488";
 #define SNAP_MAJOR   0
@@ -700,12 +700,12 @@ int tpi_snapshot_read_module(struct snapshot_s *s)
 
     m = snapshot_module_open(s, snap_module_name, &vmajor, &vminor);
     if (m == NULL) {
-
+        /* old snapshot, the ROM was not saved */
         log_warning(LOG_DEFAULT, "IEEE: snapshot contains no ROM data.");
         memset(tpi_rom, 0xff, TPI_ROM_SIZE);
         rom_enabled = 1;
     } else {
-
+        /* Do not accept versions higher than current */
         if (snapshot_version_is_bigger(vmajor, vminor, SNAP_MAJOR, SNAP_MINOR)) {
             snapshot_set_error(SNAPSHOT_MODULE_HIGHER_VERSION);
             goto fail;
@@ -726,8 +726,8 @@ int tpi_snapshot_read_module(struct snapshot_s *s)
         goto fail;
     }
 
-
-
+    /* FIXME: code duplication with set_ieee488_enabled() to avoid the
+              cart_power_off() and cart_config_changed calls */
     if (export_add(&export_res) < 0) {
         goto fail;
     }

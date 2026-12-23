@@ -147,9 +147,9 @@ struct raster_s {
     struct raster_cache_s *cache;
     int cache_enabled;          /* FIXME: Method to toggle it. */
 
-
-
-
+    /* Number of entries allocated in `cache'.  This can be bigger than
+       `geometry->screen_size.height' for chips that change the number of
+       lines at runtime (see raster_set_screen_height()).  */
     unsigned int cache_size;
 
     /* This is != 0 if we cannot use the values in the cache anymore.  */

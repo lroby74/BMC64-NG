@@ -8,7 +8,7 @@ char Lower(char c) { return c >= 'A' && c <= 'Z' ? c + ('a' - 'A') : c; }
 bool Name(const uint8_t *p, size_t size, size_t *offset, char out[254]) {
     size_t pos = *offset, length = 0;
     bool jumped = false;
-
+    // Bounded even for cyclic pointers and malicious packets.
     for (unsigned step = 0; step < 128; ++step) {
         if (pos >= size) return false;
         unsigned n = p[pos++];
@@ -16,7 +16,7 @@ bool Name(const uint8_t *p, size_t size, size_t *offset, char out[254]) {
             if (pos >= size) return false;
             size_t target = ((n & 0x3f) << 8) | p[pos++];
             if (!jumped) *offset = pos;
-            if (target >= pos - 2) return false;
+            if (target >= pos - 2) return false; // RFC compression is backward
             jumped = true;
             pos = target;
             continue;
@@ -70,7 +70,7 @@ bool DnsQuery::Initialize(const char *host, uint16_t transaction) {
     memset(packet_, 0, sizeof(packet_));
     packet_[0] = transaction >> 8;
     packet_[1] = transaction;
-    packet_[2] = 1;
+    packet_[2] = 1; // recursion desired
     packet_[5] = 1;
     size_t pos = 12, start = 0;
     while (start < n) {
@@ -89,8 +89,8 @@ bool DnsQuery::Initialize(const char *host, uint16_t transaction) {
         start = end + 1;
     }
     packet_[pos++] = 0;
-    packet_[pos++] = 0; packet_[pos++] = 1;
-    packet_[pos++] = 0; packet_[pos++] = 1;
+    packet_[pos++] = 0; packet_[pos++] = 1; // A
+    packet_[pos++] = 0; packet_[pos++] = 1; // IN
     size_ = pos;
     return true;
 }

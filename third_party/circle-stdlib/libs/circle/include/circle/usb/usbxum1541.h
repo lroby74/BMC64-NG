@@ -1,13 +1,13 @@
 //
-
+// usbxum1541.h
 //
-
-
+// Driver for the xum1541 (ZoomFloppy) USB adapter: only the transport is here,
+// the protocol is in src/arch/raspi/opencbm_xum1541.c of VICE.
 //
-
-
-
-
+//
+//
+//
+//
 //
 // This program is free software: you can redistribute it and/or modify
 // it under the terms of the GNU General Public License as published by

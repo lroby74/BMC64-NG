@@ -67,7 +67,7 @@ bool StatusMayHaveUnframedBody(unsigned status) {
            status == 304U || (status >= 300U && status < 400U);
 }
 
-}
+}  // namespace
 
 void VisitHttpResponseHeaders(const uint8_t *input, size_t size,
                               const HttpResponseHead &head, ResponseHeaders &visitor) {
@@ -118,9 +118,9 @@ HttpParseStatus ParseHttpResponseHead(const uint8_t *input,
         (status_size > 12U && begin[12] != ' ')) {
         return HttpParseStatus::InvalidStatusLine;
     }
-
-
-
+    // BMX does not need RFC 9110's obsolete/non-ASCII reason-phrase forms.
+    // Reject controls (especially NUL), DEL and high bytes so no downstream
+    // C-string consumer can observe a different status line than this parser.
     for (size_t i = 12U; i < status_size; ++i) {
         if (begin[i] < 0x20U || begin[i] > 0x7eU) {
             return HttpParseStatus::InvalidStatusLine;
@@ -229,8 +229,8 @@ HttpParseStatus ParseHttpResponseHead(const uint8_t *input,
         return HttpParseStatus::AmbiguousBodyLength;
     }
     if (allow_close_delimited) {
-
-
+        // General response framing: 204 forbids framing headers; 304 may
+        // describe a selected representation but carries no message body.
         if (head->status_code == 204 && (head->has_content_length || head->chunked))
             return HttpParseStatus::InvalidHeader;
         if (head->status_code == 204 || head->status_code == 304) {
@@ -270,6 +270,6 @@ const char *HttpParseStatusString(HttpParseStatus status) {
     return "unknown HTTP parse error";
 }
 
-}
-}
-}
+}  // namespace http
+}  // namespace network
+}  // namespace bmx

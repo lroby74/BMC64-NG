@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -124,16 +124,16 @@
 
 #define MAX_URL_SIZE 1024
 
-
-
-
-
+/* Timeout in ms between 2 consecutive socket connection.
+ * The rfc8305 recommends a timeout of 250ms and a minimum timeout of 100ms.
+ * Since the smb is most likely used on local network, use an aggressive
+ * timeout of 100ms. */
 #define HAPPY_EYEBALLS_TIMEOUT 100
 #if !defined(HAVE_LINGER)
 struct linger
 {
-        int     l_onoff;
-        int     l_linger;
+        int     l_onoff;    /* Linger active        */
+        int     l_linger;   /* How long to linger for   */
 };
 #endif
 static int
@@ -146,7 +146,7 @@ smb2_close_connecting_fds(struct smb2_context *smb2)
         for (i = 0; i < smb2->connecting_fds_count; ++i) {
                 t_socket fd = smb2->connecting_fds[i];
 
-
+                /* Don't close the connected fd */
                 if (fd == smb2->fd || !SMB2_VALID_SOCKET(fd))
                         continue;
 
@@ -173,7 +173,7 @@ smb2_get_real_credit_charge_for_one_pdu(struct smb2_context *smb2, struct smb2_h
 
         credits = hdr->credit_charge;
         if (hdr->command == SMB2_NEGOTIATE) {
-
+                /* Mirror the special case in smb2_allocate_pdu. */
         } else if (smb2->dialect <= SMB2_VERSION_0202) {
                 ++ credits;
         }
@@ -261,9 +261,9 @@ smb2_write_to_socket(struct smb2_context *smb2)
                         iov[1].iov_base = pdu->crypt;
                         iov[1].iov_len  = pdu->crypt_len;
                 } else {
-
-
-
+                        /* Copy all the vectors from all PDUs in the
+                         * compound set.
+                         */
                         for (tmp_pdu = pdu; tmp_pdu;
                              tmp_pdu = tmp_pdu->next_compound) {
                                 for (i = 0; i < tmp_pdu->out.niov;
@@ -279,21 +279,21 @@ smb2_write_to_socket(struct smb2_context *smb2)
                         }
                 }
 
-
+                /* Add the SPL vector as the first vector */
                 tmp_spl = htobe32(spl);
                 iov[0].iov_base = &tmp_spl;
                 iov[0].iov_len = SMB2_SPL_SIZE;
 
                 tmpiov = iov;
 
-
+                /* Skip the vectors we have already written */
                 while (num_done >= tmpiov->iov_len) {
                         num_done -= tmpiov->iov_len;
                         tmpiov++;
                         niov--;
                 }
 
-
+                /* Adjust the first vector to send */
                 tmpiov->iov_base = (char *)tmpiov->iov_base + num_done;
 #if defined(_WIN32) || defined(_XBOX)
                 tmpiov->iov_len -= (unsigned long)num_done;
@@ -320,35 +320,35 @@ smb2_write_to_socket(struct smb2_context *smb2)
                         while (pdu) {
                                 tmp_pdu = pdu->next_compound;
 
-
-
-
-
-
+                                /* As we have now sent all the PDUs we
+                                 * can remove the chaining.
+                                 * On the receive side we will treat all
+                                 * PDUs as individual PDUs.
+                                 */
                                 pdu->next_compound = NULL;
 
                                 if (!smb2_is_server(smb2)) {
                                         smb2->credits -= smb2_get_real_credit_charge_for_one_pdu(smb2, &pdu->header);
                                         if (pdu->header.command == SMB2_CANCEL) {
-
-
-
-
-
-
+                                                /*
+                                                 * The server never sends a reply to a
+                                                 * CANCEL request, so there is nothing to
+                                                 * correlate on the wait queue. Complete
+                                                 * it locally now that it has been sent.
+                                                 */
                                                 if (pdu->cb) {
                                                         pdu->cb(smb2, 0, NULL, pdu->cb_data);
                                                 }
                                                 smb2_free_pdu(smb2, pdu);
                                         } else {
-
+                                                /* queue requests we send to correlate replies with */
                                                 SMB2_LIST_ADD_END(&smb2->waitqueue, pdu);
                                         }
                                 }
                                 else {
-
+                                        /* alway allow writing replies */
                                         smb2->credits = 128;
-
+                                        /* no longer need this reply we've sent */
                                         smb2_free_pdu(smb2, pdu);
                                 }
                                 pdu = tmp_pdu;
@@ -377,7 +377,7 @@ static int smb2_read_data(struct smb2_context *smb2, read_func func,
 read_more_data:
         num_done = smb2->in.num_done;
 
-
+        /* Copy all the current vectors to our work vector */
         niov = smb2->in.niov;
         for (i = 0; i < niov; i++) {
                 iov[i].iov_base = smb2->in.iov[i].buf;
@@ -389,16 +389,16 @@ read_more_data:
         }
         tmpiov = iov;
 
-
-
-
-
-
-
-
-
-
-
+        /* Skip the vectors we have already read.
+         *
+         * The niov test is not redundant: a zero length vector, or a state
+         * where we have already read everything we asked for, makes this
+         * walk past the last populated entry and start reading iov_len out
+         * of uninitialised stack, for as long as it keeps finding zeros.
+         * Every caller below is supposed to have queued something left to
+         * read, so if there is nothing, that is a bug rather than an
+         * on-the-wire condition.
+         */
         while (niov > 0 && num_done >= tmpiov->iov_len) {
                 num_done -= tmpiov->iov_len;
                 tmpiov++;
@@ -409,14 +409,14 @@ read_more_data:
                 return -1;
         }
 
-
+        /* Adjust the first vector to read */
         tmpiov->iov_base = (char *)tmpiov->iov_base + num_done;
 #if defined(_WIN32) || defined(_XBOX)
         tmpiov->iov_len -= (unsigned long)num_done;
 #else
         tmpiov->iov_len -= (size_t)num_done;
 #endif
-
+        /* Read into our trimmed iovectors */
         count = func(smb2, tmpiov, niov);
         if (count < 0) {
 #if defined(_WIN32) || defined(_XBOX)
@@ -433,7 +433,7 @@ read_more_data:
                 return -1;
         }
         if (count == 0) {
-
+                /* remote side has closed the socket. */
                 smb2_set_error(smb2, "Read from socket failed, "
                                "remote closed connection.");
                 return -1;
@@ -444,17 +444,17 @@ read_more_data:
                 goto read_more_data;
         }
 
-
+        /* At this point we have all the data we need for the current phase */
         switch (smb2->recv_state) {
         case SMB2_RECV_SPL:
                 smb2->spl = be32toh(smb2->spl);
-
-
-
-
-
-
-
+                /*
+                 * The SPL is fully controlled by the peer and is used all over
+                 * this function to compute buffer sizes and remaining byte
+                 * counts. Reject anything that can not describe at least a
+                 * bare SMB2 header, or that is large enough to be a memory
+                 * exhaustion vector, before we act on it.
+                 */
                 if (smb2->spl < SMB2_HEADER_SIZE ||
                     smb2->spl > SMB2_MAX_PDU_SIZE) {
                         smb2_set_error(smb2, "Invalid session packet length "
@@ -470,14 +470,14 @@ read_more_data:
                 goto read_more_data;
         case SMB2_RECV_HEADER:
                 if (!memcmp(smb2->in.iov[smb2->in.niov - 1].buf, smb3tfrm, 4)) {
-
-
-
-
-
-
-
-
+                        /*
+                         * We have already read SMB2_HEADER_SIZE bytes, of
+                         * which the first 52 are the transform header and the
+                         * remaining 12 are the start of the encrypted payload
+                         * that we copy into the payload buffer below. The
+                         * buffer must therefore be able to hold those 12
+                         * bytes.
+                         */
                         if (smb2->spl < 52 + 12) {
                                 smb2_set_error(smb2, "Transform header PDU is "
                                                "too short: %u", smb2->spl);
@@ -509,8 +509,8 @@ read_more_data:
                                        "header: %s", smb2_get_error(smb2));
                         return -1;
                 }
-
-
+                /* if serving, and this is an smb1 negotiate, just short-circuit and flush
+                 * any remaining data on input and call the callback */
                 if (smb2_is_server(smb2) && smb2->hdr.command == SMB1_NEGOTIATE) {
                         uint8_t flusher[32];
                         struct iovec fiov;
@@ -532,7 +532,7 @@ read_more_data:
                         }
                         while (count > 0);
 
-
+                        /* put on wait queue so queue_pdu doesn't complain */
                         SMB2_LIST_ADD_END(&smb2->waitqueue, pdu);
 
                         smb2->in.num_done = 0;
@@ -542,12 +542,12 @@ read_more_data:
                         smb2->next_pdu = NULL;
                         return 0;
                 }
-
+                /* Record the offset for the start of payload data. */
                 smb2->payload_offset = smb2->in.num_done;
 
                 if (!smb2_is_server(smb2)) {
                         smb2->credits += smb2->hdr.credit_request_response;
-
+                        /* Got credit, recheck if there are pending pdu to be sent. */
                         smb2_change_events(smb2, smb2->fd, smb2_which_events(smb2));
                 }
 
@@ -560,56 +560,56 @@ read_more_data:
                         return -1;
                 }
                 if (smb2->hdr.status == SMB2_STATUS_PENDING) {
-
-
-
-
-
+                        /* Pending. Just treat the rest of the data as
+                         * padding then check for and skip processing below.
+                         * We will eventually receive a proper reply for this
+                         * request sometime later.
+                         */
 
                         len = smb2->spl - smb2->in.num_done;
-
-
-
-
+                        /* If we don't have a transform header we are reading
+                         * straight from the socket, and not a buffer,
+                         * so we need to take the SPL size into account.
+                         */
                         if (!has_xfrmhdr) {
                                 len += SMB2_SPL_SIZE;
                         }
-
-
-
-
-
-
-
-
+                        /*
+                         * A header-only interim response (an SPL of exactly
+                         * SMB2_HEADER_SIZE, which passes the SPL check
+                         * above) leaves no padding at all. Queueing a zero
+                         * length vector for it would leave num_done equal to
+                         * total_size and send the skip loop off the end of
+                         * the work array, so just finish the PDU here.
+                         */
                         if (len < 0) {
                                 smb2_set_error(smb2, "Negative number of PAD "
                                                "bytes in PENDING reply");
                                 return -1;
                         }
                         if (len == 0) {
-
-
-
-
-
-
-
-
+                                /* Nothing to skip, so this interim reply is
+                                 * already complete. Finish it here rather
+                                 * than falling through the shared tail
+                                 * below, which assumes at least two input
+                                 * vectors and would reject a decrypted
+                                 * header-only PDU, where the only vector is
+                                 * the header itself.
+                                 */
                                 if (!smb2_is_server(smb2)) {
                                         pdu = smb2_find_pdu(smb2,
                                                         smb2->hdr.message_id);
                                         if (pdu != NULL &&
                                             (smb2->hdr.flags & SMB2_FLAGS_ASYNC_COMMAND)) {
-
-
-
-
-
-
-
-
-
+                                                /*
+                                                 * Remember the AsyncId from this
+                                                 * interim response so the request
+                                                 * can still be cancelled correctly
+                                                 * (MS-SMB2 2.2.30). The final reply
+                                                 * is still correlated by MessageId,
+                                                 * so the pdu stays on the wait
+                                                 * queue as-is.
+                                                 */
                                                 pdu->header.flags |= SMB2_FLAGS_ASYNC_COMMAND;
                                                 pdu->header.async.async_id = smb2->hdr.async.async_id;
                                         }
@@ -622,7 +622,7 @@ read_more_data:
                                 smb2->in.num_done = 0;
                                 return 0;
                         }
-
+                        /* Add padding before the next PDU */
                         smb2->recv_state = SMB2_RECV_PAD;
                         {
                                 uint8_t *tmp = malloc(len);
@@ -644,17 +644,17 @@ read_more_data:
                                 smb2_set_error(smb2, "no pdu for request");
                                 return -1;
                         }
-
-
-
+                        /* set the pdu header's message id to the request's id and
+                        *  the tree id to the request's tree id
+                        */
                         pdu->header.message_id = smb2->hdr.message_id;
                         if (!(smb2->hdr.flags & SMB2_FLAGS_ASYNC_COMMAND)) {
                                 pdu->header.sync.tree_id = smb2->hdr.sync.tree_id;
                         }
-
-
-
-
+                        /* if the session is properly opened then we could get
+                         * any request from the client, so use the header's command
+                         * not the pdu's command for the rest of input
+                         */
                         if (smb2->hdr.command > SMB2_SESSION_SETUP) {
                                 pdu->header.command = smb2->hdr.command;
                         }
@@ -677,11 +677,11 @@ read_more_data:
                                                 smb2_set_error(smb2, "no matching PDU found");
                                                 return -1;
                                         }
-
-
-
-
-
+                                        /* As in the PENDING case above, a
+                                         * header-only reply leaves nothing
+                                         * to skip, so do not queue an empty
+                                         * vector for it.
+                                         */
                                         if (len == 0) {
                                                 smb2->in.num_done = 0;
                                                 return 0;
@@ -700,13 +700,13 @@ read_more_data:
                                         }
                                         goto read_more_data;
                                 }
-
-
-
-
-
-
-
+                                /*
+                                 * Related compound requests must receive replies
+                                 * in order.
+                                 *
+                                 * Unrelated compound requests are independent and
+                                 * may receive replies in any order.
+                                 */
                                 if (!pdu->unrelated_compound &&
                                     pdu->prev_compound_mid &&
                                     smb2_find_pdu(smb2, pdu->prev_compound_mid)) {
@@ -716,9 +716,9 @@ read_more_data:
 
                                 SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);
                         } else {
-
-
-
+                                /* oplock and lease break notifications won't have a pdu so make one
+                                 * oplock replies (that are NOT notifications, i.e. have a valid message_id)
+                                 * are normal replies handled above */
                                 pdu = smb2->pdu;
                                 if (!pdu) {
                                         pdu = smb2->pdu = smb2_allocate_pdu(smb2, SMB2_OPLOCK_BREAK,
@@ -762,7 +762,7 @@ read_more_data:
                         return -1;
                 }
 
-
+                /* Add application provided iovectors */
                 if (len) {
                         for (i = 0; i < pdu->in.niov; i++) {
                                 size_t num = pdu->in.iov[i].len;
@@ -801,16 +801,16 @@ read_more_data:
                         }
                 }
 
-
+                /* Check for padding */
                 if (smb2->hdr.next_command) {
                         len = smb2->hdr.next_command - (SMB2_HEADER_SIZE +
                                   smb2->in.num_done - smb2->payload_offset);
                 } else {
                         len = smb2->spl + SMB2_SPL_SIZE - smb2->in.num_done;
-
-
-
-
+                        /*
+                         * We never read the SPL when handling decrypted
+                         * payloads.
+                         */
                         if (smb2->enc) {
                                 len -= SMB2_SPL_SIZE;
                         }
@@ -822,7 +822,7 @@ read_more_data:
                         return -1;
                 }
                 if (len > 0) {
-
+                        /* Add padding before the next PDU */
                         smb2->recv_state = SMB2_RECV_PAD;
                         {
                                 uint8_t *tmp = malloc(len);
@@ -840,8 +840,8 @@ read_more_data:
                         goto read_more_data;
                 }
 
-
-
+                /* If len == 0 it means there is no padding and we are finished
+                 * reading this PDU */
                 break;
         case SMB2_RECV_VARIABLE:
                 if (smb2_process_payload_variable(smb2, pdu) < 0) {
@@ -851,16 +851,16 @@ read_more_data:
                         return -1;
                 }
 
-
+                /* Check for padding */
                 if (smb2->hdr.next_command) {
                         len = smb2->hdr.next_command - (SMB2_HEADER_SIZE +
                                   smb2->in.num_done - smb2->payload_offset);
                 } else {
                         len = smb2->spl + SMB2_SPL_SIZE - smb2->in.num_done;
-
-
-
-
+                        /*
+                         * We never read the SPL when handling decrypted
+                         * payloads.
+                         */
                         if (smb2->enc) {
                                 len -= SMB2_SPL_SIZE;
                         }
@@ -872,7 +872,7 @@ read_more_data:
                         return -1;
                 }
                 if (len > 0) {
-
+                        /* Add padding before the next PDU */
                         smb2->recv_state = SMB2_RECV_PAD;
                         uint8_t * tmp = malloc(len);
                         if (tmp == NULL) {
@@ -889,33 +889,33 @@ read_more_data:
                         goto read_more_data;
                 }
 
-
-
+                /* If len == 0 it means there is no padding and we are finished
+                 * reading this PDU */
                 break;
         case SMB2_RECV_PAD:
-
-
-
+                /* We are finished reading all the data and padding for this
+                 * PDU. Break out of the switch and invoke the callback.
+                 */
                 break;
         case SMB2_RECV_TRFM:
-
-
-
+                /* We are finished reading the full payload for the
+                 * encrypted packet.
+                 */
                 smb2->in.num_done = 0;
                 if (smb3_decrypt_pdu(smb2)) {
                         smb2_set_error(smb2, "Failed to decrypyt pdu");
                         return -1;
                 }
-
-
-
+                /* We are all done now with this PDU. Reset num_done to 0
+                 * and restart with a new SPL for the next chain.
+                 */
                 return 0;
         case SMB2_RECV_UNKNOWN:
-
-
-
-
-
+                /* We have finished reading the payload the the unknown reply we
+                 * just received. As it is not matching anything we are waiting on
+                 * there is no PDU associated with this and thus nothing else we need
+                 * to do.
+                 */
                 smb2->in.num_done = 0;
                 return 0;
         }
@@ -926,21 +926,21 @@ read_more_data:
         }
 
         if (smb2->hdr.status == SMB2_STATUS_PENDING) {
-
-
-
+                /* This was a pending command. Just ignore it and proceed
+                 * to read the next chain.
+                 */
                 if (!smb2_is_server(smb2)) {
                         pdu = smb2_find_pdu(smb2, smb2->hdr.message_id);
                         if (pdu != NULL &&
                             (smb2->hdr.flags & SMB2_FLAGS_ASYNC_COMMAND)) {
-
-
-
-
-
-
-
-
+                                /*
+                                 * Remember the AsyncId from this interim
+                                 * response so the request can still be
+                                 * cancelled correctly (MS-SMB2 2.2.30). The
+                                 * final reply is still correlated by
+                                 * MessageId, so the pdu stays on the wait
+                                 * queue as-is.
+                                 */
                                 pdu->header.flags |= SMB2_FLAGS_ASYNC_COMMAND;
                                 pdu->header.async.async_id = smb2->hdr.async.async_id;
                         }
@@ -950,8 +950,8 @@ read_more_data:
                                 }
                                 else
                                 {
-
-
+                                        /* need to pass all pdus through note we do not free
+                                        * the pdu or delist the request */
                                         pdu->cb(smb2, smb2->hdr.status, pdu->payload, pdu->cb_data);
                                 }
                         }
@@ -960,20 +960,20 @@ read_more_data:
                 return 0;
         }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+        /* We don't yet have the signing key until later, once session
+         * setup has completed, so we can not yet verify the signature
+         * of the final leg of session setup. NEGOTIATE is exempt for the
+         * same reason, and a PDU that arrived inside a transform header has
+         * already been authenticated by the AEAD tag.
+         *
+         * Everything else has to be signed once signing is in effect. Note
+         * that we must not make the check itself conditional on
+         * SMB2_FLAGS_SIGNED: that flag lives in the very header we are
+         * trying to authenticate, so treating a cleared flag as "nothing to
+         * verify" lets anyone on the path strip it from a forged PDU and
+         * bypass signing entirely. MS-SMB2 3.2.5.1.3 requires us to drop
+         * such a message instead.
+         */
         if (smb2->sign &&
 
 
@@ -1010,7 +1010,7 @@ read_more_data:
         is_chained = smb2->hdr.next_command;
 
         if (smb2_is_server(smb2)) {
-
+                /* queue requests to correlate our replies we send back later */
                 SMB2_LIST_ADD_END(&smb2->waitqueue, pdu);
                 pdu->cb(smb2, smb2->hdr.status, pdu->payload, pdu->cb_data);
                 smb2->pdu = smb2->next_pdu;
@@ -1024,7 +1024,7 @@ read_more_data:
         }
 
         if (is_chained) {
-
+                /* Record at which iov we ended in this loop so we know where to start in the next */
                 iov_offset = smb2->in.niov - 1;
                 smb2->recv_state = SMB2_RECV_HEADER;
                 if (smb2_add_iovector(smb2, &smb2->in, &smb2->header[0],
@@ -1035,9 +1035,9 @@ read_more_data:
                 goto read_more_data;
         }
 
-
-
-
+        /* We are all done now with this chain. Reset num_done to 0
+         * and restart with a new SPL for the next chain.
+         */
         smb2->in.num_done = 0;
 
         return 0;
@@ -1056,11 +1056,11 @@ smb2_read_from_socket(struct smb2_context *smb2)
         int count;
 
         while(1) {
-
-
-
-
-
+                /* initialize the input vectors to the spl and the header
+                 * which are both static data in the smb2 context.
+                 * additional vectors will be added when we can map this to
+                 * the corresponding pdu.
+                 */
                 if (smb2->in.num_done == 0) {
                         smb2->recv_state = SMB2_RECV_SPL;
                         smb2->spl = 0;
@@ -1113,7 +1113,7 @@ smb2_close_connecting_fd(struct smb2_context *smb2, t_socket fd)
         size_t i;
 
         close(fd);
-
+        /* Remove the fd from the connecting_fds array */
         for (i = 0; i < smb2->connecting_fds_count; ++i) {
                 if (fd == smb2->connecting_fds[i]) {
                         memmove(&smb2->connecting_fds[i],
@@ -1132,7 +1132,7 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
         int ret = 0;
 
         if (!SMB2_VALID_SOCKET(fd)) {
-
+                /* Connect to a new addr in parallel */
                 if (smb2->next_addrinfo != NULL) {
                     int err = smb2_connect_async_next_addr(smb2,
                                                            smb2->next_addrinfo);
@@ -1150,10 +1150,10 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
                         }
                 }
                 if (fd_found == 0) {
-
-
-
-
+                        /* Not an error, this can happen if more than one
+                         * connecting fds had POLLOUT events. In that case,
+                         * only the first one is connected and all other FDs
+                         * are dropped. */
                         return 0;
                 }
         }
@@ -1163,11 +1163,11 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
                 socklen_t err_size = sizeof(err);
 
                 if (!SMB2_VALID_SOCKET(smb2->fd) && smb2->next_addrinfo != NULL) {
-
+                        /* Connecting fd failed, try to connect to the next addr */
                         smb2_close_connecting_fd(smb2, fd);
 
                         err = smb2_connect_async_next_addr(smb2, smb2->next_addrinfo);
-
+                        /* error already set by connect_async_ai() */
                         if (err == 0) {
                                 return 0;
                         }
@@ -1206,11 +1206,11 @@ smb2_service_fd(struct smb2_context *smb2, t_socket fd, int revents)
                                 err = errno;
                         }
                         if (smb2->next_addrinfo != NULL) {
-
+                                /* Connecting fd failed, try to connect to the next addr */
                                 smb2_close_connecting_fd(smb2, fd);
 
                                 err = smb2_connect_async_next_addr(smb2, smb2->next_addrinfo);
-
+                                /* error already set by connect_async_ai() */
                                 if (err == 0) {
                                         return 0;
                                 }
@@ -1281,14 +1281,14 @@ set_nonblocking(t_socket fd)
         unsigned long opt = 0;
         IoctlSocket(fd, FIONBIO, (char *)&opt);
 #elif defined(__wii__) || defined(__gamecube__)
-
-
-
-
-
-
-
-
+        /* net_fcntl(F_SETFL, O_NONBLOCK) is a dead end on this platform:
+         * IOS's SO_FCNTL only recognises its own internal IOS_O_NONBLOCK
+         * bit (0x04) - the flags word goes straight through to IOS with
+         * no translation of this toolchain's real O_NONBLOCK (0x4000),
+         * so the call "succeeds" (ret=0) without the socket ever actually
+         * becoming non-blocking. net_ioctl(FIONBIO) does the correct
+         * translation internally, so use that instead of building the
+         * F_SETFL flags word ourselves. */
         int one = 1;
         net_ioctl(fd, FIONBIO, &one);
 #else
@@ -1325,7 +1325,7 @@ connect_async_ai(struct smb2_context *smb2, const struct addrinfo *ai, int *fd_o
         struct sockaddr_storage ss;
 #if 0 == CONFIGURE_OPTION_TCP_LINGER
         int const yes = 1;
-        struct linger const lin = { 1, 0 };
+        struct linger const lin = { 1, 0 };   /*  if l_linger is zero, sends RST after FIN */
 #endif
 #ifdef _XBOX
         BOOL bBroadcast = TRUE;
@@ -1414,8 +1414,8 @@ smb2_connect_async_next_addr(struct smb2_context *smb2, const struct addrinfo *b
                 err = connect_async_ai(smb2, ai, &fd);
 
                 if (err == 0) {
-
-
+                        /* clear the error that could be set by a previous ai
+                         * connection */
                         smb2_set_error(smb2, "");
                         smb2->connecting_fds[smb2->connecting_fds_count++] = fd;
                         if (smb2->change_fd) {
@@ -1431,38 +1431,38 @@ smb2_connect_async_next_addr(struct smb2_context *smb2, const struct addrinfo *b
         return err;
 }
 
-
+/* Copied from FFmpeg: libavformat/network.c */
 static void interleave_addrinfo(struct addrinfo *base)
 {
         struct addrinfo **next = &base->ai_next;
         while (*next) {
                 struct addrinfo *cur = *next;
-
+                /* Iterate forward until we find an entry of a different family. */
                 if (cur->ai_family == base->ai_family) {
                         next = &cur->ai_next;
                         continue;
                 }
                 if (cur == base->ai_next) {
-
-
-
-
+                        /*
+                        ** If the first one following base is of a different family, just
+                        ** move base forward one step and continue.
+                        */
                         base = cur;
                         next = &base->ai_next;
                         continue;
                 }
-
+                /* Unchain cur from the rest of the list from its current spot. */
                 *next = cur->ai_next;
-
+                /* Hook in cur directly after base. */
                 cur->ai_next = base->ai_next;
                 base->ai_next = cur;
-
-
-
-
-
-
-
+                /*
+                ** Restart with a new base. We know that before moving the cur element,
+                ** everything between the previous base and cur had the same family,
+                ** different from cur->ai_family. Therefore, we can keep next pointing
+                ** where it was, and continue from there with base at the one after
+                ** cur.
+                */
                 base = cur->ai_next;
         }
 }
@@ -1491,7 +1491,7 @@ smb2_connect_async(struct smb2_context *smb2, const char *server,
         host = addr;
         port = host;
 
-
+        /* ipv6 in [...] form ? */
         if (host[0] == '[') {
                 char *str;
 
@@ -1514,7 +1514,7 @@ smb2_connect_async(struct smb2_context *smb2, const char *server,
                 port = (char*)"445";
         }
 
-
+        /* is it a hostname ? */
         err = getaddrinfo(host, port, NULL, &smb2->addrinfos);
         if (err != 0) {
                 free(addr);
@@ -1536,19 +1536,19 @@ smb2_connect_async(struct smb2_context *smb2, const char *server,
                         return -EAGAIN;
                     case EAI_NONAME:
 #ifdef EAI_NODATA
-#if EAI_NODATA != EAI_NONAME
+#if EAI_NODATA != EAI_NONAME /* Equal in MSVC */
                     case EAI_NODATA:
 #endif
 #endif
                     case EAI_SERVICE:
                     case EAI_FAIL:
-#ifdef EAI_ADDRFAMILY
+#ifdef EAI_ADDRFAMILY /* Not available in MSVC */
                     case EAI_ADDRFAMILY:
 #endif
                         return -EIO;
                     case EAI_MEMORY:
                         return -ENOMEM;
-#ifdef EAI_SYSTEM
+#ifdef EAI_SYSTEM /* Not available in MSVC */
                     case EAI_SYSTEM:
                         return -errno;
 #endif
@@ -1560,7 +1560,7 @@ smb2_connect_async(struct smb2_context *smb2, const char *server,
 
         interleave_addrinfo(smb2->addrinfos);
 
-
+        /* Allocate connecting fds array */
         for (ai = smb2->addrinfos; ai != NULL; ai = ai->ai_next)
                 addr_count++;
         smb2->connecting_fds = malloc(sizeof(t_socket) * addr_count);
@@ -1607,14 +1607,14 @@ smb2_bind_and_listen(const uint16_t port, const int max_connections, int *out_fd
         set_tcp_sockopt(fd, TCP_NODELAY, 1);
 
 #if defined(SO_REUSEADDR) && !defined(_WIN32) && !defined(_MSC_VER)
-
-
-
-
-
-
-
-
+        /*
+         * Allow binding while an old socket for this port is still sitting
+         * in TIME_WAIT, otherwise stopping and restarting the server fails
+         * with EADDRINUSE.
+         *
+         * Not done on windows, where SO_REUSEADDR lets an unrelated
+         * process take over a port we are already listening on.
+         */
         setsockopt(fd, SOL_SOCKET, SO_REUSEADDR,
                    (const void *)&yes, sizeof(yes));
 #endif
@@ -1653,7 +1653,7 @@ int smb2_accept_connection_async(const int fd, const int to_msec, smb2_accepted_
         struct pollfd pfd;
 #if 0 == CONFIGURE_OPTION_TCP_LINGER
         int const yes = 1;
-        struct linger const lin = { 1, 0 };
+        struct linger const lin = { 1, 0 };   /*  if l_linger is zero, sends RST after FIN */
 #endif
 
         if (!SMB2_VALID_SOCKET(fd)) {

@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -26,16 +26,16 @@ extern "C" {
 #ifdef HAVE_LIBKRB5
 #include <krb5/krb5.h>
 
-
-
-
+/* Use Apple's GSS.framework only where it actually exists (issue #476);
+ * otherwise fall back to the normal Unix gssapi/gssapi.h codepath, e.g.
+ * when linking against a Heimdal/MIT krb5 install on macOS. */
 #if defined(__APPLE__) && defined(HAVE_GSS_GSS_H)
 #include <GSS/GSS.h>
 #else
 #include <gssapi/gssapi.h>
 #include <gssapi/gssapi_ext.h>
 #endif
-#endif
+#endif /* HAVE_LIBKRB5 */
 
 #ifndef MIN
 #define MIN(a,b) (((a)<(b))?(a):(b))
@@ -92,31 +92,31 @@ struct smb2_header {
         uint8_t signature[16];
 };
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/* States that we transition when we read data back from the server for
+ * normal SMB2/3 :
+ * 1: SMB2_RECV_SPL        SPL
+ * 2: SMB2_RECV_HEADER     SMB2 Header
+ * 3: SMB2_RECV_FIXED      The fixed part of the payload.
+ * 4: SMB2_RECV_VARIABLE   Optional variable part of the payload.
+ * 5: SMB2_RECV_PAD        Optional padding
+ *
+ * 2-5 will be repeated for compound commands.
+ * 4-5 are optional and may or may not be present depending on the
+ *     type of command.
+ *
+ * States for SMB3 encryption:
+ * 1: SMB2_RECV_SPL        SPL
+ * 2: SMB2_RECV_HEADER     SMB3 Transform Header
+ * 3: SMB2_RECV_TRFM       encrypted payload
+ *
+ * States for cancelled PDUs
+ * This is used when we receive a reply for a PDU not in our waitlist.
+ * This can for example happen if we have cancelled a pdu when it was
+ * in-flight.
+ * 1: SMB2_RECV_SPL        SPL
+ * 2: SMB2_RECV_HEADER     SMB3 Transform Header
+ * 3: SMB2_RECV_UNKNOWN    data for a PDU we are not waiting for
+ */
 enum smb2_recv_state {
         SMB2_RECV_SPL = 0,
         SMB2_RECV_HEADER,
@@ -127,27 +127,27 @@ enum smb2_recv_state {
         SMB2_RECV_UNKNOWN,
 };
 
-
-
+/* current tree id stack, note: index 0 in the stack is not used
+*/
 #define SMB2_MAX_TREE_NESTING 32
 #define smb2_tree_id(smb2) (((smb2)->tree_id_cur >= 0)?smb2->tree_id[(smb2)->tree_id_cur]:0xdeadbeef)
 
 #define MAX_CREDITS 1024
 #define SMB2_SALT_SIZE 32
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Tri-state for smb2->seal_requested, tracking what the caller asked for
+ * via smb2_set_seal()/the "seal=" URL argument, as distinct from whether
+ * sealing is currently active (smb2->seal):
+ *   SMB2_SEAL_NONE  : caller explicitly disabled encryption (seal=0). Do
+ *                     not advertise SMB2_GLOBAL_CAP_ENCRYPTION at all.
+ *   SMB2_SEAL_MAYBE : default, nobody called smb2_set_seal(). Advertise
+ *                     the capability, but tolerate a server that doesn't
+ *                     support/require it.
+ *   SMB2_SEAL_MUST  : caller explicitly requested encryption (seal=1).
+ *                     Advertise the capability and fail the connection if
+ *                     the server does not also negotiate it.
+ */
 #define SMB2_SEAL_NONE  (-1)
 #define SMB2_SEAL_MAYBE   0
 #define SMB2_SEAL_MUST    1
@@ -179,11 +179,11 @@ struct smb2_context {
 
         enum smb2_negotiate_version version;
 
-
-
-
-
-
+        /* The dialects we actually offered in our NEGOTIATE request. The
+         * dialect the server picks has to be one of these, so we need to
+         * remember them to be able to reject a downgrade. Zero count means
+         * we have not sent a negotiate request on this context.
+         */
         uint16_t offered_dialects[SMB2_NEGOTIATE_MAX_DIALECTS];
         uint16_t offered_dialect_count;
 
@@ -191,7 +191,7 @@ struct smb2_context {
         const char *share;
         const char *user;
 
-
+        /* Only used with --without-libkrb5 */
         const char *password;
         const char *domain;
         const char *workstation;
@@ -230,69 +230,69 @@ struct smb2_context {
 
 
 #ifdef HAVE_LIBKRB5
-
+        /* for delegation of client creds to proxy-client */
         gss_cred_id_t cred_handle;
 #endif
-
-
-
+        /*
+         * For handling received smb3 encrypted blobs
+         */
         unsigned char *enc;
         size_t enc_len;
         int enc_pos;
-
-
-
-
+        /* How many transform headers deep we currently are. SMB3 never
+         * nests them, so this only ever goes above 1 for a peer that is
+         * trying to recurse us off the end of the stack.
+         */
         int enc_depth;
 
-
-
-
+        /*
+         * For sending PDUs
+         */
         struct smb2_pdu *outqueue;
         struct smb2_pdu *waitqueue;
 
-
-
-
+        /*
+         * For receiving PDUs
+         */
         struct smb2_io_vectors in;
         enum smb2_recv_state recv_state;
-
+        /* SPL for the (compound) command we are currently reading */
         uint32_t spl;
-
+        /* buffer to avoid having to malloc the header */
         uint8_t header[SMB2_HEADER_SIZE];
         struct smb2_header hdr;
-
+        /* Offset into smb2->in where the payload for the current PDU starts */
         size_t payload_offset;
 
-
-
-
+        /* Pointer to the current PDU that we are receiving the reply for.
+         * Only valid once the full smb2 header has been received.
+         */
         struct smb2_pdu *pdu;
 
-
-
-
+        /* pointer to the pdu to read AFTER the current one is completed
+         * (if this context is a server)
+         */
         struct smb2_pdu *next_pdu;
 
-
-
-
-
-
-
-
+        /* flag indicated command packers/unpackers can pass "extra"
+         * content without trying to decode or encode it.  this is
+         * useful for proxies and applies only to the commands with
+         * complex data: query-info, query-directory, ioctl, and
+         * create (contexts).  the command fixed part is always
+         * de/en-coded regardless of this setting
+         */
         int passthrough;
 
-
+        /* for oplock/lease breaks, inform the app */
         smb2_oplock_or_lease_break_cb oplock_or_lease_break_cb;
 
-
+        /* oplock state, needed to discriminate between notification or response */
         int oplock_break_count;
 
-
+        /* last file_id in a create-reply, for "related requests" */
         smb2_file_id last_file_id;
 
-
+        /* Server capabilities */
         uint8_t supports_multi_credit;
 
         uint32_t max_transact_size;
@@ -303,22 +303,22 @@ struct smb2_context {
         char error_string[MAX_ERROR_SIZE];
         int nterror;
 
-
+        /* callbacks for the eventsystem */
         int events;
         smb2_change_fd_cb change_fd;
         smb2_change_events_cb change_events;
 
-
+        /* dcerpc settings */
         uint8_t ndr;
         int endianness;
 
-
+        /* to maintain lists of contexts for server used */
         struct smb2_context *next;
 };
 
-
-
-
+/*
+ * Callback for freeing a payload.
+ */
 typedef void (*smb2_free_payload)(struct smb2_context *smb2, void *payload);
 
 
@@ -333,51 +333,51 @@ struct smb2_pdu {
         int unrelated_compound;
 
         int caller_frees_pdu;
-
-
-
-
-
-
-
+        /*
+         * Set for the negotiate and session setup pdus that take part in
+         * the SMB3.1.1 preauth integrity hash. The hash has to be taken
+         * over the bytes we actually send, so it is done inside
+         * smb2_queue_pdu() once the header is encoded and the pdu is
+         * signed, and before the pdu can be written out and freed.
+         */
         int update_preauth_hash;
         smb2_command_cb cb;
         void *cb_data;
         void (*free_cb)(void *);
 
-
+        /* buffer to avoid having to malloc the headers */
         uint8_t hdr[SMB2_HEADER_SIZE];
 
-
+        /* pointer to the unmarshalled payload in a reply */
         void *payload;
 
-
-
-
+        /* callback that frees the any additional memory allocated in the payload.
+         * Or null if no additional memory needs to be freed.
+         */
         smb2_free_payload free_payload;
 
-
-
-
-
-
-
-
-
+        /* For sending/receiving
+         * out contains at least two vectors:
+         * [0]  64 bytes for the smb header
+         * [1+] command and and extra parameters
+         *
+         * in contains at least one vector:
+         * [0+] command and and extra parameters
+         */
         struct smb2_io_vectors out;
         struct smb2_io_vectors in;
 
-
+        /* Data we need to retain between request/reply for QUERY INFO */
         uint8_t info_type;
         uint8_t file_info_class;
 
-
-
-
-
+        /* Data we need to retain between request/reply for IOCTL, since
+         * some ctl codes report errors using the IOCTL reply format
+         * instead of the generic SMB2 error format.
+         */
         uint32_t ctl_code;
 
-
+        /* For encrypted PDUs */
         uint8_t seal:1;
         uint32_t crypt_len;
         unsigned char *crypt;
@@ -433,12 +433,12 @@ int smb2_get_fixed_size(struct smb2_context *smb2, struct smb2_pdu *pdu);
 struct smb2_pdu *smb2_find_pdu(struct smb2_context *smb2, uint64_t message_id);
 void smb2_free_iovector(struct smb2_context *smb2, struct smb2_io_vectors *v);
 
-
-
-
-
-
-
+/*
+ * Fill buf with len random bytes, using the strongest source this platform
+ * offers. Always fills the buffer. Returns 0 if the bytes came from a
+ * cryptographically strong source and -1 if it had to fall back to
+ * random(), for callers that want to know.
+ */
 int smb2_random_bytes(void *buf, size_t len);
 
 void smb2_oplock_break_notify(struct smb2_context *smb2, int status, void *command_data, void *cb_data);
@@ -742,7 +742,7 @@ int dcerpc_get_cr(struct dcerpc_pdu *pdu);
 
 int dcerpc_align_3264(struct dcerpc_context *ctx, int offset);
 
-
+/* YAML/JSON helpers — full libdcerpc only (not minimal libsmb2 share enum) */
 #ifdef HAVE_DCERPC_FULL
 char *dcerpc_pdu_yaml_key(struct dcerpc_pdu *pdu);
 char *dcerpc_pdu_yaml_val(struct dcerpc_pdu *pdu);
@@ -761,8 +761,8 @@ int json_expect_key(struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov, int *offse
                     const char *name);
 #endif
 
-struct connect_data;
-void free_c_data(struct smb2_context*, struct connect_data*);
+struct connect_data;                                           /* defined in libsmb2.c */
+void free_c_data(struct smb2_context*, struct connect_data*);  /* defined in libsmb2.c */
 
 int smb2_write_to_socket(struct smb2_context *smb2);
         
@@ -770,4 +770,4 @@ int smb2_write_to_socket(struct smb2_context *smb2);
 }
 #endif
 
-#endif
+#endif /* !_LIBSMB2_PRIVATE_H_ */

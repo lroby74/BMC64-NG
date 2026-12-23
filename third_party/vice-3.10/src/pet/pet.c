@@ -781,7 +781,7 @@ void machine_specific_powerup(void)
 /* PET-specific initialization.  */
 void machine_specific_reset(void)
 {
-
+    /* real drives are reset via the IFC line, so do the same for virtual ones */
     fsdrive_reset();
     pia1_reset();
     pia2_reset();

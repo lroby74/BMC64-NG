@@ -107,8 +107,8 @@ void circle_snd_azzera_conti(void) {
 #define TICKS_PER_SECOND 1000000L
 
 // A global to control whether our special VICE CIA port changes
-
-
+// should take effect. Only set while GPIO config #4 (userport) is in use,
+// which needs gpio_outputs_enabled.
 int raspi_userport_enabled;
 
 

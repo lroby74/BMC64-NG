@@ -42,7 +42,7 @@ bool PersistIdentity(const Identity &identity, const IdentityPaths &paths) {
     if (!ValidIdentity(identity)) return false;
     Record record{};
     memcpy(record.magic, "BMXWIC1\n", 8);
-
+    // Canonical padding avoids writing stale bytes after a shortened token.
     snprintf(record.identity.mac, sizeof record.identity.mac, "%s", identity.mac);
     snprintf(record.identity.token, sizeof record.identity.token, "%s", identity.token);
     snprintf(record.identity.token_name, sizeof record.identity.token_name, "%s", identity.token_name);
@@ -53,7 +53,7 @@ bool PersistIdentity(const Identity &identity, const IdentityPaths &paths) {
                    fflush(file) == 0;
     if (fclose(file) != 0) written = false;
     if (!written) { remove(paths.temporary); return false; }
-
+    // The old file becomes the backup until the new one is in place.
     if (Exists(paths.file)) {
         remove(paths.backup);
         if (rename(paths.file, paths.backup) != 0) { remove(paths.temporary); return false; }

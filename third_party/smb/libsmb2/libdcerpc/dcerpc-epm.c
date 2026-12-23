@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2026 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -63,7 +63,7 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #include "libsmb2-raw.h"
 #include "libsmb2-private.h"
 
-
+/* MS-RPCE / C706: uuid(e1af8308-5d1f-11c9-91a4-08002b14a0fa), version(3.0) */
 #define EPM_UUID 0xe1af8308, 0x5d1f, 0x11c9, \
         {0x91, 0xa4, 0x08, 0x00, 0x2b, 0x14, 0xa0, 0xfa}
 
@@ -71,7 +71,7 @@ p_syntax_id_t epm_interface = {
         {EPM_UUID}, 3, 0
 };
 
-
+/* NDR transfer syntax UUID: 8a885d04-1ceb-11c9-9fe8-08002b104860 v2.0 */
 static const dcerpc_uuid_t ndr_transfer_uuid = {
         0x8a885d04, 0x1ceb, 0x11c9,
         {0x9f, 0xe8, 0x08, 0x00, 0x2b, 0x10, 0x48, 0x60}
@@ -100,9 +100,9 @@ static struct dcerpc_uint32_pretty_printer vers_option_pp = {
         },
 };
 
-
-
-
+/**********************
+ * UUID field (NDR / YAML / JSON)
+ **********************/
 static int
 epm_uuid_field_coder(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
@@ -124,7 +124,7 @@ epm_uuid_field_coder(char *name, struct dcerpc_context *dce,
 
                         yaml_next_kv(pdu, iov, offset);
                         if (strcmp(dcerpc_pdu_yaml_key(pdu), name)) {
-
+                                /* optional unique: missing key */
                                 return 0;
                         }
                         dcerpc_pdu_clear_yaml_key(pdu);
@@ -215,14 +215,14 @@ epm_uuid_field_coder(char *name, struct dcerpc_context *dce,
         return -1;
 }
 
-
-
-
-
-
-
-
-
+/**********************
+ * twr_t
+ *
+ *   unsigned32 tower_length;
+ *   [size_is(tower_length)] byte tower_octet_string[];
+ *
+ * Wire: tower_length, then conformant max_count, then bytes.
+ **********************/
 static int
 epm_tower_bytes_coder(char *name, struct dcerpc_context *dce,
                       struct dcerpc_pdu *pdu,
@@ -234,7 +234,7 @@ epm_tower_bytes_coder(char *name, struct dcerpc_context *dce,
         uint32_t i;
 
         if (dcerpc_pdu_encoding(pdu) != ENCODING_NDR) {
-
+                /* YAML/JSON: hex string under TowerOctetString */
                 if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                         if (twr->tower_length == 0 ||
                             twr->tower_octet_string == NULL) {
@@ -332,10 +332,10 @@ epm_twr_coder(char *name, struct dcerpc_context *dce,
         if (dcerpc_pdu_direction(pdu) == DCERPC_DECODE) {
                 twr->tower_length = len;
         }
-
-
-
-
+        /*
+         * Conformant array body is coded after tower_length. size_is is
+         * tower_length; for NDR the array also writes max_count.
+         */
         if (epm_tower_bytes_coder("TowerOctetString", dce, pdu, iov, offset,
                                   twr)) {
                 return -1;
@@ -353,10 +353,10 @@ epm_twr_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    epm_twr_coder);
 }
 
-
-
-
-
+/**********************
+ * Annotation: [string] char annotation[64]
+ * Wire (MIDL/Windows): varying string — offset, actual_count, bytes
+ **********************/
 static int
 epm_annotation_coder(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
@@ -402,7 +402,7 @@ epm_annotation_coder(char *name, struct dcerpc_context *dce,
                 return 0;
         }
 
-
+        /* DECODE */
         if (dcerpc_uint32_coder("Offset", dce, pdu, iov, offset, &off)) {
                 return -1;
         }
@@ -432,9 +432,9 @@ epm_annotation_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * ept_entry_t
+ **********************/
 int
 epm_entry_coder(char *name, struct dcerpc_context *dce,
                 struct dcerpc_pdu *pdu,
@@ -461,7 +461,7 @@ epm_entry_coder(char *name, struct dcerpc_context *dce,
         if (dcerpc_pdu_direction(pdu) == DCERPC_DECODE &&
             ent->tower.tower_length == 0 &&
             ent->tower.tower_octet_string == NULL) {
-
+                /* May still be a present unique with empty tower; leave alone */
         }
 
         if (epm_annotation_coder("Annotation", dce, pdu, iov, offset,
@@ -481,9 +481,9 @@ epm_entry_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    epm_entry_coder);
 }
 
-
-
-
+/**********************
+ * rpc_if_id_t
+ **********************/
 int
 epm_rpc_if_id_coder(char *name, struct dcerpc_context *dce,
                     struct dcerpc_pdu *pdu,
@@ -526,9 +526,9 @@ epm_context_handle_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    dcerpc_context_handle_coder);
 }
 
-
-
-
+/*
+ * Conformant array of ept_entry_t for Insert/Delete request.
+ */
 static int
 epm_entries_carray_coder(char *name, struct dcerpc_context *dce,
                          struct dcerpc_pdu *pdu,
@@ -541,10 +541,10 @@ epm_entries_carray_coder(char *name, struct dcerpc_context *dce,
                                    epm_entry_STRUCT_coder);
 }
 
-
-
-
-
+/*
+ * Conformant-varying array of ept_entry_t for Lookup reply.
+ * Wire: max_count, offset, actual_count, then actual_count elements.
+ */
 static int
 epm_entries_cvarray_coder(char *name, struct dcerpc_context *dce,
                           struct dcerpc_pdu *pdu,
@@ -621,10 +621,10 @@ epm_entries_cvarray_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
+/*
+ * Array element for Map reply: unique pointer to twr_t.
+ * ptr is &towers[i] (struct epm_twr_t *).
+ */
 static int
 epm_twr_unique_elem_coder(char *name, struct dcerpc_context *dce,
                           struct dcerpc_pdu *pdu,
@@ -635,11 +635,11 @@ epm_twr_unique_elem_coder(char *name, struct dcerpc_context *dce,
                                 PTR_UNIQUE, epm_twr_STRUCT_coder);
 }
 
-
-
-
-
-
+/*
+ * Conformant-varying array of twr_p_t for Map reply.
+ * Wire: max_count, offset, actual_count, then actual_count unique
+ * referents (pointees deferred when top_level is 0).
+ */
 static int
 epm_towers_cvarray_coder(char *name, struct dcerpc_context *dce,
                          struct dcerpc_pdu *pdu,
@@ -718,9 +718,9 @@ epm_towers_cvarray_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * ept_Insert
+ **********************/
 int
 epm_Insert_req_coder(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
@@ -775,9 +775,9 @@ epm_Insert_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * ept_Delete
+ **********************/
 int
 epm_Delete_req_coder(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
@@ -829,13 +829,13 @@ epm_Delete_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/**********************
+ * ept_Lookup
+ **********************/
+/*
+ * Optional unique UUID: on text decode, missing key keeps *_null = 1.
+ * On NDR decode, a null referent leaves storage zeroed and *_null = 1.
+ */
 static int
 epm_opt_uuid_unique_coder(char *name, struct dcerpc_context *dce,
                           struct dcerpc_pdu *pdu,
@@ -850,31 +850,31 @@ epm_opt_uuid_unique_coder(char *name, struct dcerpc_context *dce,
                                         PTR_UNIQUE, epm_uuid_field_coder);
         }
 
-
+        /* DECODE: assume null until a non-null unique fills the field */
         *is_null = 1;
         memset(uuid, 0, sizeof(*uuid));
         if (dcerpc_pdu_encoding(pdu) != ENCODING_NDR) {
-
-
-
-
-
+                /*
+                 * Text: PTR_UNIQUE with non-NULL dest always invokes the
+                 * nested coder; missing key returns 0 without changing
+                 * *is_null.
+                 */
                 if (dcerpc_ptr_coder(name, dce, pdu, iov, offset, uuid,
                                      PTR_UNIQUE, epm_uuid_field_coder)) {
                         return -1;
                 }
-
+                /* If any field non-zero, treat as present */
                 if (uuid->v1 || uuid->v2 || uuid->v3 ||
                     memcmp(uuid->v4, "\0\0\0\0\0\0\0\0", 8) != 0) {
                         *is_null = 0;
                 }
                 return 0;
         }
-
-
-
-
-
+        /*
+         * NDR: pass storage; null unique leaves zeros. We cannot
+         * distinguish null unique from unique-to-nil-UUID after the
+         * fact; treat remaining all-zero as null (common for Lookup).
+         */
         if (dcerpc_ptr_coder(name, dce, pdu, iov, offset, uuid,
                              PTR_UNIQUE, epm_uuid_field_coder)) {
                 return -1;
@@ -959,11 +959,11 @@ epm_Lookup_rep_coder(char *name, struct dcerpc_context *dce,
         if (dcerpc_uint32_coder("NumEnts", dce, pdu, iov, offset, &rep->num_ents)) {
                 return -1;
         }
-
-
-
-
-
+        /*
+         * Top-level conformant-varying array: wrap with PTR_REF so
+         * top_level is cleared for element coding and unique tower
+         * pointees are deferred until after the array.
+         */
         if (dcerpc_ptr_coder("Entries", dce, pdu, iov, offset, rep,
                              PTR_REF, epm_entries_cvarray_coder)) {
                 return -1;
@@ -974,9 +974,9 @@ epm_Lookup_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * ept_Map
+ **********************/
 int
 epm_Map_req_coder(char *name, struct dcerpc_context *dce,
                   struct dcerpc_pdu *pdu,
@@ -1040,9 +1040,9 @@ epm_Map_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * ept_LookupHandleFree
+ **********************/
 int
 epm_LookupHandleFree_req_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -1078,9 +1078,9 @@ epm_LookupHandleFree_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * ept_InqObject
+ **********************/
 int
 epm_InqObject_req_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -1114,9 +1114,9 @@ epm_InqObject_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * ept_MgmtDelete
+ **********************/
 int
 epm_MgmtDelete_req_coder(char *name, struct dcerpc_context *dce,
                          struct dcerpc_pdu *pdu,
@@ -1168,9 +1168,9 @@ epm_MgmtDelete_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/**********************
+ * Tower helpers (C706 Appendix L encoding, little-endian counts)
+ **********************/
 static void
 epm_put_le16(uint8_t *p, uint16_t v)
 {
@@ -1197,7 +1197,7 @@ epm_get_be16(const uint8_t *p)
         return (uint16_t)(((uint16_t)p[0] << 8) | p[1]);
 }
 
-
+/* NDR mixed-endian UUID into 16 bytes */
 static void
 epm_put_uuid(uint8_t *p, const dcerpc_uuid_t *u)
 {
@@ -1213,7 +1213,7 @@ epm_put_uuid(uint8_t *p, const dcerpc_uuid_t *u)
 static size_t
 epm_floor_uuid_size(void)
 {
-
+        /* lhs=19 (1+16+2), rhs=2 */
         return 2 + 19 + 2 + 2;
 }
 
@@ -1292,7 +1292,7 @@ epm_build_tower_ncacn_np(const dcerpc_uuid_t *iface,
         if (iface == NULL || out == NULL) {
                 return -1;
         }
-
+        /* 2 + floors: uuid, ndr, ncacn, smb/pipe, netbios */
         total = 2 + epm_floor_uuid_size() + epm_floor_uuid_size() +
                 7 + (5 + 1) + (5 + host_len);
         buf = calloc(1, total);
@@ -1359,9 +1359,9 @@ epm_free_tower(struct epm_twr_t *twr)
         twr->tower_length = 0;
 }
 
-
-
-
+/*
+ * Walk floors: each floor is lhs_count(2) + lhs + rhs_count(2) + rhs
+ */
 static int
 epm_tower_floor_at(const uint8_t *data, uint32_t len, int index,
                    const uint8_t **lhs, uint16_t *lhs_len,
@@ -1418,7 +1418,7 @@ epm_tower_get_ncacn_np(const struct epm_twr_t *twr,
         if (twr == NULL || twr->tower_octet_string == NULL) {
                 return -1;
         }
-
+        /* Floor 3 (0-based index 3): SMB / pipe name */
         if (epm_tower_floor_at(twr->tower_octet_string, twr->tower_length,
                                3, &lhs, &lh, &rhs, &rh)) {
                 return -1;
@@ -1437,7 +1437,7 @@ epm_tower_get_ncacn_np(const struct epm_twr_t *twr,
         } else {
                 pipe[0] = '\0';
         }
-
+        /* Floor 4: NetBIOS host */
         if (epm_tower_floor_at(twr->tower_octet_string, twr->tower_length,
                                4, &lhs, &lh, &rhs, &rh) == 0 &&
             lh >= 1 && lhs[0] == EPM_PROTOCOL_NETBIOS) {

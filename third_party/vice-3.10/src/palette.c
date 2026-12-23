@@ -372,7 +372,7 @@ static int palette_read_info(const char *pathname, const char *filename, palette
     DBG(("palette_read_info: '%s':'%s' (='%s') chip guess:'%s'",
          pathname, filename, fullpath, chip_guess));
 
-
+    /* read chip and name tags from palette file */
     chip[0] = 0;
     name[0] = 0;
     f = fopen(fullpath, "rb");

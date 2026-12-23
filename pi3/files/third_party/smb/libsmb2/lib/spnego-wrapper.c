@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2024 by Brian Dodge <bdodge09@gmail.com>
    Copyright (C) 2024 by André Guilherme <andregui17@outlook.com>
@@ -78,7 +78,7 @@ static const struct asn1ber_oid_value oid_spnego_mech_krb5 = {
         7, { 1, 2, 840, 113554,  1, 2, 2 }
 };
 
-
+/* hack for older microsoft systems, note its the same as krb5 oid if only 16-bit elements */
 static const struct asn1ber_oid_value oid_spnego_mech_ms_krb5 = {
         7, { 1, 2, 840, 48018,  1, 2, 2 }
 };
@@ -127,49 +127,49 @@ smb2_spnego_create_negotiate_reply_blob(struct smb2_context *smb2, int allow_ntl
         asn_encoder.dst_head = 0;
 
         asn1ber_ber_from_typecode(&asn_encoder, asnCONSTRUCTOR | asnAPPLICATION);
-
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[0]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
+        /* insert top level oid */
         asn1ber_ber_from_oid(&asn_encoder, &oid_gss_mech_spnego);
 
         asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));
-
+        /* save location of length of sub mechanisms */
         asn1ber_save_out_state(&asn_encoder, &pos[1]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
         asn1ber_ber_from_typecode(&asn_encoder, asnSTRUCT);
-
+        /* save location of length of mechanism struct */
         asn1ber_save_out_state(&asn_encoder, &pos[2]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
+        /* constructed */
         asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));
-
+        /* save location of length of mechanism sequence */
         asn1ber_save_out_state(&asn_encoder, &pos[3]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
         asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));
-
+        /* save location of length of mechanism struct */
         asn1ber_save_out_state(&asn_encoder, &pos[4]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
+        /* for each negotiable mechanism */
 
 #ifdef HAVE_LIBKRB5
-
-
-
-
-
-
+        /*
+         * Advertise Kerberos only when the connection is not restricted to
+         * NTLMSSP. NTLM-only servers (e.g. guest/IPC$ daemons without a
+         * keytab) set SMB2_SEC_NTLMSSP so clients do not attempt KRB5 and
+         * abort after negotiate when no realm/creds are available.
+         */
         if (smb2->sec != SMB2_SEC_NTLMSSP) {
                 asn1ber_ber_from_oid(&asn_encoder, &oid_spnego_mech_krb5);
         }
 #endif
         if (allow_ntlmssp) {
-
+                /* insert mechanism oids */
                 asn1ber_ber_from_oid(&asn_encoder, &oid_spnego_mech_ntlmssp);
         }
         asn1ber_annotate_length(&asn_encoder, pos[4], 5);
@@ -203,58 +203,58 @@ int smb2_spnego_wrap_gssapi(struct smb2_context *smb2,
         asn_encoder.dst_size = alloc_len;
         asn_encoder.dst_head = 0;
 
-
-        asn1ber_ber_from_typecode(&asn_encoder, asnCONSTRUCTOR | asnAPPLICATION);
-
+        /*  blob */
+        asn1ber_ber_from_typecode(&asn_encoder, asnCONSTRUCTOR | asnAPPLICATION); /* 60 ZZ */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[0]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
+        /* gss-spnego mech  oid */
         asn1ber_ber_from_oid(&asn_encoder, &oid_gss_mech_spnego);
 
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));
-
+        /* context 0 */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));               /* A0 XX */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[1]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));
-
+        /* sequence 0 */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));               /* 30 YY */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[2]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));
-
+        /* context 0 mech types */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));               /* A0 zz */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[3]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));
-
+        /* sequence 0 of mech types */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));               /* 30 xx */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[4]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
+        /* ntlmssp mech oid */
         asn1ber_ber_from_oid(&asn_encoder, &oid_spnego_mech_ntlmssp);
 
-
+        /* end sequenuce of mech types */
         asn1ber_annotate_length(&asn_encoder, pos[4], 5);
 
-
+        /* end mech types */
         asn1ber_annotate_length(&asn_encoder, pos[3], 5);
 
         if (ntlmssp_token && token_len) {
-
-                asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(2));
-
+                /* context 2 mech token */
+                asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(2));               /* A2 yy */
+                /* save location of total length */
                 asn1ber_save_out_state(&asn_encoder, &pos[3]);
                 asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
-                asn1ber_ber_from_typecode(&asn_encoder, asnOCTET_STRING);
-
+                /* ntlmssp token */
+                asn1ber_ber_from_typecode(&asn_encoder, asnOCTET_STRING);               /* 04 nn */
+                /* save location of total length */
                 asn1ber_save_out_state(&asn_encoder, &pos[4]);
                 asn1ber_ber_reserve_length(&asn_encoder, 5);
 
@@ -294,43 +294,43 @@ smb2_spnego_wrap_ntlmssp_challenge(struct smb2_context *smb2, const uint8_t *ntl
         asn_encoder.dst_size = alloc_len;
         asn_encoder.dst_head = 0;
 
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));
-
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));               /* A1 XX */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[0]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));
-
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));              /* 30 YY */
+        /* save location of sub length */
         asn1ber_save_out_state(&asn_encoder, &pos[1]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));
-
+        /* negTokenTarg */
+        /*   negResult: accept-incomplete */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));               /* A0 ZZ */
+        /* save location of length */
         asn1ber_save_out_state(&asn_encoder, &pos[2]);
         asn1ber_ber_reserve_length(&asn_encoder, 1);
 
-        asn1ber_ber_from_bytes(&asn_encoder, asnENUMERATED, &neg_result, sizeof(neg_result));
+        asn1ber_ber_from_bytes(&asn_encoder, asnENUMERATED, &neg_result, sizeof(neg_result));      /* 0A 01 01 */
         asn1ber_annotate_length(&asn_encoder, pos[2], 1);
 
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));
-
+        /*   supportedMech */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));               /* A1 ZZ */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[2]);
         asn1ber_ber_reserve_length(&asn_encoder, 1);
 
         asn1ber_ber_from_oid(&asn_encoder, &oid_spnego_mech_ntlmssp);
         asn1ber_annotate_length(&asn_encoder, pos[2], 1);
 
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(2));
-
+        /*   ntlm service provider */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(2));               /* A2 ZZ */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[2]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-        asn1ber_ber_from_typecode(&asn_encoder, asnOCTET_STRING);
-
+        asn1ber_ber_from_typecode(&asn_encoder, asnOCTET_STRING);               /* 04 zz */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[3]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
@@ -367,25 +367,25 @@ smb2_spnego_wrap_ntlmssp_auth(struct smb2_context *smb2, const uint8_t *ntlmssp_
         asn_encoder.dst_size = alloc_len;
         asn_encoder.dst_head = 0;
 
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));
-
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));               /* A1 XX */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[0]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));
-
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));              /* 30 YY */
+        /* save location of sub length */
         asn1ber_save_out_state(&asn_encoder, &pos[1]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(2));
-
+        /* negTokenTarg */
+        /*   ntlm service provider */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(2));               /* A2 ZZ */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[2]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-        asn1ber_ber_from_typecode(&asn_encoder, asnOCTET_STRING);
-
+        asn1ber_ber_from_typecode(&asn_encoder, asnOCTET_STRING);               /* 04 zz */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[3]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
@@ -408,7 +408,7 @@ smb2_spnego_wrap_authenticate_result(struct smb2_context *smb2, const int author
         uint8_t *neg_targ;
         int alloc_len;
         int pos[6];
-        uint8_t result_code = 3;
+        uint8_t result_code = 3; /* accept-fail */
 
         alloc_len = 128;
         neg_targ = calloc(1, alloc_len);
@@ -418,7 +418,7 @@ smb2_spnego_wrap_authenticate_result(struct smb2_context *smb2, const int author
         }
 
         if (authorized_ok) {
-                result_code = 0  ;
+                result_code = 0 /* accept-completed */;
         }
 
         memset(&asn_encoder, 0, sizeof(asn_encoder));
@@ -426,24 +426,24 @@ smb2_spnego_wrap_authenticate_result(struct smb2_context *smb2, const int author
         asn_encoder.dst_size = alloc_len;
         asn_encoder.dst_head = 0;
 
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));
-
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(1));               /* A1 XX */
+        /* save location of total length */
         asn1ber_save_out_state(&asn_encoder, &pos[0]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));
-
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_SEQUENCE(0));              /* 30 YY */
+        /* save location of sub length */
         asn1ber_save_out_state(&asn_encoder, &pos[1]);
         asn1ber_ber_reserve_length(&asn_encoder, 5);
 
-
-
-        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));
-
+        /* negTokenTarg */
+        /*   negResult: accept-incomplete */
+        asn1ber_ber_from_typecode(&asn_encoder, ASN1_CONTEXT(0));               /* A0 ZZ */
+        /* save location of length */
         asn1ber_save_out_state(&asn_encoder, &pos[2]);
         asn1ber_ber_reserve_length(&asn_encoder, 1);
 
-        asn1ber_ber_from_bytes(&asn_encoder, asnENUMERATED, &result_code, 1);
+        asn1ber_ber_from_bytes(&asn_encoder, asnENUMERATED, &result_code, 1);   /* 0A 01 Value */
         asn1ber_annotate_length(&asn_encoder, pos[2], 1);
 
         asn1ber_annotate_length(&asn_encoder, pos[1], 5);
@@ -516,22 +516,22 @@ smb2_spnego_unwrap_targ(struct smb2_context *smb2, const uint8_t *spnego,
                 require_noerr(ret, fail);
                 switch (typecode) {
                 case ASN1_CONTEXT(0):
-
+                        /* num mechs, or neg-result */
                         ret = asn1ber_uint32_from_ber(&asn_decoder, mechanisms);
                         require_noerr(ret, fail);
                         break;
                 case ASN1_CONTEXT(1):
-
+                        /* a supported mechanism */
                         ret = asn1ber_oid_from_ber(&asn_decoder, &oid);
                         require_noerr(ret, fail);
                         break;
                 case ASN1_CONTEXT(2):
-
+                        /* response token */
                         require_typeandlen(&asn_decoder, asnOCTET_STRING, 8, fail);
-
-
-
-
+                        /* the token length is returned to the caller, which
+                         * reads that many bytes, so it must not run past the
+                         * end of the blob we were given
+                         */
                         if (typelen > (uint32_t)(asn_decoder.src_count -
                                                  asn_decoder.src_tail)) {
                                 fail_line = __LINE__;
@@ -573,23 +573,23 @@ smb2_spnego_unwrap_gssapi(struct smb2_context *smb2, const uint8_t *spnego,
         asn_decoder.src_count = spnego_len;
         asn_decoder.src_tail = 0;
 
-
-
-
-
+        /* spnego oid (8) + four short-form headers (8) + one mech oid (11+).
+         * An NTLMSSP-only negTokenInit is 28 bytes, so the old minimum of
+         * 32 rejected it and we fell back to KRB5.
+         */
         require_typeandlen(&asn_decoder, asnCONSTRUCTOR | asnAPPLICATION, 27, fail);
-
+        /* gss-spnego mech oid */
         ret = asn1ber_oid_from_ber(&asn_decoder, &oid);
         require_noerr(ret, fail);
         require_noerr(oid.length != oid_gss_mech_spnego.length, fail);
         require_noerr(oid_compare(&oid, &oid_gss_mech_spnego), fail);
-
+        /* context 0 */
         require_typeandlen(&asn_decoder, ASN1_CONTEXT(0), 10, fail);
         require_typeandlen(&asn_decoder, ASN1_SEQUENCE(0), 8, fail);
         require_typeandlen(&asn_decoder, ASN1_CONTEXT(0), 10, fail);
         require_typeandlen(&asn_decoder, ASN1_SEQUENCE(0), 8, fail);
         mech_bytes = typelen;
-
+        /* sequence of mechanism types */
         while (mech_bytes > 0) {
                 decode_pos = asn_decoder.src_tail;
                 ret = asn1ber_oid_from_ber(&asn_decoder, &oid);
@@ -606,24 +606,24 @@ smb2_spnego_unwrap_gssapi(struct smb2_context *smb2, const uint8_t *spnego,
         if (mechanisms) {
                 *mechanisms = mechs;
         }
-
+        /* mech token, if present, follows */
         if (token) {
                 *token = NULL;
                 typelen = 0;
-
-
-
-
-
-
+                /* Test the cursor, not the total length: when the sequence
+                 * of mechanism OIDs ends exactly at the end of the blob -
+                 * an ordinary negotiate reply with no mechToken and no
+                 * negHints - src_tail equals src_count and peeking here
+                 * reads one byte past the security buffer.
+                 */
                 if (asn_decoder.src_tail < asn_decoder.src_count &&
                                 asn_decoder.src[asn_decoder.src_tail] == ASN1_CONTEXT(2)) {
-
+                        /* mech token, note we expect NTLMSSP (7 bytes) at least here */
                         require_typeandlen(&asn_decoder, ASN1_CONTEXT(2), 10, fail);
                         require_typeandlen(&asn_decoder, asnOCTET_STRING, 7, fail);
-
-
-
+                        /* as in unwrap_targ, the length we return bounds how
+                         * much of this buffer the caller will read
+                         */
                         if (typelen > (uint32_t)(asn_decoder.src_count -
                                                  asn_decoder.src_tail)) {
                                 fail_line = __LINE__;
@@ -658,16 +658,16 @@ smb2_spnego_unwrap_blob(struct smb2_context *smb2,
         if (!spnego || !token || spnego_len < 7) {
                 return -EINVAL;
         }
-
+        /* if not wrapped, just return raw token */
         if (spnego_len > 7 && !memcmp(spnego, "NTLMSSP", 8)) {
                 *token = discard_const(spnego);
                 return spnego_len;
         }
 
-
+        /* peek at first byte of spnego and dispatch */
         typecode = spnego[0];
         if (typecode == (asnCONSTRUCTOR | asnAPPLICATION)) {
-
+                /* 0x60 - a GSS-API blob */
                 return smb2_spnego_unwrap_gssapi(smb2,
                                 spnego, spnego_len,
                                 suppress_errors, token, mechanisms);
@@ -675,7 +675,7 @@ smb2_spnego_unwrap_blob(struct smb2_context *smb2,
         else if (typecode == ASN1_CONTEXT(0) ||
                         typecode == ASN1_CONTEXT(1) ||
                         typecode == ASN1_CONTEXT(2)) {
-
+                /* 0xAx - a raw spnego blob */
                 return smb2_spnego_unwrap_targ(smb2,
                                 spnego, spnego_len, token, mechanisms);
         }

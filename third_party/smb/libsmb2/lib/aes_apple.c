@@ -20,13 +20,13 @@
 
 #include "aes_apple.h"
 
-
-
-
-
-
-
-
+/* Use Apple's CommonCrypto only where it actually exists; otherwise
+ * aes.c falls back to the portable reference AES implementation, e.g.
+ * when building with a toolchain that doesn't see Apple's framework
+ * headers at all. CommonCryptor.h (not the CommonCrypto.h umbrella,
+ * which only exists from the 10.9 SDK onward) is the actual header
+ * that declares the Cryptor API used below, and has shipped since
+ * CommonCrypto was introduced in the 10.5 SDK. */
 #if defined(__APPLE__) && defined(HAVE_COMMONCRYPTO_COMMONCRYPTOR_H)
 
 #include <CommonCrypto/CommonCryptor.h>
@@ -37,7 +37,7 @@
 void AES128_ECB_encrypt_apple(const uint8_t *input, const uint8_t *key, uint8_t *output) {
     CCCryptorRef cryptor = NULL;
 
-
+    // Create an AES ECB encryption context
     CCCryptorStatus status = CCCryptorCreate(
         kCCEncrypt,
         kCCAlgorithmAES128,
@@ -48,8 +48,8 @@ void AES128_ECB_encrypt_apple(const uint8_t *input, const uint8_t *key, uint8_t 
         &cryptor           
     );
 
-
-
+    // If creation was not successful then the encryption will fail, but there is no way to communicate this to caller. 
+    // The result will be that the signature doesn't match as this method is used to calculate signatures.
     if (status != kCCSuccess) {
         return;
     }
@@ -57,7 +57,7 @@ void AES128_ECB_encrypt_apple(const uint8_t *input, const uint8_t *key, uint8_t 
     size_t dataOutMoved = 0;
     size_t dataOutAvailable = AES128_BLOCK_SIZE;
 
-
+    // Perform the encryption
     status = CCCryptorUpdate(
         cryptor,          
         input,           
@@ -67,7 +67,7 @@ void AES128_ECB_encrypt_apple(const uint8_t *input, const uint8_t *key, uint8_t 
         &dataOutMoved   
     );
 
-
+    // Clean up
     CCCryptorRelease(cryptor);
 }
 

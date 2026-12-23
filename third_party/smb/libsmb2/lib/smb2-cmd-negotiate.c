@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -64,7 +64,7 @@ smb2_encode_preauth_context(struct smb2_context *smb2, struct smb2_pdu *pdu)
         int len, i, data_len;
         struct smb2_iovec *iov;
 
-
+        /* Preauth integrity capability */
         data_len = 38;
         len = 8 + PAD_TO_64BIT(38);
         buf = malloc(len);
@@ -128,9 +128,9 @@ smb2_encode_negotiate_request(struct smb2_context *smb2,
         int i, len;
         struct smb2_iovec *iov;
 
-
-
-
+        /* req->dialects only has room for SMB2_NEGOTIATE_MAX_DIALECTS
+         * entries, so a larger count would read past the end of it below.
+         */
         if (req->dialect_count > SMB2_NEGOTIATE_MAX_DIALECTS) {
                 smb2_set_error(smb2, "Too many dialects (%d) in negotiate "
                                "request, max is %d", req->dialect_count,
@@ -144,7 +144,7 @@ smb2_encode_negotiate_request(struct smb2_context *smb2,
         if (smb2->version == SMB2_VERSION_ANY ||
             smb2->version == SMB2_VERSION_ANY3 ||
             smb2->version == SMB2_VERSION_0311) {
-
+                /* Negotiate contexts are aligned at 64bit boundaries */
                 if (len & 0x04) {
                         len += 4;
                 }
@@ -191,10 +191,10 @@ smb2_encode_negotiate_request(struct smb2_context *smb2,
                                 req->dialects[i]);
         }
 
-
-
-
-
+        /* Remember what we offered so that smb2_process_negotiate_fixed()
+         * can verify the server picked one of these and did not downgrade
+         * us to a dialect we never asked for.
+         */
         smb2->offered_dialect_count = req->dialect_count;
         for (i = 0; i < req->dialect_count; i++) {
                 smb2->offered_dialects[i] = req->dialects[i];
@@ -242,7 +242,7 @@ smb2_encode_negotiate_reply(struct smb2_context *smb2,
         if (smb2->dialect == SMB2_VERSION_ANY ||
             smb2->dialect == SMB2_VERSION_ANY3 ||
             smb2->dialect == SMB2_VERSION_0311) {
-
+                /* Negotiate contexts are aligned at 64bit boundaries */
                 if (len & 0x04) {
                         len += 4;
                 }
@@ -260,12 +260,12 @@ smb2_encode_negotiate_reply(struct smb2_context *smb2,
         }
 
         if (rep->security_buffer_length) {
-
-
-
-
+                /* The buffer has to be sized from the security buffer we are
+                 * about to copy into it, not from the size of the fixed part
+                 * of the reply.
+                 */
                 seclen = PAD_TO_64BIT(rep->security_buffer_length);
-
+                /* Security buffer */
                 buf = malloc(seclen);
                 if (buf == NULL) {
                         smb2_set_error(smb2, "Failed to allocate secbuf");
@@ -363,9 +363,9 @@ smb2_parse_negotiate_contexts(struct smb2_context *smb2,
         uint16_t type, len;
 
         while (count--) {
-
-
-
+                /* the 8 byte context header must be present, and the context
+                 * data it describes must fit in what is left of the buffer
+                 */
                 if (offset < 0 || (size_t)offset + 8 > iov->len) {
                         smb2_set_error(smb2, "Bad offset in negotiate context");
                         return -1;
@@ -432,13 +432,13 @@ smb2_process_negotiate_fixed(struct smb2_context *smb2,
         smb2_get_uint16(iov, 2, &rep->security_mode);
         smb2_get_uint16(iov, 4, &rep->dialect_revision);
 
-
-
-
-
-
-
-
+        /*
+         * The dialect is what selects signing, encryption and preauth
+         * integrity for the rest of the connection, so a server that is
+         * allowed to answer with a dialect we never offered can silently
+         * downgrade us out of all three. Only accept one of the dialects we
+         * actually put in our negotiate request.
+         */
         if (smb2->offered_dialect_count) {
                 int d;
 
@@ -493,13 +493,13 @@ smb2_process_negotiate_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
-
-
-
-
-
+        /*
+         * In SMB3.1.1 and later we have negotiate contexts at the end of the
+         * blob but we can not compute how big they are from just
+         * looking at the smb2 header of the fixed part of the negotiate reply
+         * so just return all the remaining data as the variable size.
+         * The contexts are technically where padding should be.
+         */
         if (rep->dialect_revision >= SMB2_VERSION_0311) {
                 return smb2->spl - SMB2_HEADER_SIZE -
                         (SMB2_NEGOTIATE_REPLY_SIZE & 0xfffe);
@@ -569,19 +569,19 @@ smb2_process_negotiate_request_fixed(struct smb2_context *smb2,
 
         smb2_get_uint16(iov, 2, &req->dialect_count);
         smb2_get_uint16(iov, 4, &req->security_mode);
-
+        /* 2 bytes reserved */
         smb2_get_uint32(iov, 8, &req->capabilities);
         memcpy(req->client_guid, iov->buf + 12, SMB2_GUID_SIZE);
         smb2_get_uint32(iov, 28, &req->negotiate_context_offset);
         smb2_get_uint16(iov, 32, &req->negotiate_context_count);
 
-
-
-
-
-
-
-
+        /*
+         * In SMB3.1.1 and later we have negotiate contexts at the end of the
+         * blob but we can not compute how big they are from just
+         * looking at the smb2 header of the fixed part of the negotiate reply
+         * so just return all the remaining data as the variable size.
+         * The contexts are technically where padding should be.
+         */
         if (req->negotiate_context_count > 0) {
                 return smb2->spl - SMB2_HEADER_SIZE -
                         (SMB2_NEGOTIATE_REQUEST_SIZE & 0xfffe);
@@ -626,9 +626,9 @@ smb2_parse_negotiate_request_contexts(struct smb2_context *smb2,
         uint16_t type, len;
 
         while (count--) {
-
-
-
+                /* the 8 byte context header must be present, and the context
+                 * data it describes must fit in what is left of the buffer
+                 */
                 if (offset < 0 || (size_t)offset + 8 > iov->len) {
                         smb2_set_error(smb2, "Bad offset in negotiate context");
                         return -1;
@@ -660,7 +660,7 @@ smb2_parse_negotiate_request_contexts(struct smb2_context *smb2,
                 case SMB2_RDMA_TRANSFORM_CAP:
                         break;
                 case SMB2_CONTEXTTYPE_RESERVED:
-
+                        /* used by samba for "posix extension cap" */
                         break;
                 default:
                         smb2_set_error(smb2, "Unknown negotiate context "
@@ -694,8 +694,8 @@ smb2_process_negotiate_request_variable(struct smb2_context *smb2,
                 return 0;
         }
 
-
-
+        /* if dialects array does not contain 0311, there should be no interpretation of
+         * negotiate contexts (its the client start time in non-0311 dialects) */
         if (!has_0311) {
                 return 0;
         }

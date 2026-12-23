@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2026 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -62,21 +62,21 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #include "libsmb2-raw.h"
 #include "libsmb2-private.h"
 
+/*
+ * MS-RRP RRP_UNICODE_STRING is the same type as dcerpc's
+ * RPC_UNICODE_STRINGz (NUL-terminated Buffer). Use
+ * dcerpc_RRP_UNICODE_STRING_coder / dcerpc_RPC_UNICODE_STRINGz_coder —
+ * they are the same coder (macro alias).
+ */
 
-
-
-
-
-
-
-
+/* MS-RRP: uuid(338cd001-2244-31f1-aaaa-900038001003), version(1.0) */
 #define WINREG_UUID    0x338cd001, 0x2244, 0x31f1, {0xaa, 0xaa, 0x90, 0x00, 0x38, 0x00, 0x10, 0x03}
 
 p_syntax_id_t winreg_interface = {
         {WINREG_UUID}, 1, 0
 };
 
-
+/* REGSAM / samDesired (KEY_* + standard rights) */
 static struct dcerpc_uint32_pretty_printer regsam_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -101,7 +101,7 @@ static struct dcerpc_uint32_pretty_printer regsam_pp = {
         },
 };
 
-
+/* BaseRegCreateKey / OpenKey dwOptions */
 static struct dcerpc_uint32_pretty_printer reg_option_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -117,7 +117,7 @@ static struct dcerpc_uint32_pretty_printer reg_option_pp = {
         },
 };
 
-
+/* BaseRegCreateKey disposition */
 static struct dcerpc_uint32_pretty_printer reg_disposition_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -128,7 +128,7 @@ static struct dcerpc_uint32_pretty_printer reg_disposition_pp = {
         },
 };
 
-
+/* REG_VALUE_TYPE (SetValue dwType / EnumValue type) */
 static struct dcerpc_uint32_pretty_printer reg_type_pp = {
         .fmt = "%u",
         .bitfields = {
@@ -150,7 +150,7 @@ static struct dcerpc_uint32_pretty_printer reg_type_pp = {
         },
 };
 
-
+/* For [unique] LPDWORD type/disposition via ptr_coder */
 static int
 reg_type_uint32_coder(char *name, struct dcerpc_context *dce,
                       struct dcerpc_pdu *pdu, struct dcerpc_iovec *iov,
@@ -179,14 +179,14 @@ winreg_RPC_HKEY_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    dcerpc_context_handle_coder);
 }
 
-
-
-
-
-
-
-
-
+/*
+ * PREGISTRY_SERVER_NAME is [unique] PWCHAR: a pointer to a raw
+ * null-terminated UTF-16 array (no NDR string conformance/variance
+ * fields). MS-RRP requires ServerName to be sent as NULL for
+ * OpenLocalMachine (and related Open* root calls); non-NULL is not
+ * supported here. This coder is only invoked when the unique pointer
+ * is non-NULL, which is treated as an error.
+ */
 static int
 winreg_ServerName_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -198,11 +198,11 @@ winreg_ServerName_coder(char *name, struct dcerpc_context *dce,
         return -1;
 }
 
-
-
-
-
-
+/*
+ * Shared Open* root-key layout (OpenClassesRoot, OpenLocalMachine, ...):
+ * ServerName SHOULD be NULL; pass the pointer value so a NULL unique
+ * encodes without invoking the referent coder.
+ */
 static int
 winreg_OpenRootKey_req_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -241,13 +241,13 @@ winreg_OpenRootKey_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x00  OpenClassesRoot   -> HKEY_CLASSES_ROOT
+ * Function: 0x01  OpenCurrentUser   -> HKEY_CURRENT_USER
+ * Function: 0x02  OpenLocalMachine  -> HKEY_LOCAL_MACHINE
+ * Function: 0x04  OpenUsers         -> HKEY_USERS
+ * Function: 0x1b  OpenCurrentConfig -> HKEY_CURRENT_CONFIG
+ **********************/
 int
 winreg_OpenClassesRoot_req_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -338,12 +338,12 @@ winreg_OpenCurrentConfig_rep_coder(char *name, struct dcerpc_context *dce,
         return winreg_OpenRootKey_rep_coder(name, dce, pdu, iov, offset, ptr);
 }
 
-
-
-
-
-
-
+/**********************
+ * Function: 0x05
+ *      error_status_t BaseRegCloseKey(
+ *              [in, out] PRPC_HKEY hKey
+ *              );
+ **********************/
 int
 winreg_BaseRegCloseKey_req_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -408,22 +408,22 @@ winreg_FILETIME_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    winreg_FILETIME_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x10
+ *      error_status_t BaseRegQueryInfoKey(
+ *              [in] RPC_HKEY hKey,
+ *              [in] PRRP_UNICODE_STRING lpClassIn,
+ *              [out] PRPC_UNICODE_STRING lpClassOut,
+ *              [out] LPDWORD lpcSubKeys,
+ *              [out] LPDWORD lpcbMaxSubKeyLen,
+ *              [out] LPDWORD lpcbMaxClassLen,
+ *              [out] LPDWORD lpcValues,
+ *              [out] LPDWORD lpcbMaxValueNameLen,
+ *              [out] LPDWORD lpcbMaxValueLen,
+ *              [out] LPDWORD lpcbSecurityDescriptor,
+ *              [out] PFILETIME lpftLastWriteTime
+ *              );
+ **********************/
 int
 winreg_BaseRegQueryInfoKey_req_coder(char *name, struct dcerpc_context *dce,
                                      struct dcerpc_pdu *pdu,
@@ -436,7 +436,7 @@ winreg_BaseRegQueryInfoKey_req_coder(char *name, struct dcerpc_context *dce,
                              PTR_REF, winreg_RPC_HKEY_STRUCT_coder)) {
                 return -1;
         }
-
+        /* Top-level [in] PRRP_UNICODE_STRING: REF, NUL-terminated Buffer */
         if (dcerpc_ptr_coder("lpClass", dce, pdu, iov, offset, &req->lpClass,
                              PTR_REF, dcerpc_RRP_UNICODE_STRING_coder)) {
                 return -1;
@@ -452,7 +452,7 @@ winreg_BaseRegQueryInfoKey_rep_coder(char *name, struct dcerpc_context *dce,
 {
         struct winreg_BaseRegQueryInfoKey_rep *rep = ptr;
 
-
+        /* [out] class: RRP_UNICODE_STRING (NUL-terminated) */
         if (dcerpc_ptr_coder("lpClass", dce, pdu, iov, offset, &rep->lpClass,
                              PTR_REF, dcerpc_RRP_UNICODE_STRING_coder)) {
                 return -1;
@@ -497,25 +497,25 @@ winreg_BaseRegQueryInfoKey_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x09
+ *      error_status_t BaseRegEnumKey(
+ *              [in] RPC_HKEY hKey,
+ *              [in] DWORD dwIndex,
+ *              [in] PRRP_UNICODE_STRING lpNameIn,
+ *              [out] PRRP_UNICODE_STRING lpNameOut,
+ *              [in, unique] PRRP_UNICODE_STRING lpClassIn,
+ *              [out] PRPC_UNICODE_STRING *lplpClassOut,
+ *              [in, out, unique] PFILETIME lpftLastWriteTime
+ *              );
+ *
+ * IDL names these RRP_UNICODE_STRING, but the EnumKey text requires
+ * lpNameIn.Length MUST be 0 (content ignored; only MaximumLength matters).
+ * Use plain RPC_UNICODE_STRING so an empty input encodes Length=0 without
+ * a forced NUL wchar. lpClassIn / lpftLastWriteTime may be unique NULL.
+ * Client buffer size is set via dcerpc_set_unicode_max_length.
+ **********************/
+/* Defaults match common clients (e.g. impacket hBaseRegEnumKey). */
 #define WINREG_ENUMKEY_NAME_MAX_LENGTH  1024
 #define WINREG_ENUMKEY_CLASS_MAX_LENGTH 128
 
@@ -535,10 +535,10 @@ winreg_BaseRegEnumKey_req_coder(char *name, struct dcerpc_context *dce,
         if (dcerpc_uint32_coder("dwIndex", dce, pdu, iov, offset, &req->dwIndex)) {
                 return -1;
         }
-
-
-
-
+        /*
+         * lpNameIn: content ignored; MaximumLength is the client name
+         * buffer. Setter no-ops for non-NDR / non-encode PDUs.
+         */
         name_ml = req->lpName_max_length ?
                 req->lpName_max_length : WINREG_ENUMKEY_NAME_MAX_LENGTH;
         dcerpc_set_unicode_max_length(pdu, name_ml);
@@ -546,10 +546,10 @@ winreg_BaseRegEnumKey_req_coder(char *name, struct dcerpc_context *dce,
                              PTR_REF, dcerpc_RPC_UNICODE_STRING_coder)) {
                 return -1;
         }
-
-
-
-
+        /*
+         * [in, unique] lpClassIn: pass &req->lpClass so the coder gets
+         * a char **. YAML may omit the key (unique NULL / empty).
+         */
         class_ml = req->lpClass_max_length ?
                 req->lpClass_max_length : WINREG_ENUMKEY_CLASS_MAX_LENGTH;
         dcerpc_set_unicode_max_length(pdu, class_ml);
@@ -593,21 +593,21 @@ winreg_BaseRegEnumKey_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x06
+ *      error_status_t BaseRegCreateKey(
+ *              [in] RPC_HKEY hKey,
+ *              [in] PRRP_UNICODE_STRING lpSubKey,
+ *              [in] PRRP_UNICODE_STRING lpClass,
+ *              [in] DWORD dwOptions,
+ *              [in] REGSAM samDesired,
+ *              [in, unique] PRPC_SECURITY_ATTRIBUTES lpSecurityAttributes,
+ *              [out] PRPC_HKEY phkResult,
+ *              [in, out, unique] LPDWORD lpdwDisposition
+ *              );
+ *
+ * Security attributes are always sent as unique NULL (default ACL).
+ **********************/
 int
 winreg_BaseRegCreateKey_req_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -636,12 +636,12 @@ winreg_BaseRegCreateKey_req_coder(char *name, struct dcerpc_context *dce,
                                    &req->samDesired, &regsam_pp)) {
                 return -1;
         }
-
+        /* [in, unique] PRPC_SECURITY_ATTRIBUTES — always NULL */
         if (dcerpc_ptr_coder("lpSecurityAttributes", dce, pdu, iov, offset,
                              NULL, PTR_UNIQUE, dcerpc_uint32_coder)) {
                 return -1;
         }
-
+        /* [in, out, unique] LPDWORD lpdwDisposition */
         if (dcerpc_ptr_coder("lpdwDisposition", dce, pdu, iov, offset,
                              &req->disposition,
                              PTR_UNIQUE, reg_disposition_uint32_coder)) {
@@ -674,13 +674,13 @@ winreg_BaseRegCreateKey_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x07
+ *      error_status_t BaseRegDeleteKey(
+ *              [in] RPC_HKEY hKey,
+ *              [in] PRRP_UNICODE_STRING lpSubKey
+ *              );
+ **********************/
 int
 winreg_BaseRegDeleteKey_req_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -715,13 +715,13 @@ winreg_BaseRegDeleteKey_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x08
+ *      error_status_t BaseRegDeleteValue(
+ *              [in] RPC_HKEY hKey,
+ *              [in] PRRP_UNICODE_STRING lpValueName
+ *              );
+ **********************/
 int
 winreg_BaseRegDeleteValue_req_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -757,19 +757,19 @@ winreg_BaseRegDeleteValue_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
+/*
+ * Shared buffer descriptor for NDR byte arrays (SetValue / EnumValue).
+ */
 struct winreg_blob {
         uint8_t *data;
         uint32_t max_count;
         uint32_t actual_count;
 };
 
-
-
-
-
+/*
+ * [size_is(cbData)] BYTE lpData[] — conformant array only (max_count + data).
+ * ptr is struct winreg_blob * (actual_count unused; max_count == length).
+ */
 static int
 winreg_conformant_bytes_coder(char *name, struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
@@ -828,16 +828,16 @@ winreg_conformant_bytes_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x16
+ *      error_status_t BaseRegSetValue(
+ *              [in] RPC_HKEY hKey,
+ *              [in] PRRP_UNICODE_STRING lpValueName,
+ *              [in] DWORD dwType,
+ *              [in, size_is(cbData)] LPBYTE lpData,
+ *              [in] DWORD cbData
+ *              );
+ **********************/
 int
 winreg_BaseRegSetValue_req_coder(char *name, struct dcerpc_context *dce,
                                  struct dcerpc_pdu *pdu,
@@ -863,10 +863,10 @@ winreg_BaseRegSetValue_req_coder(char *name, struct dcerpc_context *dce,
         blob.data = req->lpData;
         blob.max_count = req->cbData;
         blob.actual_count = req->cbData;
-
-
-
-
+        /*
+         * Top-level [size_is] array: not unique. Encode max_count + bytes
+         * inline. Pass &blob as the array body pointer.
+         */
         if (winreg_conformant_bytes_coder("lpData", dce, pdu, iov, offset,
                                           &blob)) {
                 return -1;
@@ -892,16 +892,16 @@ winreg_BaseRegSetValue_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x0f
+ *      error_status_t BaseRegOpenKey(
+ *              [in] RPC_HKEY hKey,
+ *              [in] PRRP_UNICODE_STRING lpSubKey,
+ *              [in] DWORD dwOptions,
+ *              [in] REGSAM samDesired,
+ *              [out] PRPC_HKEY phkResult
+ *              );
+ **********************/
 int
 winreg_BaseRegOpenKey_req_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -948,12 +948,12 @@ winreg_BaseRegOpenKey_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * Conformant-varying byte array for
+ *   [size_is(max), length_is(actual)] BYTE data[]
+ * Wire: max_count, offset, actual_count, then actual_count bytes.
+ * ptr is struct winreg_blob *.
+ */
 static int
 winreg_blob_coder(char *name, struct dcerpc_context *dce,
                   struct dcerpc_pdu *pdu,
@@ -967,7 +967,7 @@ winreg_blob_coder(char *name, struct dcerpc_context *dce,
         uint32_t i;
 
         if (dcerpc_pdu_encoding(pdu) != ENCODING_NDR) {
-
+                /* Text encodings: omit raw blob body */
                 return 0;
         }
 
@@ -1020,7 +1020,7 @@ winreg_blob_coder(char *name, struct dcerpc_context *dce,
                 return 0;
         }
 
-
+        /* Encode data bytes */
         for (i = 0; i < actual; i++) {
                 uint8_t byte = b->data ? b->data[i] : 0;
 
@@ -1031,19 +1031,19 @@ winreg_blob_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+/**********************
+ * Function: 0x0a
+ *      error_status_t BaseRegEnumValue(
+ *              [in] RPC_HKEY hKey,
+ *              [in] DWORD dwIndex,
+ *              [in] PRRP_UNICODE_STRING lpValueNameIn,
+ *              [out] PRPC_UNICODE_STRING lpValueNameOut,
+ *              [in, out, unique] LPDWORD lpType,
+ *              [in, out, unique, size_is(...), length_is(...)] LPBYTE lpData,
+ *              [in, out, unique] LPDWORD lpcbData,
+ *              [in, out, unique] LPDWORD lpcbLen
+ *              );
+ **********************/
 #define WINREG_ENUMVALUE_NAME_MAX_LENGTH  1024
 #define WINREG_ENUMVALUE_DATA_DEFAULT     4096
 
@@ -1072,7 +1072,7 @@ winreg_BaseRegEnumValue_req_coder(char *name, struct dcerpc_context *dce,
                              PTR_REF, dcerpc_RPC_UNICODE_STRING_coder)) {
                 return -1;
         }
-
+        /* [in,out,unique] lpType */
         if (dcerpc_ptr_coder("lpType", dce, pdu, iov, offset, &req->type,
                              PTR_UNIQUE, reg_type_uint32_coder)) {
                 return -1;
@@ -1081,7 +1081,7 @@ winreg_BaseRegEnumValue_req_coder(char *name, struct dcerpc_context *dce,
         blob.max_count = req->cbData;
         blob.actual_count = req->cbLen;
         if (blob.max_count == 0 && req->lpData == NULL) {
-
+                /* still send a zero-size unique array header pair via sizes */
                 blob.max_count = 0;
                 blob.actual_count = 0;
         }
@@ -1126,10 +1126,10 @@ winreg_BaseRegEnumValue_rep_coder(char *name, struct dcerpc_context *dce,
         }
         if (dcerpc_pdu_direction(pdu) == DCERPC_DECODE) {
                 rep->lpData = blob.data;
-
-
-
-
+                /*
+                 * Prefer length_is (bytes returned). max_count is the
+                 * size_is buffer capacity from the server.
+                 */
                 rep->cbLen = blob.actual_count;
                 rep->cbData = blob.max_count;
         }

@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Brian Dodge <bdodge09g@gmail.com>
 
@@ -116,7 +116,7 @@ smb2_encode_oplock_break_reply(struct smb2_context *smb2,
         uint8_t *buf;
         struct smb2_iovec *iov;
 
-
+        /* this encodes both notifications and responses */
         len = SMB2_OPLOCK_BREAK_REPLY_SIZE & 0xfffffffe;
         buf = calloc(len, sizeof(uint8_t));
         if (buf == NULL) {
@@ -171,7 +171,7 @@ smb2_encode_oplock_break_notification(struct smb2_context *smb2,
         uint8_t *buf;
         struct smb2_iovec *iov;
 
-
+        /* this encodes both notifications and responses */
         len = SMB2_OPLOCK_BREAK_REPLY_SIZE & 0xfffffffe;
         buf = calloc(len, sizeof(uint8_t));
         if (buf == NULL) {
@@ -410,7 +410,7 @@ smb2_process_oplock_break_fixed(struct smb2_context *smb2,
         pdu->payload = rep;
 
         if (struct_size == SMB2_OPLOCK_BREAK_REPLY_SIZE) {
-
+                /* same size as notification too */
                 return struct_size - sizeof(uint16_t);
         }
         else if (struct_size == SMB2_LEASE_BREAK_NOTIFICATION_SIZE) {
@@ -441,9 +441,9 @@ smb2_process_oplock_break_variable(struct smb2_context *smb2,
         struct smb2_oplock_or_lease_break_reply *rep = pdu->payload;
         struct smb2_iovec *iov = &smb2->in.iov[smb2->in.niov - 1];
 
-
+        /* note the stuct-size has already been read, so offsets are -2 */
         if (rep->struct_size == SMB2_OPLOCK_BREAK_NOTIFICATION_SIZE) {
-
+                /* the oplock notify and response are both the same structure */
                 if (smb2->hdr.message_id == 0xffffffffffffffffULL) {
                         rep->break_type = SMB2_BREAK_TYPE_OPLOCK_NOTIFICATION;
                 } else {
@@ -522,7 +522,7 @@ smb2_process_oplock_break_request_variable(struct smb2_context *smb2,
         struct smb2_oplock_or_lease_break_request *req = pdu->payload;
         struct smb2_iovec *iov = &smb2->in.iov[smb2->in.niov - 1];
 
-
+        /* note the stuct-size has already been read, so offsets are -2 */
         if (req->struct_size == SMB2_OPLOCK_BREAK_ACKNOWLEDGE_SIZE) {
                 req->break_type = SMB2_BREAK_TYPE_OPLOCK_ACKNOWLEDGE;
                 smb2_get_uint8(iov, 0, &req->lock.oplock.oplock_level);

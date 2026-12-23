@@ -138,7 +138,7 @@ constexpr int BUS_TTL_6581 = 0x01d00;
 constexpr int BUS_TTL_8580 = 0xa2000;
 //@}
 
-
+// Clamp parameter in defined range
 template<typename T, int min, int max>
 T clamp(T param)
 {

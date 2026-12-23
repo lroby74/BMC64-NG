@@ -1694,12 +1694,12 @@ uint8_t mmcreplay_io2_read(uint16_t addr)
     return 0;
 }
 
-
+/* same as mmcreplay_io2_read(), but without side effects */
 static uint8_t mmcreplay_io2_peek(uint16_t addr)
 {
     switch (addr & 0xff) {
         case 0x10:
-
+            /* reading the SPI transfer register advances the card state machine */
             if (enable_mmc_regs) {
                 return 0; /* FIXME */
             }

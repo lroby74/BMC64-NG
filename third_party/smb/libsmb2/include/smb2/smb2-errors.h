@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2016 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -16,9 +16,9 @@
    along with this program; if not, see <http://www.gnu.org/licenses/>.
 */
 
-
-
-
+/*
+ * NTSTATUS fields
+ */
 #define SMB2_STATUS_SEVERITY_MASK    0xc0000000
 #define SMB2_STATUS_SEVERITY_SUCCESS 0x00000000
 #define SMB2_STATUS_SEVERITY_INFO    0x40000000
@@ -32,7 +32,7 @@
 #define SMB2_STATUS_CODE_MASK        0x0000ffff
 
 
-
+/* Error codes */
 #define SMB2_STATUS_SUCCESS                            0x00000000
 #define SMB2_STATUS_SHUTDOWN                           0xffffffff
 #define SMB2_STATUS_PENDING                            0x00000103
@@ -549,7 +549,7 @@
 #define SMB2_STATUS_DIRECTORY_IS_A_REPARSE_POINT       0xC0000281
 #define SMB2_STATUS_SERVER_UNAVAILABLE                 0xC0000466
 
-
+/* Warning codes */
 #define SMB2_STATUS_BUFFER_OVERFLOW                    0x80000005
 #define SMB2_STATUS_STOPPED_ON_SYMLINK                 0x8000002D
 

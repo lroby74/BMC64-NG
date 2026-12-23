@@ -80,4 +80,4 @@
 #define FSCTL_GET_SHADOW_COPY_DATA                 0x00144064
 
 
-#endif
+#endif /* _SMB2_IOCTL_H_ */

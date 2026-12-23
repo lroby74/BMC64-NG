@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -18,33 +18,33 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 extern "C" {
 #endif
 
-
-
+/* Data representation */
+/* Integer */
 #define DCERPC_DR_BIG_ENDIAN                    0x00
 #define DCERPC_DR_LITTLE_ENDIAN                 0x10
-
+/* Character */
 #define DCERPC_DR_ASCII                         0x00
 #define DCERPC_DR_EBCDIC                        0x01
 
 struct dcerpc_context;
 struct dcerpc_pdu;
 
-
+/* Opaque; full definition in smb2/libsmb2.h. */
 struct smb2_context;
 
-
-
-
-
-
-
+/*
+ * Buffer descriptor for NDR/YAML/JSON encode/decode.
+ * Layout is identical to libsmb2's struct smb2_iovec (stable public ABI)
+ * so the same buffer can be cast either way; dcerpc owns this type so
+ * consumers do not need to include or redefine smb2_iovec.
+ */
 struct dcerpc_iovec {
         uint8_t *buf;
         size_t len;
         void (*free)(void *);
 };
 
-
+/* Encoder/Decoder for a DCERPC object */
 typedef int (*dcerpc_coder)(char *name, struct dcerpc_context *dce, struct dcerpc_pdu *pdu,
                             struct dcerpc_iovec *iov, int *offset,
                             void *ptr);
@@ -85,11 +85,11 @@ struct dcerpc_context_handle {
 };
 
 struct dcerpc_utf16 {
-        uint32_t max_count;
-        uint32_t offset;
-        uint32_t actual_count;
+        uint32_t max_count;       /* internal use only */
+        uint32_t offset;          /* internal use only */
+        uint32_t actual_count;    /* internal use only */
 
-        struct smb2_utf16 *utf16;
+        struct smb2_utf16 *utf16; /* internal use only */
         
         const char *utf8;
 };
@@ -123,12 +123,12 @@ struct dcerpc_procedure {
         int rep_size;
 };
 
-
-
-
-
-
-
+/*
+ * Server-side implementation callback for a decoded request.
+ * req/rep are the allocated request and response structures.
+ * pdu may be used with dcerpc_alloc_data() for nested allocations.
+ * Return 0 if rep is populated; non-zero on failure.
+ */
 typedef int (*dcerpc_stub_fn)(struct dcerpc_context *dce,
                               struct dcerpc_pdu *pdu,
                               void *req,
@@ -149,95 +149,95 @@ struct dcerpc_service {
         
 extern struct dcerpc_service *dcerpc_services;
 
-
-
-
-
-
+/*
+ * Register a service so it can be looked up by name in dcerpc_services.
+ * Returns 0 on success, -EEXIST if name is already registered or
+ * -ENOMEM.
+ */
 int dcerpc_register_coder(const char *name,
                           p_syntax_id_t *interface,
                           struct dcerpc_procedure *procs);
 
-
-
-
-
-
-
+/*
+ * Create a DCE/RPC context on an existing smb2 context.
+ * The caller retains ownership of smb2; dcerpc_destroy_context() will not
+ * free it. Use this when you need fine-grained smb2 configuration before
+ * connecting IPC$ / opening a pipe.
+ */
 struct dcerpc_context *dcerpc_create_context(struct smb2_context *smb2);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Convenience: create smb2 from an SMB URL, apply user/domain and query
+ * args from the URL, connect IPC$, and return a dcerpc context that owns
+ * the smb2 lifecycle. dcerpc_destroy_context() will disconnect IPC$ and
+ * free the smb2 context.
+ *
+ * URL format: smb://[[domain;]user@]server[:port]/[share[/path]][?args]
+ * Query args (via smb2_parse_url): sign, seal, sec=ntlmssp|krb5, etc.
+ * Signing is not forced; pass ?sign when desired.
+ * Tree connect always uses IPC$ (named-pipe transport); share in the URL
+ * is ignored for connect. Still call dcerpc_connect_context() for the pipe.
+ *
+ * Returns NULL on failure.
+ */
 struct dcerpc_context *dcerpc_create_context_smb(const char *smb_url);
 void dcerpc_free_data(struct dcerpc_context *dce, void *data);
 const char *dcerpc_get_error(struct dcerpc_context *dce);
 int dcerpc_connect_context_async(struct dcerpc_context *dce,
                                  const char *path, p_syntax_id_t *syntax,
                                  dcerpc_cb cb, void *cb_data);
-
-
-
-
-
-
-
+/*
+ * Synchronous open+bind of a DCE/RPC named pipe (wraps
+ * dcerpc_connect_context_async + event wait).
+ *
+ * Returns 0 on success. On failure returns non-zero; check
+ * dcerpc_get_error() / smb2_get_error().
+ */
 int dcerpc_connect_context(struct dcerpc_context *dce,
                            const char *path, p_syntax_id_t *syntax);
-
-
-
-
-
-
+/*
+ * Free a dcerpc context. Always closes an open named pipe (best-effort).
+ * If the context was created with dcerpc_create_context_smb(), also
+ * disconnects IPC$ and destroys the owned smb2 context. If created with
+ * dcerpc_create_context(), the caller's smb2 is left intact.
+ */
 void dcerpc_destroy_context(struct dcerpc_context *dce);
 
 struct smb2_context *dcerpc_get_smb2_context(struct dcerpc_context *dce);
 void *dcerpc_get_pdu_payload(struct dcerpc_pdu *pdu);
 
 int dcerpc_open_async(struct dcerpc_context *dce, dcerpc_cb cb, void *cb_data);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Issue an async DCE/RPC request (FSCTL_PIPE_TRANSCEIVE).
+ *
+ * Reply memory ownership (success path)
+ * -------------------------------------
+ * On success the callback's command_data is the decoded reply root: a buffer
+ * of decode_size bytes allocated as a dcerpc mem-tree root.  Nested decode
+ * allocations (dcerpc_alloc_data: arrays, strings, pointed-to structs, …)
+ * are linked to that same root.  Freeing the root with dcerpc_free_data()
+ * (or smb2_free_data(); the header layouts match) frees the entire tree.
+ *
+ * The internal PDU is destroyed after the callback is invoked and does not
+ * own that tree.  Before free, the root is stolen out of pdu->payload so
+ * dcerpc_free_pdu() does not free it.  Lifetime of all reply allocations is
+ * therefore tied to the returned rep pointer, not to the PDU or dce context.
+ *
+ * On error, command_data is NULL; there is nothing to free for the reply.
+ * Request-side buffers supplied by the caller are never part of this tree.
+ */
 int dcerpc_call_async(struct dcerpc_context *dce,
                       int opnum,
                       dcerpc_coder req_coder, void *req,
                       dcerpc_coder rep_coder, int decode_size,
                       dcerpc_cb cb, void *cb_data);
 
-
-
-
-
-
-
-
+/*
+ * Synchronous DCE/RPC request (wraps dcerpc_call_async + event wait).
+ *
+ * Returns the decoded reply root on success (same ownership as the async
+ * callback's command_data). Free with dcerpc_free_data(dce, rep).
+ * Returns NULL on failure; check dcerpc_get_error() / smb2_get_error().
+ */
 void *dcerpc_call(struct dcerpc_context *dce,
                   int opnum,
                   dcerpc_coder req_coder, void *req,
@@ -247,21 +247,21 @@ int dcerpc_do_coder(char *name, struct dcerpc_context *ctx, struct dcerpc_pdu *p
                     struct dcerpc_iovec *iov,
                     int *offset, void *ptr,
                     dcerpc_coder coder);
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * Read a YAML file and decode it with coder into a newly allocated structure
+ * of decode_size bytes.
+ *
+ * Creates a temporary smb2/dcerpc context internally; the caller does not
+ * pass or manage a dcerpc_context. The returned pointer is a dcerpc mem-tree
+ * root (same model as a successful dcerpc_call_async reply). Nested decode
+ * allocations and the file buffer (loaded via dcerpc_alloc_data so YAML
+ * string pointers into the buffer stay valid) are owned by that root. Free
+ * with dcerpc_free_data(NULL, ptr) — the dce argument is unused.
+ *
+ * Returns NULL on error. Requires libdcerpc YAML support (HAVE_DCERPC_FULL).
+ * The top-level YAML key is taken from the file and must match what coder
+ * expects (e.g. "CONFIG", "PASSWD", "NetrShareEnum").
+ */
 void *dcerpc_read_yaml_file(const char *filename,
                             dcerpc_coder coder,
                             int decode_size);
@@ -272,25 +272,25 @@ struct dcerpc_pdu *dcerpc_allocate_pdu(struct dcerpc_context *dce,
                                        int direction, int payload_size);
 void dcerpc_free_pdu(struct dcerpc_context *dce, struct dcerpc_pdu *pdu);
 
-
-
-
-
-
+/*
+ * Allocate size bytes associated with pdu. Freed automatically when the
+ * PDU is destroyed (dcerpc_free_pdu), or with dcerpc_free_data() if the
+ * primary payload was transferred out of the PDU (e.g. call reply root).
+ */
 void *dcerpc_alloc_data(struct dcerpc_pdu *pdu, size_t size);
 
 void dcerpc_set_size_is(struct dcerpc_pdu *pdu, uint32_t size_is);
 uint32_t dcerpc_get_size_is(struct dcerpc_pdu *pdu);
 void dcerpc_set_switch_is(struct dcerpc_pdu *pdu, int switch_is);
 int dcerpc_get_switch_is(struct dcerpc_pdu *pdu);
-
-
-
-
-
-
-
-
+/*
+ * Override MaximumLength (bytes) for the next RPC_UNICODE_STRING /
+ * RPC_UNICODE_STRINGz encode. 0 means derive MaximumLength from content.
+ * Used when the client must advertise a receive buffer larger than the
+ * current string (e.g. MS-RRP BaseRegEnumKey lpNameIn). No-ops unless
+ * the PDU is NDR encode. Cleared after the matching Buffer array is
+ * encoded. Should be even (UTF-16 byte count).
+ */
 void dcerpc_set_unicode_max_length(struct dcerpc_pdu *pdu, uint16_t max_length);
 uint16_t dcerpc_get_unicode_max_length(struct dcerpc_pdu *pdu);
 void dcerpc_set_request(struct dcerpc_pdu *pdu, void *request);
@@ -365,18 +365,18 @@ int dcerpc_sid_coder(char *name, struct dcerpc_context *dce,
                      struct dcerpc_pdu *pdu,
                      struct dcerpc_iovec *iov, int *offset,
                      void *ptr);
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * RPC_UNICODE_STRING (MS-DTYP). Buffer is not required to be NUL-terminated.
+ * ptr is char ** (UTF-8).
+ *
+ * RPC_UNICODE_STRINGz is the same layout with a NUL-terminated Buffer —
+ * this is RRP_UNICODE_STRING in MS-RRP. Same nult pattern as
+ * ndr_utf16_coder / ndr_utf16z_coder.
+ *
+ * To advertise a MaximumLength larger than the current content (e.g. MS-RRP
+ * EnumKey / EnumValue / QueryInfoKey buffer parameters), call
+ * dcerpc_set_unicode_max_length() immediately before encoding the string.
+ */
 int dcerpc_RPC_UNICODE_STRING_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
                                     struct dcerpc_iovec *iov, int *offset,
@@ -385,11 +385,11 @@ int dcerpc_RPC_UNICODE_STRINGz_coder(char *name, struct dcerpc_context *dce,
                                      struct dcerpc_pdu *pdu,
                                      struct dcerpc_iovec *iov, int *offset,
                                      void *ptr);
-
+/* MS-RRP name for the NUL-terminated form */
 #define dcerpc_RRP_UNICODE_STRING_coder dcerpc_RPC_UNICODE_STRINGz_coder
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif
+#endif /* !_DCERPC_H_ */

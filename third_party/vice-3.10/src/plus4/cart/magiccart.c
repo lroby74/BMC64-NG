@@ -321,7 +321,7 @@ int magiccart_snapshot_read_module(snapshot_t *s)
 
     magiccart_filesize = temp_filesize;
 
-
+    /* detach has freed the ROM, attach allocates it again */
     if (magiccart_common_attach() < 0) {
         goto fail;
     }

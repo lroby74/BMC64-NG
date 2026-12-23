@@ -2,21 +2,21 @@
 #define _LWIPOPTS_EXAMPLE_COMMONH_H
 
 
+// Common settings used in most of the pico_w examples
+// (see https://www.nongnu.org/lwip/2_1_x/group__lwip__opts.html for details)
 
-
-
-
+// allow override in some examples
 #ifndef NO_SYS
 #define NO_SYS                      1
 #endif
-
+// allow override in some examples
 #ifndef LWIP_SOCKET
 #define LWIP_SOCKET                 1
 #endif
 #if PICO_CYW43_ARCH_POLL
 #define MEM_LIBC_MALLOC             1
 #else
-
+// MEM_LIBC_MALLOC is incompatible with non polling versions
 #define MEM_LIBC_MALLOC             0
 #endif
 #define MEM_ALIGNMENT               4
@@ -40,7 +40,7 @@
 #define SYS_STATS                   0
 #define MEMP_STATS                  0
 #define LINK_STATS                  0
-
+// #define ETH_PAD_SIZE                2
 #define LWIP_CHKSUM_ALGORITHM       3
 #define LWIP_DHCP                   1
 #define LWIP_IPV4                   1
@@ -87,4 +87,4 @@
 #define SLIP_DEBUG                  LWIP_DBG_OFF
 #define DHCP_DEBUG                  LWIP_DBG_OFF
 
-#endif
+#endif /* __LWIPOPTS_H__ */

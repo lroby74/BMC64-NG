@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2026 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -63,14 +63,14 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND 
 #include "libsmb2-raw.h"
 #include "libsmb2-private.h"
 
-
+/* MS-WKST: uuid(6bffd098-a112-3610-9833-46c3f87e345a), version(1.0) */
 #define WKSSVC_UUID    0x6bffd098, 0xa112, 0x3610, {0x98, 0x33, 0x46, 0xc3, 0xf8, 0x7e, 0x34, 0x5a}
 
 p_syntax_id_t wkssvc_interface = {
         {WKSSVC_UUID}, 1, 0
 };
 
-
+/* PLATFORM_ID_* (WKSTA_INFO_*.platform_id) — same values as MS-SRVS */
 static struct dcerpc_uint32_pretty_printer platform_id_pp = {
         .fmt = "%u",
         .bitfields = {
@@ -83,7 +83,7 @@ static struct dcerpc_uint32_pretty_printer platform_id_pp = {
         },
 };
 
-
+/* USE_INFO_* .status (connection status) */
 static struct dcerpc_uint32_pretty_printer use_status_pp = {
         .fmt = "%u",
         .bitfields = {
@@ -97,7 +97,7 @@ static struct dcerpc_uint32_pretty_printer use_status_pp = {
         },
 };
 
-
+/* USE_INFO_* .asg_type (device type of the local device) */
 static struct dcerpc_uint32_pretty_printer use_asg_type_pp = {
         .fmt = "0x%08x",
         .bitfields = {
@@ -110,19 +110,19 @@ static struct dcerpc_uint32_pretty_printer use_asg_type_pp = {
         },
 };
 
+/*
+ * WKSSVC BEGIN: DEFINITIONS FROM MS-WKST
+ */
 
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_INFO_100 {
+ *   unsigned long wki100_platform_id;
+ *   [string] wchar_t *wki100_computername;
+ *   [string] wchar_t *wki100_langroup;
+ *   unsigned long wki100_ver_major;
+ *   unsigned long wki100_ver_minor;
+ * } WKSTA_INFO_100;
+ */
 int
 wkssvc_WKSTA_INFO_100_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -162,16 +162,16 @@ wkssvc_WKSTA_INFO_100_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_WKSTA_INFO_100_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_INFO_101 {
+ *   unsigned long wki101_platform_id;
+ *   [string] wchar_t *wki101_computername;
+ *   [string] wchar_t *wki101_langroup;
+ *   unsigned long wki101_ver_major;
+ *   unsigned long wki101_ver_minor;
+ *   [string] wchar_t *wki101_lanroot;
+ * } WKSTA_INFO_101;
+ */
 int
 wkssvc_WKSTA_INFO_101_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -215,17 +215,17 @@ wkssvc_WKSTA_INFO_101_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_WKSTA_INFO_101_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_INFO_102 {
+ *   unsigned long wki102_platform_id;
+ *   [string] wchar_t *wki102_computername;
+ *   [string] wchar_t *wki102_langroup;
+ *   unsigned long wki102_ver_major;
+ *   unsigned long wki102_ver_minor;
+ *   [string] wchar_t *wki102_lanroot;
+ *   unsigned long wki102_logged_on_users;
+ * } WKSTA_INFO_102;
+ */
 int
 wkssvc_WKSTA_INFO_102_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -272,45 +272,45 @@ wkssvc_WKSTA_INFO_102_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_WKSTA_INFO_102_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_INFO_502 {
+ *   unsigned long wki502_char_wait;
+ *   unsigned long wki502_collection_time;
+ *   unsigned long wki502_maximum_collection_count;
+ *   unsigned long wki502_keep_conn;
+ *   unsigned long wki502_max_cmds;
+ *   unsigned long wki502_sess_timeout;
+ *   unsigned long wki502_siz_char_buf;
+ *   unsigned long wki502_max_threads;
+ *   unsigned long wki502_lock_quota;
+ *   unsigned long wki502_lock_increment;
+ *   unsigned long wki502_lock_maximum;
+ *   unsigned long wki502_pipe_increment;
+ *   unsigned long wki502_pipe_maximum;
+ *   unsigned long wki502_cache_file_timeout;
+ *   unsigned long wki502_dormant_file_limit;
+ *   unsigned long wki502_read_ahead_throughput;
+ *   unsigned long wki502_num_mailslot_buffers;
+ *   unsigned long wki502_num_srv_announce_buffers;
+ *   unsigned long wki502_max_illegal_datagram_events;
+ *   unsigned long wki502_illegal_datagram_event_reset_frequency;
+ *   int wki502_log_election_packets;
+ *   int wki502_use_opportunistic_locking;
+ *   int wki502_use_unlock_behind;
+ *   int wki502_use_close_behind;
+ *   int wki502_buf_named_pipes;
+ *   int wki502_use_lock_read_unlock;
+ *   int wki502_utilize_nt_caching;
+ *   int wki502_use_raw_read;
+ *   int wki502_use_raw_write;
+ *   int wki502_use_write_raw_data;
+ *   int wki502_use_encryption;
+ *   int wki502_buf_files_deny_write;
+ *   int wki502_buf_read_only_files;
+ *   int wki502_force_core_create_mode;
+ *   int wki502_use_512_byte_max_transfer;
+ * } WKSTA_INFO_502;
+ */
 int
 wkssvc_WKSTA_INFO_502_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -437,14 +437,14 @@ wkssvc_WKSTA_INFO_502_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_WKSTA_INFO_502_coder);
 }
 
-
-
-
-
-
-
-
-
+/*
+ * typedef [switch_type(unsigned long)] union _WKSTA_INFO {
+ *   [case(100)] LPWKSTA_INFO_100 WkstaInfo100;
+ *   [case(101)] LPWKSTA_INFO_101 WkstaInfo101;
+ *   [case(102)] LPWKSTA_INFO_102 WkstaInfo102;
+ *   [case(502)] LPWKSTA_INFO_502 WkstaInfo502;
+ * } WKSTA_INFO;
+ */
 static int
 wkssvc_WKSTA_INFO_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -504,14 +504,14 @@ wkssvc_WKSTA_INFO_STRUCT_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x00
+ * unsigned long NetrWkstaGetInfo (
+ *   [in, string, unique] WKSSVC_IDENTIFY_HANDLE ServerName,
+ *   [in] unsigned long Level,
+ *   [out, switch_is(Level)] LPWKSTA_INFO WkstaInfo
+ * );
+ */
 int
 wkssvc_NetrWkstaGetInfo_req_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -539,7 +539,7 @@ wkssvc_NetrWkstaGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
                                   void *ptr)
 {
         struct wkssvc_NetrWkstaGetInfo_rep *rep = ptr;
-
+        /* There is no Level in the reply so we must reference it from the request */
         struct wkssvc_NetrWkstaGetInfo_req *req = dcerpc_get_request(pdu);
 
         dcerpc_set_switch_is(pdu, req->Level);
@@ -555,15 +555,15 @@ wkssvc_NetrWkstaGetInfo_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x01
+ * unsigned long NetrWkstaSetInfo (
+ *   [in, string, unique] WKSSVC_IDENTIFY_HANDLE ServerName,
+ *   [in] unsigned long Level,
+ *   [in, switch_is(Level)] LPWKSTA_INFO WkstaInfo,
+ *   [in, out, unique] unsigned long *ErrorParameter
+ * );
+ */
 int
 wkssvc_NetrWkstaSetInfo_req_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -612,11 +612,11 @@ wkssvc_NetrWkstaSetInfo_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_USER_INFO_0 {
+ *   [string] wchar_t *wkui0_username;
+ * } WKSTA_USER_INFO_0;
+ */
 int
 wkssvc_WKSTA_USER_INFO_0_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -654,12 +654,12 @@ wkssvc_WKSTA_USER_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_WKSTA_USER_INFO_0_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_USER_INFO_0_CONTAINER {
+ *   unsigned long EntriesRead;
+ *   [size_is(EntriesRead)] LPWKSTA_USER_INFO_0 Buffer;
+ * } WKSTA_USER_INFO_0_CONTAINER;
+ */
 int
 wkssvc_WKSTA_USER_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                          struct dcerpc_pdu *pdu,
@@ -694,14 +694,14 @@ wkssvc_WKSTA_USER_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_USER_INFO_1 {
+ *   [string] wchar_t *wkui1_username;
+ *   [string] wchar_t *wkui1_logon_domain;
+ *   [string] wchar_t *wkui1_oth_domains;
+ *   [string] wchar_t *wkui1_logon_server;
+ * } WKSTA_USER_INFO_1;
+ */
 int
 wkssvc_WKSTA_USER_INFO_1_coder(char *name, struct dcerpc_context *dce,
                                struct dcerpc_pdu *pdu,
@@ -751,12 +751,12 @@ wkssvc_WKSTA_USER_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_WKSTA_USER_INFO_1_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_USER_INFO_1_CONTAINER {
+ *   unsigned long EntriesRead;
+ *   [size_is(EntriesRead)] LPWKSTA_USER_INFO_1 Buffer;
+ * } WKSTA_USER_INFO_1_CONTAINER;
+ */
 int
 wkssvc_WKSTA_USER_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                          struct dcerpc_pdu *pdu,
@@ -791,12 +791,12 @@ wkssvc_WKSTA_USER_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef [switch_type(unsigned long)] union _WKSTA_USER_ENUM_UNION {
+ *   [case(0)] LPWKSTA_USER_INFO_0_CONTAINER Level0;
+ *   [case(1)] LPWKSTA_USER_INFO_1_CONTAINER Level1;
+ * } WKSTA_USER_ENUM_UNION;
+ */
 static int
 wkssvc_WKSTA_USER_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -828,12 +828,12 @@ wkssvc_WKSTA_USER_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _WKSTA_USER_ENUM_STRUCT {
+ *   unsigned long Level;
+ *   [switch_is(Level)] WKSTA_USER_ENUM_UNION WkstaUserInfo;
+ * } WKSTA_USER_ENUM_STRUCT;
+ */
 int
 wkssvc_WKSTA_USER_ENUM_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                     struct dcerpc_pdu *pdu,
@@ -865,16 +865,16 @@ wkssvc_WKSTA_USER_ENUM_STRUCT_struct_coder(char *name, struct dcerpc_context *dc
                                    wkssvc_WKSTA_USER_ENUM_STRUCT_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x02
+ * unsigned long NetrWkstaUserEnum (
+ *   [in, string, unique] WKSSVC_IDENTIFY_HANDLE ServerName,
+ *   [in, out] LPWKSTA_USER_ENUM_STRUCT UserInfo,
+ *   [in] unsigned long PreferredMaximumLength,
+ *   [out] unsigned long *TotalEntries,
+ *   [in, out, unique] unsigned long *ResumeHandle
+ * );
+ */
 int
 wkssvc_NetrWkstaUserEnum_req_coder(char *name, struct dcerpc_context *dce,
                                    struct dcerpc_pdu *pdu,
@@ -931,12 +931,12 @@ wkssvc_NetrWkstaUserEnum_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _USE_INFO_0 {
+ *   [string] wchar_t *ui0_local;
+ *   [string] wchar_t *ui0_remote;
+ * } USE_INFO_0;
+ */
 int
 wkssvc_USE_INFO_0_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -978,12 +978,12 @@ wkssvc_USE_INFO_0_carray_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_USE_INFO_0_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _USE_INFO_0_CONTAINER {
+ *   unsigned long EntriesRead;
+ *   [size_is(EntriesRead)] LPUSE_INFO_0 Buffer;
+ * } USE_INFO_0_CONTAINER;
+ */
 int
 wkssvc_USE_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -1018,17 +1018,17 @@ wkssvc_USE_INFO_0_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _USE_INFO_1 {
+ *   [string] wchar_t *ui1_local;
+ *   [string] wchar_t *ui1_remote;
+ *   [string] wchar_t *ui1_password;
+ *   unsigned long ui1_status;
+ *   unsigned long ui1_asg_type;
+ *   unsigned long ui1_refcount;
+ *   unsigned long ui1_usecount;
+ * } USE_INFO_1;
+ */
 int
 wkssvc_USE_INFO_1_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -1088,12 +1088,12 @@ wkssvc_USE_INFO_1_carray_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_USE_INFO_1_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _USE_INFO_1_CONTAINER {
+ *   unsigned long EntriesRead;
+ *   [size_is(EntriesRead)] LPUSE_INFO_1 Buffer;
+ * } USE_INFO_1_CONTAINER;
+ */
 int
 wkssvc_USE_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -1128,19 +1128,19 @@ wkssvc_USE_INFO_1_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _USE_INFO_2 {
+ *   [string] wchar_t *ui2_local;
+ *   [string] wchar_t *ui2_remote;
+ *   [string] wchar_t *ui2_password;
+ *   unsigned long ui2_status;
+ *   unsigned long ui2_asg_type;
+ *   unsigned long ui2_refcount;
+ *   unsigned long ui2_usecount;
+ *   [string] wchar_t *ui2_username;
+ *   [string] wchar_t *ui2_domainname;
+ * } USE_INFO_2;
+ */
 int
 wkssvc_USE_INFO_2_coder(char *name, struct dcerpc_context *dce,
                         struct dcerpc_pdu *pdu,
@@ -1208,12 +1208,12 @@ wkssvc_USE_INFO_2_carray_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_USE_INFO_2_STRUCT_coder);
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _USE_INFO_2_CONTAINER {
+ *   unsigned long EntriesRead;
+ *   [size_is(EntriesRead)] LPUSE_INFO_2 Buffer;
+ * } USE_INFO_2_CONTAINER;
+ */
 int
 wkssvc_USE_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
                                   struct dcerpc_pdu *pdu,
@@ -1248,13 +1248,13 @@ wkssvc_USE_INFO_2_CONTAINER_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
+/*
+ * typedef [switch_type(unsigned long)] union _USE_ENUM_UNION {
+ *   [case(0)] LPUSE_INFO_0_CONTAINER Level0;
+ *   [case(1)] LPUSE_INFO_1_CONTAINER Level1;
+ *   [case(2)] LPUSE_INFO_2_CONTAINER Level2;
+ * } USE_ENUM_UNION;
+ */
 static int
 wkssvc_USE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
                             struct dcerpc_pdu *pdu,
@@ -1292,12 +1292,12 @@ wkssvc_USE_ENUM_UNION_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
+/*
+ * typedef struct _USE_ENUM_STRUCT {
+ *   unsigned long Level;
+ *   [switch_is(Level)] USE_ENUM_UNION UseInfo;
+ * } USE_ENUM_STRUCT;
+ */
 int
 wkssvc_USE_ENUM_STRUCT_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -1329,16 +1329,16 @@ wkssvc_USE_ENUM_STRUCT_struct_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_USE_ENUM_STRUCT_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x0b
+ * unsigned long NetrUseEnum (
+ *   [in, string, unique] WKSSVC_IMPERSONATE_HANDLE ServerName,
+ *   [in, out] LPUSE_ENUM_STRUCT InfoStruct,
+ *   [in] unsigned long PreferedMaximumLength,
+ *   [out] unsigned long *TotalEntries,
+ *   [in, out, unique] unsigned long *ResumeHandle
+ * );
+ */
 int
 wkssvc_NetrUseEnum_req_coder(char *name, struct dcerpc_context *dce,
                              struct dcerpc_pdu *pdu,
@@ -1395,25 +1395,25 @@ wkssvc_NetrUseEnum_rep_coder(char *name, struct dcerpc_context *dce,
         return 0;
 }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+/*
+ * typedef struct _STAT_WORKSTATION_0 {
+ *   LARGE_INTEGER StatisticsStartTime;
+ *   LARGE_INTEGER BytesReceived;
+ *   LARGE_INTEGER SmbsReceived;
+ *   LARGE_INTEGER PagingReadBytesRequested;
+ *   LARGE_INTEGER NonPagingReadBytesRequested;
+ *   LARGE_INTEGER CacheReadBytesRequested;
+ *   LARGE_INTEGER NetworkReadBytesRequested;
+ *   LARGE_INTEGER BytesTransmitted;
+ *   LARGE_INTEGER SmbsTransmitted;
+ *   LARGE_INTEGER PagingWriteBytesRequested;
+ *   LARGE_INTEGER NonPagingWriteBytesRequested;
+ *   LARGE_INTEGER CacheWriteBytesRequested;
+ *   LARGE_INTEGER NetworkWriteBytesRequested;
+ *   unsigned long InitiallyFailedOperations;
+ *   ... CurrentCommands;
+ * } STAT_WORKSTATION_0;
+ */
 int
 wkssvc_STAT_WORKSTATION_0_coder(char *name, struct dcerpc_context *dce,
                                 struct dcerpc_pdu *pdu,
@@ -1590,16 +1590,16 @@ wkssvc_STAT_WORKSTATION_0_STRUCT_coder(char *name, struct dcerpc_context *dce,
                                    wkssvc_STAT_WORKSTATION_0_coder);
 }
 
-
-
-
-
-
-
-
-
-
-
+/*****************
+ * Function: 0x0d
+ * unsigned long NetrWorkstationStatisticsGet (
+ *   [in, string, unique] WKSSVC_IDENTIFY_HANDLE ServerName,
+ *   [in, string, unique] wchar_t *ServiceName,
+ *   [in] unsigned long Level,
+ *   [in] unsigned long Options,
+ *   [out] LPSTAT_WORKSTATION_0 *Buffer
+ * );
+ */
 int
 wkssvc_NetrWorkstationStatisticsGet_req_coder(char *name, struct dcerpc_context *dce,
                                               struct dcerpc_pdu *pdu,
@@ -1613,10 +1613,10 @@ wkssvc_NetrWorkstationStatisticsGet_req_coder(char *name, struct dcerpc_context 
                              PTR_UNIQUE, dcerpc_utf16z_coder)) {
                 return -1;
         }
-
-
-
-
+        /*
+         * ServiceName is [unique]. On encode, a NULL char* must be sent as a
+         * null referent. On decode, always pass the address of the char*.
+         */
         if (dcerpc_pdu_direction(pdu) == DCERPC_ENCODE) {
                 if (req->ServiceName == NULL) {
                         service_ptr = NULL;

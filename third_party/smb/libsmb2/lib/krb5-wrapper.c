@@ -1,4 +1,4 @@
-
+/* -*-  mode:c; tab-width:8; c-basic-offset:8; indent-tabs-mode:nil;  -*- */
 /*
    Copyright (C) 2018 by Ronnie Sahlberg <ronniesahlberg@gmail.com>
 
@@ -57,9 +57,9 @@
 #include <sys/unistd.h>
 #endif
 
-
-
-
+/* Use Apple's GSS.framework only where it actually exists (issue #476);
+ * otherwise fall back to the normal Unix gssapi/gssapi.h codepath, e.g.
+ * when linking against a Heimdal/MIT krb5 install on macOS. */
 #if defined(__APPLE__) && defined(HAVE_GSS_GSS_H)
 #include <GSS/GSS.h>
 #else
@@ -90,12 +90,12 @@ krb5_free_auth_data(struct private_auth_data *auth)
                 krb5_free_context(auth->krb5_cctx);
         }
 
-
+        /* Delete context */
         if (auth->context) {
                 maj = gss_delete_sec_context(&min, &auth->context,
                                              &auth->output_token);
                 if (maj != GSS_S_COMPLETE) {
-
+                        /* No logging, yet. Do we care? */
                 }
         }
 
@@ -189,7 +189,7 @@ krb5_negotiate_reply(struct smb2_context *smb2,
         gss_OID_set_desc mechOidSet;
 
         if (smb2->use_cached_creds) {
-
+                /* Validate the parameters */
                 if (domain == NULL || password == NULL) {
                         smb2_set_error(smb2, "domain and password must be set while using krb5cc mode");
                         return NULL;
@@ -204,14 +204,14 @@ krb5_negotiate_reply(struct smb2_context *smb2,
         }
         auth_data->context = GSS_C_NO_CONTEXT;
 
-
+        /* strip any port off server */
         strncpy(user_principal, server, sizeof(user_principal) - 1);
         user_principal[sizeof(user_principal) - 1] = '\0';
         spos = strchr(user_principal, ':');
         if (spos) {
                 *spos = '\0';
         }
-
+        /* form spn cifs/hostname.domain */
         if (asprintf(&auth_data->g_server, "cifs@%s", user_principal) < 0) {
                 smb2_set_error(smb2, "Failed to allocate server string");
                 krb5_free_auth_data(auth_data);
@@ -230,18 +230,18 @@ krb5_negotiate_reply(struct smb2_context *smb2,
                 return NULL;
         }
 
-
-
+        /* if there is a delegated credential in the context, just use that
+        */
         if (smb2->cred_handle) {
                 auth_data->cred = smb2->cred_handle;
                 smb2->cred_handle = NULL;
                 return auth_data;
         }
 
-
-
-
-
+        /* using cached-creds with a memory-cache means the password supplied as
+         * a parameter is used to setup the ticket, as opposed to having to do
+         * a "kinit user" in the environment.  this cache does not persist
+         */
         if (smb2->use_cached_creds) {
                 memset(&user_principal[0], 0, sizeof(user_principal));
                 if (snprintf(&user_principal[0], sizeof(user_principal),
@@ -256,7 +256,7 @@ krb5_negotiate_reply(struct smb2_context *smb2,
                 user.length = strlen(user_name);
         }
 
-
+        /* create a name for the user */
         maj = gss_import_name(&min, &user, GSS_C_NT_USER_NAME,
                               &auth_data->user_name);
 
@@ -266,15 +266,15 @@ krb5_negotiate_reply(struct smb2_context *smb2,
                 return NULL;
         }
 
-
-
+        /* TODO: the proper mechanism (SPNEGO vs NTLM vs KRB5) should be
+         * selected based on the SMB negotiation flags */
         #if defined(__APPLE__) && defined(HAVE_GSS_GSS_H)
         auth_data->mech_type = auth_data->use_spnego ? GSS_SPNEGO_MECHANISM : GSS_KRB5_MECHANISM;
         #else
         auth_data->mech_type = auth_data->use_spnego ? &gss_mech_spnego : gss_mech_krb5;
         #endif
 
-
+        /* Create creds for the user */
         mechOidSet.count = 1;
         mechOidSet.elements = discard_const(auth_data->mech_type);
 
@@ -284,7 +284,7 @@ krb5_negotiate_reply(struct smb2_context *smb2,
                 krb5_error_code ret = 0;
                 const char *cname = NULL;
 
-
+                /* krb5 cache management */
                 ret = krb5_init_context(&auth_data->krb5_cctx);
                 if (ret) {
                         smb2_set_error(smb2, "Failed to initialize krb5 context - %s",
@@ -330,7 +330,7 @@ krb5_negotiate_reply(struct smb2_context *smb2,
                         krb5_free_auth_data(auth_data);
                         return NULL;
         }
-        #if !defined(__APPLE__) || !defined(HAVE_GSS_GSS_H)
+        #if !defined(__APPLE__) || !defined(HAVE_GSS_GSS_H) /* gss_set_neg_mechs is not defined by Apple's GSS.framework. */
         #ifdef SMB2_USER_KRB5_FOR_NTLLM
         if (smb2->sec != SMB2_SEC_UNDEFINED) {
                 gss_OID_set_desc wantMech;
@@ -364,7 +364,7 @@ int
 krb5_session_get_session_key(struct smb2_context *smb2,
                              struct private_auth_data *auth_data)
 {
-
+        /* Get the Session Key */
         uint32_t gssMajor, gssMinor;
         gss_buffer_set_t sessionKey = NULL;
 
@@ -379,7 +379,7 @@ krb5_session_get_session_key(struct smb2_context *smb2,
                 return -1;
         }
 
-
+        /* The key is in element 0 and the key type OID is in element 1 */
         if (!sessionKey ||
             (sessionKey->count < 1) ||
             !sessionKey->elements[0].value ||
@@ -413,7 +413,7 @@ krb5_session_request(struct smb2_context *smb2,
         gss_buffer_desc token = GSS_C_EMPTY_BUFFER;
 
         if (buf) {
-
+                /* release the previous token */
                 gss_release_buffer(&min, &auth_data->output_token);
                 auth_data->output_token.length = 0;
                 auth_data->output_token.value = NULL;
@@ -423,14 +423,14 @@ krb5_session_request(struct smb2_context *smb2,
                 input_token = &token;
         }
 
-
-
-
+        /* TODO return -errno instead of just -1 */
+        /* NOTE: this call is not async, a helper thread should be used if that
+         * is an issue */
         auth_data->req_flags =    GSS_C_SEQUENCE_FLAG
                                 | GSS_C_MUTUAL_FLAG
-
-
-
+                                /* setting this flag gives a delegatable ticket
+                                 * without server doing s4u2proxy */
+                                /*| GSS_C_DELEG_FLAG */
                                 | GSS_C_REPLAY_FLAG;
 
         maj = gss_init_sec_context(&min, auth_data->cred,
@@ -446,10 +446,10 @@ krb5_session_request(struct smb2_context *smb2,
                                    NULL,
                                    NULL);
 
-
-
-
-
+        /* GSS_C_MUTUAL_FLAG expects the acceptor to send a token so
+         * a second call to gss_init_sec_context is required to complete the session.
+         * A second call is required even if the first call returns GSS_S_COMPLETE
+         */
         if (maj & GSS_S_CONTINUE_NEEDED) {
             return 0;
         }
@@ -582,14 +582,14 @@ krb5_init_server_client_cred(struct smb2_server *server, struct smb2_context *sm
         auth_data->context = GSS_C_NO_CONTEXT;
         auth_data->get_proxy_cred = server->proxy_authentication;
 
-
+        /* strip any port off server host */
         strncpy(user_principal, server->hostname, sizeof(user_principal) - 1);
         user_principal[sizeof(user_principal) - 1] = '\0';
         spos = strchr(user_principal, ':');
         if (spos) {
                 *spos = '\0';
         }
-
+        /* form spn cifs/hostname, gss will append realm itself */
         if (asprintf(&auth_data->g_server, "cifs@%s", user_principal) < 0) {
                 smb2_set_error(smb2, "Failed to allocate server string");
                 return NULL;
@@ -606,16 +606,16 @@ krb5_init_server_client_cred(struct smb2_server *server, struct smb2_context *sm
         }
 
         if (auth_data->get_proxy_cred) {
-
+                /* do constrained delegation */
                 cred_usage = GSS_C_BOTH;
         } else {
                 cred_usage = GSS_C_ACCEPT;
         }
 #if !defined(__APPLE__) || !defined(HAVE_GSS_GSS_H)
-
-
-
-
+        /*
+         * server->auth_data is private_auth_data only when a keytab was
+         * configured at server start (see krb5_init_server_credentials).
+         */
         if (server->keytab_path[0] && server->auth_data &&
             ((struct private_auth_data *)server->auth_data)->keytab) {
                 struct private_auth_data *server_auth_data;
@@ -645,7 +645,7 @@ krb5_init_server_client_cred(struct smb2_server *server, struct smb2_context *sm
 
                 snprintf(ccache_path, sizeof(ccache_path), "%s:%s", cctype, ccname);
 
-
+                /* set the keytable and cache to what we used when server started */
                 kve[0].key = "keytab";
                 kve[0].value = keytab_path;
 
@@ -705,8 +705,8 @@ krb5_session_reply(struct smb2_context *smb2,
                 auth_data->output_token.value = NULL;
         }
 
-
-
+        /* accept client context
+        */
         token.value = buf;
         token.length = len;
         input_token = &token;
@@ -733,8 +733,8 @@ krb5_session_reply(struct smb2_context *smb2,
                 return -1;
         }
 
-
-
+        /* client name is in user@domain format, so set that into our context
+        */
         maj = gss_display_name(&min, auth_data->user_name, &token, NULL);
         if (GSS_ERROR(maj)) {
                 krb5_set_gss_error(smb2, "gss_display_name", maj, min);
@@ -764,7 +764,7 @@ krb5_session_reply(struct smb2_context *smb2,
 
                 gss_release_buffer(&min, &token);
 
-
+                /* strip domain off user for s4u2 */
                 token.value = user;
                 token.length = strlen(user);
 
@@ -780,10 +780,10 @@ krb5_session_reply(struct smb2_context *smb2,
 
         if (auth_data->get_proxy_cred && (!(ret_flags & GSS_C_DELEG_FLAG) ||
                         (ret_delegated_cred_handle == GSS_C_NO_CREDENTIAL))) {
-
-
-
-
+                /* did not got a proxy credential when accepting the
+                 * the client context, so attempt an s4u2self
+                 * with user-name to get one
+                 */
 #if defined(__APPLE__) && defined(HAVE_GSS_GSS_H)
                 smb2_set_error(smb2, "Apple has no way to proxy credentials");
                 return -1;
@@ -829,9 +829,9 @@ krb5_session_reply(struct smb2_context *smb2,
                 }
 #endif
         }
-
-
-
+        /* if the client credential is delegatable and the client is pass-through
+         * save the client's cred for use in a proxy client
+         */
         if ((ret_flags & GSS_C_DELEG_FLAG) && (ret_delegated_cred_handle)) {
                 if (smb2->passthrough) {
                         smb2->cred_handle = ret_delegated_cred_handle;
@@ -850,12 +850,12 @@ krb5_renew_server_credentials(struct smb2_server *server)
         struct private_auth_data *auth_data;
         int ret;
 
-
-
-
-
-
-
+        /*
+         * server->auth_data is only a private_auth_data when we initialized
+         * Kerberos with a keytab. Otherwise it may be NULL or (historically)
+         * some other app pointer — never dereference keytab without a keytab
+         * path set by the server.
+         */
         if (server == NULL || server->keytab_path[0] == '\0') {
                 return 0;
         }
@@ -865,9 +865,9 @@ krb5_renew_server_credentials(struct smb2_server *server)
                 return 0;
         }
 
-        do {
-
-
+        do { /* try */
+                /* this is the equivalent of "kinit -kt keytab_path -c ccache_path principal"
+                */
                 ret = krb5_get_init_creds_keytab(auth_data->krb5_cctx, &auth_data->server_cred,
                                 auth_data->principal, auth_data->keytab, 0, NULL, NULL);
                 if (ret) {
@@ -880,7 +880,7 @@ krb5_renew_server_credentials(struct smb2_server *server)
                         break;
                 }
         }
-        while (0);
+        while (0); /* catch */
 
         return ret;
 }
@@ -898,21 +898,21 @@ krb5_init_server_credentials(struct smb2_server *server, const char *keytab_path
 
         server->error[0] = '\0';
 
-
-
-
+        /* without a key table path, there is no need for this as the default one will
+         * be used in gss_acquire_cred and the initial creds will have to be done via kinit
+         */
         if (!server || !keytab_path || !keytab_path[0]) {
                 return 0;
         }
 
-        do {
+        do { // try
                 auth_data = calloc(1, sizeof(struct private_auth_data));
                 if (auth_data == NULL) {
                         snprintf(server->error, sizeof(server->error), "Can't alloc auth_data");
                         break;
                 }
 
-
+                /* strip any port off server host */
                 strncpy(hostname, server->hostname, sizeof(hostname) - 1);
                 hostname[sizeof(hostname) - 1] = '\0';
                 spos = strchr(hostname, ':');
@@ -922,7 +922,7 @@ krb5_init_server_credentials(struct smb2_server *server, const char *keytab_path
 
                 snprintf(principal_name, sizeof(principal_name), "cifs/%s", hostname);
 
-
+                /* form spn cifs/hostname.domain */
                 if (asprintf(&auth_data->g_server, "cifs@%s", hostname) < 0) {
                         snprintf(server->error, sizeof(server->error),
                                        "Failed to allocate server string");
@@ -967,8 +967,8 @@ krb5_init_server_credentials(struct smb2_server *server, const char *keytab_path
                 if (1) {
                         const char *cname;
 
-
-
+                        /* use a private memory cache for server credentials instead of default, so a client
+                         * can kinit on the same machine and not mess up our creds */
 
                         ret = krb5_cc_new_unique(auth_data->krb5_cctx, "MEMORY", NULL, &auth_data->krb5_Ccache);
                         if (ret != 0) {
@@ -999,7 +999,7 @@ krb5_init_server_credentials(struct smb2_server *server, const char *keytab_path
                                 break;
                         }
                 } else {
-
+                        /* use default cache */
                         ret = krb5_cc_default(auth_data->krb5_cctx, &auth_data->krb5_Ccache);
                         if (ret) {
                                 snprintf(server->error, sizeof(server->error),
@@ -1017,7 +1017,7 @@ krb5_init_server_credentials(struct smb2_server *server, const char *keytab_path
 
                 server->auth_data = auth_data;
         }
-        while (0);
+        while (0); /* catch */
 
         if (ret) {
                 if (auth_data) {
@@ -1034,11 +1034,11 @@ krb5_init_server_credentials(struct smb2_server *server, const char *keytab_path
 void
 krb5_free_server_credentials(struct smb2_server *server)
 {
-
-
-
-
-
+        /*
+         * Only free when we installed private_auth_data for a keytab.
+         * Without a keytab path, auth_data must not be treated as Kerberos
+         * state (application code may leave it NULL or use other meaning).
+         */
         if (server == NULL || server->keytab_path[0] == '\0' ||
             server->auth_data == NULL) {
                 return;
@@ -1069,10 +1069,10 @@ krb5_can_do_ntlmssp(void)
 
         gss_OID mech = discard_const(&spnego_mech_ntlmssp);
 
-
-
-
-
+        /* if we can acquire an initiator context with an ntlmssp mechanism
+         * it means krb5 has the ntlmssp plugin installed and we can use
+         * krb5 for all authentication purposes
+         */
         maj = gss_inquire_attrs_for_mech(&min,
                                mech,
                                &mech_attrs,
@@ -1091,4 +1091,4 @@ krb5_can_do_ntlmssp(void)
 #endif
 }
 
-#endif
+#endif /* HAVE_LIBKRB5 */

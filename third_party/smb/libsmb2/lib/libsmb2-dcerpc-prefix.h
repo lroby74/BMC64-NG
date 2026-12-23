@@ -1,15 +1,15 @@
-
-
-
-
+/* Auto-generated style prefix renames for libsmb2-internal DCE/RPC.
+ * Include this before compiling dcerpc.c / dcerpc-srvsvc.c / smb2-share-enum.c
+ * into libsmb2 so symbols do not clash with libdcerpc.
+ */
 #ifndef _LIBSMB2_DCERPC_PREFIX_H_
 #define _LIBSMB2_DCERPC_PREFIX_H_
 
-
-
-
-
-
+/*
+ * Minimal NetrShareEnum path only: skip MS-DTYP types (SECURITY_DESCRIPTOR,
+ * ACL, ACE, …) in public dcerpc headers. Those names collide with the Windows
+ * SDK (winnt.h) when libsmb2 is built on Windows.
+ */
 #define LIBSMB2_DCERPC_MINIMAL 1
 
 #define dcerpc_align_3264 libsmb2_dcerpc_align_3264
@@ -104,4 +104,4 @@
 #define yaml_next_kv libsmb2_yaml_next_kv
 #define yaml_print_preamble libsmb2_yaml_print_preamble
 
-#endif
+#endif /* _LIBSMB2_DCERPC_PREFIX_H_ */

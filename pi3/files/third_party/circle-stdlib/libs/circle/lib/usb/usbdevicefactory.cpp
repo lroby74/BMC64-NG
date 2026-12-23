@@ -111,7 +111,7 @@ CUSBFunction *CUSBDeviceFactory::GetDevice (CUSBFunction *pParent, CString *pNam
 		{
 			pResult = new CUSBKeyboard8BitDoDevice (pParent);
 		}
-		else if (pVendor->Compare ("ven46d-c548") == 0)
+		else if (pVendor->Compare ("ven46d-c548") == 0)	// Logi Bolt receiver
 		{
 			pResult = new CUSBKeyboardBoltDevice (pParent);
 		}

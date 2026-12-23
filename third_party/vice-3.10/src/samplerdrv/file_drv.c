@@ -82,7 +82,7 @@
 
 #include "vice.h"
 
-
+/* #define DEBUG_FILEDRV */
 
 #include <string.h> /* for memcpy */
 #include <math.h>

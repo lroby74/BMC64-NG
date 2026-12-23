@@ -397,8 +397,8 @@ int vicii_snapshot_read_module(snapshot_t *s)
         unsigned int line = vicii.regs[0x12] | ((vicii.regs[0x11] & 0x80) << 1);
 
         if (line < (unsigned int)vicii.screen_height) {
-
-
+            /* the snapshot can be taken on any line: count from the
+               start of the current frame */
             CLOCK frame_start = VICII_LINE_START_CLK(maincpu_clk)
                                 - ((CLOCK)VICII_RASTER_Y(maincpu_clk) * vicii.cycles_per_line);
 
@@ -410,7 +410,7 @@ int vicii_snapshot_read_module(snapshot_t *s)
             if (line == 0) {
                 vicii.raster_irq_clk++;
             }
-
+            /* this frame's interrupt has been served already */
             if (vicii.raster_irq_clk <= maincpu_clk) {
                 vicii.raster_irq_clk += vicii.screen_height * vicii.cycles_per_line;
             }
