@@ -39,7 +39,7 @@ unsigned CNumberPool::AllocateNumber (boolean bMustSucceed, const char *pFrom)
 	unsigned i;
 	for (i = m_nMin; i <= m_nMax; i++)
 	{
-		if (!(m_nMap & (1 << i)))
+		if (!(m_nMap & ((u64) 1 << i)))
 		{
 			break;
 		}
@@ -56,7 +56,7 @@ unsigned CNumberPool::AllocateNumber (boolean bMustSucceed, const char *pFrom)
 		return Invalid;
 	}
 
-	m_nMap |= 1 << i;
+	m_nMap |= (u64) 1 << i;
 
 	return i;
 }
@@ -64,7 +64,7 @@ unsigned CNumberPool::AllocateNumber (boolean bMustSucceed, const char *pFrom)
 void CNumberPool::FreeNumber (unsigned nNumber)
 {
 	assert (m_nMin <= nNumber && nNumber <= m_nMax);
-	assert (m_nMap & (1 << nNumber));
+	assert (m_nMap & ((u64) 1 << nNumber));
 
-	m_nMap &= ~(1 << nNumber);
+	m_nMap &= ~((u64) 1 << nNumber);
 }

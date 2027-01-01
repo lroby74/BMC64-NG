@@ -45,6 +45,7 @@ public:
 	TXHCIDeviceContext *GetDeviceContext (void);
 
 	void RegisterEndpoint (u8 uchEndpointID, CXHCIEndpoint *pEndpoint);
+	void UnregisterEndpoint (u8 uchEndpointID, CXHCIEndpoint *pEndpoint);
 
 	void TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID);
 	void RecoverEndpoints (void);

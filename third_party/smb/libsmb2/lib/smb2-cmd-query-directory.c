@@ -51,6 +51,7 @@
 
 #include "smb2.h"
 #include "libsmb2.h"
+#include "libsmb2-raw.h"
 #include "libsmb2-private.h"
 
 int
@@ -59,7 +60,7 @@ smb2_decode_fileidfulldirectoryinformation(
     struct smb2_fileidfulldirectoryinformation *fs,
     struct smb2_iovec *vec)
 {
-        uint32_t name_len;
+        uint32_t name_len = 0;
         uint64_t t;
 
         /* Make sure the name fits before end of vector.
@@ -187,12 +188,33 @@ smb2_cmd_query_directory_async(struct smb2_context *smb2,
         }
 
         /* Adjust credit charge for large payloads */
-        if (smb2->supports_multi_credit) {
+        if (smb2->supports_multi_credit && req->output_buffer_length > 0) {
                 pdu->header.credit_charge =
                         (req->output_buffer_length - 1) / 65536 + 1; /* 3.1.5.2 of [MS-SMB2] */
         }
 
         return pdu;
+}
+
+/* the size of an entry of this class before its name, 0 for a class we can not encode */
+static uint32_t
+dir_entry_size(uint8_t info_class)
+{
+        switch (info_class) {
+        case SMB2_FILE_DIRECTORY_INFORMATION:
+                return 64;
+        case SMB2_FILE_FULL_DIRECTORY_INFORMATION:
+                return 68;
+        case SMB2_FILE_BOTH_DIRECTORY_INFORMATION:
+                return 94;
+        case SMB2_FILE_NAMES_INFORMATION:
+                return 12;
+        case SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION:
+                return SMB2_FILEID_FULL_DIRECTORY_INFORMATION_SIZE;
+        case SMB2_FILE_ID_BOTH_DIRECTORY_INFORMATION:
+                return SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE;
+        }
+        return 0;
 }
 
 static int
@@ -214,6 +236,7 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
         int offset;
         int in_offset;
         int in_remain;
+        uint32_t fixed = dir_entry_size(info_class);
 
         len = SMB2_QUERY_DIRECTORY_REPLY_SIZE & 0xfffe;
         len = PAD_TO_32BIT(len);
@@ -234,7 +257,9 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
                         rep->output_buffer_length = 0;
                         in_offset = 0;
                         in_remain = fslen;
-                        do {
+                        /* in_remain is signed; sizeof() is size_t, so
+                         * compare against a signed stride. */
+                        while (in_remain >= (int)sizeof(struct smb2_fileidbothdirectoryinformation)) {
                                 fs = (struct smb2_fileidbothdirectoryinformation*)(void *)(rep->output_buffer + in_offset);
                                 fname_len = 0;
                                 if (fs->name && fs->name[0]) {
@@ -246,23 +271,11 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
                                         fname_len = 2 * name->len;
                                         free(name);
                                 }
-                                switch (info_class)
-                                {
-                                case SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION:
-                                        fs_size = PAD_TO_32BIT(SMB2_FILEID_FULL_DIRECTORY_INFORMATION_SIZE + fname_len);
-                                        break;
-                                case SMB2_FILE_ID_BOTH_DIRECTORY_INFORMATION:
-                                        fs_size = PAD_TO_32BIT(SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE + fname_len);
-                                        break;
-                                default:
-                                        fs_size = 0;
-                                        break;
-                                }
+                                fs_size = fixed ? PAD_TO_64BIT(fixed + fname_len) : 0;
                                 rep->output_buffer_length += fs_size;
                                 in_offset += PAD_TO_64BIT(sizeof(struct smb2_fileidbothdirectoryinformation));
                                 in_remain -= PAD_TO_64BIT(sizeof(struct smb2_fileidbothdirectoryinformation));
                         }
-                        while (in_remain >= sizeof(struct smb2_fileidbothdirectoryinformation));
                 }
         }
 
@@ -276,7 +289,7 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
 
         len = rep->output_buffer_length;
         len = PAD_TO_32BIT(len);
-        buf = malloc(len);
+        buf = calloc(1, len);
         if (buf == NULL) {
                 smb2_set_error(smb2, "Failed to allocate output buf");
                 return -1;
@@ -302,9 +315,10 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
         }
         else {
 
-                do {
+                while (in_remain >= (int)sizeof(struct smb2_fileidbothdirectoryinformation)) {
                         fs = (struct smb2_fileidbothdirectoryinformation*)(void *)(rep->output_buffer + in_offset);
                         fname_len = 0;
+                        name = NULL;
                         if (fs->name && fs->name[0]) {
                                 name = smb2_utf8_to_utf16(fs->name);
                                 if (name == NULL) {
@@ -313,32 +327,20 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
                                 }
                                 fname_len = 2 * name->len;
                         }
-                        switch (info_class)
-                        {
-                        case SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION:
-                                fs_size = PAD_TO_32BIT(SMB2_FILEID_FULL_DIRECTORY_INFORMATION_SIZE + fname_len);
-                                break;
-                        case SMB2_FILE_ID_BOTH_DIRECTORY_INFORMATION:
-                                fs_size = PAD_TO_32BIT(SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE + fname_len);
-                                break;
-                        default:
-                                fs_size = 0;
-                                break;
-                        }
+                        fs_size = fixed ? PAD_TO_64BIT(fixed + fname_len) : 0;
                         in_offset += PAD_TO_64BIT(sizeof(struct smb2_fileidbothdirectoryinformation));
                         in_remain -= PAD_TO_64BIT(sizeof(struct smb2_fileidbothdirectoryinformation));
                         if (in_remain >= SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE) {
-                                smb2_set_uint32(iov, offset + 0, offset + fs_size);
+                                smb2_set_uint32(iov, offset + 0, fs_size);
                         }
                         else {
                                 smb2_set_uint32(iov, offset + 0, 0);
                         }
 
-                        switch (info_class)
-                        {
-                        case SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION:
-                                fs_size = PAD_TO_32BIT(SMB2_FILEID_FULL_DIRECTORY_INFORMATION_SIZE + fname_len);
-                                smb2_set_uint32(iov, offset + 4, fs->file_index);
+                        smb2_set_uint32(iov, offset + 4, fs->file_index);
+                        if (info_class == SMB2_FILE_NAMES_INFORMATION) {
+                                smb2_set_uint32(iov, offset + 8, fname_len);
+                        } else if (fixed) {
                                 smb2_set_uint64(iov, offset + 8, smb2_timeval_to_win(&fs->creation_time));
                                 smb2_set_uint64(iov, offset + 16, smb2_timeval_to_win(&fs->last_access_time));
                                 smb2_set_uint64(iov, offset + 24, smb2_timeval_to_win(&fs->last_write_time));
@@ -347,36 +349,32 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
                                 smb2_set_uint64(iov, offset + 48, fs->allocation_size);
                                 smb2_set_uint32(iov, offset + 56, fs->file_attributes);
                                 smb2_set_uint32(iov, offset + 60, fname_len);
+                        }
+                        switch (info_class) {
+                        case SMB2_FILE_FULL_DIRECTORY_INFORMATION:
+                                smb2_set_uint32(iov, offset + 64, fs->ea_size);
+                                break;
+                        case SMB2_FILE_ID_FULL_DIRECTORY_INFORMATION:
                                 smb2_set_uint32(iov, offset + 64, fs->ea_size);
                                 smb2_set_uint32(iov, offset + 68, 0); /* reserved */
                                 smb2_set_uint64(iov, offset + 72, fs->file_id);
-                                if (name && fname_len > 0) {
-                                        memcpy(buf + offset + SMB2_FILEID_FULL_DIRECTORY_INFORMATION_SIZE, &name->val[0], fname_len);
-                                }
                                 break;
+                        case SMB2_FILE_BOTH_DIRECTORY_INFORMATION:
                         case SMB2_FILE_ID_BOTH_DIRECTORY_INFORMATION:
-                                fs_size = PAD_TO_32BIT(SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE + fname_len);
-                                smb2_set_uint32(iov, offset + 4, fs->file_index);
-                                smb2_set_uint64(iov, offset + 8, smb2_timeval_to_win(&fs->creation_time));
-                                smb2_set_uint64(iov, offset + 16, smb2_timeval_to_win(&fs->last_access_time));
-                                smb2_set_uint64(iov, offset + 24, smb2_timeval_to_win(&fs->last_write_time));
-                                smb2_set_uint64(iov, offset + 32, smb2_timeval_to_win(&fs->change_time));
-                                smb2_set_uint64(iov, offset + 40, fs->end_of_file);
-                                smb2_set_uint64(iov, offset + 48, fs->allocation_size);
-                                smb2_set_uint32(iov, offset + 56, fs->file_attributes);
-                                smb2_set_uint32(iov, offset + 60, fname_len);
                                 smb2_set_uint32(iov, offset + 64, fs->ea_size);
                                 smb2_set_uint8(iov, offset + 68, fs->short_name_length);
                                 smb2_set_uint8(iov, offset + 69, 0); /* reserved */
                                 memcpy(iov->buf + offset + 70, fs->short_name, sizeof(fs->short_name));
-                                smb2_set_uint16(iov, offset + 94, 0); /* reserved */
-                                smb2_set_uint64(iov, offset + 96, fs->file_id);
-                                if (name && fname_len > 0) {
-                                        memcpy(buf + offset + SMB2_FILEID_BOTH_DIRECTORY_INFORMATION_SIZE, &name->val[0], fname_len);
+                                if (info_class == SMB2_FILE_ID_BOTH_DIRECTORY_INFORMATION) {
+                                        smb2_set_uint16(iov, offset + 94, 0); /* reserved */
+                                        smb2_set_uint64(iov, offset + 96, fs->file_id);
                                 }
                                 break;
                         default:
                                 break;
+                        }
+                        if (name && fname_len > 0 && fixed) {
+                                memcpy(buf + offset + fixed, &name->val[0], fname_len);
                         }
 
                         if (name) {
@@ -385,7 +383,6 @@ smb2_encode_query_directory_reply(struct smb2_context *smb2,
 
                         offset += fs_size;
                 }
-                while (in_remain >= sizeof(struct smb2_fileidbothdirectoryinformation));
         }
         return 0;
 }
@@ -437,7 +434,7 @@ smb2_process_query_directory_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-        rep = malloc(sizeof(*rep));
+        rep = calloc(1, sizeof(*rep));
         if (rep == NULL) {
                 smb2_set_error(smb2, "Failed to allocate query dir reply");
                 return -1;
@@ -461,7 +458,7 @@ smb2_process_query_directory_fixed(struct smb2_context *smb2,
         }
 
         if (rep->output_buffer_offset < SMB2_HEADER_SIZE +
-            (SMB2_QUERY_INFO_REPLY_SIZE & 0xfffe)) {
+            (SMB2_QUERY_DIRECTORY_REPLY_SIZE & 0xfffe)) {
                 smb2_set_error(smb2, "Output buffer overlaps with "
                                "Query Dir reply header");
                 pdu->payload = NULL;
@@ -508,7 +505,7 @@ smb2_process_query_directory_request_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-        req = malloc(sizeof(*req));
+        req = calloc(1, sizeof(*req));
         if (req == NULL) {
                 smb2_set_error(smb2, "Failed to allocate query dir request");
                 return -1;
@@ -552,6 +549,16 @@ smb2_process_query_directory_request_fixed(struct smb2_context *smb2,
         return IOVREQ_OFFSET_DIRECTORY + req->file_name_length;
 }
 
+static void
+free_query_directory_request(struct smb2_context *smb2, void *payload)
+{
+        struct smb2_query_directory_request *req = payload;
+
+        if (req && req->name) {
+                smb2_free_data(smb2, discard_const(req->name));
+        }
+}
+
 int
 smb2_process_query_directory_request_variable(struct smb2_context *smb2,
                                       struct smb2_pdu *pdu)
@@ -571,6 +578,9 @@ smb2_process_query_directory_request_variable(struct smb2_context *smb2,
                         }
                         free(discard_const(req->name));
                         req->name = ptr;
+                        if (ptr) {
+                                pdu->free_payload = free_query_directory_request;
+                        }
                         if (!ptr) {
                                 smb2_set_error(smb2, "can not alloc name buffer");
                                 return -1;

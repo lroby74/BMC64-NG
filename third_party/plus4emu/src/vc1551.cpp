@@ -473,7 +473,12 @@ namespace Plus4 {
 
   uint8_t VC1551::getLEDState() const
   {
-    return uint8_t(((memory_ram[0x0001] ^ 0xFF) & 0x08) >> 2);
+
+
+
+
+    return uint8_t(((memory_ram[0x0001] ^ 0xFF) & memory_ram[0x0000] & 0x08)
+                   >> 2);
   }
 
   uint16_t VC1551::getHeadPosition() const

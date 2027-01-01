@@ -11,6 +11,10 @@
 #include <circle/bcm2835.h>
 
 #define DWHCI_MAX_CHANNELS		16		// host mode
+
+
+
+#define DWHCI_MAX_TRANSFERS		128
 #define DWHCI_MAX_EPS_CHANNELS		16		// device mode
 
 #define DWHCI_DATA_FIFO_SIZE 		0x1000

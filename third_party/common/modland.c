@@ -41,6 +41,22 @@ int circle_http_get(const char *host, const char *percorso, char *dati, unsigned
 #define ML_ELENCHI 8
 #define ML_TENUTI 8
 #define ML_PAGINA (4u * 1024u * 1024u)
+#define ML_VUOTA_US 10000000u
+
+#include <stdint.h>
+
+
+
+
+
+
+
+
+extern uint64_t circle_get_ticks64(void);
+static uint64_t adesso_us(void) {
+  return circle_get_ticks64();
+}
+
 
 struct ml_voce {
   char nome[ML_NOME];
@@ -56,6 +72,9 @@ struct ml_elenco {
 };
 
 static struct ml_elenco elenchi[ML_ELENCHI];
+static char vuota_url[ML_URL];
+static uint64_t vuota_fino;
+static int solo_in_ram;
 static unsigned orologio;
 
 struct ml_tenuto {
@@ -430,6 +449,13 @@ static int elenco_di(const char *url, struct ml_elenco **e) {
       return 0;
     }
   }
+  if (strcmp(url, vuota_url) == 0 && adesso_us() < vuota_fino) {
+    sbaglio("no SIDs on this page");
+    return -EIO;
+  }
+  if (solo_in_ram) {
+    return -EAGAIN;
+  }
   b = malloc(ML_PAGINA + 1);
   if (b == NULL) {
     sbaglio("Modland: no memory for the page");
@@ -449,6 +475,15 @@ static int elenco_di(const char *url, struct ml_elenco **e) {
   if (r != 0) {
     free(nuovo.v);
     return r;
+  }
+
+
+  if (nuovo.n == 0 && strcmp(url, MODLAND_RADICE) != 0) {
+    snprintf(vuota_url, sizeof(vuota_url), "%s", url);
+    vuota_fino = adesso_us() + ML_VUOTA_US;
+    sbaglio("no SIDs on this page");
+    free(nuovo.v);
+    return -EIO;
   }
   if (strcmp(url, MODLAND_RADICE) == 0) {
     if (nuovo.n == 0) {
@@ -595,6 +630,33 @@ static int scarica(const char *url, const char *nome) {
   tenuti[t].n = n;
   prossimo_tenuto = (prossimo_tenuto + 1) % ML_TENUTI;
   return t;
+}
+
+
+int modland_prepara(const char *percorso) {
+  char url[ML_URL];
+  struct ml_elenco *e;
+  int cartella, r;
+
+  errore[0] = '\0';
+  r = risolvi(percorso, url, sizeof(url), &cartella);
+  if (r == 0 && cartella) {
+    r = elenco_di(url, &e);
+  }
+  if (r != 0 && r != -EAGAIN && errore[0] == '\0') {
+    sbaglio("the folder does not open");
+  }
+  return r;
+}
+
+
+int modland_serve_rete(const char *percorso) {
+  int r;
+
+  solo_in_ram = 1;
+  r = modland_prepara(percorso);
+  solo_in_ram = 0;
+  return r != 0;
 }
 
 int modland_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione) {

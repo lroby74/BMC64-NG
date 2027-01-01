@@ -73,7 +73,7 @@ CDWHCIDevice::CDWHCIDevice (CInterruptSystem *pInterruptSystem, CTimer *pTimer, 
 	m_nChannelAllocated (0),
 	m_ChannelSpinLock (MAX_TARGET_LEVEL),
 #ifdef USE_USB_SOF_INTR
-	m_TransactionQueue (DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL),
+	m_TransactionQueue (DWHCI_MAX_TRANSFERS, MAX_TARGET_LEVEL),
 #endif
 	m_IntMaskSpinLock (MAX_TARGET_LEVEL),
 	m_nWaitBlockAllocated (0),
@@ -82,7 +82,7 @@ CDWHCIDevice::CDWHCIDevice (CInterruptSystem *pInterruptSystem, CTimer *pTimer, 
 	m_bRootPortEnabled (FALSE),
 #ifdef USE_USB_FIQ
 	m_nPortStatusChanged (0),
-	m_CompletionQueue (DWHCI_MAX_CHANNELS*2),
+	m_CompletionQueue (DWHCI_MAX_TRANSFERS),
 	m_MPHI (pInterruptSystem),
 #endif
 	m_bShutdown (FALSE)
@@ -138,12 +138,12 @@ boolean CDWHCIDevice::Initialize (boolean bScanDevices)
 #endif
 
 	// init class-specific allocators in USB library
-	INIT_PROTECTED_CLASS_ALLOCATOR (CUSBRequest, DWHCI_MAX_CHANNELS*2, MAX_TARGET_LEVEL);
-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCITransferStageData, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNonPeriodic, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerPeriodic, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNoSplit, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
-	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerIsochronous, DWHCI_MAX_CHANNELS, MAX_TARGET_LEVEL);
+	INIT_PROTECTED_CLASS_ALLOCATOR (CUSBRequest, DWHCI_MAX_TRANSFERS, MAX_TARGET_LEVEL);
+	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCITransferStageData, DWHCI_MAX_TRANSFERS, MAX_TARGET_LEVEL);
+	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNonPeriodic, DWHCI_MAX_TRANSFERS, MAX_TARGET_LEVEL);
+	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerPeriodic, DWHCI_MAX_TRANSFERS, MAX_TARGET_LEVEL);
+	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerNoSplit, DWHCI_MAX_TRANSFERS, MAX_TARGET_LEVEL);
+	INIT_PROTECTED_CLASS_ALLOCATOR (CDWHCIFrameSchedulerIsochronous, DWHCI_MAX_TRANSFERS, MAX_TARGET_LEVEL);
 
 	PeripheralEntry ();
 
@@ -835,7 +835,10 @@ void CDWHCIDevice::QueueDelayedTransaction (CDWHCITransferStageData *pStageData)
 	{
 		usFrameOffset *= 8;
 	}
-	assert (usFrameOffset < DWHCI_MAX_FRAME_NUMBER/2);
+	if (usFrameOffset >= DWHCI_MAX_FRAME_NUMBER/2)
+	{
+		usFrameOffset = DWHCI_MAX_FRAME_NUMBER/2 & ~7;
+	}
 
 	u16 usFrameNumber;
 
@@ -1408,7 +1411,15 @@ void CDWHCIDevice::SOFInterruptHandler (void)
 #endif
 
 		unsigned nChannel = AllocateChannel ();
-		assert (nChannel < m_nChannels);	// too many parallel transactions otherwise
+		if (nChannel >= m_nChannels)
+		{
+
+
+
+			QueueTransaction (pStageData);
+
+			break;
+		}
 
 		pStageData->SetChannelNumber (nChannel);
 

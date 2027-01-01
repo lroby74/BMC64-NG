@@ -1357,13 +1357,10 @@ namespace Plus4 {
         setErrorMessage(26);            // "write protect on"
         return;
       }
-      if (!fileDBUpdated)
-        updateFileDB();
-      while (errorCode == 0 && fileDB.begin() != fileDB.end()) {
-        // delete all files
-        Plus4FileName fileName = (*(fileDB.begin())).first;
-        scratchFile(fileName);
-      }
+
+
+
+      setErrorMessage(0);
       break;
     case 0x50:                          // POSITION
       while (cmdLen > 0 && cmdBuf[0] >= 0x41 && cmdBuf[0] <= 0x5A) {

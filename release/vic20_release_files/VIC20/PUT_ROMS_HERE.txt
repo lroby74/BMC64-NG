@@ -1,0 +1,11 @@
+BMC64-NG does not include the Commodore ROMs. Copy them into this folder
+from a legal source, for example the VIC20 folder of the official VICE 3.11
+(data/VIC20 in the source package) or C64 Forever. The names must be exactly
+these, as in VICE 3.11. The simplest way is to copy all the
+files of that folder here, not the folder itself.
+
+Needed:
+  kernal.901486-07.bin    KERNAL, PAL
+  kernal.901486-06.bin    KERNAL, NTSC
+  basic-901486-01.bin     BASIC
+  chargen-901460-03.bin   character generator

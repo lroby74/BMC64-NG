@@ -21,6 +21,7 @@
 #include "wd177x.hpp"
 #include "system.hpp"
 #include "fileio.hpp"
+#include "fileno_wrapper.h"
 
 #include <vector>
 
@@ -92,6 +93,16 @@ namespace Plus4Emu {
         trackRegister--;
       if (currentTrack == 0)
         trackRegister = 0;
+    }
+  }
+
+
+
+  void WD177x::syncImageFile()
+  {
+    if (imageFile && !writeProtectFlag) {
+      std::fflush(imageFile);
+      (void) plus4_fsync(imageFile);
     }
   }
 

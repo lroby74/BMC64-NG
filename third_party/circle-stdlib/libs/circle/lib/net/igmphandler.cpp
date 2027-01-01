@@ -345,7 +345,14 @@ boolean CIGMPHandler::SendPacket (boolean bMembershipReport, const CIPAddress &r
 	assert (pNetBuffer != 0);
 
 	assert (m_pNetworkLayer != 0);
-	return m_pNetworkLayer->Send (DestIP, pNetBuffer, IPPROTO_IGMP, TRUE);
+	if (!m_pNetworkLayer->Send (DestIP, pNetBuffer, IPPROTO_IGMP, TRUE))
+	{
+		delete pNetBuffer;
+
+		return FALSE;
+	}
+
+	return TRUE;
 }
 
 unsigned CIGMPHandler::GetRandom (unsigned nMax)

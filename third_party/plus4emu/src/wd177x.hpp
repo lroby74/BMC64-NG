@@ -73,6 +73,7 @@ namespace Plus4Emu {
     virtual bool getDiskChangeFlag() const;
     virtual void clearDiskChangeFlag();
     virtual void setIsWD1773(bool isEnabled);
+    void syncImageFile();
     inline void setSide(int n)
     {
       currentSide = uint8_t(n) & 1;

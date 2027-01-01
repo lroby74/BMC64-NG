@@ -14,7 +14,7 @@ fi
 
 SRC_DIR=`pwd`
 
-cd "$SRC_DIR/third_party/vice-3.10" || exit 1
+cd "$SRC_DIR/third_party/vice-3.11" || exit 1
 if [ -f Makefile ]
 then
 make clean
@@ -59,4 +59,4 @@ rm -rf build/logs build/pi3-64
 
 # A "make clean" can delete generated files that the repository tracks. Put
 # back those files, and only those (a reset would throw away local changes).
-git ls-files -d -z -- third_party/vice-3.10 third_party/common third_party/plus4emu third_party/smb third_party/circle-stdlib 2>/dev/null | xargs -0 -r git checkout -- 2>/dev/null
+git ls-files -d -z -- third_party/vice-3.11 third_party/common third_party/plus4emu third_party/smb third_party/circle-stdlib 2>/dev/null | xargs -0 -r git checkout -- 2>/dev/null

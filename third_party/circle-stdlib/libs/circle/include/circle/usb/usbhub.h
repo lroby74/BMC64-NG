@@ -46,6 +46,8 @@
 #define C_PORT_SUSPEND			18
 #define C_PORT_OVER_CURRENT		19
 #define C_PORT_RESET			20
+#define C_HUB_LOCAL_POWER		0
+#define C_HUB_OVER_CURRENT		1
 
 // Hub Descriptor
 struct TUSBHubDescriptor

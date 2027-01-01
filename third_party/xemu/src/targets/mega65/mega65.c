@@ -1,0 +1,953 @@
+/* A work-in-progess MEGA65 (Commodore 65 clone origins) emulator
+   Part of the Xemu project, please visit: https://github.com/lgblgblgb/xemu
+   Copyright (C)2016-2026 LGB (Gábor Lénárt) <lgblgblgb@gmail.com>
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA */
+
+
+#include "xemu/emutools.h"
+#include "xemu/emutools_files.h"
+#include "mega65.h"
+#include "xemu/cpu65.h"
+#include "dma65.h"
+#include "xemu/emutools_hid.h"
+#include "vic4.h"
+#include "sdcard.h"
+#include "uart_monitor.h"
+#include "hypervisor.h"
+#include "xemu/c64_kbd_mapping.h"
+#include "xemu/emutools_config.h"
+#include "xemu/emutools_umon.h"
+#include "memory_mapper.h"
+#include "io_mapper.h"
+#include "ethernet65.h"
+#include "input_devices.h"
+#include "memcontent.h"
+#include "xemu/emutools_gui.h"
+#include "audio65.h"
+#include "inject.h"
+#include "configdb.h"
+#include "xemu/emutools_socketapi.h"
+#include "rom.h"
+#include "cart.h"
+#include "matrix_mode.h"
+#include "xemu/emutools_osk.h"
+#include "serialtcp.h"
+#include "em_gw.h"
+
+// "Typical" size in default settings (video standard is PAL, default border settings).
+// See also vic4.h
+// It's just here to give an initial window size. Though if it's not the same what
+// hyppo/ROM will set, then soon you see a resize event which is kinda "ugly" for a
+// second. Thus I try to setup some typical value which is the final result in most
+// cases.
+#define	INITIAL_WINDOW_WIDTH	705
+#define INITIAL_WINDOW_HEIGHT	576
+
+static int nmi_level;			// please read the comment at nmi_set() below
+static int emulation_is_running = 0;
+static int speed_current = -1;
+int paused = 0;
+static int paused_old = 0;
+extern int watchpoint_addr;
+extern int watchpoint_val;
+#ifdef TRACE_NEXT_SUPPORT
+static int orig_sp = 0;
+static int trace_next_trigger = 0;
+#endif
+int trace_step_trigger = 0;
+static char emulator_speed_title[64] = "";
+static char fast_mhz_as_string[16] = "";
+const char *cpu_clock_speed_string_p = "";
+/* BMC64-NG (28 dicembre 2026, voce 773): THE CLOCKS OF A RASTER LINE ARE THOSE OF THE REAL MACHINE (frame_generator.vhdl, pixel_driver.vhdl). Two physical raster lines, which are one of the VIC-II, are
+   63 clocks of the 1 MHz CPU in PAL and 65 in NTSC, 126 and 130 at 2 MHz, 221 and 228 at 3.5 MHz; before they were 64 and 62, 128 and 126, 224 and 222. So the lines are not all the same: here
+   there are the even and the odd ones, and cpu_cycles_per_scanline is always about the current one. */
+unsigned int cpu_cycles_per_scanline;
+static unsigned int cycles_of_lines[2] = { 100, 100 };
+static const Uint8 slow_cycles_of_lines[2][3][2] = {
+	{ { 31, 32 }, { 63, 63 }, { 110, 111 } },	// PAL:  1, 2 and 3.5 MHz
+	{ { 32, 33 }, { 65, 65 }, { 114, 114 } }	// NTSC
+};
+int cpu_cycles_per_step = 100; 	// some init value, will be overriden, but it must be greater initially than "only a few" anyway
+static Uint8 i2c_regs_original[sizeof i2c_regs];
+Uint8 last_dd00_bits = 3;		// Bank 0
+const char *last_reset_type = "XEMU-STARTUP";
+
+
+
+void cpu65_illegal_opcode_callback ( void )
+{
+	// FIXME: implement this, it won't be ever seen now, as not even switch to 6502 NMOS persona is done yet ...
+	FATAL("Internal error: 6502 NMOS persona is not supported yet.");
+}
+
+
+void mega65_config_end_parsing_hook ( const int parse_result )
+{
+	if (configdb.testing || emu_is_headless)
+		xemucfg_disable_writing_templates();
+}
+
+
+// The original code may have the speed bit inverted for C128 fast mode (2MHz).
+// I can play with this to setting the workaround or not.
+#define C128_SPEED_BIT_BUG 1
+//#define C128_SPEED_BIT_BUG 0
+
+
+void machine_set_speed ( int verbose )
+{
+	int speed_wanted;
+	// Actually the rule would be something like that (this comment is here by intent, for later implementation FIXME TODO), some VHDL draft only:
+	// cpu_speed := vicii_2mhz&viciii_fast&viciv_fast
+	// if hypervisor_mode='0' and ((speed_gate='1') and (force_fast='0')) then -- LGB: vicii_2mhz seems to be a low-active signal?
+	// case cpu_speed is ...... 100=1MHz, 101=1MHz, 110=3.5MHz, 111=50Mhz, 000=2MHz, 001=50MHz, 010=3.5MHz, 011=50MHz
+	// else 50MHz end if;
+	// it seems hypervisor always got full speed, and force_fast (ie, POKE 0,65) always forces the max
+	// TODO: what is speed_gate? (it seems to be a PMOD input and/or keyboard controll with CAPS-LOCK)
+	// TODO: how 2MHz is selected, it seems a double decoded VIC-X registers which is not so common in VIC modes yet, I think ...
+	//Uint8 desired = (in_hypervisor || force_fast) ? 7 : (((c128_d030_reg & 1) << 2) | ((vic_registers[0x31] & 64) >> 5) | ((vic_registers[0x54] & 64) >> 6));
+	//if (desired == current_speed_config)
+	//	return;
+	if (verbose)
+		DEBUGPRINT("SPEED: in_hypervisor=%d force_fast=%d c128_fast=%d, c65_fast=%d m65_fast=%d" NL,
+			in_hypervisor, D6XX_registers[0x7D] & 16, (c128_d030_reg & 1), vic_registers[0x31] & 64, vic_registers[0x54] & 64
+	);
+	// ^1 at c128... because it was inverted :-O --> FIXME: this is ugly workaround, the switch statement should be re-organized
+	speed_wanted = (in_hypervisor || (D6XX_registers[0x7D] & 16)) ? 7 : ((((c128_d030_reg & 1) ^ C128_SPEED_BIT_BUG) << 2) | ((vic_registers[0x31] & 64) >> 5) | ((vic_registers[0x54] & 64) >> 6));
+	// videostd_changed: we also want to force recalulation if PAL/NTSC change happened, even if the speed setting remains the same!
+	if (speed_wanted != speed_current || videostd_changed) {
+		speed_current = speed_wanted;
+		videostd_changed = 0;
+		const Uint8 (*const slow)[2] = slow_cycles_of_lines[videostd_id == 1];
+		switch (speed_wanted) {
+			// NOTE: videostd_1mhz_cycles_per_scanline is set by vic4.c and also includes the video standard
+			case 4:	// 100 - 1MHz
+			case 5:	// 101 - 1MHz
+				cycles_of_lines[0] = slow[0][0];
+				cycles_of_lines[1] = slow[0][1];
+				cpu_clock_speed_string_p = "1MHz";
+				cpu65_set_timing(0);
+				break;
+			case 0:	// 000 - 2MHz
+				cycles_of_lines[0] = slow[1][0];
+				cycles_of_lines[1] = slow[1][1];
+				cpu_clock_speed_string_p = "2MHz";
+				cpu65_set_timing(0);
+				break;
+			case 2:	// 010 - 3.5MHz
+			case 6:	// 110 - 3.5MHz
+				cycles_of_lines[0] = slow[2][0];
+				cycles_of_lines[1] = slow[2][1];
+				cpu_clock_speed_string_p = "3.5MHz";
+				cpu65_set_timing(1);
+				break;
+			case 1:	// 001 - 40MHz (or Xemu specified custom speed)
+			case 3:	// 011 -		-- "" --
+			case 7:	// 111 -		-- "" --
+				cycles_of_lines[0] = cycles_of_lines[1] = (unsigned int)(videostd_1mhz_cycles_per_scanline * (float)(configdb.fast_mhz));
+				cpu_clock_speed_string_p = fast_mhz_as_string;
+				cpu65_set_timing(2);
+				break;
+		}
+		cpu_cycles_per_scanline = cycles_of_lines[vic4_query_physical_raster() & 1];
+		cpu65.multi_step_stop_trigger = 1;	// (voce 773) the main loop must know at once: what is left of this line is now to be counted with the new speed
+		DEBUG("SPEED: CPU speed is set to %s, cycles per scanline: %d in %s (1MHz cycles per scanline: %f)" NL, cpu_clock_speed_string_p, cpu_cycles_per_scanline, videostd_name, videostd_1mhz_cycles_per_scanline);
+		if (cpu_cycles_per_step > 1 && !hypervisor_is_debugged && !configdb.cpusinglestep)
+			cpu_cycles_per_step = cpu_cycles_per_scanline;	// if in trace mode (or hyper-debug ...), do not set this! So set only if non-trace and non-hyper-debug
+	}
+}
+
+
+void window_title_pre_update_callback ( void )
+{
+	static const char iomode_names[] = {'2', '3', 'E', '4'};
+	snprintf(emulator_speed_title, sizeof emulator_speed_title, "%s %s (%c)",
+		cpu_clock_speed_string_p, videostd_name,
+		in_hypervisor ? 'H' : iomode_names[io_mode]
+	);
+	window_title_custom_addon = paused ? "TRACE/PAUSE" : NULL;
+}
+
+
+int mega65_set_model ( const Uint8 id )
+{
+	static int first_call = 1;
+	if (configdb.mega65_model == id && !first_call)
+		return 0;
+	first_call = 0;
+	configdb.mega65_model = id;
+	DEBUGPRINT("XEMU: emulated MEGA65 model ID: $%02X" NL, configdb.mega65_model);
+	return 1;
+}
+
+
+static void cia1_setint_cb ( int level )
+{
+	DEBUG("%s: IRQ level changed to %d" NL, cia1.name, level);
+	if (level)
+		cpu65.irqLevel |= 1;
+	else
+		cpu65.irqLevel &= ~1;
+}
+
+
+static inline void nmi_set ( int level, int mask )
+{
+	// NMI is a low active _EDGE_ triggered 65xx input ... In my emulator though, the signal
+	// is "high active", and also we must form the "edge" ourselves from "level". NMI level is
+	// set as a 2bit number, on bit 0, CIA2, on bit 1, keyboard RESTORE key. Thus having zero
+	// value for level means (in the emu!) that not RESTORE key is pressed neither CIA2 has active
+	// IRQ output, non-zero value means some activation. Well, if I am not confused enough here,
+	// this should mean that nmi_level zero->non-zero transit should produce the edge (which should
+	// be the falling edge in the real hardware anyway ... but the rising here. heh, I should follow
+	// the signal level of the hardware in my emulator, honestly ...)
+	int nmi_new_level;
+	if (level)
+		nmi_new_level = nmi_level | mask;
+	else
+		nmi_new_level = nmi_level & (~mask);
+	if ((!nmi_level) && nmi_new_level) {
+		DEBUG("NMI edge is emulated towards the CPU (%d->%d)" NL, nmi_level, nmi_new_level);
+		cpu65.nmiEdge = 1;	// the "NMI edge" trigger is deleted by the CPU emulator itself (it's not a level trigger)
+	}
+	nmi_level = nmi_new_level;
+}
+
+
+static void cia2_setint_cb ( int level )
+{
+	nmi_set(level, 1);
+}
+
+
+static void cia2_out_a ( Uint8 data )
+{
+	// XXX  My code
+#if 0
+	vic2_16k_bank = ((~(data | (~cia2.DDRA))) & 3) << 14;
+	vic_vidp_legacy = 1;
+	vic_chrp_legacy = 1;
+	vic_sprp_legacy = 1;
+	// TODO FIXME: add sprites pointers!
+	DEBUG("VIC2: 16K BANK is set to $%04X (CIA mask=$%02X)" NL, vic2_16k_bank, cia2.DDRA);
+#endif
+	// Code from HMW, XXX FIXME
+	// Note, I have removed the REG_CRAM2K since it's not possible to hit this callback anyways if CIA is "covered" by colour RAM
+	/* BMC64-NG (28 dicembre 2026, voce 774): the VIC-IV remembers the bank even with the hot registers off, and a change of it is a change of a hot register (viciv.vhdl, last_dd00_bits) */
+	data &= (cia2.DDRA & 3); // Mask bank bits through CIA DDR register bits
+	if (last_dd00_bits != data) {
+		last_dd00_bits = data;
+		vic4_bank_changed();
+		//DEBUGPRINT("VIC2: (hotreg)Wrote to $DD00: $%02x screen=$%08x char=$%08x spr=$%08x" NL, data, SCREEN_ADDR, CHARSET_ADDR, SPRITE_POINTER_ADDR);
+	}
+}
+
+
+static Uint8 cia2_in_a ( void )
+{
+	// CIA for real seems to always read their input pins on reading the data
+	// register, even if it's output. However VIC bank for example should be
+	// readable back this way. Trying to implement here something at least
+	// resembling a real situation, also taking account the DATA and CLK lines
+	// of the IEC bus has input and output too with inverter gates. Though note,
+	// IEC bus otherwise is not emulated by Xemu yet.
+	return (cia2.PRA & 0x3F) | ((~cia2.PRA << 2) & 0xC0);
+}
+
+
+static Uint8 cia2_in_b ( void )
+{
+	// Some kind of ad-hoc stuff, allow to read back data out register if the
+	// port bit is output, otherwise (input) give bit '1', by virtually
+	// emulation a pull-up as its kind. It seems to be needed, as some C65 ROMs
+	// actually has check for some user port lines and doing "interesting"
+	// things (mostly crashing ...) when something sensed as grounded.
+	// It was a kind of hw debug feature for early C65 ROMs.
+	return cia2.PRB | ~cia2.DDRB;
+}
+
+
+static int preinit_memory_item ( const char *name, const char *desc, Uint8 *target_ptr, const Uint8 *source_ptr, const int source_size, const int min_size, const int max_size, const char *fn )
+{
+	if (source_size < min_size || source_size > max_size || min_size > max_size)
+		FATAL("MEMCONTENT: internal error, memcontent item \"%s\" (%s) given size (%d) is outside of interval %d...%d", name, desc, source_size, min_size, max_size);
+	memset(target_ptr, 0, max_size);
+	sha1_hash_str hash_str;
+	if (XEMU_LIKELY(!fn || !*fn)) {
+		sha1_checksum_as_string(hash_str, source_ptr, source_size);
+		DEBUGPRINT("MEMCONTENT: \"%s\" (%s) was not requested, using the built-in ($%X bytes) [%s]." NL, name, desc, source_size, hash_str);
+		goto internal;
+	}
+	const int size = xemu_load_file(fn, target_ptr, min_size, max_size, desc);
+	if (XEMU_UNLIKELY(size > 0)) {
+		sha1_checksum_as_string(hash_str, target_ptr, size);
+		DEBUGPRINT("MEMCONTENT: \"%s\" (%s) loaded custom object ($%X bytes) from external file [%s]: %s" NL, name, desc, size, hash_str, xemu_load_filepath);
+		return size;
+	}
+	sha1_checksum_as_string(hash_str, source_ptr, source_size);
+	DEBUGPRINT("MEMCONTENT: \"%s\" (%s) **FAILED** to load custom file (using default - $%X bytes [%s]) by filename request: %s" NL, name, desc, source_size, hash_str, fn);
+internal:
+	memcpy(target_ptr, source_ptr, source_size);
+	return 0;
+}
+
+
+static void i2c_save_storage ( const int forced )
+{
+	// Save I2C space, which includes UUID and NVRAM info as well (which may have been initialized - UUID - OR changed - NVRAM - during this emulation run)
+	memset(i2c_regs_original + I2C_RTC_OFFSET, 0, I2C_RTC_SIZE);	// copy RTC regs, so it won't trigger save because of this difference alone
+	memset(i2c_regs          + I2C_RTC_OFFSET, 0, I2C_RTC_SIZE);	// -- "" --
+	if (forced || memcmp(i2c_regs, i2c_regs_original, sizeof i2c_regs)) {
+		DEBUGPRINT("I2C: saving register storage to %s (%s)" NL, I2C_FILE_NAME, forced ? "forced" : "changed");
+		if (!xemu_save_file(I2C_FILE_NAME, i2c_regs, sizeof i2c_regs, "Cannot save I2C registers (including eg NVRAM and UUID). Changes will be lost!"))
+			memcpy(i2c_regs_original, i2c_regs, sizeof i2c_regs);
+	}
+}
+
+
+static void preinit_memory_for_start ( void )
+{
+	// This is an absolute minimum flash utility to replace the official one ;)
+	// As Xemu does not have flash (it does not deal with real bitstreams, being an emulator), the official
+	// flash utility during the boot process would throw ugly error and wait for a key to continue, which
+	// is annoying. This short code just creates the minimal thing the flash utility expected to do, to be
+	// able to continue without any side effect.
+	static const Uint8 megaflashutility[] = {
+		0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78, 0x78,
+		0xA9, 0x00, 0x8D, 0x00, 0x00, 0xA9, 0x47, 0x8D, 0x2F, 0xD0, 0xA9, 0x53, 0x8D, 0x2F, 0xD0, 0xA9,
+		0x4C, 0x8D, 0x7F, 0xCF, 0x4C, 0x7F, 0xCF
+	};
+	//                  Option/name     Description            Target memory ptr   Built-in source ptr    Built-in size               Minsize  Maxsize  External-filename(or-NULL)
+	//                  --------------  ---------------------- ------------------- ---------------------- --------------------------- -------- -------- --------------------------
+	preinit_memory_item("extfreezer",   "Freezer",             main_ram + 0x12000, meminitdata_freezer,   MEMINITDATA_FREEZER_SIZE,   0x00100, 0x0E000, configdb.extfreezer);
+	preinit_memory_item("extinitrom",   "Initial boot-ROM",    main_ram + 0x20000, meminitdata_initrom,   MEMINITDATA_INITROM_SIZE,   0x20000, 0x20000, configdb.extinitrom);
+	preinit_memory_item("extonboard",   "On-boarding utility", main_ram + 0x40000, meminitdata_onboard,   MEMINITDATA_ONBOARD_SIZE,   0x00020, 0x10000, configdb.extonboard);
+	preinit_memory_item("extflashutil", "MEGA-flash utility",  main_ram + 0x50000, megaflashutility,      sizeof megaflashutility,    0x00020, 0x07D00, configdb.extflashutil);
+	preinit_memory_item("extbanner",    "MEGA65 banner",       main_ram + 0x57D00, meminitdata_banner,    MEMINITDATA_BANNER_SIZE,    0x01000, 0x08300, configdb.extbanner);
+	preinit_memory_item("extchrwom",    "Character-WOM",       char_ram,           meminitdata_chrwom,    MEMINITDATA_CHRWOM_SIZE,    0x01000, 0x01000, configdb.extchrwom);
+	preinit_memory_item("extcramutils", "Utils in CRAM",       colour_ram,         meminitdata_cramutils, MEMINITDATA_CRAMUTILS_SIZE, 0x08000, 0x08000, configdb.extcramutils);
+	hickup_is_overriden =
+	preinit_memory_item("hickup",       "Hyppo-Hickup",        hypervisor_ram,     meminitdata_hickup,    MEMINITDATA_HICKUP_SIZE,    0x04000, 0x04000, configdb.hickup);
+	//                  ----------------------------------------------------------------------------------------------------------------------------------------------------------
+	if (!hickup_is_overriden)
+		hypervisor_debug_invalidate("no external hickup is loaded, built-in one does not have debug info");
+	// At this point, be sure, we have the 2K "C65" style colour RAM @ $1F800 are in sync with the "fast" RAM, as Xemu uses some shadowing as a performance hack!
+	// As we updated the colour RAM above, let's update the corresponding part of the main_ram according to that
+	memcpy(main_ram + 0x1F800, colour_ram, 2048);
+}
+
+
+static void mega65_init ( void )
+{
+	hypervisor_debug_init(configdb.hickuprep, configdb.hyperdebug, configdb.hyperserialascii);
+	if (hypervisor_is_debugged || configdb.cpusinglestep)
+		cpu_cycles_per_step = 0;
+	hid_init(
+		c64_key_map,
+		VIRTUAL_SHIFT_POS,
+		SDL_ENABLE		// joy HID events enabled
+	);
+	input_init();
+#ifdef HID_KBD_MAP_CFG_SUPPORT
+	hid_keymap_from_config_file(configdb.keymap);
+#ifdef HID_KBD_NO_F_HOTKEYS
+	if (configdb.emu_f_hotkeys)
+		hid_set_default_emu_f_hotkeys();
+#endif
+#endif
+	joystick_emu = configdb.joyport;
+	nmi_level = 0;
+	// *** FPGA switches ...
+	do {
+		int switches[16], r = xemucfg_integer_list_from_string(configdb.fpga, switches, 16, ",");
+		if (r < 0)
+			FATAL("Too many FPGA switches specified for option 'fpga'");
+		while (r--) {
+			DEBUGPRINT("FPGA switch is turned on: #%d" NL, switches[r]);
+			if (switches[r] < 0 || switches[r] > 15)
+				FATAL("Invalid switch sepcifictation for option 'fpga': %d", switches[r]);
+			fpga_switches |= 1 << (switches[r]);
+		}
+	} while (0);
+	// *** Initializes memory subsystem of MEGA65 emulation itself
+	memory_init();
+	cart_attach(configdb.cart);
+	if (xemu_load_file(I2C_FILE_NAME, i2c_regs, sizeof i2c_regs, sizeof i2c_regs,
+#ifndef		XEMU_ARCH_HTML
+		"Cannot load I2C reg-space. Maybe first run or upgrade of Xemu?\nFor the next Xemu launch, it should have been already corrected automatically.\nSo no need to worry."
+#else
+		NULL
+#endif
+	) != sizeof i2c_regs) {
+		// if we could not load I2C backup, try legacy ways (older Xemu?)
+		const int r = (xemu_load_file(UUID_FILE_NAME, i2c_regs + I2C_UUID_OFFSET, I2C_UUID_SIZE, I2C_UUID_SIZE, NULL) == I2C_UUID_SIZE) +
+			(xemu_load_file(NVRAM_FILE_NAME, i2c_regs + I2C_NVRAM_OFFSET, I2C_NVRAM_SIZE, I2C_NVRAM_SIZE, NULL) == I2C_NVRAM_SIZE);
+		if (r > 0)
+			INFO_WINDOW("Imported %d legacy NVRAM/UUID files (older Xemu) into the new I2C space. Good.\nOn next run, you won't get these messages anymore (hopefully).", r);
+		i2c_save_storage(1);
+	} else {
+		memcpy(i2c_regs_original, i2c_regs, sizeof i2c_regs);
+	}
+	// Fill memory with the needed pre-initialized regions to be able to start.
+	preinit_memory_for_start();
+	if (configdb.init_attic)
+		xemu_load_file(configdb.init_attic, attic_ram, 1, 8 << 20, "Cannot initialize Attic RAM from a file");
+	// *** Image file for SDCARD support, and other related init functions handled there as well (eg d81access, fdc init ... related registers, etc)
+	if (sdcard_init(configdb.sdimg,
+#ifndef		XEMU_ARCH_HTML
+		configdb.virtsd
+#else
+		0
+#endif
+	) < 0)
+		FATAL("Cannot find SD-card image (which is a must for MEGA65 emulation): %s", configdb.sdimg);
+	// *** Initialize VIC4
+	reset_hw_errata_level();
+	vic_init();
+	vic4_disallow_videostd_change = configdb.lock_videostd;
+	vic4_set_videostd(configdb.videostd >= 0 ? configdb.videostd : 0, "by emulator initalization");
+	vic4_set_emulation_colour_effect(-configdb.colour_effect);
+	// *** CIAs
+	cia_init(&cia1, "CIA-1",
+		NULL,			// callback: OUTA
+		NULL,			// callback: OUTB
+		NULL,			// callback: OUTSR
+		cia1_in_a,		// callback: INA ~ joy#2
+		cia1_in_b,		// callback: INB ~ keyboard
+		NULL,			// callback: INSR
+		cia1_setint_cb		// callback: SETINT
+	);
+	cia_init(&cia2, "CIA-2",
+		cia2_out_a,		// callback: OUTA
+		NULL,			// callback: OUTB
+		NULL,			// callback: OUTSR
+		cia2_in_a,		// callback: INA
+		cia2_in_b,		// callback: INB
+		NULL,			// callback: INSR
+		cia2_setint_cb		// callback: SETINT ~ that would be NMI in our case
+	);
+	cia2.DDRA = 3; // Ugly workaround ... I think, SD-card setup "CRAM UTIL" (or better: Hyppo) should set this by its own. Maybe Xemu bug, maybe not?
+	// These are workarounds, newer ROMs seems to fail to finish initialization without these, see here:
+	// https://github.com/lgblgblgb/xemu/issues/395
+	// This workaround is surely not fully correct, but seems to solve the issue to allow newer ROMs to start at least.
+	cia1.TLAL = 1;
+	cia1.TLAH = 1;
+	cia2.TLAL = 1;
+	cia2.TLAH = 1;
+	// *** Initialize DMA (we rely on memory and I/O decoder provided functions here for the purpose)
+	dma_init();
+	sprintf(fast_mhz_as_string, "%.2fMHz", configdb.fast_mhz);
+	DEBUGPRINT("SPEED: fast clock is set to %.2fMHz." NL, configdb.fast_mhz);
+	cpu65_init_mega_specific();
+	cpu65_reset(); // reset CPU (though it fetches its reset vector, we don't use that on M65, but the KS hypervisor trap)
+#ifdef HAS_UARTMON_SUPPORT
+	uartmon_init(configdb.uartmon);
+#endif
+	memory_set_rom_protection(false);
+	hypervisor_start_machine();
+	speed_current = 0;
+	machine_set_speed(1);
+	if (configdb.useutilmenu)
+		hwa_kbd_set_fake_key(0x20);
+	DEBUG("INIT: end of initialization!" NL);
+}
+
+
+int dump_memory ( const char *fn )
+{
+	if (fn && *fn && main_ram_size) {
+		DEBUGPRINT("MEM: Dumping memory into file (%uK): %s" NL, main_ram_size >> 10, fn);
+		return xemu_save_file(fn, main_ram, main_ram_size, "Cannot dump memory into file");
+	} else {
+		return 0;
+	}
+}
+
+
+int dump_screen ( const char *fn )
+{
+	if (!fn || !*fn)
+		return 0;
+	char *text = vic4_textshot();
+	int retcode = 1;
+	if (text) {
+		if (*text)
+			retcode = xemu_save_file(fn, text, strlen(text), "Cannot dump ASCII screen content into file");
+		else
+			retcode = 0;
+	}
+	free(text);
+	return retcode;
+}
+
+
+static void shutdown_callback ( void )
+{
+	DEBUGPRINT("XEMU: shutdown callback is running" NL);
+#ifdef	XEMU_FILES_SCREENSHOT_SUPPORT
+	if (configdb.screenshot_and_exit || vic4_registered_screenshot_request) {
+		DEBUGPRINT("XEMU: handling pending screenshot request" NL);
+		vic4_registered_screenshot_request = 1;
+		vic4_freerun_until_frame_close();
+	}
+#endif
+	hypervisor_serial_monitor_close_file(configdb.hyperserialfile);
+	i2c_save_storage(0);
+	eth65_shutdown();
+	for (int a = 0; a < 0x40; a++)
+		DEBUG("VIC-3 register $%02X is %02X" NL, a, vic_registers[a]);
+	cia_dump_state(&cia1);
+	cia_dump_state(&cia2);
+#if !defined(XEMU_ARCH_HTML)
+	(void)dump_memory(configdb.dumpmem);
+	(void)dump_screen(configdb.dumpscreen);
+#endif
+#ifdef HAS_UARTMON_SUPPORT
+	uartmon_close();
+#endif
+#ifdef HAVE_XEMU_UMON
+	xumon_stop();
+#endif
+#ifdef XEMU_HAS_SOCKET_API
+	serialtcp_shutdown();
+	xemusock_uninit();
+#endif
+	hypervisor_hdos_close_descriptors();
+	if (emulation_is_running)
+		DEBUGPRINT("CPU: Execution ended at PC=$%04X (linear=$%07X)" NL, cpu65.pc, memory_cpurd2linear_xlat(cpu65.pc));
+}
+
+
+static void reset_mega65_hard ( void )
+{
+	reset_hw_errata_level();
+	memset(D7XX + 0x20, 0, 0x40);	// stop audio DMA possibly going on
+	rom_clear_reports();
+	/* BMC64-NG (29 dicembre 2026, voce 800): this reset is the power switch of the machine, so the memories are the ones of memory_init(), and the CIAs the ones of mega65_init(), of a
+	   MEGA65 which has just been turned on. They stayed as the last program had left them, and a program which takes the reset (GEOS65 after its debugger) was still there after it. */
+	memset(main_ram,   0x00, 512 << 10);
+	memset(colour_ram, 0x00, 0x8000);
+	memset(attic_ram,  0xFF, SLOW_RAM_SIZE);
+	cia_reset(&cia1);
+	cia_reset(&cia2);
+	cia2.DDRA = 3;
+	cia1.TLAL = cia1.TLAH = cia2.TLAL = cia2.TLAH = 1;
+	preinit_memory_for_start();
+	hwa_kbd_disable_selector(0);	// FIXME: do we need this, or hyppo will make it so for us?
+	eth65_reset();
+	D6XX_registers[0x7D] &= ~16;	// FIXME: other default speed controls on reset?
+	c128_d030_reg = 0;
+	machine_set_speed(0);
+	vic_registers[0x30] = 0;
+	memory_reconfigure(
+		0, io_mode, 0xFF, 0xFF,		// D030 value, I/O mode, CPU I/O port 0, CPU I/O port 1
+		0, 0, 0, 0, 0,			// MAP MB LO, OFS LO, MB HI, OFS HI, MASK
+		false				// hypervisor
+	);
+	vic_reset();	// FIXME: we may need a RESET on VIC-IV what ROM would not initialize but could be used by some MEGA65-aware program? [and hyppo does not care to reset?]
+	cpu65_reset();
+	dma_reset();
+	nmi_level = 0;
+	D6XX_registers[0x7E] = configdb.hicked;
+	hypervisor_start_machine();
+}
+
+
+// Does about the same as hard reset, but instead of re-fire HYPPO from system startup
+// (SLOW, especially with EMSCRIPTEN), it tries to solve things as its own.
+static void reset_mega65_soft ( void )
+{
+	if (!hyppo_loaded_rom_content) {
+		WARNING_WINDOW("No full hyppo start-up sequence happened yet, using HARD reset instead.");
+		reset_mega65_hard();
+		return;
+	}
+	cia_reset(&cia1);
+	cia_reset(&cia2);
+	/* BMC64-NG (30 dicembre 2026, voce 812): the values of mega65_init(), as in the hard reset. With the latches at zero the timers never moved, and the ROM V920413, which waits for the
+	   timer A of the CIA 2 in its start-up ($56E6), stopped there with an empty screen. */
+	cia2.DDRA = 3;
+	cia1.TLAL = cia1.TLAH = cia2.TLAL = cia2.TLAH = 1;
+	reset_hw_errata_level();
+	memset(D7XX + 0x20, 0, 0x40);	// stop audio DMA possibly going on
+	hwa_kbd_disable_selector(0);	// FIXME: do we need this?
+	eth65_reset();
+	D6XX_registers[0x7D] &= ~16;	// FIXME: other default speed controls on reset?
+	c128_d030_reg = 0;
+	/* BMC64-NG (26 dicembre 2026, voce 665): Soft Reset of a machine in NTSC came back in PAL, since vic_reset and the
+	   default values clear $D06F and only the Hyppo start-up sets the standard again. Keep the current one, with the
+	   first raster the VIC-IV sets for it. */
+	const Uint8 videostd_now = (vic_registers[0x6F] & 0x80) ? 1 : 0;
+	vic_reset();
+	vic4_default_rom_register_values();
+	vic4_set_videostd(videostd_now, "kept across soft reset");
+	if (videostd_now)
+		vic_registers[0x6F] |= 7;
+	memory_set_rom_protection(true);
+	D6XX_registers[0x7D] |= 4;
+	//vic_registers[0x30] = 0;
+	memory_reconfigure(
+		0, VIC4_IOMODE, 0xFF, 0xFF,	// D030 value, I/O mode, CPU I/O port 0, CPU I/O port 1
+		0, 0, 0, 0, 0,			// MAP MB LO, OFS LO, MB HI, OFS HI, MASK
+		false				// hypervisor
+	);
+	machine_set_speed(0);
+	dma_reset();
+	nmi_level = 0;
+	memcpy(main_ram + 0x20000, hyppo_loaded_rom_content, 0x20000);
+	memcpy(char_ram, main_ram + 0x2D000, 0x1000);
+	memset(main_ram, 0, 0x1F800);
+	cpu65_reset();
+}
+
+
+static void reset_mega65_cpu_only ( void )
+{
+	D6XX_registers[0x7D] &= ~16;	// FIXME: other default speed controls on reset?
+	c128_d030_reg = 0;
+	machine_set_speed(0);
+	vic_registers[0x30] = 0;
+	memory_reconfigure(
+		0, io_mode, 0xFF, 0xFF,		// D030 value, I/O mode, CPU I/O port 0, CPU I/O port 1
+		0, 0, 0, 0, 0,			// MAP MB LO, OFS LO, MB HI, OFS HI, MASK
+		false				// hypervisor
+	);
+	dma_reset();			// We need this: even though it's CPU reset only, DMA is part of the CPU: either DMA or CPU running, resetting in the middle of a DMA session is a disaster
+	cpu65_reset();
+}
+
+
+static void reset_mega65_via_hyppo ( void )
+{
+	reset_mega65_cpu_only();	// these can be important though ...
+	hypervisor_start_machine();
+}
+
+
+int reset_mega65 ( const unsigned int options )
+{
+	if ((options & RESET_MEGA65_ASK)) {
+		if (!ARE_YOU_SURE("Are you sure you want to RESET your emulated machine?", i_am_sure_override | ARE_YOU_SURE_DEFAULT_YES))
+			return 0;
+	}
+	if ((options & RESET_MEGA65_NO_CART))
+		cart_detach();
+	switch (options & 0xFF) {
+		case RESET_MEGA65_HARD:
+			last_reset_type = "HARD";
+			reset_mega65_hard();
+			break;
+		case RESET_MEGA65_CPU:
+			last_reset_type = "CPU";
+			reset_mega65_cpu_only();
+			break;
+		case RESET_MEGA65_HYPPO:
+			last_reset_type = "HYPPO";
+			reset_mega65_via_hyppo();
+			break;
+		case RESET_MEGA65_SOFT:
+			last_reset_type = "SOFT";
+			reset_mega65_soft();
+			break;
+		default:
+			ERROR_WINDOW("Unknow RESET type asked: %u", options & 0xFF);
+			return 0;
+	}
+	/* BMC64-NG (26 dicembre 2026, voce 665): the held SID and OPL3 notes played on after a reset. A real reset silences
+	   them; the CPU-only one does not. */
+	if ((options & 0xFF) != RESET_MEGA65_CPU)
+		audio65_reset();
+	DEBUGPRINT("XEMU: end of requested RESET, type \"%s\"" NL, last_reset_type);
+	return 1;
+}
+
+
+static void update_emulated_time_sources ( void )
+{
+	// Ugly CIA trick to maintain realtime TOD in CIAs :)
+//	if (seconds_timer_trigger) {
+	const struct tm *t = xemu_get_localtime();
+	const Uint8 sec10ths = xemu_get_microseconds() / 100000;
+	// UPDATE CIA TODs:
+	cia_ugly_tod_updater(&cia1, t, sec10ths, configdb.rtc_hour_offset);
+	cia_ugly_tod_updater(&cia2, t, sec10ths, configdb.rtc_hour_offset);
+	// UPDATE the RTC too:
+	i2c_regs[I2C_RTC_OFFSET + 0] = XEMU_BYTE_TO_BCD(t->tm_sec);	// seconds
+	i2c_regs[I2C_RTC_OFFSET + 1] = XEMU_BYTE_TO_BCD(t->tm_min);	// minutes
+	//i2c_regs[I2C_RTC_OFFSET + 2] = xemu_hour_to_bcd12h(t->tm_hour, configdb.rtc_hour_offset);	// hours
+	i2c_regs[I2C_RTC_OFFSET + 2] = XEMU_BYTE_TO_BCD((t->tm_hour + configdb.rtc_hour_offset + 24) % 24) | 0x80;	// hours (24H format, bit 7 always set)
+	i2c_regs[I2C_RTC_OFFSET + 3] = XEMU_BYTE_TO_BCD(t->tm_mday);	// day of month
+	/* BMC64-NG (26 dicembre 2026, voce 665): in October the month read $0A, not BCD: add 1 before converting. */
+	i2c_regs[I2C_RTC_OFFSET + 4] = XEMU_BYTE_TO_BCD(t->tm_mon + 1);	// month
+	i2c_regs[I2C_RTC_OFFSET + 5] = XEMU_BYTE_TO_BCD(t->tm_year - 100);	// year
+	i2c_regs[I2C_RTC_OFFSET + 6] = XEMU_BYTE_TO_BCD(t->tm_wday);	// day of week
+//	}
+}
+
+
+static void update_emulator ( void )
+{
+	vic4_close_frame_access();
+	// XXX: some things has been moved here from the main loop, however update_emulator is called from other places as well, FIXME check if it causes problems or not!
+	inject_ready_check_do();
+	audio65_sid_inc_framecount();
+	hid_handle_all_sdl_events();
+	xemugui_iteration();
+	nmi_set(IS_RESTORE_PRESSED(), 2);	// Custom handling of the restore key ...
+	// this part is used to trigger 'RESTORE trap' with long press on RESTORE.
+	// see input_devices.c for more information
+	kbd_trigger_restore_trap();
+#ifdef HAS_UARTMON_SUPPORT
+	uartmon_update();
+#endif
+#ifdef XEMU_HAS_SOCKET_API
+	if (XEMU_UNLIKELY(serialtcp_get_connection_error(false))) {
+		const char *err = serialtcp_get_connection_error(true);
+		ERROR_WINDOW("SerialTCP failure:\n%s", err);
+	}
+#endif
+	// Screen updating, final phase
+	//vic4_close_frame_access();
+	// Let's sleep ...
+	xemu_timekeeping_delay(videostd_frametime);
+	update_emulated_time_sources();
+}
+
+
+static void emulation_loop ( void )
+{
+	static int cycles = 0;	// used for "balance" CPU cycles per scanline, must be static!
+	xemu_window_snap_to_optimal_size(0);
+	vic4_open_frame_access();
+	// video standard (PAL/NTSC) affects the "CPU cycles per scanline" variable, which is used in this main emulation loop below.
+	// thus, if vic-4 emulation set videostd_changed, we should react with enforce a re-calibration.
+	// videostd_changed is set by vic4_open_frame_access() in vic4.c, thus we do here right after calling it.
+	// machine_set_speed() will react to videostd_changed flag, so it's just enough to call it from here
+	machine_set_speed(0);
+	for (;;) {
+#ifdef TRACE_NEXT_SUPPORT
+		if (trace_next_trigger == 2) {
+			if (cpu65.op == 0x20) {		// was the current opcode a JSR $nnnn ? (0x20)
+				trace_next_trigger = 1;	// if so, let's loop until the stack pointer returns back, then pause
+			} else {
+				trace_next_trigger = 0;	// if the current opcode wasn't a JSR, then lets pause immediately after
+				paused = 1;
+			}
+		} else if (trace_next_trigger == 1) {	// are we presently stepping over a JSR?
+			if ((cpu65.sphi | cpu65.s) == orig_sp ) {	// did the current sp return to its original position?
+				trace_next_trigger = 0;	// if so, lets pause the emulation, as we have successfully stepped over the JSR
+				paused = 1;
+			}
+		}
+#endif
+		while (XEMU_UNLIKELY(paused)) {	// paused special mode, ie tracing support, or something ...
+			if (XEMU_UNLIKELY(in_dma))
+				break;		// if DMA is pending, do not allow monitor/etc features
+#ifdef HAS_UARTMON_SUPPORT
+			if (m65mon_callback) {	// delayed uart monitor command should be finished ...
+				m65mon_callback();
+				m65mon_callback = NULL;
+				uartmon_finish_command();
+			}
+#endif
+			// we still need to feed our emulator with update events ... It also slows this pause-busy-loop down to every full frames (~25Hz) <--- XXX totally inaccurate now!
+			// note, that it messes timing up a bit here, as there is update_emulator() calls later in the "normal" code as well
+			// this can be a bug, but real-time emulation is not so much an issue if you eg doing trace of your code ...
+			// XXX it's maybe a problem to call this!!! update_emulator() is called here which closes frame but no no reopen then ... FIXME: handle this somehow!
+			update_emulator();
+			if (trace_step_trigger) {
+				// if monitor triggers a step, break the pause loop, however we will get back the control on the next
+				// iteration of the infinite "for" loop, as "paused" is not altered
+				trace_step_trigger = 0;
+				break;	// break the pause loop now
+			}
+			// If "paused" mode is switched off ie by a monitor command (called from update_emulator() above!)
+			// then it will resets back the the original state, etc
+			if (paused != paused_old) {
+				paused_old = paused;
+				if (paused) {
+					DEBUGPRINT("TRACE: entering into trace mode @ $%04X" NL, cpu65.pc);
+					cpu_cycles_per_step = 0;
+				} else {
+					DEBUGPRINT("TRACE: leaving trace mode @ $%04X" NL, cpu65.pc);
+#ifdef					HAS_UARTMON_SUPPORT
+					if (breakpoint_pc < 0)
+						cpu_cycles_per_step = cpu_cycles_per_scanline;
+					else
+						cpu_cycles_per_step = 0;
+#else
+					cpu_cycles_per_step = cpu_cycles_per_scanline;
+#endif
+				}
+			}
+		}
+		if (XEMU_UNLIKELY(hypervisor_is_debugged && in_hypervisor))
+			hypervisor_debug();
+#ifdef		HAS_UARTMON_SUPPORT
+		if (XEMU_UNLIKELY(breakpoint_pc == cpu65.pc)) {
+			DEBUGPRINT("TRACE: Breakpoint @ $%04X hit, Xemu moves to trace mode after the execution of this opcode." NL, cpu65.pc);
+			m65mon_show_regs();
+			paused = 1;
+		}
+		if (watchpoint_addr != -1)
+		{
+			if (watchpoint_val != debug_read_linear_byte(watchpoint_addr))
+			{
+				watchpoint_val = debug_read_linear_byte(watchpoint_addr);
+				paused = 1;
+			}
+		}
+#endif
+		/* BMC64-NG (28 dicembre 2026, voce 773): only the clocks which are left for this line, not a whole line every time: what an instruction took from the next line piled up, and now and then
+		   the CPU had no clocks at all for a line (at 1 MHz every fifteen lines or so): the raster interrupts moved. After a bad line there can be nothing for the CPU. */
+		if (cycles < (int)cpu_cycles_per_scanline) {
+			const int line_cycles = cpu_cycles_per_scanline;
+			cycles += XEMU_UNLIKELY(in_dma) ? dma_update_multi_steps(line_cycles - cycles) : cpu65_step(
+#ifdef CPU_STEP_MULTI_OPS
+				cpu_cycles_per_step > 1 ? line_cycles - cycles : cpu_cycles_per_step
+#endif
+			);	// the DMA goes at the speed of the CPU (gs4510.vhdl)
+			if (XEMU_UNLIKELY(line_cycles != (int)cpu_cycles_per_scanline))
+				cycles = cycles * (int)cpu_cycles_per_scanline / line_cycles;	// the speed has changed: the same part of the line, in the new clocks
+		}
+		if (cycles >= (int)cpu_cycles_per_scanline) {
+			cycles -= cpu_cycles_per_scanline;
+			static double cia_ticks_fp = 0.0;
+			cia_ticks_fp += cia_ticks_per_scanline;
+			const int cia_ticks_now_int = (int)cia_ticks_fp;
+			if (XEMU_LIKELY(cia_ticks_now_int >= 1)) {
+				// DEBUGPRINT("CIA tick: %d" NL, cia_ticks_now_int);
+				cia_tick(&cia1, cia_ticks_now_int);
+				cia_tick(&cia2, cia_ticks_now_int);
+				cia_ticks_fp -= (double)cia_ticks_now_int;
+			}
+			audio65_next_scanline();
+			const bool end_of_frame = vic4_render_scanline();
+			cpu_cycles_per_scanline = cycles_of_lines[vic4_query_physical_raster() & 1];
+			if (XEMU_UNLIKELY(vic4_badlines)) {	// (voce 773) the VIC-IV fetches a row of characters
+				vic4_badlines = 0;
+				if (speed_current != 1 && speed_current != 3 && speed_current != 7 && (D7XX[0x10] & 1))
+					cycles += 40 + ((D7XX[0x10] >> 4) & 3);
+			}
+			if (XEMU_UNLIKELY(end_of_frame))
+				break;	// break the (main, "for") loop, if frame is over!
+		}
+	}
+#ifdef	XEMU_ARCH_HTML
+	emgw_msg_gate_dispatch();
+#endif
+	update_emulator();
+}
+
+
+int main ( int argc, char **argv )
+{
+	xemu_pre_init(APP_ORG, TARGET_NAME, "The Evolving MEGA65 emulator from LGB", argc, argv);
+	core_age_in_days = (buildinfo_cdate_uts - 1577836800) / 86400;	// get build cdate (approx.) days since 2020 Jan 1
+	configdb_define_emulator_options(sizeof configdb);
+	if (xemucfg_parse_all())
+		return 1;
+	// xemucfg_dump_db("After returning from xemucfg_parse_all in main()");
+	mega65_set_model(configdb.mega65_model);
+#ifdef HAVE_XEMU_INSTALLER
+	xemu_set_installer(configdb.installer);
+#endif
+	/* Initiailize SDL - note, it must be before loading ROMs, as it depends on path info from SDL! */
+	xemu_set_default_win_pos_from_string(configdb.winpos);
+	window_title_info_addon = emulator_speed_title;
+	if (xemu_post_init(
+		TARGET_DESC APP_DESC_APPEND,	// window title
+		1,				// resizable window
+		TEXTURE_WIDTH, TEXTURE_HEIGHT,	// texture sizes
+		TEXTURE_WIDTH, TEXTURE_HEIGHT,	// logical size (used with keeping aspect ratio by the SDL render stuffs)
+		INITIAL_WINDOW_WIDTH,		// window size
+		INITIAL_WINDOW_HEIGHT,		// -- "" --
+		TEXTURE_FORMAT,			// pixel format
+		0,				// we have *NO* pre-defined colours as with more simple machines (too many we need). we want to do this ourselves!
+		NULL,				// -- "" --
+		NULL,				// -- "" --
+		configdb.sdlrenderquality,	// render scaling quality
+		USE_LOCKED_TEXTURE,		// 1 = locked texture access
+		shutdown_callback		// registered shutdown function
+	))
+		return 1;
+	osd_init_with_defaults();
+	xemugui_init(configdb.selectedgui);
+	// Initialize MEGA65
+	mega65_init();
+#ifdef	XEMU_OSK_SUPPORT
+	osk_init(osk_desc, 800, 600, 48);
+#endif
+	audio65_init(
+		SID_CLOCK_PAL,			// SID cycles per sec, for NTSC audio65.c changes it
+		AUDIO_SAMPLE_FREQ,		// sound mix freq
+		configdb.mastervolume,
+		configdb.audiobuffersize
+	);
+	DEBUGPRINT("MEM: UNHANDLED memory policy: %d" NL, configdb.skip_unhandled_mem);
+	if (configdb.skip_unhandled_mem)
+		skip_unhandled_mem = 3; // silent ignore all = 3
+	else
+		skip_unhandled_mem = 0;	// ask = 0
+	eth65_init(
+#ifdef HAVE_ETHERTAP
+		configdb.ethertap
+#else
+		NULL
+#endif
+	);
+#ifdef HAVE_XEMU_UMON
+	if (configdb.umon == 1)
+		configdb.umon = XUMON_DEFAULT_PORT;
+	xumon_init(configdb.umon);
+#endif
+	if (configdb.prg) {
+		inject_register_prg(configdb.prg, configdb.prgmode, true);
+	} else {
+		if (configdb.go64) {
+			hid_set_autoreleased_key(0x75);
+			KBD_PRESS_KEY(0x75);
+		}
+		if (configdb.autoload)
+			inject_register_command(
+				configdb.go64 ?
+				"poke0,65:load\"*\"|poke0,64:run" :	// for C64 mode, we need two steps, also using some "turbo speed" during loading ;)
+				"run\"*\""				// for C65/MEGA65 mode, we have nice command for that functionality ...
+			);
+	}
+	if (!configdb.prg && !configdb.go64 && !configdb.autoload && configdb.importbas)
+		inject_register_import_basic_text(configdb.importbas);
+	rom_stubrom_requested = configdb.usestubrom;
+	rom_initrom_requested = configdb.useinitrom;
+	rom_from_prefdir_allowed = !configdb.romfromsd;
+	rom_load_custom(configdb.rom);
+	audio65_start();
+	xemu_set_full_screen(configdb.fullscreen_requested);
+	if (!configdb.syscon)
+		sysconsole_close(NULL);
+	hypervisor_serial_monitor_open_file(configdb.hyperserialfile);
+#ifdef XEMU_HAS_SOCKET_API
+	serialtcp_init(configdb.serialtcp);
+#endif
+	xemu_timekeeping_start();
+	emulation_is_running = 1;
+	update_emulated_time_sources();
+	if (configdb.matrixstart)
+		matrix_mode_toggle(true);
+	// FIXME: for emscripten (anyway it does not work too much currently) there should be 50 or 60 (PAL/NTSC) instead of (fixed, and wrong!) 25!!!!!!
+	XEMU_MAIN_LOOP(emulation_loop, 25, 1);
+	return 0;
+}

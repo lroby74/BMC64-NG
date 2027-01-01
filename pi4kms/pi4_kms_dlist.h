@@ -9,7 +9,9 @@ static const uint32_t kHvs5DlistWordCapacity = 4096U;
 static const uint32_t kHvs5Rgb565UnityPlaneWords = 8U;
 static const uint32_t kHvs5Rgb565UnityDlistWords = 9U;
 static const uint32_t kHvs5MaximumPlanes = 4U;
-static const uint32_t kHvs5MaximumArmDlistWords = 64U;
+
+
+static const uint32_t kHvs5MaximumArmDlistWords = 96U;
 static const uint32_t kHvs5MitchellKernelSlot = 3024U;
 static const uint32_t kHvs5NearestKernelSlot = 3040U;
 

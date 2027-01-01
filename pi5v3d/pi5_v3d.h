@@ -142,6 +142,8 @@ bool RenderFullscreen(const TextureSource &source,
                       const OutputTarget &target,
                       const RenderParams &params);
 bool ReadCompletedRenderTarget(RenderReadback *readback);
+
+u64 BmcDisegnoFinitoUs();
 bool GetDiagnosticStatus(DiagnosticStatus *status);
 void ResetDiagnosticFrameState();
 bool RunBootTest(const OutputTarget &target);

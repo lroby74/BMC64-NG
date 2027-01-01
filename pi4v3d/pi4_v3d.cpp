@@ -1422,7 +1422,17 @@ bool RunM4FragmentScanoutTest(const ScanoutTarget &target) {
   return g_m4_passed;
 }
 
+
+
+u32 g_bmc_bersaglio_a_schermo = 2U;
+
 void ResetFrameResources(bool release_storage) {
+  if (g_last_rendered_frame.valid) {
+    g_bmc_bersaglio_a_schermo = g_last_rendered_frame.slot;
+  }
+  if (release_storage) {
+    g_bmc_bersaglio_a_schermo = 2U;
+  }
   if (release_storage) {
     FreeBuffer(&g_frame_source);
     FreeBuffer(&g_frame_intermediate);
@@ -1455,7 +1465,7 @@ void ResetFrameResources(bool release_storage) {
   g_frame_output_intermediate_bytes = 0U;
   g_frame_target_bytes = 0U;
   g_frame_tile_state_bytes = 0U;
-  g_frame_sequence = 0U;
+  g_frame_sequence = g_bmc_bersaglio_a_schermo == 0U ? 1U : 0U;
   g_last_rendered_frame = {};
   memset(&g_frame_source_layout, 0, sizeof g_frame_source_layout);
   memset(&g_frame_intermediate_layout, 0,
@@ -1958,7 +1968,7 @@ bool PrepareFrameSelfTestJob(u32 source_width, u32 source_height,
   RenderAddresses addresses = {};
   addresses.control = g_frame_self_test_control.v3d_address;
   addresses.source_texture = g_frame_source.v3d_address;
-  addresses.target = g_frame_targets[0].v3d_address;
+  addresses.target = g_frame_targets[g_frame_sequence & 1U].v3d_address;
   addresses.tile_allocation = g_frame_tile_scratch.v3d_address;
   addresses.tile_state = g_frame_tile_scratch.v3d_address +
                          kRenderTileStateOffset;
@@ -1992,8 +2002,14 @@ bool InitializeFrameResources(u32 source_width, u32 source_height,
   v3d42::Rgba8TextureLayout source_layout = {};
   v3d42::Rgba8TextureLayout output_layout = {};
   u32 target_bytes = 0U;
-  const u32 tile_state_bytes =
+  u32 tile_state_bytes =
       RenderTileStateBytes(target_width, target_height);
+  {
+    const u32 sorgente = RenderTileStateBytes(source_width, source_height);
+    if (tile_state_bytes != 0U && sorgente > tile_state_bytes) {
+      tile_state_bytes = sorgente;
+    }
+  }
   if (!FrameByteSizes(source_width, source_height,
                       target_width, target_height,
                       &source_layout, &target_bytes) ||
@@ -2018,7 +2034,8 @@ bool InitializeFrameResources(u32 source_width, u32 source_height,
                                   source_layout.size_bytes,
                                   &g_frame_intermediate) ||
       !EnsureMappedBufferCapacity("frame-output-intermediate",
-                                  output_layout.size_bytes,
+                                  output_layout.size_bytes > source_layout.size_bytes ?
+                                      output_layout.size_bytes : source_layout.size_bytes,
                                   &g_frame_output_intermediate) ||
       !EnsureMappedBufferCapacity("frame-target-0", target_bytes,
                                   &g_frame_targets[0]) ||
@@ -3110,7 +3127,8 @@ bool RunFrameSelfTest() {
   if (g_frame_self_test_passed) {
     return true;
   }
-  if (g_frame_source.cpu == nullptr || g_frame_targets[0].cpu == nullptr ||
+  const u32 prova = g_frame_sequence & 1U;
+  if (g_frame_source.cpu == nullptr || g_frame_targets[prova].cpu == nullptr ||
       g_frame_self_test_control.cpu == nullptr) {
     return false;
   }
@@ -3140,7 +3158,7 @@ bool RunFrameSelfTest() {
   u32 binner_us = 0U;
   u32 renderer_us = 0U;
   if (!SubmitPreparedFrameRender(
-          g_frame_targets[0], g_frame_self_test_control,
+          g_frame_targets[prova], g_frame_self_test_control,
           g_frame_self_test_job, g_frame_target_bytes, true,
           &binner_us, &renderer_us)) {
     printf("boot: pi4v3d frame selftest status=fail phase=submit "
@@ -3150,7 +3168,7 @@ bool RunFrameSelfTest() {
     return false;
   }
 
-  const u16 *gpu = reinterpret_cast<const u16 *>(g_frame_targets[0].cpu);
+  const u16 *gpu = reinterpret_cast<const u16 *>(g_frame_targets[prova].cpu);
   const u32 pixel_count = g_frame_target_width * g_frame_target_height;
   u32 direct_matches = 0U;
   u32 boundary_matches = 0U;

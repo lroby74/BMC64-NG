@@ -131,62 +131,84 @@ boolean CUSBGamePadSwitchProDevice::Configure (void)
 		//debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
 	}
 
-	// This command switches "something" in the controller
-        DMA_BUFFER (u8, switch_baudrate, 2) = { 0x80, 0x03 };
-        if (!SendToEndpointOut(switch_baudrate, 2)) {
-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "switch_baudrate command failed!");
-                return FALSE;
-        }
 
-	// Is needed to read controller answer, a report with 0x81, 0x03 and zeroes
-	if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize) <= 0)
+
+
+
+
+
+
+
+
+	auto Conferma = [this, &ReportBuffer] (u8 uchCommand) -> boolean
 	{
-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "switch_baudrate answer failed!");
-                //debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
-                return FALSE;
-        }
+		for (unsigned i = 0; i < 8; i++)
+		{
+			if (ReceiveFromEndpointIn (ReportBuffer, m_usReportSize, 100) <= 0)
+			{
+				return FALSE;
+			}
 
-	// Check ACK
-	if (ReportBuffer[0] != 0x81 || ReportBuffer[1] != 0x03) {
-		CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "switch_baudrate command failed!");
-		//debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
-                return FALSE;
-	}
+			if (ReportBuffer[0] == 0x81 && ReportBuffer[1] == uchCommand)
+			{
+				return TRUE;
+			}
+		}
 
-	// This command switches "another something" in the controller
-        DMA_BUFFER (u8, handshake, 2) = { 0x80, 0x02 };
-        if (!SendToEndpointOut(handshake, 2)) {
-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "handshake command failed!");
-                return FALSE;
-        }
+		return FALSE;
+	};
 
-        // Receive ACK
-	if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize) <= 0)
+	auto Comando = [this, &Conferma] (u8 uchCommand, boolean bAnswer, const char *pName) -> boolean
 	{
-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "handshake answer failed!");
-                //debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
-                return FALSE;
+		DMA_BUFFER (u8, Command, 2);
+		Command[0] = 0x80;
+		Command[1] = uchCommand;
+		if (!SendToEndpointOut (Command, 2))
+		{
+			CLogger::Get ()->Write (FromUSBPadSwitchPro, LogWarning, "%s command failed, continuing anyway", pName);
+
+			return FALSE;
+		}
+
+		if (bAnswer && !Conferma (uchCommand))
+		{
+			CLogger::Get ()->Write (FromUSBPadSwitchPro, LogWarning, "%s: no answer, continuing anyway", pName);
+
+			return FALSE;
+		}
+
+		return TRUE;
+	};
+
+	if (Comando (0x02, TRUE, "handshake"))
+	{
+		Comando (0x03, TRUE, "switch_baudrate");
+		Comando (0x02, TRUE, "handshake");
+
+		// This command switches the controller to a HID mode, from here all works
+		// like a "standard" controller (ehem!). No ACK to this command.
+		Comando (0x04, FALSE, "hid_only_mode");
 	}
 
-	// Check ACK
-	if (ReportBuffer[0] != 0x81 || ReportBuffer[1] != 0x02) {
-		CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "handshake command failed!");
-		//debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
-                return FALSE;
-	}
 
-	// This command switches the controller to a HID mode, from here all works
-	// like a "standard" controller (ehem!). No ACK to this command.
-        DMA_BUFFER (u8, hid_only_mode, 2) = { 0x80, 0x04 };		// DMA buffer
-        if (!SendToEndpointOut(hid_only_mode, 2)) {
-                CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "hid_only_mode command failed!");
-                return FALSE;
-        }
+	DMA_BUFFER (u8, report_mode, 12) = { 0x01, 0x00, 0x00, 0x01,
+					      0x40, 0x40, 0x00, 0x01,
+					      0x40, 0x40, 0x03, 0x30 };
+	report_mode[1] = rumbleCounter++ & 0x0f;
+	if (!SendToEndpointOut (report_mode, 12))
+	{
+		CLogger::Get ()->Write (FromUSBPadSwitchPro, LogWarning, "report_mode command failed, continuing anyway");
+	}
+	else
+	{
+
+		ReceiveFromEndpointIn (ReportBuffer, m_usReportSize, 100);
+	}
 
         SetLEDMode(static_cast<TGamePadLEDMode>(m_nDeviceNumber));
         // Get the answer to LED commmand, sometimes gets a standard input report (0x30)
         // instead a LED report (0x81). Anyway, consume the answer.
-        if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize) <= 0)
+        if (ReceiveFromEndpointIn(ReportBuffer, m_usReportSize, 100) <= 0)
 	{
                 CLogger::Get ()->Write (FromUSBPadSwitchPro, LogError, "SetLEDMode answer failed!");
                 //debug_hexdump (ReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
@@ -205,7 +227,13 @@ void CUSBGamePadSwitchProDevice::DecodeReport (const u8 *pReportBuffer)
 	// but can be ignored even if they carry valid information (generally they
         // carry it, at a different offset).
 	if (pReport->reportID != 0x30) {
-		CLogger::Get ()->Write (FromUSBPadSwitchPro, LogNotice, "Unhandled reportID = %02X", pReport->reportID);
+
+		static unsigned s_nUnhandled = 0;
+		if (s_nUnhandled < 8)
+		{
+			s_nUnhandled++;
+			CLogger::Get ()->Write (FromUSBPadSwitchPro, LogNotice, "Unhandled reportID = %02X", pReport->reportID);
+		}
 		//debug_hexdump (pReportBuffer, m_usReportSize, FromUSBPadSwitchPro);
 		return;
 	}

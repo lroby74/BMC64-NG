@@ -46,8 +46,17 @@
 #include "ui_geometry.h"
 #include "overlay.h"
 #include "menu_usb.h"
+#include "keycodes.h"
 #include "radio_sid.h"
 #include "radio_mp3.h"
+#include "sid_durata.h"
+
+
+
+
+
+
+
 
 
 
@@ -492,6 +501,10 @@ static int keyboard_shift = 0;
 
 static int ui_alt = 0;
 
+
+
+static int ui_ctrl = 0;
+
 static uint8_t* ui_fb;
 static int ui_fb_pitch;
 static int ui_fb_w;
@@ -538,6 +551,9 @@ void ui_init_menu(void) {
   ui_key_ticks_repeats_next = 0;
 }
 
+
+static uint8_t ui_spunta[8] = {0x01, 0x03, 0x06, 0x8C, 0xD8, 0x70, 0x20, 0x00};
+
 // Draw a single character at x,y coords into the offscreen area.
 
 
@@ -568,7 +584,7 @@ static void ui_draw_char(uint32_t c, int pos_x, int pos_y, int color,
 
 
      uint32_t gi = (c <= 0xFF) ? c : (uint32_t)FONT_NOTDEF_INDEX;
-     font_pos = &(((uint8_t *)font8x8_basic)[8 * gi]);
+     font_pos = c == 0x2713 ? ui_spunta : &(((uint8_t *)font8x8_basic)[8 * gi]);
 #else
 
 
@@ -670,27 +686,29 @@ void ui_draw_text(const char *text, int x, int y, int color) {
 // Draw a rectangle at x/y of given w/h into the offscreen area
 void ui_draw_rect_buf(int x, int y, int w, int h, int color, int fill,
                       uint8_t *dst, int dst_pitch) {
-  int xx, yy, x2, y2;
+  int xx, yy;
+  const int x2 = x + w, y2 = y + h;
+  int da_x = x, da_y = y, a_x = x2, a_y = y2;
 
   // Destination is ui frame buffer if not specified.
   if (dst == NULL) {
     dst_pitch = ui_fb_pitch;
     dst = ui_fb;
+
+
+    da_x = x < 0 ? 0 : x;
+    da_y = y < 0 ? 0 : y;
+    a_x = x2 > ui_fb_w ? ui_fb_w : x2;
+    a_y = y2 > ui_fb_h ? ui_fb_h : y2;
   }
 
   if (dst == NULL) {
     return;
   }
-  x2 = x + w;
-  y2 = y + h;
-  for (xx = x, yy = y; yy < y2; xx++) {
-    if (xx >= x2) {
-      xx = x - 1;
-      yy++;
-    } else {
-      int p1 = xx + yy * dst_pitch;
+  for (yy = da_y; yy < a_y; yy++) {
+    for (xx = da_x; xx < a_x; xx++) {
       if (fill | (yy == y || yy == (y2 - 1) || (xx == x) || xx == (x2 - 1))) {
-        dst[p1] = color;
+        dst[xx + yy * dst_pitch] = color;
       }
     }
   }
@@ -745,9 +763,83 @@ static void do_on_value_changed(struct menu_item *item) {
 
 static struct menu_item *ui_campo_toccato;
 
+
+
+
+
+
+
+
+static struct menu_item *ui_campo_aperto;
+static char ui_campo_prima[MAX_STR_VAL_LEN];
+static int ui_campo_prima_coperto;
+static struct menu_item *ui_campo_avvisa;
+static unsigned long ui_campo_avvisa_da;
+#define UI_CAMPO_AVVISO_US 1500000UL
+static int ui_tasti_scritti;
+static int ui_campo_lascia(struct menu_item *cur);
+
+static int ui_campo_si_scrive(const struct menu_item *v) {
+  return v != NULL && v->type == TEXTFIELD &&
+         (current_menu > 0 || v == ui_campo_aperto);
+}
+
+volatile int ui_si_scrive = 0;
+static int ui_campo_disegnato;
+
+static void ui_campo_apri(struct menu_item *v) {
+  snprintf(ui_campo_prima, sizeof(ui_campo_prima), "%s", v->str_value);
+  ui_campo_prima_coperto = v->textfield_masked;
+  v->value = strlen(v->str_value);
+  ui_campo_aperto = v;
+  ui_si_scrive = 1;
+  ui_campo_toccato = NULL;
+  ui_campo_avvisa = NULL;
+}
+
+static void ui_campo_chiudi(int rimetti) {
+  struct menu_item *v = ui_campo_aperto;
+  if (v == NULL) {
+    return;
+  }
+  ui_campo_aperto = NULL;
+  if (rimetti) {
+    snprintf(v->str_value, sizeof(v->str_value), "%s", ui_campo_prima);
+    v->textfield_masked = ui_campo_prima_coperto;
+    ui_campo_toccato = NULL;
+  }
+  v->value = strlen(v->str_value);
+}
+
+
+
+void ui_open_text_field(struct menu_item *item) {
+  if (item != NULL && item->type == TEXTFIELD && !item->disabled &&
+      item == menu_cursor_item[current_menu]) {
+    ui_campo_apri(item);
+  }
+}
+
+
+
+
+
+
+static int ui_tasto_doppio(long key) {
+  return key == KEYCODE_BackQuote ? 1 : key == KEYCODE_Space ? 2 : 0;
+}
+
 static void ui_type_char(char ch) {
   struct menu_item *cur = menu_cursor_item[current_menu];
+  if (cur == NULL) {
+    return;
+  }
   if (cur->type == TEXTFIELD) {
+    if (!ui_campo_si_scrive(cur)) {
+      ui_campo_avvisa = cur;
+      ui_campo_avvisa_da = circle_get_ticks();
+      return;
+    }
     ui_campo_toccato = cur;
 
 
@@ -796,9 +888,13 @@ static void ui_type_char(char ch) {
         return;
       }
       char *str = cur->str_value;
-      memmove(str + cur->value - 1, str + cur->value,
+      int prima = cur->value - 1;
+      while (prima > 0 && ((unsigned char)str[prima] & 0xC0) == 0x80) {
+        prima--;
+      }
+      memmove(str + prima, str + cur->value,
               (strlen(str) - cur->value + 1) * sizeof(char));
-      cur->value--;
+      cur->value = prima;
       if (ui_campo_scritto != NULL) {
         ui_campo_scritto(cur);
       }
@@ -812,6 +908,7 @@ static void ui_type_char(char ch) {
       str[cur->value] = ch;
       cur->value++;
       if (cur->textfield_code && strlen(str) == cur->max_length) {
+        ui_campo_chiudi(0);
         do_on_value_changed(cur);
       }
       if (ui_campo_scritto != NULL) {
@@ -929,8 +1026,33 @@ int ui_set_browser_tail_delay(int ms) {
   return 1;
 }
 
+
+
+#define TASTI_BUTTATI 8
+static long tasti_buttati[TASTI_BUTTATI];
+static int tasti_buttati_n = 0;
+
+static int tasto_buttato_togli(long key) {
+  int i;
+  for (i = 0; i < tasti_buttati_n; i++) {
+    if (tasti_buttati[i] == key) {
+      tasti_buttati[i] = tasti_buttati[--tasti_buttati_n];
+      return 1;
+    }
+  }
+  return 0;
+}
+
+static void tasto_buttato_segna(long key) {
+  tasto_buttato_togli(key);
+  if (tasti_buttati_n < TASTI_BUTTATI) {
+    tasti_buttati[tasti_buttati_n++] = key;
+  }
+}
+
 // Happens on main loop.
 static void ui_key_pressed(long key) {
+  tasto_buttato_togli(key);
   ui_invio_giu(key);
   // Anything other than left/right will reset transparency
   // and render current item only flags. They are applicable
@@ -973,12 +1095,16 @@ static void ui_key_pressed(long key) {
                                                ui_keyboard_mapping,
                                                ui_keyboard_layout);
       if (gr != '\0') {
+        if (ui_campo_si_scrive(menu_cursor_item[current_menu])) {
+          ui_tasti_scritti |= ui_tasto_doppio(key);
+        }
         ui_type_char(gr);
         return;
       }
       if (key >= KEYCODE_a && key <= KEYCODE_0 &&
           (ui_keyboard_layout == MENU_TEXT_LAYOUT_IT ||
-           ui_keyboard_layout == MENU_TEXT_LAYOUT_DE)) {
+           ui_keyboard_layout == MENU_TEXT_LAYOUT_DE ||
+           ui_keyboard_layout == MENU_TEXT_LAYOUT_ES)) {
         return;
       }
     }
@@ -986,6 +1112,9 @@ static void ui_key_pressed(long key) {
                                            ui_keyboard_mapping,
                                            ui_keyboard_layout);
     if (ch != '\0') {
+      if (ui_campo_si_scrive(menu_cursor_item[current_menu])) {
+        ui_tasti_scritti |= ui_tasto_doppio(key);
+      }
       ui_type_char(ch);
       return;
     }
@@ -1034,6 +1163,12 @@ static void ui_key_pressed(long key) {
   case KEYCODE_RightAlt:
     ui_alt |= 2;
     return;
+  case KEYCODE_LeftControl:
+    ui_ctrl |= 1;
+    return;
+  case KEYCODE_RightControl:
+    ui_ctrl |= 2;
+    return;
   }
 
   if (key >= KEYCODE_a && key <= KEYCODE_z) {
@@ -1065,12 +1200,19 @@ int ui_tasto_f_mangiato = 0;
 
 // Happens on main loop. Process a key release for the ui.
 static void ui_key_released(long key) {
+  if (tasto_buttato_togli(key)) {
+    return;
+  }
 
   if (ui_tasto_f_mangiato && (key == KEYCODE_F1 || key == KEYCODE_F7 || key == KEYCODE_F3)) {
     ui_tasto_f_mangiato = 0;
     return;
   }
   if (ui_invio_su(key)) {
+    return;
+  }
+  if (ui_tasti_scritti & ui_tasto_doppio(key)) {
+    ui_tasti_scritti &= ~ui_tasto_doppio(key);
     return;
   }
   if (key == commodore_key_sym) {
@@ -1135,6 +1277,12 @@ static void ui_key_released(long key) {
   case KEYCODE_RightAlt:
     ui_alt &= ~2;
     return;
+  case KEYCODE_LeftControl:
+    ui_ctrl &= ~1;
+    return;
+  case KEYCODE_RightControl:
+    ui_ctrl &= ~2;
+    return;
   }
 }
 
@@ -1163,6 +1311,163 @@ static void ui_action_frame() {
   }
 }
 
+
+
+
+
+
+
+#define AVANZA_PASSI 32
+#define AVANZA_COLONNE (AVANZA_PASSI + 2)
+#define AVANZA_OGNI_US 40000UL
+static struct {
+  int aperta, livello, passo;
+  unsigned long misura, da;
+} avanza;
+
+
+
+static void barra_presenta(int livello, int passo) {
+  const struct menu_item *root = &menu_roots[livello];
+  int i, y;
+
+  if (ui_fb == NULL) {
+    return;
+  }
+  if (osd_active) {
+    ui_render_now(-1);
+  } else {
+    memset(ui_fb, TRANSPARENT_COLOR, ui_fb_h * ui_fb_pitch);
+    for (i = 0; i <= current_menu; i++) {
+      ui_render_now(i);
+    }
+  }
+  y = root->menu_top + ui_menu_row_pitch(ui_menu_row_gap);
+  ui_draw_rect(root->menu_left, y, root->menu_width, 8, BG_COLOR, 1);
+  if (passo > 0) {
+    ui_draw_rect(root->menu_left + 8, y, passo * 8, 8, FG_COLOR, 1);
+  }
+  circle_present_fbl(FB_LAYER_MASK(FB_LAYER_UI), 1 /* sync */);
+  circle_yield();
+}
+
+static void avanza_presenta(void) {
+  barra_presenta(avanza.livello, avanza.passo);
+  avanza.da = circle_get_ticks();
+}
+
+void ui_avanza_apri(const char *testo, unsigned long misura) {
+  struct menu_item *root = ui_push_menu(AVANZA_COLONNE, 2);
+  char riga[MAX_MENU_STR];
+  const int vuoto = (AVANZA_COLONNE - (int)strlen(testo)) / 2 - 1;
+
+  snprintf(riga, sizeof(riga), "%*s%s", vuoto > 0 ? vuoto : 0, "", testo);
+  ui_menu_add_read_only_heading(root, riga);
+  ui_menu_add_read_only_heading(root, "");
+  menu_cursor[current_menu] = 1;
+  avanza.livello = current_menu;
+  avanza.passo = 0;
+  avanza.misura = misura;
+  avanza.aperta = 1;
+  avanza_presenta();
+}
+
+void bmc_carica_avanza(unsigned long fatti, unsigned long tutti) {
+  int passo;
+
+  if (!avanza.aperta || tutti == 0 || tutti != avanza.misura) {
+    return;
+  }
+  passo = fatti >= tutti ? AVANZA_PASSI : (int)((unsigned long long)fatti * AVANZA_PASSI / tutti);
+  if (passo <= avanza.passo) {
+    return;
+  }
+  avanza.passo = passo;
+  if (passo == AVANZA_PASSI || circle_get_ticks() - avanza.da >= AVANZA_OGNI_US) {
+    avanza_presenta();
+  }
+}
+
+void ui_avanza_chiudi(void) {
+  if (avanza.aperta) {
+    avanza.aperta = 0;
+    if (current_menu == avanza.livello) {
+      ui_pop_menu();
+    }
+  }
+}
+
+
+
+
+#define LAVORO_OGNI_US 200000UL
+static struct {
+  int livello;
+  unsigned long da;
+  struct menu_item *riga, *nome;
+} lavoro;
+
+void ui_lavoro_mostra(const char *testo, const char *nome, unsigned long long fatti, unsigned long long tutti) {
+  const unsigned long ora = circle_get_ticks();
+  int k;
+
+  if (lavoro.livello == 0) {
+    struct menu_item *root = ui_push_menu(AVANZA_COLONNE, 3);
+    if (root == NULL) {
+      return;
+    }
+    lavoro.riga = ui_menu_add_read_only_heading(root, "");
+    ui_menu_add_read_only_heading(root, "");
+    lavoro.nome = ui_menu_add_read_only_heading(root, "");
+    menu_cursor[current_menu] = 1;
+    lavoro.livello = current_menu;
+  } else if (ora - lavoro.da < LAVORO_OGNI_US) {
+    return;
+  }
+  if (lavoro.riga == NULL || lavoro.nome == NULL) {
+    return;
+  }
+  snprintf(lavoro.riga->name, sizeof(lavoro.riga->name), "%-22.22s ESC: stop", testo);
+  for (k = 0; nome[k] != '\0' && (k < AVANZA_PASSI || ((unsigned char)nome[k] & 0xC0) == 0x80); k++) {
+  }
+  snprintf(lavoro.nome->name, sizeof(lavoro.nome->name), "%.*s", k, nome);
+  barra_presenta(lavoro.livello, tutti == 0 ? 0 : fatti >= tutti ? AVANZA_PASSI : (int)(fatti * AVANZA_PASSI / tutti));
+  lavoro.da = circle_get_ticks();
+}
+
+void ui_lavoro_chiudi(void) {
+  if (lavoro.livello != 0) {
+    if (current_menu == lavoro.livello) {
+      ui_pop_menu();
+    }
+    memset(&lavoro, 0, sizeof(lavoro));
+  }
+}
+
+
+
+int ui_ferma_chiesto(void) {
+  int chiesto = 0;
+  int da, a;
+
+  circle_lock_acquire();
+  a = pending_ui_key_head;
+  for (da = pending_ui_key_head; da != pending_ui_key_tail; da++) {
+    const int i = da & PENDING_UI_KEY_MASK;
+    if (pending_ui_key_pressed[i]) {
+      chiesto |= pending_ui_key[i] == KEYCODE_Escape;
+      tasto_buttato_segna(pending_ui_key[i]);
+    } else if (!tasto_buttato_togli(pending_ui_key[i])) {
+      pending_ui_key[a & PENDING_UI_KEY_MASK] = pending_ui_key[i];
+      pending_ui_key_pressed[a & PENDING_UI_KEY_MASK] = 0;
+      a++;
+    }
+  }
+  pending_ui_key_tail = a;
+  circle_lock_release();
+  return chiesto;
+}
+
 void ui_render_single_frame() {
   menu_update_network_status();
   menu_update_temperatura();
@@ -1178,9 +1483,12 @@ void ui_render_single_frame() {
   // Start with transparent
   memset(ui_fb, TRANSPARENT_COLOR, ui_fb_h * ui_fb_pitch);
 
+  ui_campo_disegnato = 0;
   for (int msi=0;msi<=current_menu;msi++) {
      ui_render_now(msi);
   }
+
+  ui_si_scrive = ui_enabled && ui_campo_disegnato;
   ui_mouse_freccia();
 
 
@@ -1272,18 +1580,19 @@ static int lettore_brano = -1;
 
 
 
-static int lettore_acceso[24];
-static int lettore_picco[24];
-static int lettore_picco_tempo[24];
+
+static int lettore_acceso[EMUX_SID_VOCI];
+static int lettore_picco[EMUX_SID_VOCI];
+static int lettore_picco_tempo[EMUX_SID_VOCI];
 
 
-static int lettore_livelli[24];
+static int lettore_livelli[EMUX_SID_VOCI];
 static int lettore_livelli_c = 0;
 
 
 
-static char lettore_etichetta[8][16];
-static const char *lettore_modelli[8];
+static char lettore_etichetta[EMUX_SID_MAX][16];
+static const char *lettore_modelli[EMUX_SID_MAX];
 
 
 
@@ -1317,6 +1626,7 @@ static char let_avviso[32];
 static int let_avviso_visibile = 0;
 static unsigned long let_avviso_da = 0;
 #define LET_AVVISO_US 1000000UL
+static unsigned long let_avviso_us = LET_AVVISO_US;
 
 
 
@@ -1327,8 +1637,36 @@ static char let_domanda[40];
 static int let_domanda_visibile = 0;
 
 
+#define LET_A_US 20000000UL
+#define LET_A_TESTO "A: KEYS"
+#define LET_A_LUNGA ((int)sizeof(LET_A_TESTO) * 8 - 8)
+static int let_a = 0;
+static unsigned long let_a_da = 0;
+
+static int lettore_dice_la_a(void) {
+  if (let_a == 0) {
+    let_a = 1;
+    let_a_da = circle_get_ticks();
+  }
+  return let_a == 1;
+}
+
+static void lettore_la_a_scade(void) {
+  if (let_a == 1 && circle_get_ticks() - let_a_da >= LET_A_US) {
+    let_a = 2;
+    let_ridisegna = 1;
+  }
+}
+
+void ui_lettore_sid_a_premuta(void) {
+  let_a = 2;
+  let_ridisegna = 1;
+}
+
+
 
 static int let_salto_fino = -1;
+static int let_salto_pausa = 0;
 static int let_salto_brano = 0;
 
 
@@ -1381,8 +1719,14 @@ static void lettore_tavolozza(void) {
 
 
 
+
+
+
+#define LET_RIGA_SU 11
+static int let_riga_su = LET_RIGA_SU;
+extern int menu_schermo_altezza(void);
 static int lettore_riga_in_basso(void) {
-  return let_ay + let_ah - (radio_sid_attiva() ? 21 : 10);
+  return let_ay + let_ah - 10 - let_riga_su;
 }
 
 
@@ -1405,11 +1749,15 @@ static void lettore_geometria(void) {
   int righe;
 
 
-  const int radio_su = radio_sid_attiva() ? 11 : 0;
-  const int fondo = let_ay + let_ah - 12 - radio_su;
+
+  const int radio = radio_sid_attiva();
+  const int radio_su = radio ? 11 : 0;
+  int fondo;
 
   lettore_area();
-  alto = let_ah - 40 - 36 - 2 * radio_su;
+  let_riga_su = !radio && menu_schermo_altezza() == 1080 ? 0 : LET_RIGA_SU;
+  fondo = lettore_riga_in_basso() - 2;
+  alto = let_ah - 40 - 36 - radio_su - let_riga_su;
   largo = let_aw * 4 / 5;
   u = largo / unita;
   let_seg = LET_SEG_MAX;
@@ -1470,6 +1818,9 @@ static void lettore_geometria(void) {
 
 
   righe = (9 * 8 > 3 * let_col + 2 * let_gap + let_gap_sid) ? 2 : 1;
+  if (lettore_sid > 1 && lettore_sid % 2 != 0) {
+    righe = 2;
+  }
   let_due_righe = (righe == 2);
   for (;;) {
     let_seg_h = let_seg_passo - (let_seg_passo >= 5 ? 2 : 1);
@@ -1478,6 +1829,15 @@ static void lettore_geometria(void) {
       break;
     }
     let_seg_passo--;
+  }
+
+
+
+  if (!radio) {
+    let_y_basso = lettore_riga_in_basso() - 10 - 14 - 10 * righe;
+    while (let_y_basso - (let_seg + 1) * let_seg_passo >= let_ay + 40) {
+      let_seg++;
+    }
   }
   let_vol_y = let_y_basso + 14 + 10 * righe;
 }
@@ -1575,10 +1935,676 @@ static void lettore_testo_in_mezzo(const char *s, int y, int colore, int margine
                 y, colore);
 }
 
+#include <stddef.h>
+#include <stdint.h>
+
+
+
+
+
+
+
+#define AV_PLAY_MAX 131072
+#define AV_SECONDI 720
+#define AV_SID_MAX 10
+#define AV_ISTRUZIONI_MAX 200000
+
+enum { AV_FERMO = 0, AV_CORRE, AV_CERCA, AV_PRONTO, AV_NIENTE };
+
+typedef struct {
+  uint16_t ancora[AV_SID_MAX][3];
+  uint16_t rilascio[16];
+} avanti_orecchio_t;
+
+typedef struct {
+  uint8_t ram[65536];
+  uint8_t reg[AV_SID_MAX][32];
+  uint16_t ind[AV_SID_MAX];
+  int sid;
+
+  uint16_t pc;
+  uint8_t a, x, y, s, p;
+  int guasto;
+
+  uint16_t play;
+  int cia;
+  uint32_t quadro;
+  uint32_t hz;
+  uint16_t timer;
+  int stato;
+  uint32_t n;
+  uint64_t cicli;
+  avanti_orecchio_t orecchio;
+  uint32_t scarto;
+  uint32_t t_prima;
+  uint32_t ritardo[AV_SECONDI + 8];
+  uint32_t h[AV_PLAY_MAX];
+  uint32_t t[AV_PLAY_MAX];
+  uint16_t g[AV_PLAY_MAX];
+
+  uint32_t cerca_p;
+  uint32_t da, giro;
+  uint32_t visti, uguali;
+} avanti_t;
+
+static const uint16_t av_rilascio_ms[16] = { 6, 24, 48, 72, 114, 168, 204, 240, 300, 750, 1500, 2400, 3000, 9000, 15000, 24000 };
+
+
+static void avanti_orecchio(avanti_orecchio_t *o, uint32_t passo, uint32_t hz) {
+  int i;
+
+  memset(o, 0, sizeof(*o));
+  for (i = 0; i < 16; i++) {
+    const uint64_t k = ((uint64_t)av_rilascio_ms[i] * 5 / 4 + 40) * hz / 1000 / passo + 1;
+
+    o->rilascio[i] = (uint16_t)(k > 65535 ? 65535 : k);
+  }
+}
+
+
+
+static uint32_t avanti_impronta(avanti_orecchio_t *o, const uint8_t *const *reg, int sid) {
+  uint32_t h = 2166136261u;
+  int s, v;
+
+#define AV_METTI(b) h = (h ^ (uint8_t)(b)) * 16777619u
+  for (s = 0; s < sid; s++) {
+    const uint8_t *r = reg[s];
+
+    for (v = 0; v < 3; v++) {
+      const uint8_t *q = r + 7 * v;
+      const uint8_t c = q[4], dopo = r[7 * ((v + 1) % 3) + 4];
+      const int serve = (dopo & 0x02) != 0 || (dopo & 0x14) == 0x14;
+      int muta;
+
+      if (c & 1) {
+        o->ancora[s][v] = o->rilascio[q[6] & 15];
+      } else if (o->ancora[s][v] > 0) {
+        o->ancora[s][v]--;
+      }
+      muta = o->ancora[s][v] == 0;
+      AV_METTI(muta);
+      if (!muta || serve) {
+        AV_METTI(q[0]);
+        AV_METTI(q[1]);
+      }
+      if (!muta) {
+        AV_METTI(c);
+        AV_METTI(q[5]);
+        AV_METTI(q[6]);
+        if (c & 0x40) {
+          AV_METTI(q[2]);
+          AV_METTI(q[3] & 15);
+        }
+      }
+    }
+    if (r[23] & 7) {
+      AV_METTI(r[21] & 7);
+      AV_METTI(r[22]);
+      AV_METTI(r[24] >> 4);
+    }
+    AV_METTI(r[23]);
+    AV_METTI(r[24] & 0x8f);
+  }
+#undef AV_METTI
+  return h;
+}
+
+
+static uint16_t avanti_comandi(const uint8_t *const *reg, int sid) {
+  uint32_t h = 2166136261u;
+  int s, v;
+
+  for (s = 0; s < sid; s++) {
+    for (v = 4; v < 21; v += 7) {
+      h = (h ^ reg[s][v]) * 16777619u;
+      h = (h ^ reg[s][v + 1]) * 16777619u;
+      h = (h ^ reg[s][v + 2]) * 16777619u;
+    }
+    h = (h ^ (reg[s][24] & 0x0f)) * 16777619u;
+  }
+  return (uint16_t)(h ^ h >> 16);
+}
+
+
+enum { AV_C = 1, AV_Z = 2, AV_I = 4, AV_D = 8, AV_B = 16, AV_U = 32, AV_V = 64, AV_N = 128 };
+
+static void av_scrivi(avanti_t *m, uint16_t a, uint8_t v) {
+  if (a >= 0xd000 && a < 0xe000 && (m->ram[1] & 3) != 0) {
+    if ((a >= 0xd400 && a < 0xd800) || a >= 0xde00) {
+      int s;
+
+      for (s = 0; s < m->sid; s++) {
+        if (a >= m->ind[s] && a < m->ind[s] + 0x20) {
+          m->reg[s][a - m->ind[s]] = v;
+          return;
+        }
+      }
+      if (a < 0xd800) {
+        m->reg[0][a & 0x1f] = v;
+      }
+    } else if (a == 0xdc04) {
+      m->timer = (uint16_t)((m->timer & 0xff00) | v);
+    } else if (a == 0xdc05) {
+      m->timer = (uint16_t)((m->timer & 0x00ff) | v << 8);
+    }
+    return;
+  }
+  m->ram[a] = v;
+}
+
+#define AV_NZ(v) (m->p = (uint8_t)((m->p & ~(AV_N | AV_Z)) | ((v) & 0x80) | ((uint8_t)(v) ? 0 : AV_Z)))
+#define AV_W(q) ((uint16_t)(ram[(uint16_t)(q)] | ram[(uint16_t)((q) + 1)] << 8))
+
+static void av_adc(avanti_t *m, uint8_t v) {
+  const int c = m->p & AV_C;
+
+  if (m->p & AV_D) {
+    int lo = (m->a & 15) + (v & 15) + c, hi = (m->a >> 4) + (v >> 4);
+    const uint8_t z = (uint8_t)(m->a + v + c);
+
+    if (lo > 9) {
+      lo += 6;
+      hi++;
+    }
+    m->p = (uint8_t)((m->p & ~(AV_C | AV_V | AV_N | AV_Z)) | (z ? 0 : AV_Z) | ((hi << 4) & 0x80) | ((~(m->a ^ v) & (m->a ^ (hi << 4)) & 0x80) ? AV_V : 0));
+    if (hi > 9) {
+      hi += 6;
+    }
+    m->p = (uint8_t)(m->p | (hi > 15 ? AV_C : 0));
+    m->a = (uint8_t)(hi << 4 | (lo & 15));
+  } else {
+    const int r = m->a + v + c;
+
+    m->p = (uint8_t)((m->p & ~(AV_C | AV_V)) | (r > 255 ? AV_C : 0) | ((~(m->a ^ v) & (m->a ^ r) & 0x80) ? AV_V : 0));
+    m->a = (uint8_t)r;
+    AV_NZ(m->a);
+  }
+}
+
+static void av_sbc(avanti_t *m, uint8_t v) {
+  if (m->p & AV_D) {
+    const int c = m->p & AV_C ? 0 : 1, r = m->a - v - c;
+    int lo = (m->a & 15) - (v & 15) - c, hi = (m->a >> 4) - (v >> 4);
+
+    if (lo < 0) {
+      lo += 10;
+      hi--;
+    }
+    if (hi < 0) {
+      hi += 10;
+    }
+    m->p = (uint8_t)((m->p & ~(AV_C | AV_V | AV_N | AV_Z)) | (r >= 0 ? AV_C : 0) | ((uint8_t)r ? 0 : AV_Z) | (r & 0x80) | (((m->a ^ v) & (m->a ^ r) & 0x80) ? AV_V : 0));
+    m->a = (uint8_t)(hi << 4 | (lo & 15));
+  } else {
+    av_adc(m, (uint8_t)~v);
+  }
+}
+
+static void av_cmp(avanti_t *m, uint8_t r, uint8_t v) {
+  m->p = (uint8_t)((m->p & ~AV_C) | (r >= v ? AV_C : 0));
+  AV_NZ((uint8_t)(r - v));
+}
+
+
+static int av_chiama(avanti_t *m, uint16_t dove, uint8_t a) {
+  uint8_t *const ram = m->ram;
+  long n = AV_ISTRUZIONI_MAX;
+
+  m->s = 0xff;
+  ram[0x100 + m->s--] = 0xff;
+  ram[0x100 + m->s--] = 0xff;
+  m->a = m->x = m->y = a;
+  m->p = AV_U | AV_I;
+  m->pc = dove;
+  while (--n > 0) {
+    const uint16_t pc = m->pc;
+    const uint8_t op = ram[pc], b1 = ram[(uint16_t)(pc + 1)];
+    const int g = op & 3, k = op >> 5, mo = (op >> 2) & 7;
+    uint16_t ea = 0;
+    uint8_t v;
+
+    if (pc == 0x0000 || pc == 0xea31 || pc == 0xea81 || pc == 0xea7e) {
+      return 0;
+    }
+    if (pc >= 0xa000 && ((pc < 0xc000 && (ram[1] & 3) == 3) || (pc >= 0xe000 && (ram[1] & 2)))) {
+      return -1;
+    }
+    if (g == 1) {
+      switch (mo) {
+        case 0: ea = (uint8_t)(b1 + m->x); ea = (uint16_t)(ram[ea] | ram[(uint8_t)(ea + 1)] << 8); m->pc = (uint16_t)(pc + 2); break;
+        case 1: ea = b1; m->pc = (uint16_t)(pc + 2); break;
+        case 2: ea = (uint16_t)(pc + 1); m->pc = (uint16_t)(pc + 2); break;
+        case 3: ea = AV_W(pc + 1); m->pc = (uint16_t)(pc + 3); break;
+        case 4: ea = (uint16_t)((ram[b1] | ram[(uint8_t)(b1 + 1)] << 8) + m->y); m->pc = (uint16_t)(pc + 2); break;
+        case 5: ea = (uint8_t)(b1 + m->x); m->pc = (uint16_t)(pc + 2); break;
+        case 6: ea = (uint16_t)(AV_W(pc + 1) + m->y); m->pc = (uint16_t)(pc + 3); break;
+        default: ea = (uint16_t)(AV_W(pc + 1) + m->x); m->pc = (uint16_t)(pc + 3); break;
+      }
+      if (k == 4) {
+        if (mo == 2) {
+          continue;
+        }
+        av_scrivi(m, ea, m->a);
+        continue;
+      }
+      v = ram[ea];
+      switch (k) {
+        case 0: m->a |= v; AV_NZ(m->a); break;
+        case 1: m->a &= v; AV_NZ(m->a); break;
+        case 2: m->a ^= v; AV_NZ(m->a); break;
+        case 3: av_adc(m, v); break;
+        case 5: m->a = v; AV_NZ(v); break;
+        case 6: av_cmp(m, m->a, v); break;
+        default: av_sbc(m, v); break;
+      }
+      continue;
+    }
+    if (g == 3) {
+      if (k != 4 && k != 5) {
+        return -1;
+      }
+      switch (mo) {
+        case 0: ea = (uint8_t)(b1 + m->x); ea = (uint16_t)(ram[ea] | ram[(uint8_t)(ea + 1)] << 8); m->pc = (uint16_t)(pc + 2); break;
+        case 1: ea = b1; m->pc = (uint16_t)(pc + 2); break;
+        case 3: ea = AV_W(pc + 1); m->pc = (uint16_t)(pc + 3); break;
+        case 4: if (k == 4) { return -1; } ea = (uint16_t)((ram[b1] | ram[(uint8_t)(b1 + 1)] << 8) + m->y); m->pc = (uint16_t)(pc + 2); break;
+        case 5: ea = (uint8_t)(b1 + m->y); m->pc = (uint16_t)(pc + 2); break;
+        case 7: if (k == 4) { return -1; } ea = (uint16_t)(AV_W(pc + 1) + m->y); m->pc = (uint16_t)(pc + 3); break;
+        default: return -1;
+      }
+      if (k == 4) {
+        av_scrivi(m, ea, m->a & m->x);
+      } else {
+        m->a = m->x = ram[ea];
+        AV_NZ(m->a);
+      }
+      continue;
+    }
+    m->pc = (uint16_t)(pc + 1);
+    if (g == 2) {
+      switch (op) {
+        case 0x8a: m->a = m->x; AV_NZ(m->a); continue;
+        case 0xaa: m->x = m->a; AV_NZ(m->x); continue;
+        case 0xca: m->x--; AV_NZ(m->x); continue;
+        case 0x9a: m->s = m->x; continue;
+        case 0xba: m->x = m->s; AV_NZ(m->x); continue;
+        case 0xea: case 0x1a: case 0x3a: case 0x5a: case 0x7a: case 0xda: case 0xfa: continue;
+        case 0x82: case 0xc2: case 0xe2: m->pc = (uint16_t)(pc + 2); continue;
+        default: break;
+      }
+      if (mo == 2) {
+        const uint8_t c = m->p & AV_C;
+
+        if (k > 3) {
+          return -1;
+        }
+        v = m->a;
+        m->p = (uint8_t)((m->p & ~AV_C) | (k < 2 ? v >> 7 : v & 1));
+        v = (uint8_t)(k == 0 ? v << 1 : k == 1 ? v << 1 | c : k == 2 ? v >> 1 : v >> 1 | c << 7);
+        m->a = v;
+        AV_NZ(v);
+        continue;
+      }
+      switch (mo) {
+        case 0: if (k != 5) { return -1; } ea = (uint16_t)(pc + 1); m->pc = (uint16_t)(pc + 2); break;
+        case 1: ea = b1; m->pc = (uint16_t)(pc + 2); break;
+        case 3: ea = AV_W(pc + 1); m->pc = (uint16_t)(pc + 3); break;
+        case 5: ea = (uint8_t)(b1 + (k == 4 || k == 5 ? m->y : m->x)); m->pc = (uint16_t)(pc + 2); break;
+        case 7: if (k == 4) { return -1; } ea = (uint16_t)(AV_W(pc + 1) + (k == 5 ? m->y : m->x)); m->pc = (uint16_t)(pc + 3); break;
+        default: return -1;
+      }
+      if (k == 4) {
+        av_scrivi(m, ea, m->x);
+        continue;
+      }
+      v = ram[ea];
+      if (k == 5) {
+        m->x = v;
+        AV_NZ(v);
+        continue;
+      }
+      if (k == 6) {
+        v--;
+      } else if (k == 7) {
+        v++;
+      } else {
+        const uint8_t c = m->p & AV_C;
+
+        m->p = (uint8_t)((m->p & ~AV_C) | (k < 2 ? v >> 7 : v & 1));
+        v = (uint8_t)(k == 0 ? v << 1 : k == 1 ? v << 1 | c : k == 2 ? v >> 1 : v >> 1 | c << 7);
+      }
+      AV_NZ(v);
+      av_scrivi(m, ea, v);
+      continue;
+    }
+    if ((op & 0x1f) == 0x10) {
+      static const uint8_t bit[4] = { AV_N, AV_V, AV_C, AV_Z };
+      const int si = ((m->p & bit[op >> 6]) != 0) == ((op >> 5) & 1);
+
+      m->pc = (uint16_t)(pc + 2 + (si ? (int8_t)b1 : 0));
+      continue;
+    }
+    switch (op) {
+      case 0x98: m->a = m->y; AV_NZ(m->a); break;
+      case 0xa8: m->y = m->a; AV_NZ(m->y); break;
+      case 0x88: m->y--; AV_NZ(m->y); break;
+      case 0xc8: m->y++; AV_NZ(m->y); break;
+      case 0xe8: m->x++; AV_NZ(m->x); break;
+      case 0x18: m->p &= ~AV_C; break;
+      case 0x38: m->p |= AV_C; break;
+      case 0x58: m->p &= ~AV_I; break;
+      case 0x78: m->p |= AV_I; break;
+      case 0xb8: m->p &= ~AV_V; break;
+      case 0xd8: m->p &= ~AV_D; break;
+      case 0xf8: m->p |= AV_D; break;
+      case 0x48: ram[0x100 + m->s--] = m->a; break;
+      case 0x68: m->a = ram[0x100 + ++m->s]; AV_NZ(m->a); break;
+      case 0x08: ram[0x100 + m->s--] = m->p | AV_B | AV_U; break;
+      case 0x28: m->p = ram[0x100 + ++m->s] | AV_U; break;
+      case 0x20: {
+        const uint16_t q = AV_W(pc + 1), r = (uint16_t)(pc + 2);
+
+        ram[0x100 + m->s--] = (uint8_t)(r >> 8);
+        ram[0x100 + m->s--] = (uint8_t)r;
+        m->pc = q;
+        break;
+      }
+      case 0x60: {
+        uint16_t q = ram[0x100 + ++m->s];
+
+        q |= (uint16_t)(ram[0x100 + ++m->s] << 8);
+        m->pc = (uint16_t)(q + 1);
+        break;
+      }
+      case 0x40: return 0;
+      case 0x4c: m->pc = AV_W(pc + 1); break;
+      case 0x6c: {
+        const uint16_t q = AV_W(pc + 1);
+
+        m->pc = (uint16_t)(ram[q] | ram[(q & 0xff00) | ((q + 1) & 0xff)] << 8);
+        break;
+      }
+      case 0x24: case 0x2c:
+        ea = op == 0x24 ? b1 : AV_W(pc + 1);
+        m->pc = (uint16_t)(pc + (op == 0x24 ? 2 : 3));
+        v = ram[ea];
+        m->p = (uint8_t)((m->p & ~(AV_N | AV_V | AV_Z)) | (v & 0xc0) | ((m->a & v) ? 0 : AV_Z));
+        break;
+      case 0xa0: m->y = b1; m->pc = (uint16_t)(pc + 2); AV_NZ(m->y); break;
+      case 0xa4: m->y = ram[b1]; m->pc = (uint16_t)(pc + 2); AV_NZ(m->y); break;
+      case 0xb4: m->y = ram[(uint8_t)(b1 + m->x)]; m->pc = (uint16_t)(pc + 2); AV_NZ(m->y); break;
+      case 0xac: m->y = ram[AV_W(pc + 1)]; m->pc = (uint16_t)(pc + 3); AV_NZ(m->y); break;
+      case 0xbc: m->y = ram[(uint16_t)(AV_W(pc + 1) + m->x)]; m->pc = (uint16_t)(pc + 3); AV_NZ(m->y); break;
+      case 0x84: m->pc = (uint16_t)(pc + 2); av_scrivi(m, b1, m->y); break;
+      case 0x94: m->pc = (uint16_t)(pc + 2); av_scrivi(m, (uint8_t)(b1 + m->x), m->y); break;
+      case 0x8c: m->pc = (uint16_t)(pc + 3); av_scrivi(m, AV_W(pc + 1), m->y); break;
+      case 0xc0: m->pc = (uint16_t)(pc + 2); av_cmp(m, m->y, b1); break;
+      case 0xc4: m->pc = (uint16_t)(pc + 2); av_cmp(m, m->y, ram[b1]); break;
+      case 0xcc: m->pc = (uint16_t)(pc + 3); av_cmp(m, m->y, ram[AV_W(pc + 1)]); break;
+      case 0xe0: m->pc = (uint16_t)(pc + 2); av_cmp(m, m->x, b1); break;
+      case 0xe4: m->pc = (uint16_t)(pc + 2); av_cmp(m, m->x, ram[b1]); break;
+      case 0xec: m->pc = (uint16_t)(pc + 3); av_cmp(m, m->x, ram[AV_W(pc + 1)]); break;
+      case 0x04: case 0x44: case 0x64: case 0x14: case 0x34: case 0x54: case 0x74: case 0xd4: case 0xf4: case 0x80: m->pc = (uint16_t)(pc + 2); break;
+      case 0x0c: case 0x1c: case 0x3c: case 0x5c: case 0x7c: case 0xdc: case 0xfc: m->pc = (uint16_t)(pc + 3); break;
+      default: return -1;
+    }
+  }
+  return -1;
+}
+
+
+
+
+static int avanti_comincia(avanti_t *m, const uint8_t *dati, unsigned lung, unsigned load, unsigned init, unsigned play, int brano, int sid, const uint16_t *ind, int cia, int ntsc, uint32_t quadro,
+                           uint32_t hz) {
+  int i;
+
+  memset(m, 0, offsetof(avanti_t, h));
+  m->da = m->giro = m->visti = m->uguali = m->cerca_p = 0;
+  m->stato = AV_NIENTE;
+  if (play == 0 || sid < 1 || sid > AV_SID_MAX || lung == 0 || load + lung > 65536 || quadro == 0 || hz == 0) {
+    return -1;
+  }
+  memcpy(m->ram + load, dati, lung);
+  m->sid = sid;
+  for (i = 0; i < sid; i++) {
+    m->ind[i] = ind[i];
+  }
+  m->play = (uint16_t)play;
+  m->cia = cia;
+  m->quadro = quadro;
+  m->hz = hz;
+  m->timer = ntsc ? 0x4295 : 0x4025;
+
+
+  m->reg[0][24] = 0x0f;
+  m->ram[0x2a6] = ntsc != 1;
+  m->ram[780] = m->ram[781] = m->ram[782] = (uint8_t)brano;
+  m->ram[0] = 0x2f;
+  m->ram[1] = init >= 0xe000 ? 0x35 : (init >= 0xd000 ? 0x34 : (load + lung > 0xa000 ? 0x36 : 0x37));
+  if (av_chiama(m, (uint16_t)(init ? init : load), (uint8_t)brano) != 0) {
+    return -1;
+  }
+  m->ram[1] = play >= 0xe000 ? 0x35 : (play >= 0xd000 ? 0x34 : (play >= 0xa000 ? 0x36 : 0x37));
+  avanti_orecchio(&m->orecchio, cia ? (uint32_t)m->timer + 1 : quadro, hz);
+  m->stato = AV_CORRE;
+  return 0;
+}
+
+
+static void avanti_cerca(avanti_t *m, long lavoro) {
+  const uint32_t n = m->n;
+
+  for (; m->cerca_p <= n / 2; m->cerca_p++) {
+    const uint32_t p = m->cerca_p;
+    uint32_t q = n;
+
+    if (lavoro <= 0) {
+      return;
+    }
+    while (q > p && m->h[q - 1] == m->h[q - 1 - p]) {
+      q--;
+    }
+    lavoro -= (long)(n - q) + 1;
+    if (n - q >= p && n - q >= n / 20 * 9) {
+      const uint32_t da = q - p;
+      uint32_t k = da + 1;
+
+      m->da = m->t[da];
+      m->giro = m->t[da + p] - m->t[da];
+      while (k < da + p && m->h[k] == m->h[da]) {
+        k++;
+      }
+      if (k == da + p) {
+        m->giro = 0;
+      } else if (m->da > 2 * (m->hz / 16) && m->giro < 20 * (m->hz / 16)) {
+        m->giro = 0;
+      }
+      break;
+    }
+  }
+  m->stato = AV_PRONTO;
+}
+
+
+static int avanti_lavora(avanti_t *m, unsigned long us, unsigned long (*ora)(void)) {
+  const unsigned long inizio = ora();
+  const uint8_t *reg[AV_SID_MAX];
+  int i;
+
+  if (m->stato == AV_CERCA) {
+    avanti_cerca(m, 200000);
+    return m->stato == AV_CERCA;
+  }
+  if (m->stato != AV_CORRE) {
+    return 0;
+  }
+  for (i = 0; i < m->sid; i++) {
+    reg[i] = m->reg[i];
+  }
+  do {
+    if (m->n >= AV_PLAY_MAX || m->cicli >= (uint64_t)m->hz * AV_SECONDI) {
+      m->cerca_p = 1;
+      while (m->cerca_p < m->n && m->t[m->cerca_p] < 5 * (m->hz / 16)) {
+        m->cerca_p++;
+      }
+      m->stato = AV_CERCA;
+      return 1;
+    }
+    if (av_chiama(m, m->play, 0) != 0) {
+      m->stato = AV_NIENTE;
+      return 0;
+    }
+    m->h[m->n] = avanti_impronta(&m->orecchio, reg, m->sid);
+    m->g[m->n] = avanti_comandi(reg, m->sid);
+    m->t[m->n] = (uint32_t)(m->cicli / 16);
+    m->n++;
+    m->cicli += m->cia ? (uint32_t)m->timer + 1 : m->quadro;
+  } while (ora() - inizio < us);
+  return 1;
+}
+
+
+static uint32_t avanti_secondo(const avanti_t *m, uint32_t t) {
+  const uint32_t s = t / (m->hz / 16);
+
+  return s < AV_SECONDI + 8 ? s : AV_SECONDI + 7;
+}
+
+
+
+
+
+
+
+static void avanti_guarda(avanti_t *m, const uint8_t *const *reg, uint64_t dove) {
+  const uint16_t h = avanti_comandi(reg, m->sid);
+  const uint32_t t = (uint32_t)(dove / 16), largo = m->quadro / 16;
+  uint32_t a = 0, b = m->n, c, d, i, qui;
+
+  if ((t < m->t_prima || t > m->t_prima + 3 * largo) && m->ritardo[avanti_secondo(m, t)] != 0) {
+    m->scarto = m->ritardo[avanti_secondo(m, t)] - 1;
+  }
+  m->t_prima = t;
+  qui = t > m->scarto ? t - m->scarto : 0;
+  if (m->n < 16 || (m->stato != AV_PRONTO && qui + m->hz / 16 > m->t[m->n - 1])) {
+    return;
+  }
+  while (a < b) {
+    c = (a + b) / 2;
+    if (m->t[c] <= qui) {
+      a = c + 1;
+    } else {
+      b = c;
+    }
+  }
+  if (m->visti >= 100000) {
+    m->visti /= 2;
+    m->uguali /= 2;
+  }
+  m->visti++;
+  c = a > 0 ? a - 1 : 0;
+  for (d = 0;; d++) {
+    const int prima = c >= d && m->t[c - d] + 7 * largo > qui, dopo = c + d < m->n && m->t[c + d] < qui + 7 * largo;
+
+    if (prima && m->g[c - d] == h) {
+      i = c - d;
+      break;
+    }
+    if (dopo && m->g[c + d] == h) {
+      i = c + d;
+      break;
+    }
+    if (!prima && !dopo) {
+      return;
+    }
+  }
+  m->uguali++;
+  if (i <= c) {
+    m->scarto += m->t[c] - m->t[i];
+  } else {
+    m->scarto -= m->t[i] - m->t[c] < m->scarto ? m->t[i] - m->t[c] : m->scarto;
+  }
+  m->ritardo[avanti_secondo(m, t)] = m->scarto + 1;
+}
+
+
+
+static uint64_t avanti_giro(avanti_t *m, uint64_t dove) {
+  const uint32_t t = (uint32_t)(dove / 16);
+  uint32_t prima, tolto;
+
+  if (m->stato != AV_PRONTO || m->giro == 0 || m->visti < 100 || m->uguali * 4 < m->visti * 3 || t < m->scarto || t - m->scarto < m->da + m->giro) {
+    return 0;
+  }
+  prima = m->ritardo[avanti_secondo(m, m->da)];
+  prima = prima != 0 && prima - 1 < m->scarto ? prima - 1 : m->scarto;
+  tolto = m->giro + m->scarto - prima;
+  m->scarto = prima;
+  m->t_prima = t - tolto;
+  return (uint64_t)tolto * 16;
+}
+
+
+
+
+
+
+
+
+
+
+
+#include <stdint.h>
+extern int emux_sid_impronta(uint64_t *impronta) __attribute__((weak));
+#define LET_GIRO_POSTI 0x40000u
+#define LET_GIRO_CONFERME 8
+#define LET_GIRO_BIT 10
+typedef struct {
+  uint64_t chiave;
+  uint32_t primo, ultimo;
+} let_giro_t;
+static let_giro_t *let_giro = NULL;
+static int let_giro_niente = 0;
+static uint64_t let_giro_quale = 1;
+static uint32_t let_giro_voci = 0;
+static int let_giro_visti = 0, let_giro_attesa = 0;
+static uint32_t let_giro_distanza = 0;
+static unsigned long let_tolti = 0;
+static avanti_orecchio_t let_orecchio;
+static int let_orecchio_sid = 0;
+static uint32_t let_suono = 0, let_suono_da = 0;
+
+static void lettore_giro_via(void) {
+  if (let_giro_voci > 0) {
+    let_giro_voci = 0;
+    if (++let_giro_quale >= ((uint64_t)1 << 20)) {
+      memset(let_giro, 0, LET_GIRO_POSTI * sizeof(let_giro[0]));
+      let_giro_quale = 1;
+    }
+  }
+  let_giro_visti = 0;
+  let_tolti = 0;
+  let_orecchio_sid = 0;
+}
+
+static avanti_t *let_avanti = NULL;
+static int let_avanti_stato = 0;
+#define LET_AVANTI_US 2000
+
+
+
+
+static int let_riparte = 0;
+
 static void lettore_tempo_riparte(void) {
   let_clk0 = emux_orologio_cpu();
   let_secondi_scritti = -1;
   let_foto_ultima = -1;
+  lettore_giro_via();
+  let_avanti_stato = 0;
+  let_riparte = 0;
 }
 
 
@@ -1592,11 +2618,220 @@ static int lettore_secondi(void) {
 
   if (ora < let_clk0) {
     let_clk0 = ora;
+    let_avanti_stato = 0;
+    let_riparte = 0;
   }
   if (hz == 0) {
     return 0;
   }
   return (int)((ora - let_clk0) / hz);
+}
+
+
+static int lettore_aspetta_reset(void) {
+  const unsigned long ora = emux_orologio_cpu();
+
+  if (let_riparte && ora >= let_clk0 && ora - let_clk0 >= emux_cicli_al_secondo() / 10) {
+    let_riparte = 0;
+  }
+  return let_riparte;
+}
+
+
+
+static int lettore_secondi_in_tutto(void) {
+  const unsigned long hz = emux_cicli_al_secondo();
+  const int s = lettore_secondi();
+
+  return hz == 0 ? s : (int)((emux_orologio_cpu() - let_clk0 + let_tolti) / hz);
+}
+
+
+static void lettore_giro_finito(unsigned long cicli) {
+  const unsigned long hz = emux_cicli_al_secondo();
+
+  let_giro_visti = 0;
+  let_clk0 += cicli;
+  let_tolti += cicli;
+  let_secondi_scritti = -1;
+  if (let_salto_fino >= 0) {
+    let_salto_fino -= (int)((cicli + hz / 2) / hz);
+    if (let_salto_fino < 0) {
+      let_salto_fino = 0;
+    }
+  }
+}
+
+
+extern int emux_sid_programma(const uint8_t **dati, unsigned int *lung, unsigned int *load, unsigned int *init, unsigned int *play, int *brano, uint16_t *ind, int *cia, int *ntsc,
+                              unsigned int *quadro) __attribute__((weak));
+extern const uint8_t *emux_sid_registri(int s) __attribute__((weak));
+
+static unsigned long lettore_avanti_ora(void) {
+  return circle_get_ticks();
+}
+
+
+static void lettore_avanti_quadro(void) {
+  const unsigned long hz = emux_cicli_al_secondo(), ora = emux_orologio_cpu();
+  const uint8_t *reg[AV_SID_MAX];
+  uint64_t giro;
+  int s;
+
+  if (let_avanti_stato == 0) {
+    const uint8_t *dati = NULL;
+    unsigned int lung = 0, load = 0, init = 0, play = 0, quadro = 0;
+    uint16_t ind[AV_SID_MAX];
+    int brano = 0, cia = 0, ntsc = 0, quanti;
+
+    let_avanti_stato = -1;
+    if (emux_sid_programma == NULL || (let_avanti == NULL && (let_avanti = malloc(sizeof(*let_avanti))) == NULL)) {
+      return;
+    }
+    quanti = emux_sid_programma(&dati, &lung, &load, &init, &play, &brano, ind, &cia, &ntsc, &quadro);
+    if (quanti < 1 || avanti_comincia(let_avanti, dati, lung, load, init, play, brano, quanti, ind, cia, ntsc, quadro, (uint32_t)hz) != 0) {
+      printf("[SID] questo brano non si corre in anticipo\n");
+      return;
+    }
+    let_avanti_stato = 1;
+    return;
+  }
+  if (let_avanti_stato < 0) {
+    return;
+  }
+  if (let_avanti->stato == AV_NIENTE) {
+    printf("[SID] questo brano non si corre in anticipo: si e' fermato al PLAY %lu, $%04X\n", (unsigned long)let_avanti->n, let_avanti->pc);
+    let_avanti_stato = -1;
+    return;
+  }
+  if (let_salto_fino < 0) {
+    const int prima = let_avanti->stato;
+
+    avanti_lavora(let_avanti, LET_AVANTI_US, lettore_avanti_ora);
+    if (prima == AV_CERCA && let_avanti->stato == AV_PRONTO) {
+      printf("[SID] il brano in anticipo: %lu PLAY, si ripete da %lu decimi di secondo per %lu decimi, riconosciuto %lu volte su %lu\n", (unsigned long)let_avanti->n,
+             (unsigned long)(let_avanti->da * 160ull / hz), (unsigned long)(let_avanti->giro * 160ull / hz), (unsigned long)let_avanti->uguali, (unsigned long)let_avanti->visti);
+    }
+  }
+  for (s = 0; s < let_avanti->sid; s++) {
+    if ((reg[s] = emux_sid_registri(s)) == NULL) {
+      return;
+    }
+  }
+  avanti_guarda(let_avanti, reg, (uint64_t)(ora - let_clk0));
+  giro = avanti_giro(let_avanti, (uint64_t)(ora - let_clk0));
+  if (giro > 0) {
+    const uint64_t qui = (uint64_t)(ora - let_clk0) - giro;
+
+    printf("[SID] il brano e' tornato a %lu.%lu s, dopo un giro di %lu.%lu s (in anticipo, riconosciuto %lu volte su %lu)\n", (unsigned long)(qui / hz), (unsigned long)(qui % hz * 10 / hz),
+           (unsigned long)(giro / hz), (unsigned long)(giro % hz * 10 / hz), (unsigned long)let_avanti->uguali, (unsigned long)let_avanti->visti);
+    lettore_giro_finito((unsigned long)giro);
+  }
+}
+
+
+
+
+static int lettore_suono_fermo(uint32_t qui, uint32_t secondo, unsigned long hz) {
+  const uint8_t *reg[AV_SID_MAX];
+  uint32_t h;
+  int s;
+
+  if (emux_sid_registri == NULL || lettore_sid < 1 || lettore_sid > AV_SID_MAX) {
+    return 0;
+  }
+  for (s = 0; s < lettore_sid; s++) {
+    if ((reg[s] = emux_sid_registri(s)) == NULL) {
+      return 0;
+    }
+  }
+  if (let_orecchio_sid != lettore_sid) {
+    const double fps = emux_calculate_fps();
+
+    avanti_orecchio(&let_orecchio, (uint32_t)(hz / (fps > 1 ? fps : 50)), (uint32_t)hz);
+    let_orecchio_sid = lettore_sid;
+    let_suono_da = qui;
+  }
+  h = avanti_impronta(&let_orecchio, reg, lettore_sid);
+  if (h != let_suono || qui < let_suono_da) {
+    let_suono = h;
+    let_suono_da = qui;
+  }
+  return qui - let_suono_da >= secondo;
+}
+
+
+static void lettore_giro_quadro(void) {
+  const uint64_t maschera = ((uint64_t)1 << 44) - 1;
+  const unsigned long hz = emux_cicli_al_secondo();
+  const unsigned long ora = emux_orologio_cpu();
+  const uint32_t secondo = (uint32_t)(hz >> LET_GIRO_BIT);
+  uint32_t qui, i;
+  uint64_t h, chiave;
+  let_giro_t *g;
+  int fermo;
+
+  if (emux_sid_impronta == NULL || let_giro_niente || secondo == 0 || !lettore_mostrato || lettore_brano != emux_sid_quale_brano() ||
+      emux_sid_foto_in_volo() >= 0 || ora < let_clk0 || lettore_aspetta_reset()) {
+    return;
+  }
+  lettore_avanti_quadro();
+  if (ora < let_clk0 || !emux_sid_impronta(&h)) {
+    return;
+  }
+  if (let_giro == NULL) {
+    let_giro = calloc(LET_GIRO_POSTI, sizeof(let_giro[0]));
+    if (let_giro == NULL) {
+      let_giro_niente = 1;
+      return;
+    }
+  }
+  if (let_giro_visti > 0 && --let_giro_attesa <= 0) {
+    let_giro_visti = 0;
+  }
+  qui = (uint32_t)((ora - let_clk0) >> LET_GIRO_BIT);
+  fermo = lettore_suono_fermo(qui, secondo, hz);
+  chiave = let_giro_quale << 44 | (h & maschera);
+  i = (uint32_t)(h >> 46) & (LET_GIRO_POSTI - 1);
+  while (let_giro[i].chiave != chiave && let_giro[i].chiave >> 44 == let_giro_quale) {
+    i = (i + 1) & (LET_GIRO_POSTI - 1);
+  }
+  g = &let_giro[i];
+  if (g->chiave != chiave) {
+    if (let_giro_voci < LET_GIRO_POSTI / 4 * 3) {
+      g->chiave = chiave;
+      g->primo = g->ultimo = qui;
+      let_giro_voci++;
+    }
+    return;
+  }
+  if (qui <= g->ultimo) {
+    return;
+  }
+  if (qui - g->ultimo < 2 * secondo) {
+    g->ultimo = qui;
+    return;
+  }
+  if (let_giro_visti > 0 && qui - let_giro_distanza + secondo / 20 >= g->primo && qui - let_giro_distanza <= g->ultimo + secondo / 20) {
+    let_giro_visti++;
+  } else if (g->primo < 2 * secondo || qui - g->primo >= 20 * secondo) {
+    let_giro_visti = 1;
+    let_giro_attesa = (int)(emux_calculate_fps() + 0.5);
+    let_giro_distanza = qui - g->primo;
+  } else {
+    g->primo = g->ultimo = qui;
+    return;
+  }
+  if (let_giro_visti < LET_GIRO_CONFERME) {
+    return;
+  }
+  if (fermo) {
+    let_giro_visti = 0;
+    return;
+  }
+  lettore_giro_finito((unsigned long)let_giro_distanza << LET_GIRO_BIT);
+  printf("[SID] il brano e' tornato a %d.%d s, dopo un giro di %d.%d s\n", (int)((qui - let_giro_distanza) / secondo),
+         (int)((qui - let_giro_distanza) % secondo * 10 / secondo), (int)(let_giro_distanza / secondo), (int)(let_giro_distanza % secondo * 10 / secondo));
 }
 
 
@@ -1786,14 +3021,890 @@ static void lettore_disegna_colonne(void) {
   }
 }
 
+
+
+
+
+
+
+
+#define STR_QUADRI 10
+#define STR_ONDE 4
+
+typedef struct {
+  unsigned char ad, sr;
+  unsigned char on;
+  unsigned char onde[STR_ONDE];
+  unsigned char corretto;
+  char nome[5];
+} str_suono_t;
+
+typedef struct {
+  unsigned char gate;
+  signed char n;
+  signed char accesa;
+  unsigned char banda;
+  unsigned char ad, sr;
+  unsigned char c[STR_QUADRI];
+  unsigned short f[STR_QUADRI], pw[STR_QUADRI];
+  int zitta;
+  char nome[5];
+} str_voce_t;
+
+
+static const unsigned short str_ms[16] = { 2, 8, 16, 24, 38, 56, 68, 80, 100, 250, 500, 800, 1000, 3000, 5000, 8000 };
+
+static void str_impronta(const str_voce_t *q, str_suono_t *s) {
+  int k;
+
+  memset(s, 0, sizeof(*s));
+  s->ad = q->ad;
+  s->sr = q->sr;
+  for (k = 0; k < q->n && s->on < STR_ONDE; k++) {
+    const unsigned char w = q->c[k] & 0xf6;
+
+    if ((w & 0xf0) != 0 && (s->on == 0 || s->onde[s->on - 1] != w)) {
+      s->onde[s->on++] = w;
+    }
+  }
+}
+
+
+static const char *str_indovina(const str_voce_t *q) {
+  const int a = q->ad >> 4, d = q->ad & 15, su = q->sr >> 4, re = q->sr & 15;
+  int k, k0 = -1, kn = -1, t0 = -1, t1 = -1, rumori = 0, suoni = 0, onde = 0, campana = 0, dur, dolce, pizzico;
+  int fmin = 0x10000, fmax = 0, fr = 0, scende = 1, torna = 0, diversi = 0, pwmin = 0x1000, pwmax = 0;
+  int alt[STR_QUADRI];
+  int f, stretto, quadra, mossa;
+
+  for (k = 0; k < q->n; k++) {
+    if ((q->c[k] & 0xf0) == 0) {
+      continue;
+    }
+    if (k0 < 0) {
+      k0 = k;
+    }
+    kn = k;
+    if (q->c[k] & 0x80) {
+      rumori++;
+      if (q->f[k] > fr) {
+        fr = q->f[k];
+      }
+      continue;
+    }
+    suoni++;
+    if (t0 < 0) {
+      t0 = k;
+    }
+    t1 = k;
+    onde |= q->c[k] & 0x76;
+    if ((q->c[k] & 0x14) == 0x14) {
+      campana = 1;
+    }
+    if (q->f[k] < fmin) {
+      fmin = q->f[k];
+    }
+    if (q->f[k] > fmax) {
+      fmax = q->f[k];
+    }
+    if (q->pw[k] < pwmin) {
+      pwmin = q->pw[k];
+    }
+    if (q->pw[k] > pwmax) {
+      pwmax = q->pw[k];
+    }
+  }
+  if (k0 < 0) {
+    return "";
+  }
+
+  dur = su == 0 ? str_ms[a] + 3 * str_ms[d] : 100000;
+  if (q->accesa < q->n && q->accesa * 20 + 3 * str_ms[re] < dur) {
+    dur = q->accesa * 20 + 3 * str_ms[re];
+  }
+  pizzico = a <= 4 && (dur <= 1600 || su <= 3);
+  dolce = a >= 8;
+
+
+  if (suoni == 0) {
+    if (dolce) {
+      return "WIND";
+    }
+    if (dur > 900) {
+      return "CYMB";
+    }
+    return fr >= 0x3000 ? "HIHT" : "SNAR";
+  }
+
+  {
+    int prima = -1;
+
+    for (k = t0; k <= t1; k++) {
+      int j, nuovo = 1;
+
+      if ((q->c[k] & 0x80) || (q->c[k] & 0xf0) == 0) {
+        continue;
+      }
+      if (prima >= 0 && q->f[k] > prima + prima / 40) {
+        scende = 0;
+      }
+      if (prima >= 0 && (q->f[k] > prima + prima / 10 || q->f[k] < prima - prima / 10)) {
+        torna++;
+      }
+      prima = q->f[k];
+      for (j = 0; j < diversi; j++) {
+        if (q->f[k] <= alt[j] + alt[j] / 20 && q->f[k] >= alt[j] - alt[j] / 20) {
+          nuovo = 0;
+        }
+      }
+      if (nuovo) {
+        alt[diversi++] = q->f[k];
+      }
+    }
+  }
+  if (rumori > 0) {
+    if (q->c[kn] & 0x80) {
+      return dur > 900 ? "CYMB" : (fmin >= 0x2000 ? "HIHT" : "SNAR");
+    }
+    if (scende && q->f[t1] < 0x0900 && dur < 700 && (dur < 260 || q->f[t1] * 10 < q->f[t0] * 8)) {
+      return "KICK";
+    }
+    if (dur < 260 && rumori >= 2) {
+      return "SNAR";
+    }
+    if (dur < 300 && (q->c[t1] & 0x70) == 0x10) {
+      return "TOM";
+    }
+  }
+  if (scende && diversi >= 3 && q->f[t1] * 10 < q->f[t0] * 6) {
+    return q->f[t1] < 0x0900 ? "KICK" : "TOM";
+  }
+  f = q->f[t1];
+  if (campana) {
+    return f < 0x0c00 ? "GONG" : "BELL";
+  }
+  if ((onde & 0x02) != 0) {
+    return "SYNC";
+  }
+  if (diversi >= 3 && torna >= 3) {
+    return "CHRD";
+  }
+  if (diversi == 2 && torna >= 3 && fmax * 10 < fmin * 19) {
+    return "CHRD";
+  }
+  if (fmin < 0x0900 && !dolce) {
+    return "BASS";
+  }
+  if (pizzico && f >= 0x0c00 && fmax * 10 > f * 19 && q->f[t0] == fmax) {
+    return "BELL";
+  }
+  stretto = pwmin < 0x0280 || pwmax > 0x0d80;
+  quadra = pwmin >= 0x0680 && pwmax <= 0x0980;
+  mossa = pwmax - pwmin > 0x60;
+  onde = q->c[t1] & 0x70;
+  if (onde == 0x10) {
+    if (pizzico) {
+      return dur <= 260 ? "XYLO" : (dur <= 800 ? "MARI" : "VIBR");
+    }
+    return a < 3 && f >= 0x2300 ? "WHIS" : "FLUT";
+  }
+  if (onde == 0x20) {
+    if (pizzico) {
+      return dur <= 200 ? "PIZZ" : "GUIT";
+    }
+    if (a >= 5) {
+      return re >= 10 && dolce ? "PAD" : (f < 0x0d00 ? "CELL" : "VIOL");
+    }
+    return f < 0x0d00 ? "HORN" : "TRUM";
+  }
+  if (onde == 0x40) {
+    if (pizzico) {
+      if (stretto) {
+        return dur <= 400 ? "BANJ" : "HRPS";
+      }
+      return dur <= 160 ? "MARI" : "PIAN";
+    }
+
+
+    if (a >= 2 && a <= 10 && q->banda * 2 > q->n && (quadra || stretto)) {
+      return quadra ? "FLUT" : (f < 0x0d00 ? "HORN" : "TRUM");
+    }
+    if (dolce) {
+      return re >= 10 || mossa ? "PAD" : (stretto ? "OBOE" : "CLAR");
+    }
+    if (mossa) {
+      return a >= 5 ? "VIOL" : "LEAD";
+    }
+    if (stretto) {
+      return "OBOE";
+    }
+    return a >= 3 ? (quadra ? "CLAR" : "SAXO") : "ORGA";
+  }
+
+  if (pizzico) {
+    return onde == 0x50 ? "GUIT" : "EPIA";
+  }
+  return a >= 3 ? "BRAS" : "HARM";
+}
+
+extern const uint8_t *emux_sid_registri(int s) __attribute__((weak));
+
+#define STR_FILE "/instruments.txt"
+#define STR_MAX 64
+#define STR_DB_MAX 16384
+
+typedef struct {
+  unsigned int brano;
+  str_suono_t s;
+} str_riga_t;
+
+static int let_strumenti = 0;
+static str_voce_t str_voci[EMUX_SID_VOCI];
+static str_suono_t str_brano[STR_MAX];
+static unsigned char str_nuovo[STR_MAX];
+static int str_brano_n = 0;
+static unsigned int str_firma = 0;
+static char str_titolo[72];
+static str_riga_t *str_db = NULL;
+static int str_db_n = 0, str_db_cap = 0;
+static int str_db_troppi = 0;
+static int str_cambiati = 0;
+
+
+
+
+
+
+typedef struct {
+  unsigned int brano;
+  unsigned short secondi;
+  unsigned char sid, voce;
+  unsigned char suo;
+  char nome[5];
+} str_posto_t;
+
+#define STR_MIEI_MAX 512
+static str_posto_t *str_posti = NULL;
+static int str_posti_n = 0, str_posti_cap = 0;
+static str_posto_t str_miei[STR_MIEI_MAX];
+static int str_miei_n = 0;
+static char str_accanto[512];
+static int str_accanto_vecchio = 1;
+static int str_accanto_righe = 0, str_accanto_posti = 0;
+
+static int str_db_aggiungi(unsigned int brano, const str_suono_t *s) {
+  if (str_db_n >= str_db_cap) {
+    const int cap = str_db_cap ? str_db_cap * 2 : 256;
+    str_riga_t *p = cap > STR_DB_MAX ? NULL : (str_riga_t *)realloc(str_db, (size_t)cap * sizeof(*p));
+
+    if (p == NULL) {
+      str_db_troppi = 1;
+      return -1;
+    }
+    str_db = p;
+    str_db_cap = cap;
+  }
+  str_db[str_db_n].brano = brano;
+  str_db[str_db_n].s = *s;
+  str_db_n++;
+  return 0;
+}
+
+static int str_cifra(int c) {
+  return c >= '0' && c <= '9' ? c - '0' : (c >= 'a' && c <= 'f' ? c - 'a' + 10 : (c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1));
+}
+
+
+static int str_esa(const char **pp, int max, unsigned int *v) {
+  int n = 0, c;
+
+  *v = 0;
+  while (n < max && (c = str_cifra((unsigned char)**pp)) >= 0) {
+    *v = (*v << 4) | (unsigned int)c;
+    (*pp)++;
+    n++;
+  }
+  return n;
+}
+
+
+static int str_numero(const char **pp, int max) {
+  int v = 0, cifre = 0;
+
+  while (**pp >= '0' && **pp <= '9' && cifre < 5) {
+    v = v * 10 + (**pp - '0');
+    (*pp)++;
+    cifre++;
+  }
+  return cifre > 0 && v <= max ? v : -1;
+}
+
+
+static int str_legge_nome(const char **pp, char *nome) {
+  int k;
+
+  for (k = 0; k < 4 && **pp > ' ' && **pp != '?' && **pp < 127; k++, (*pp)++) {
+    nome[k] = (char)toupper((unsigned char)**pp);
+  }
+  nome[k] = '\0';
+  return k;
+}
+
+
+static int str_legge_posto(const char *p, str_posto_t *q) {
+  int n;
+
+  memset(q, 0, sizeof(*q));
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  if (str_esa(&p, 8, &q->brano) != 8 || q->brano == 0) {
+    return 0;
+  }
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  if (*p != '@') {
+    return 0;
+  }
+  p++;
+  if ((n = str_numero(&p, EMUX_SID_VOCI / 3)) < 1) {
+    return 0;
+  }
+  q->sid = (unsigned char)n;
+  if (*p == '.') {
+    p++;
+    if ((n = str_numero(&p, 3)) < 1) {
+      return 0;
+    }
+    q->voce = (unsigned char)n;
+  }
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  if (*p >= '0' && *p <= '9' && p[strspn(p, "0123456789")] == ':') {
+    const int m = str_numero(&p, 999);
+
+    if (m < 0 || *p != ':') {
+      return 0;
+    }
+    p++;
+    if ((n = str_numero(&p, 59)) < 0) {
+      return 0;
+    }
+    q->secondi = (unsigned short)(60 * m + n);
+    while (*p == ' ' || *p == '\t') {
+      p++;
+    }
+  }
+  return str_legge_nome(&p, q->nome) > 0;
+}
+
+static void str_posti_aggiungi(const str_posto_t *q) {
+  if (str_posti_n >= str_posti_cap) {
+    const int cap = str_posti_cap ? str_posti_cap * 2 : 64;
+    str_posto_t *p = cap > STR_DB_MAX ? NULL : (str_posto_t *)realloc(str_posti, (size_t)cap * sizeof(*p));
+
+    if (p == NULL) {
+      return;
+    }
+    str_posti = p;
+    str_posti_cap = cap;
+  }
+  str_posti[str_posti_n++] = *q;
+}
+
+
+
+static void str_miei_prendi(void) {
+  int i, suo;
+
+  str_miei_n = 0;
+  for (suo = 1; suo >= 0; suo--) {
+    for (i = 0; i < str_posti_n && str_firma != 0 && str_miei_n < STR_MIEI_MAX; i++) {
+      if (str_posti[i].brano == str_firma && str_posti[i].suo == suo) {
+        str_miei[str_miei_n++] = str_posti[i];
+      }
+    }
+  }
+}
+
+
+static const char *str_nome_scritto(int voce) {
+  const str_posto_t *m = NULL;
+  int i, ora;
+
+  if (str_miei_n == 0) {
+    return NULL;
+  }
+  ora = lettore_secondi();
+  for (i = 0; i < str_miei_n; i++) {
+    const str_posto_t *q = &str_miei[i];
+
+    if (q->sid != voce / 3 + 1 || (q->voce != 0 && q->voce != voce % 3 + 1) || q->secondi > ora) {
+      continue;
+    }
+    if (m == NULL || (q->suo != m->suo ? q->suo > m->suo : ((q->voce != 0) != (m->voce != 0) ? q->voce != 0 : q->secondi >= m->secondi))) {
+      m = q;
+    }
+  }
+  return m != NULL ? m->nome : NULL;
+}
+
+
+static int str_legge_riga(const char *p, unsigned int *brano, str_suono_t *s) {
+  unsigned int v;
+  int k;
+
+  memset(s, 0, sizeof(*s));
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  if (*p == '*') {
+    *brano = 0;
+    p++;
+  } else if (str_esa(&p, 8, brano) != 8) {
+    return 0;
+  }
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  if (str_esa(&p, 4, &v) != 4 || *p != '-') {
+    return 0;
+  }
+  s->ad = (unsigned char)(v >> 8);
+  s->sr = (unsigned char)v;
+  p++;
+  while (s->on < STR_ONDE && str_esa(&p, 2, &v) == 2) {
+    s->onde[s->on++] = (unsigned char)v;
+  }
+  while (*p == ' ' || *p == '\t') {
+    p++;
+  }
+  k = str_legge_nome(&p, s->nome);
+  s->corretto = k > 0 && *p != '?';
+  return s->on > 0 && k > 0;
+}
+
+static void str_db_leggi_file(const char *percorso, int suo) {
+  FILE *fp = fopen(percorso, "r");
+  char riga[128];
+  int corretti = 0;
+  const int prima = str_db_n, posti = str_posti_n;
+
+  if (fp == NULL) {
+    return;
+  }
+  while (!str_db_troppi && fgets(riga, sizeof(riga), fp) != NULL) {
+    unsigned int brano;
+    str_suono_t s;
+    str_posto_t q;
+    const int intera = strchr(riga, '\n') != NULL;
+
+    if (riga[0] == '#' || riga[0] == ';') {
+
+    } else if (str_legge_riga(riga, &brano, &s)) {
+      corretti += s.corretto;
+      str_db_aggiungi(brano, &s);
+    } else if (str_legge_posto(riga, &q)) {
+      q.suo = (unsigned char)suo;
+      str_posti_aggiungi(&q);
+    }
+    if (!intera) {
+      int c;
+
+      while ((c = fgetc(fp)) != EOF && c != '\n') {
+      }
+    }
+  }
+  fclose(fp);
+  printf("[STRUM] %s: %d strumenti, %d coi nomi corretti a mano, %d nomi di SID\n", percorso, str_db_n - prima, corretti, str_posti_n - posti);
+}
+
+
+
+
+static void str_db_leggi(void) {
+  if (str_accanto_vecchio) {
+    str_accanto_vecchio = 0;
+    str_db_n = 0;
+    str_db_troppi = 0;
+    str_posti_n = 0;
+    if (str_accanto[0]) {
+      str_db_leggi_file(str_accanto, 0);
+    }
+    str_accanto_righe = str_db_n;
+    str_accanto_posti = str_posti_n;
+  }
+  str_db_n = str_accanto_righe;
+  str_db_troppi = str_db_n >= STR_DB_MAX;
+  str_posti_n = str_accanto_posti;
+  str_db_leggi_file(STR_FILE, 1);
+}
+
+
+
+static void str_accanto_a(const char *percorso) {
+  const char *barra = percorso != NULL ? strrchr(percorso, '/') : NULL;
+  const char *dentro = percorso;
+
+  str_accanto[0] = '\0';
+  if (barra == NULL) {
+    return;
+  }
+  if (strncmp(percorso, "SD:", 3) == 0) {
+    dentro += 3;
+  } else if (percorso[0] != '/' && strncmp(percorso, "USB", 3) != 0 && strncmp(percorso, "NAS:", 4) != 0) {
+    return;
+  }
+  if (barra == dentro) {
+    return;
+  }
+  if ((size_t)(barra - percorso) + sizeof(STR_FILE) <= sizeof(str_accanto)) {
+    memcpy(str_accanto, percorso, (size_t)(barra - percorso));
+    memcpy(str_accanto + (barra - percorso), STR_FILE, sizeof(STR_FILE));
+  }
+}
+
+static int str_uguali(const str_suono_t *a, const str_suono_t *b) {
+  return a->on == b->on && memcmp(a->onde, b->onde, STR_ONDE) == 0;
+}
+
+static int str_lontani(const str_suono_t *a, const str_suono_t *b) {
+  return abs((a->ad >> 4) - (b->ad >> 4)) + abs((a->ad & 15) - (b->ad & 15)) + abs((a->sr >> 4) - (b->sr >> 4)) + abs((a->sr & 15) - (b->sr & 15));
+}
+
+
+static void str_battezza(const str_voce_t *q, str_suono_t *s, int *gia_scritto) {
+  int i, meglio = 1000, scelto = -1;
+  const char *indovinato = str_indovina(q);
+  const int basso = strcmp(indovinato, "BASS") == 0;
+
+  *gia_scritto = 0;
+  for (i = 0; i < str_db_n; i++) {
+    const str_riga_t *r = &str_db[i];
+    int d;
+
+    if (!str_uguali(&r->s, s)) {
+      continue;
+    }
+    d = str_lontani(&r->s, s);
+    if (r->brano == str_firma && d == 0) {
+      *gia_scritto = 1;
+      d = -100;
+    } else if (r->brano == 0 ? d != 0 : basso || d > 3) {
+      continue;
+    } else {
+      d += r->brano != 0;
+    }
+    if (r->s.corretto && d <= meglio) {
+      meglio = d;
+      scelto = i;
+    }
+  }
+  snprintf(s->nome, sizeof(s->nome), "%s", scelto >= 0 ? str_db[scelto].s.nome : indovinato);
+  s->corretto = scelto >= 0;
+}
+
+
+static void str_salva(void) {
+  FILE *fp;
+  int i, k, nuovi = 0;
+
+  for (i = 0; i < str_brano_n; i++) {
+    nuovi += str_nuovo[i];
+  }
+  if (nuovi == 0 || str_firma == 0 || str_db_troppi) {
+    return;
+  }
+  fp = fopen(STR_FILE, "r");
+  if (fp != NULL) {
+    int ultimo = '\n';
+
+    if (fseek(fp, -1L, SEEK_END) == 0) {
+      ultimo = fgetc(fp);
+    }
+    fclose(fp);
+    fp = fopen(STR_FILE, "a");
+    if (fp != NULL && ultimo != '\n' && ultimo != EOF) {
+      fputc('\n', fp);
+    }
+  } else {
+    fp = fopen(STR_FILE, "w");
+    if (fp != NULL) {
+      fprintf(fp, "# BMC64-NG: the instruments of the SID Player (key I). One per line: SONG SOUND NAME.\n"
+                  "# A name with ? is a guess. Write the right one, 4 letters without the ?, and the player uses it;\n"
+                  "# with * in place of SONG it is used for every song.\n"
+                  "# SONG @4 TRUM names the whole SID 4, SONG @4.2 TRUM only its voice 2, SONG @4 1:08 TRUM from 1:08 on.\n");
+    }
+  }
+  if (fp == NULL) {
+    printf("[STRUM] %s non si scrive\n", STR_FILE);
+    return;
+  }
+  fprintf(fp, "# %s\n", str_titolo);
+  for (i = 0; i < str_brano_n; i++) {
+    str_suono_t *s = &str_brano[i];
+
+    if (!str_nuovo[i]) {
+      continue;
+    }
+    str_nuovo[i] = 0;
+    fprintf(fp, "%08X %02X%02X-", str_firma, s->ad, s->sr);
+    for (k = 0; k < s->on; k++) {
+      fprintf(fp, "%02X", s->onde[k]);
+    }
+    fprintf(fp, " %s?\n", s->nome);
+    {
+      str_suono_t scritto = *s;
+
+      scritto.corretto = 0;
+      str_db_aggiungi(str_firma, &scritto);
+    }
+  }
+  if (fclose(fp) != 0) {
+    printf("[STRUM] %s non si scrive\n", STR_FILE);
+    return;
+  }
+  printf("[STRUM] %d strumenti nuovi in %s: %s\n", nuovi, STR_FILE, str_titolo);
+}
+
+
+static void str_voci_da_capo(void) {
+  int i;
+
+  memset(str_voci, 0, sizeof(str_voci));
+  for (i = 0; i < EMUX_SID_VOCI; i++) {
+    str_voci[i].n = -1;
+    str_voci[i].gate = 1;
+  }
+}
+
+
+
+
+
+static int str_db_vecchio = 1;
+
+static void str_dal_file(void) {
+  if (str_db_vecchio) {
+    str_salva();
+    str_db_vecchio = 0;
+    str_db_leggi();
+    str_firma = 0;
+    str_brano_n = 0;
+  }
+}
+
+
+void ui_lettore_sid_menu(int aperto) {
+  if (aperto) {
+    str_salva();
+    str_db_vecchio = 1;
+    if (strncmp(str_accanto, "NAS:", 4) != 0) {
+      str_accanto_vecchio = 1;
+    }
+  } else if (emux_sid_quanti_brani() > 0) {
+    str_dal_file();
+  }
+}
+
+
+static void str_altro_brano(unsigned int firma) {
+  str_salva();
+  str_brano_n = 0;
+  str_firma = firma;
+  str_miei_prendi();
+  str_voci_da_capo();
+  snprintf(str_titolo, sizeof(str_titolo), "%s - %s", firma ? emux_sid_chi_suona(0) : "", firma ? emux_sid_chi_suona(1) : "");
+  str_cambiati = 1;
+}
+
+
+static void str_nota_letta(str_voce_t *q) {
+  str_suono_t s;
+  int i, scritto;
+
+  str_impronta(q, &s);
+  if (s.on == 0) {
+    q->n = -2;
+    return;
+  }
+  for (i = 0; i < str_brano_n; i++) {
+    if (str_uguali(&str_brano[i], &s) && str_lontani(&str_brano[i], &s) == 0) {
+      break;
+    }
+  }
+  if (i == str_brano_n) {
+    str_battezza(q, &s, &scritto);
+    if (str_brano_n < STR_MAX) {
+      str_brano[str_brano_n] = s;
+      str_nuovo[str_brano_n++] = !scritto;
+    }
+  } else {
+    s = str_brano[i];
+  }
+  if (strcmp(q->nome, s.nome) != 0) {
+    snprintf(q->nome, sizeof(q->nome), "%s", s.nome);
+    str_cambiati = 1;
+  }
+  q->n = -2;
+}
+
+
+static void str_quadro(int sid) {
+  const unsigned int firma = sid_durata_firma();
+  int i;
+
+  if (!let_strumenti || emux_sid_registri == NULL) {
+    return;
+  }
+  if (firma != str_firma) {
+    str_altro_brano(firma);
+  }
+  for (i = 0; i < 3 * sid && i < EMUX_SID_VOCI; i++) {
+    const uint8_t *r = emux_sid_registri(i / 3) + 7 * (i % 3);
+    str_voce_t *q = &str_voci[i];
+    const int gate = r[4] & 1;
+    const char *scritto = gate && (!q->gate || q->n == -1) ? str_nome_scritto(i) : NULL;
+
+    if (scritto != NULL) {
+      if (strcmp(q->nome, scritto) != 0) {
+        snprintf(q->nome, sizeof(q->nome), "%s", scritto);
+        str_cambiati = 1;
+      }
+      q->n = -2;
+    } else if (gate && !q->gate) {
+      if (q->n > 1) {
+        str_nota_letta(q);
+      }
+      q->n = 0;
+      q->accesa = 0;
+      q->banda = 0;
+    }
+    q->gate = (unsigned char)gate;
+    q->zitta = gate ? 0 : q->zitta + 1;
+    if (q->zitta == 150 && q->nome[0]) {
+      q->nome[0] = '\0';
+      str_cambiati = 1;
+    }
+    if (q->n < 0) {
+      continue;
+    }
+    if (q->n <= 1) {
+      q->ad = r[5];
+      q->sr = r[6];
+    }
+    q->c[q->n] = r[4];
+    q->f[q->n] = (unsigned short)(r[0] | (r[1] << 8));
+    q->pw[q->n] = (unsigned short)((r[2] | (r[3] << 8)) & 0xfff);
+    q->accesa += (signed char)gate;
+    {
+      const uint8_t *chip = emux_sid_registri(i / 3);
+
+      q->banda += (chip[0x17] >> (i % 3) & 1) != 0 && chip[0x17] >= 0x80 && (chip[0x18] & 0x70) == 0x20;
+    }
+    if (++q->n == STR_QUADRI) {
+      str_nota_letta(q);
+    }
+  }
+}
+
+
+
+static int str_righe(void) {
+  const int voce = let_col + let_gap, sid = let_col + let_gap_sid;
+
+  if (voce >= 34 && sid >= 34) {
+    return 1;
+  }
+  return (2 * voce >= 33 && sid >= 33) || !let_due_righe ? 2 : 3;
+}
+
+
+
+static int str_posto(void) {
+  return let_due_righe ? 3 : 2;
+}
+
+static void str_disegna(void) {
+  const int righe = str_righe();
+  const int y0 = let_y_basso + 4 + 10 * (str_posto() - righe);
+  const int spente = emux_sid_voci_mute();
+  int i;
+
+  str_cambiati = 0;
+  if (!let_mostra_vu) {
+    return;
+  }
+  ui_draw_rect_buf(let_ax, y0, let_aw, 10 * righe - 2, LET_NERO, 1, ui_fb, ui_fb_pitch);
+  for (i = 0; i < 3 * lettore_sid; i++) {
+    const int v = i % 3;
+    const char *n = str_voci[i].nome;
+    const int largo = (int)strlen(n) * 8;
+    const int da = lettore_x(i / 3, 0), a = da + 3 * let_col + 2 * let_gap - largo;
+    int x = lettore_x(i / 3, v) + let_col / 2 - largo / 2;
+
+    if (a < da) {
+      x = (da + a) / 2;
+    } else if (x < da) {
+      x = da;
+    } else if (x > a) {
+      x = a;
+    }
+    if (largo > 0) {
+      lettore_testo(n, x, y0 + 10 * (righe == 1 ? 0 : (righe == 2 ? v == 1 : v)), (spente & (1 << i)) ? LET_ROSSO : LET_GRIGIO);
+    }
+  }
+}
+
+
+const char *ui_lettore_sid_nome(int voce) {
+  return let_strumenti && voce >= 0 && voce < EMUX_SID_VOCI ? str_voci[voce].nome : "";
+}
+
+
+int ui_lettore_sid_strumenti(void) {
+  let_strumenti = !let_strumenti && emux_sid_registri != NULL;
+  if (let_strumenti) {
+    str_dal_file();
+    str_voci_da_capo();
+    str_cambiati = 1;
+  }
+  let_ridisegna = 1;
+  return let_strumenti;
+}
+
+
+
+
+static const char *lettore_modello_di_tutti(void) {
+  const char *primo = emux_sid_modello(0);
+  int s;
+
+  if (lettore_sid < 2 || primo == NULL || (!let_due_righe && lettore_sid % 2 != 0)) {
+    return NULL;
+  }
+  for (s = 1; s < lettore_sid; s++) {
+    const char *m = emux_sid_modello(s);
+
+    if (m == NULL || strcmp(m, primo) != 0) {
+      return NULL;
+    }
+  }
+  return primo;
+}
+
 static void lettore_disegna_tutto(void) {
   char riga[48];
   int s, v;
   int brano = emux_sid_quale_brano();
   int quanti = emux_sid_quanti_brani();
+  const char *di_tutti;
 
   memset(ui_fb, LET_NERO, ui_fb_h * ui_fb_pitch);
   lettore_geometria();
+  di_tutti = lettore_modello_di_tutti();
   memset(lettore_etichetta, 0, sizeof(lettore_etichetta));
   memset(lettore_modelli, 0, sizeof(lettore_modelli));
   if (let_mostra_info) {
@@ -1804,13 +3915,13 @@ static void lettore_disegna_tutto(void) {
                            LET_GRIGIO_SCURO, 11 * 8);
   }
   for (s = 0; s < lettore_sid; s++) {
-    for (v = 0; v < 3 && let_mostra_vu; v++) {
+    for (v = 0; v < 3 && let_mostra_vu && (!let_strumenti || str_righe() < str_posto()); v++) {
       snprintf(riga, sizeof(riga), "%d", v + 1);
 
       lettore_testo(riga, lettore_x(s, v) + let_col / 2 - 4,
                     let_y_basso + 4,
                     (emux_sid_voci_mute() & (1 << (s * 3 + v)))
-                        ? LET_ROSSO : LET_GRIGIO_SCURO);
+                        ? LET_ROSSO : menu_sid_numeri() == 2 ? LET_GIALLO : LET_GRIGIO_SCURO);
     }
 
 
@@ -1821,6 +3932,7 @@ static void lettore_disegna_tutto(void) {
       const char *modello = emux_sid_modello(s);
       int passo = 3 * let_col + 2 * let_gap + let_gap_sid;
       char sotto[16];
+      char solo[8];
 
       lettore_modelli[s] = modello;
       riga[0] = 0;
@@ -1841,6 +3953,7 @@ static void lettore_disegna_tutto(void) {
           l[0] = ' ';
           l[1] = "LCR"[lato];
         }
+        snprintf(solo, sizeof(solo), "%d%s", s + 1, l);
         if (modello != NULL) {
           snprintf(riga, sizeof(riga), "%d %s%s", s + 1, modello, l);
           if (((int)strlen(riga) + 1) * 8 > passo) {
@@ -1861,27 +3974,69 @@ static void lettore_disegna_tutto(void) {
       } else {
         snprintf(lettore_etichetta[s], sizeof(lettore_etichetta[s]), "%s", riga);
       }
-      if (riga[0] && let_mostra_vu) {
-        lettore_testo(riga, lettore_x(s, 1) + let_col / 2 - (int)strlen(riga) * 4,
-                      let_y_basso + 14, LET_GRIGIO);
+      if (di_tutti != NULL) {
+        snprintf(riga, sizeof(riga), "%s", solo);
+        sotto[0] = 0;
+      } else if (let_due_righe && !sotto[0] && modello != NULL) {
+        snprintf(riga, sizeof(riga), "%s", solo);
+        snprintf(sotto, sizeof(sotto), "%s", modello);
       }
-      if (sotto[0] && let_mostra_vu) {
+      if (riga[0] && let_mostra_vu && !let_strumenti) {
+        lettore_testo(riga, lettore_x(s, 1) + let_col / 2 - (int)strlen(riga) * 4,
+                      let_y_basso + 14, menu_sid_numeri() == 1 ? LET_GIALLO : LET_GRIGIO);
+      }
+      if (sotto[0] && let_mostra_vu && !let_strumenti) {
         lettore_testo(sotto, lettore_x(s, 1) + let_col / 2 - (int)strlen(sotto) * 4,
                       let_y_basso + 24, LET_GRIGIO);
       }
     }
+  }
+  if (let_strumenti) {
+    str_disegna();
+  } else if (di_tutti != NULL && let_mostra_vu) {
+    lettore_testo(di_tutti, -1, let_y_basso + (let_due_righe ? 24 : 14), LET_GRIGIO);
   }
   if (brano > 0) {
     snprintf(riga, sizeof(riga), "TUNE %d OF %d", brano, quanti);
   } else {
     snprintf(riga, sizeof(riga), "DEFAULT TUNE (%d IN FILE)", quanti);
   }
-  if (let_domanda_visibile) {
-    lettore_testo(let_domanda, -1, let_ay + let_ah - 10, LET_GIALLO);
-  } else if (let_avviso_visibile) {
-    lettore_testo(let_avviso, -1, let_ay + let_ah - 10, LET_GIALLO);
-  } else {
-    lettore_testo(riga, -1, let_ay + let_ah - 10, LET_GRIGIO);
+
+
+
+
+  {
+    const int mono = emux_canali != NULL ? emux_canali() : -1;
+    const char *lati = mono < 0 ? "" : mono ? "MONO" : "STEREO";
+    const int passo = bmc_velocita_sid_voluta != NULL ? bmc_velocita_sid_voluta() : 100;
+    char canali[24];
+    const char *mezzo = let_domanda_visibile ? let_domanda : let_avviso_visibile ? let_avviso : NULL;
+    const int y = lettore_riga_in_basso();
+    const int sinistra = let_ax + lettore_bordo;
+    const int fine = mezzo != NULL ? let_ax + (let_aw + (int)strlen(mezzo) * 8) / 2 : sinistra + (int)strlen(riga) * 8;
+    int destra;
+
+    canali[0] = '\0';
+    if (passo != 100) {
+      snprintf(canali, sizeof(canali), "%d%% ", passo);
+    }
+    snprintf(canali + strlen(canali), sizeof(canali) - strlen(canali), "%s%s", bmc_riverbero_qui() ? "REV " : "", lati);
+    destra = let_ax + let_aw - lettore_bordo - (int)strlen(canali) * 8;
+    if (fine + 8 > destra) {
+      snprintf(canali, sizeof(canali), "%s", lati);
+      destra = let_ax + let_aw - lettore_bordo - (int)strlen(canali) * 8;
+    }
+    if (mezzo == NULL && lettore_dice_la_a() && destra - fine >= LET_A_LUNGA + 16) {
+      lettore_testo(LET_A_TESTO, fine + (destra - fine - LET_A_LUNGA) / 2, y, LET_GRIGIO);
+    }
+    if (canali[0] && fine + 8 <= destra) {
+      lettore_testo(canali, destra, y, LET_GRIGIO);
+    }
+    if (mezzo != NULL) {
+      lettore_testo(mezzo, -1, y, LET_GIALLO);
+    } else {
+      lettore_testo(riga, sinistra, y, LET_GRIGIO);
+    }
   }
   lettore_disegna_tempo();
   if (let_volume_visibile) {
@@ -2079,11 +4234,35 @@ int ui_lettore_sid_mostra(int cosa) {
 }
 
 
+
+void ui_lettore_sid_mostra_metti(int cosa, int si) {
+  if (cosa == 3) {
+    let_strumenti = si && emux_sid_registri != NULL;
+    str_voci_da_capo();
+    str_cambiati = 1;
+  } else {
+    *(cosa == 0 ? &let_mostra_vu : cosa == 1 ? &let_mostra_tempo : &let_mostra_info) = si != 0;
+  }
+  let_ridisegna = 1;
+}
+
+void ui_lettore_sid_da_rifare(void) {
+  let_ridisegna = 1;
+}
+
+
 void ui_lettore_sid_avviso(const char *testo) {
   snprintf(let_avviso, sizeof(let_avviso), "%s", testo);
   let_avviso_visibile = 1;
   let_avviso_da = circle_get_ticks();
+  let_avviso_us = LET_AVVISO_US;
   let_ridisegna = 1;
+}
+
+
+void ui_lettore_sid_avviso_lungo(const char *testo) {
+  ui_lettore_sid_avviso(testo);
+  let_avviso_us = 4 * LET_AVVISO_US;
 }
 
 
@@ -2110,12 +4289,31 @@ void ui_lettore_sid_domanda(const char *testo) {
 
 
 
+static int ui_radio_tick(void);
+
 int ui_lettore_sid_pausa_tick(void) {
+
+
+  if (ui_fb != NULL && !ui_enabled && !lettore_mostrato && lettore_sid > 0) {
+    if (radio_sid_attiva()) {
+      return ui_radio_tick();
+    }
+    lettore_geometria();
+    lettore_tavolozza();
+    let_ridisegna = 0;
+    lettore_disegna_tutto();
+    circle_show_fbl(FB_LAYER_UI);
+    lettore_spegne_vic();
+    overlay_lettore_sid(1);
+    ui_showing = 1;
+    lettore_mostrato = 1;
+    return 1;
+  }
   if (ui_fb == NULL || ui_enabled || !lettore_mostrato || !ui_showing) {
     return 0;
   }
   if (let_avviso_visibile &&
-      circle_get_ticks() - let_avviso_da >= LET_AVVISO_US) {
+      circle_get_ticks() - let_avviso_da >= let_avviso_us) {
     let_avviso_visibile = 0;
     let_ridisegna = 1;
   }
@@ -2167,10 +4365,23 @@ int ui_lettore_sid_quanti(void) {
 
 
 static void lettore_salto_ferma(void) {
+  let_salto_pausa = 0;
   if (let_salto_fino >= 0) {
     emux_sid_corsa(0);
     let_salto_fino = -1;
   }
+}
+
+
+
+void ui_lettore_sid_file_nuovo(const char *percorso) {
+  lettore_salto_ferma();
+  lettore_tempo_riparte();
+  let_riparte = 1;
+  str_accanto_a(percorso);
+  str_accanto_vecchio = 1;
+  str_db_vecchio = 1;
+  str_dal_file();
 }
 
 
@@ -2224,9 +4435,10 @@ int ui_lettore_sid_salta(int secondi) {
   } else if (dove < ora || (dove == 0 && secondi < 0)) {
     emux_sid_brano(0);
     lettore_tempo_riparte();
+    let_riparte = 1;
     ora = 0;
   }
-  if (dove <= ora) {
+  if (dove <= ora && !let_salto_pausa) {
     lettore_salto_ferma();
     return dove;
   }
@@ -2234,6 +4446,33 @@ int ui_lettore_sid_salta(int secondi) {
   let_salto_fino = dove;
   emux_sid_corsa(1);
   return dove;
+}
+
+
+
+
+int ui_lettore_sid_salta_in_pausa(int secondi) {
+  int dove;
+
+  let_salto_pausa = 1;
+  dove = ui_lettore_sid_salta(secondi);
+  if (dove < 0) {
+    let_salto_pausa = 0;
+  }
+  return dove;
+}
+
+
+int ui_lettore_sid_salto_in_pausa(void) {
+  return let_salto_pausa && let_salto_fino >= 0;
+}
+
+
+int ui_lettore_sid_pausa_attesa_via(void) {
+  const int c_era = let_salto_pausa && let_salto_fino >= 0;
+
+  let_salto_pausa = 0;
+  return c_era;
 }
 
 
@@ -2869,6 +5108,9 @@ static void radio_disegna_basso(void) {
     } else {
       snprintf(riga, sizeof(riga), "STATION %d OF %d", radio_sid_quale() + 1, radio_sid_quante());
     }
+    if (lettore_dice_la_a() && ((int)strlen(riga) * 8 + let_aw) / 2 + 8 <= let_aw - lettore_bordo - LET_A_LUNGA) {
+      lettore_testo(LET_A_TESTO, let_ax + let_aw - lettore_bordo - LET_A_LUNGA, y, LET_GRIGIO);
+    }
     radio_riga_stazione(riga, y);
   }
 }
@@ -2876,9 +5118,11 @@ static void radio_disegna_basso(void) {
 static void radio_disegna_tutto(int mp3) {
   char riga[160];
   int s, v;
+  const char *di_tutti;
 
   memset(ui_fb, LET_NERO, ui_fb_h * ui_fb_pitch);
   lettore_geometria();
+  di_tutti = !mp3 && emux_sid_quanti_brani() > 0 ? lettore_modello_di_tutti() : NULL;
   memset(lettore_etichetta, 0, sizeof(lettore_etichetta));
   memset(lettore_modelli, 0, sizeof(lettore_modelli));
   if (let_mostra_info) {
@@ -2898,12 +5142,12 @@ static void radio_disegna_tutto(int mp3) {
     lettore_testo("R", lettore_x(0, 2) + let_col / 2 - 4, let_y_basso + 4, radio_mp3_muto(1) ? LET_ROSSO : LET_GRIGIO_SCURO);
   }
   for (s = 0; let_mostra_vu && !mp3 && s < lettore_sid; s++) {
-    for (v = 0; v < 3; v++) {
+    for (v = 0; v < 3 && (!let_strumenti || str_righe() < str_posto()); v++) {
       snprintf(riga, sizeof(riga), "%d", v + 1);
       lettore_testo(riga, lettore_x(s, v) + let_col / 2 - 4, let_y_basso + 4,
                     (emux_sid_voci_mute() & (1 << (s * 3 + v))) ? LET_ROSSO : LET_GRIGIO_SCURO);
     }
-    if (emux_sid_quanti_brani() > 0 && s < 8) {
+    if (emux_sid_quanti_brani() > 0) {
       const char *modello = emux_sid_modello(s);
 
       lettore_modelli[s] = modello;
@@ -2913,9 +5157,19 @@ static void radio_disegna_tutto(int mp3) {
           snprintf(riga, sizeof(riga), "%s", modello);
         }
         snprintf(lettore_etichetta[s], sizeof(lettore_etichetta[s]), "%s", riga);
-        lettore_testo(riga, lettore_x(s, 1) + let_col / 2 - (int)strlen(riga) * 4, let_y_basso + 14, LET_GRIGIO);
+        if (di_tutti != NULL) {
+          snprintf(riga, sizeof(riga), "%d", s + 1);
+        }
+        if (!let_strumenti) {
+          lettore_testo(riga, lettore_x(s, 1) + let_col / 2 - (int)strlen(riga) * 4, let_y_basso + 14, LET_GRIGIO);
+        }
       }
     }
+  }
+  if (let_strumenti && !mp3) {
+    str_disegna();
+  } else if (di_tutti != NULL && let_mostra_vu) {
+    lettore_testo(di_tutti, -1, let_y_basso + (let_due_righe ? 24 : 14), LET_GRIGIO);
   }
   radio_disegna_basso();
   if (let_volume_visibile) {
@@ -2929,7 +5183,7 @@ static void radio_disegna_tutto(int mp3) {
 
 
 static int ui_radio_tick(void) {
-  int livello[24];
+  int livello[EMUX_SID_VOCI];
   int quanti, i, s, mp3;
   int cambiato = 0;
   char d[40];
@@ -2938,11 +5192,11 @@ static int ui_radio_tick(void) {
   radio_sid_quadro();
   mp3 = radio_sid_mp3();
   if (!mp3) {
-    radio_sid_fine_brano(lettore_secondi(), menu_sid_durata_ora());
+    radio_sid_fine_brano(lettore_secondi_in_tutto(), menu_sid_durata_ora());
   }
   menu_shader_lettore(1);
   emux_sid_drive_zitti(1);
-  for (i = 0; i < 24; i++) {
+  for (i = 0; i < EMUX_SID_VOCI; i++) {
     livello[i] = 0;
   }
   if (mp3) {
@@ -2960,9 +5214,11 @@ static int ui_radio_tick(void) {
     quanti = emux_sid_livelli(livello);
     if (quanti <= 0) {
       quanti = 1;
-      for (i = 0; i < 24; i++) {
+      for (i = 0; i < EMUX_SID_VOCI; i++) {
         livello[i] = 0;
       }
+    } else {
+      str_quadro(quanti);
     }
   }
   memcpy(lettore_livelli, livello, sizeof(lettore_livelli));
@@ -3007,9 +5263,9 @@ static int ui_radio_tick(void) {
       cambiato = 1;
     }
   }
-  for (s = 0; !mp3 && s < lettore_sid && s < 8; s++) {
+  for (s = 0; !mp3 && s < lettore_sid; s++) {
     if (emux_sid_quanti_brani() > 0 && emux_sid_modello(s) != lettore_modelli[s]) {
-      lettore_mostrato = 0;
+      let_ridisegna = 1;
     }
   }
   if (!lettore_mostrato || let_ridisegna || radio_sid_versione() != radio_ver_disegnata ||
@@ -3064,9 +5320,14 @@ static int ui_radio_tick(void) {
     }
     cambiato = 1;
   }
-  if (let_avviso_visibile && circle_get_ticks() - let_avviso_da >= LET_AVVISO_US) {
+  if (let_avviso_visibile && circle_get_ticks() - let_avviso_da >= let_avviso_us) {
     let_avviso_visibile = 0;
     let_ridisegna = 1;
+  }
+  lettore_la_a_scade();
+  if (let_strumenti && str_cambiati && !mp3) {
+    str_disegna();
+    cambiato = 1;
   }
   if (cambiato) {
     radio_disegna_colonne(mp3);
@@ -3075,31 +5336,47 @@ static int ui_radio_tick(void) {
   return 0;
 }
 
+extern void menu_sid_pausa_di_nuovo(void);
 extern void menu_sid_lista_quadro(int secondi);
 extern void menu_attesa_quadro(void);
 int ui_lettore_sid_tick(void) {
-  int livello[24];
+  int livello[EMUX_SID_VOCI];
   int quanti;
   int i;
   int cambiato = 0;
+
+  if (bmc_velocita_sid_quadro != NULL) {
+    bmc_velocita_sid_quadro();
+  }
 
 
 
 
   menu_attesa_quadro();
-  menu_sid_lista_quadro(lettore_mostrato ? lettore_secondi() : -1);
+  menu_sid_lista_quadro(lettore_mostrato ? lettore_secondi_in_tutto() : -1);
   lettore_joy_scadenze();
 
 
   if (emux_sid_foto_andata_male()) {
+    const int in_pausa = let_salto_pausa && let_salto_fino >= 0 && emux_sid_quale_brano() == let_salto_brano;
+
     lettore_salto_ferma();
     lettore_tempo_riparte();
+    if (in_pausa) {
+      menu_sid_pausa_di_nuovo();
+      let_ridisegna = 1;
+    }
   }
+  lettore_giro_quadro();
 
 
 
   if (let_salto_fino >= 0 && emux_sid_foto_in_volo() < 0 &&
       lettore_secondi() >= let_salto_fino) {
+    if (let_salto_pausa && emux_sid_quanti_brani() > 0) {
+      menu_sid_pausa_di_nuovo();
+      let_ridisegna = 1;
+    }
     lettore_salto_ferma();
   }
   if (ui_fb == NULL || ui_enabled) {
@@ -3113,7 +5390,7 @@ int ui_lettore_sid_tick(void) {
     return ui_radio_tick();
   }
   menu_sid_macchina_tick();
-  for (i = 0; i < 24; i++) {
+  for (i = 0; i < EMUX_SID_VOCI; i++) {
     livello[i] = -1;
   }
   quanti = emux_sid_livelli(livello);
@@ -3133,20 +5410,25 @@ int ui_lettore_sid_tick(void) {
     overlay_lettore_sid(0);
     lettore_tempo_riparte();
     menu_shader_lettore(0);
+    menu_sid_numeri_da_capo();
 
 
     if (emux_sid_voci_mute() != 0) {
       emux_sid_voci_imposta(0);
     }
     emux_sid_drive_zitti(0);
+    if (str_firma != 0) {
+      str_altro_brano(0);
+    }
     return 0;
   }
+  str_quadro(quanti);
 
 
 
 
-  if (lettore_mostrato && lettore_brano == emux_sid_quale_brano() &&
-      emux_sid_foto_in_volo() < 0) {
+  if (lettore_mostrato && lettore_brano == emux_sid_quale_brano() && !emu_sid_in_pausa &&
+      emux_sid_foto_in_volo() < 0 && !lettore_aspetta_reset()) {
     const int s = lettore_secondi();
 
     if (s != let_foto_ultima) {
@@ -3212,9 +5494,12 @@ int ui_lettore_sid_tick(void) {
   {
     int s;
 
-    for (s = 0; s < lettore_sid && s < 8; s++) {
+    for (s = 0; s < lettore_sid; s++) {
       if (emux_sid_modello(s) != lettore_modelli[s]) {
-        lettore_mostrato = 0;
+
+
+
+        let_ridisegna = 1;
       }
     }
   }
@@ -3294,9 +5579,14 @@ int ui_lettore_sid_tick(void) {
   }
 
   if (let_avviso_visibile &&
-      circle_get_ticks() - let_avviso_da >= LET_AVVISO_US) {
+      circle_get_ticks() - let_avviso_da >= let_avviso_us) {
     let_avviso_visibile = 0;
     let_ridisegna = 1;
+  }
+  lettore_la_a_scade();
+  if (let_strumenti && str_cambiati) {
+    str_disegna();
+    cambiato = 1;
   }
   if (cambiato) {
     lettore_disegna_colonne();
@@ -3307,7 +5597,7 @@ int ui_lettore_sid_tick(void) {
 
 
 static void ui_lettore_sid_sonda(void) {
-  int l[24];
+  int l[EMUX_SID_VOCI];
   int c;
   int i;
   int x, y;
@@ -3316,7 +5606,7 @@ static void ui_lettore_sid_sonda(void) {
   long fuori = 0;
   long bianchi = 0;
 
-  for (i = 0; i < 24; i++) {
+  for (i = 0; i < EMUX_SID_VOCI; i++) {
     l[i] = -1;
   }
 
@@ -3378,7 +5668,7 @@ static void ui_lettore_sid_sonda(void) {
   if (c > 4) {
     int s;
 
-    for (s = 4; s < c && s < 8; s++) {
+    for (s = 4; s < c && s < EMUX_SID_MAX; s++) {
       printf("[VU] sid%d: livelli %d %d %d etichetta '%s' lato %d\n", s + 1,
              l[s * 3], l[s * 3 + 1], l[s * 3 + 2], lettore_etichetta[s],
              emux_sid_lato(s));
@@ -3391,7 +5681,7 @@ static void ui_lettore_sid_sonda(void) {
          " fine=%d area=%d volume_y=%d etichette_y=%d fondo_y=%d\n",
          let_col, let_gap, let_gap_sid, let_x0 - let_ax, let_due_righe,
          lettore_x(lettore_sid - 1, 2) + let_col - let_ax, let_aw,
-         let_vol_y - let_ay, let_y_basso + 14 - let_ay, let_ah - 10);
+         let_vol_y - let_ay, let_y_basso + 14 - let_ay, lettore_riga_in_basso() - let_ay);
   printf("[VU] tasti: spente=%03x vu=%d tempo=%d info=%d drive_zitti=%d avviso=%d '%s'"
          " secondi=%d salto=%d\n",
          emux_sid_voci_mute(), let_mostra_vu, let_mostra_tempo,
@@ -3448,8 +5738,10 @@ static void ui_toggle(void) {
 
   joy_alza_tutto();
   emux_alza_la_tastiera();
+  vkbd_tasti_alzati();
   ui_tasti_del_menu_alzati();
   ui_enabled = 1 - ui_enabled;
+  ui_si_scrive = 0;
   {
 
 
@@ -3459,6 +5751,9 @@ static void ui_toggle(void) {
   if (!ui_enabled) {
     ui_esc_chiude_tutto = 0;
   }
+  ui_campo_aperto = NULL;
+  ui_campo_avvisa = NULL;
+  ui_tasti_scritti = 0;
 
   if (ui_enabled) {
     ui_mouse_sessione_apri();
@@ -3474,6 +5769,7 @@ static void ui_toggle(void) {
     ui_stato_normale();
     ui_voce_prima_di_esc = NULL;
     ui_alt = 0;
+    ui_ctrl = 0;
     {
 
 
@@ -3496,6 +5792,11 @@ void ui_pop_all_and_toggle() {
 
 
 
+
+
+  if (ui_enabled && ui_campo_aperto != NULL && ui_campo_lascia(ui_campo_aperto)) {
+    return;
+  }
   while (current_menu > 0) {
     ui_pop_menu();
   }
@@ -3507,6 +5808,8 @@ static void cursor_pos_updated() {
 
   ui_voce_prima_di_esc = NULL;
   ui_campo_toccato = NULL;
+  ui_campo_chiudi(0);
+  ui_campo_avvisa = NULL;
   ui_invio_reset();
   // Tell listener
   if (menu_roots[current_menu].cursor_listener_func) {
@@ -3717,6 +6020,27 @@ static void ui_action(long action) {
   ui_azione_in_corso = ACTION_None;
 }
 
+
+
+
+
+
+
+
+static int ui_campo_lascia(struct menu_item *cur) {
+  int menu_prima = current_menu;
+  ui_campo_chiudi(0);
+  if (cur == NULL || cur != ui_campo_toccato || cur->type != TEXTFIELD ||
+      cur->disabled || cur->sub_id == MENU_SUB_SEARCH ||
+      cur->sub_id == MENU_SUB_PICK_FILE || cur->id == MENU_WIFI_SSID ||
+      cur->textfield_code) {
+    return 0;
+  }
+  ui_campo_toccato = NULL;
+  do_on_value_changed(cur);
+  return current_menu != menu_prima;
+}
+
 static void ui_action_corpo(long action) {
   struct menu_item *cur = menu_cursor_item[current_menu];
 
@@ -3733,21 +6057,8 @@ static void ui_action_corpo(long action) {
   switch (action) {
   case ACTION_Up:
   case ACTION_Down:
-
-
-
-
-
-    if (cur != NULL && cur == ui_campo_toccato && cur->type == TEXTFIELD &&
-        !cur->disabled && cur->sub_id != MENU_SUB_SEARCH &&
-        cur->sub_id != MENU_SUB_PICK_FILE && cur->id != MENU_WIFI_SSID &&
-        !cur->textfield_code) {
-      int menu_prima = current_menu;
-      ui_campo_toccato = NULL;
-      do_on_value_changed(cur);
-      if (current_menu != menu_prima) {
-        return;
-      }
+    if (ui_campo_lascia(cur)) {
+      return;
     }
     ui_move_cursor(action == ACTION_Up ? -1 : 1);
 
@@ -3809,9 +6120,11 @@ static void ui_action_corpo(long action) {
     } else if (cur->type == TOGGLE) {
       cur->value = 1 - cur->value;
       do_on_value_changed(menu_cursor_item[current_menu]);
-    } else if (cur->type == TEXTFIELD) {
+    } else if (ui_campo_si_scrive(cur)) {
       // Move cursor left
-      cur->value--;
+      do {
+        cur->value--;
+      } while (cur->value > 0 && ((unsigned char)cur->str_value[cur->value] & 0xC0) == 0x80);
       if (cur->value < 0) {
         cur->value = 0;
       }
@@ -3858,9 +6171,13 @@ static void ui_action_corpo(long action) {
     } else if (cur->type == TOGGLE) {
       cur->value = 1 - cur->value;
       do_on_value_changed(menu_cursor_item[current_menu]);
-    } else if (cur->type == TEXTFIELD) {
+    } else if (ui_campo_si_scrive(cur)) {
       // Move cursor right
-      cur->value++;
+      if (cur->value < strlen(cur->str_value)) {
+        do {
+          cur->value++;
+        } while (((unsigned char)cur->str_value[cur->value] & 0xC0) == 0x80);
+      }
       if (cur->value >= strlen(cur->str_value)) {
         cur->value = strlen(cur->str_value);
       }
@@ -3894,11 +6211,27 @@ static void ui_action_corpo(long action) {
       }
       do_on_value_changed(menu_cursor_item[current_menu]);
     } else if (cur->type == TEXTFIELD) {
+
+
+
+      if (!ui_campo_si_scrive(cur) && cur->id != MENU_WIFI_SSID) {
+        ui_campo_apri(cur);
+        break;
+      }
+      if (cur == ui_campo_aperto && cur->id == MENU_WIFI_SSID) {
+        ui_campo_chiudi(0);
+        break;
+      }
+      ui_campo_chiudi(0);
       ui_campo_toccato = NULL;
       do_on_value_changed(menu_cursor_item[current_menu]);
     }
     break;
   case ACTION_Escape:
+    if (cur != NULL && cur == ui_campo_aperto) {
+      ui_campo_chiudi(1);
+      break;
+    }
     if (current_menu > 0) {
       if (osd_active || ui_esc_chiude_tutto) {
         ui_pop_all_and_toggle();
@@ -4064,7 +6397,7 @@ static const char *testo_della_voce(struct menu_item *node,
     intero = node->nome_lungo;
   }
   if (lettere_utf8(intero) <= finestra) {
-    return node->name;
+    return intero;
   }
   if (!sotto_il_cursore) {
     nome_che_scorre(node->name, 0, finestra, buf, n);
@@ -4087,6 +6420,82 @@ static const char *testo_della_voce(struct menu_item *node,
   nome_che_scorre(intero, ora - scorre_da, finestra, buf, n);
   return buf;
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
@@ -6454,6 +8863,7 @@ static struct menu_item *ui_mouse_scegli(void) {
 
   if (i < 0 || !ui_cursor_is_selectable(i)) return NULL;
   if (i != menu_cursor[current_menu]) {
+    if (ui_campo_lascia(menu_cursor_item[current_menu])) return NULL;
     menu_cursor[current_menu] = i;
     cursor_pos_updated();
     if (current_menu != quale) return NULL;
@@ -7056,14 +9466,26 @@ static const char *ui_campo_suggerimento(struct menu_item *node, int fuoco, int 
   return s;
 }
 
+static int campo_lettere_prima(const char *testo, int byte) {
+  int n = 0;
+  for (int i = 0; i < byte && testo[i] != '\0'; i++) {
+    if (((unsigned char)testo[i] & 0xC0) != 0x80) {
+      n++;
+    }
+  }
+  return n;
+}
+
 static void ui_campo_finestra(struct menu_item *node, int fuoco, int *primo,
                               int *quanti, int *x) {
-  int len = strlen(node->str_value);
+
+  const char *testo = node->str_value;
+  int len = lettere_utf8(testo);
   int sx = node->menu_left + ui_text_width(node->name) + 8 +
            node->textfield_gap * 8;
   int dx = node->menu_left + node->menu_width;
   int caselle = (dx - sx) / 8;
-  int c = node->value;
+  int c = campo_lettere_prima(testo, node->value);
   int i = 0;
   int n, usate;
 
@@ -7088,7 +9510,10 @@ static void ui_campo_finestra(struct menu_item *node, int fuoco, int *primo,
       n = (int)sizeof(node->scratch) - 1;
     }
     *primo = 0;
-    *quanti = n;
+    *quanti = salta_lettere_utf8(testo, n) - testo;
+    if (*quanti > (int)sizeof(node->scratch) - 1) {
+      *quanti = (int)sizeof(node->scratch) - 1;
+    }
     *x = node->textfield_right_aligned ? dx - n * 8 : sx;
     return;
   }
@@ -7109,8 +9534,11 @@ static void ui_campo_finestra(struct menu_item *node, int fuoco, int *primo,
   if (c - i >= n) {
     usate = c - i + 1;
   }
-  *primo = i;
-  *quanti = n;
+  *primo = salta_lettere_utf8(testo, i) - testo;
+  *quanti = salta_lettere_utf8(testo + *primo, n) - (testo + *primo);
+  if (*quanti > (int)sizeof(node->scratch) - 1) {
+    *quanti = (int)sizeof(node->scratch) - 1;
+  }
   *x = node->textfield_right_aligned ? dx - usate * 8 : sx;
 }
 
@@ -7187,10 +9615,15 @@ static void ui_render_children(struct menu_item *node,
       if (*index == menu_cursor[stack_index]) {
         ui_draw_rect(node->menu_left, y, node->menu_width, 8, HILITE_COLOR, 1);
         menu_cursor_item[stack_index] = node;
+        if (stack_index == current_menu) {
+          ui_campo_disegnato = node->type == TEXTFIELD;
+        }
       }
 
       // Special symbol drawn on left edge
-      if (node->symbol) {
+      if (node->symbol == UI_SIMBOLO_SPUNTA) {
+          ui_draw_char(0x2713, node->menu_left + indent * 8, y, colour, NULL, 0, 1, 1);
+      } else if (node->symbol) {
           ui_draw_char_raw(node->symbol,
               node->menu_left+indent*8, y, colour, NULL, 0, 1);
       }
@@ -7269,9 +9702,11 @@ static void ui_render_children(struct menu_item *node,
                                           ui_text_width(node->scratch),
                        y, colour);
         } else if (node->type == MULTIPLE_CHOICE) {
-          ui_draw_text(node->choices[node->value],
+
+          const char *scelta = node->value >= 0 && node->value < MAX_CHOICES ? node->choices[node->value] : "?";
+          ui_draw_text(scelta,
                        node->menu_left + node->menu_width -
-                           ui_text_width(node->choices[node->value]),
+                           ui_text_width(scelta),
                        y, colour);
         } else if (node->type == DIVIDER) {
           ui_draw_rect(node->menu_left, y + 3, node->menu_width, 2, BORDER_COLOR, 1);
@@ -7285,16 +9720,34 @@ static void ui_render_children(struct menu_item *node,
 
           int fuoco = (*index == menu_cursor[stack_index]) &&
                       (stack_index == current_menu);
+
+
+          const char *avviso = NULL;
+          if (fuoco && node == ui_campo_avvisa &&
+              circle_get_ticks() - ui_campo_avvisa_da < UI_CAMPO_AVVISO_US) {
+            avviso = "Press ENTER to edit";
+            if (ui_text_width(avviso) + ui_text_width(node->name) + 8 > node->menu_width) {
+              avviso = "ENTER: edit";
+            }
+          }
+          fuoco = fuoco && ui_campo_si_scrive(node);
           ui_campo_finestra(node, fuoco, &primo, &quanti, &value_x);
+          if (avviso != NULL) {
+            quanti = 0;
+          }
           if (node->textfield_masked) {
             memset(node->scratch, '*', quanti);
           } else {
             memcpy(node->scratch, node->str_value + primo, quanti);
           }
           node->scratch[quanti] = '\0';
+          if (avviso != NULL) {
+            ui_draw_text(avviso, node->menu_left + node->menu_width -
+                                     ui_text_width(avviso), y, colour);
+          }
           if (fuoco) {
             // draw cursor underneath text
-            ui_draw_rect(value_x + (node->value - primo) * 8,
+            ui_draw_rect(value_x + campo_lettere_prima(node->str_value + primo, node->value - primo) * 8,
                          y, 8, 8, BORDER_COLOR, 1);
           }
           ui_draw_text(node->scratch, value_x, y, colour);
@@ -7302,7 +9755,7 @@ static void ui_render_children(struct menu_item *node,
 
             int sug_x = 0, sug_n = 0;
             const char *sug = ui_campo_suggerimento(node, fuoco, &sug_x, &sug_n);
-            if (sug != NULL) {
+            if (sug != NULL && avviso == NULL) {
               memcpy(node->scratch, sug, sug_n);
               node->scratch[sug_n] = '\0';
               ui_draw_text(node->scratch, sug_x, y, DISABLED_COLOR);
@@ -7576,6 +10029,10 @@ static void ui_clear_child_menu(struct menu_item *node) {
 
 static void ui_clear_menu(int menu_index) {
   ui_campo_toccato = NULL;
+  ui_campo_aperto = NULL;
+  ui_campo_avvisa = NULL;
+
+  raw_keycode_func = NULL;
   ui_invio_reset();
   struct menu_item *node = &menu_roots[menu_index];
   ui_clear_child_menu(node->first_child);
@@ -7647,8 +10104,10 @@ struct menu_item *ui_push_menu(int w_chars, int h_chars) {
 
   current_menu++;
   if (current_menu >= NUM_MENU_ROOTS) {
-    printf("FATAL ERROR: tried to push menu beyond NUM_MENU_ROOTS\n");
-    return NULL;
+
+
+    printf("[UI] troppe finestre: la nuova prende il posto di quella in cima\n");
+    current_menu = NUM_MENU_ROOTS - 1;
   }
   ui_clear_menu(current_menu);
 
@@ -7660,6 +10119,10 @@ struct menu_item *ui_push_menu(int w_chars, int h_chars) {
   menu_roots[current_menu].on_popped_to = NULL;
   menu_roots[current_menu].left_right_listener_func = NULL;
   menu_roots[current_menu].key_listener_func = NULL;
+
+
+  menu_roots[current_menu].sub_id = MENU_SUB_NONE;
+  menu_roots[current_menu].cursor_listener_func = NULL;
 
   // Set dimensions
   menu_roots[current_menu].menu_width = menu_width;
@@ -7774,15 +10237,36 @@ struct menu_item *ui_menu_in_cima(void) {
 
 
 
+
+
+static void una_riga_in_voci(char *riga, struct menu_item *root, int id) {
+  while (lettere_utf8(riga) > MAX_MENU_STR - 1) {
+    char *taglio = NULL, *p = riga;
+    const char *limite = salta_lettere_utf8(riga, MAX_MENU_STR - 1);
+    for (; p <= limite; p++) {
+      if (*p == ' ' && p > riga) {
+        taglio = p;
+      }
+    }
+    if (taglio == NULL) {
+      break;
+    }
+    *taglio = '\0';
+    ui_menu_add_button(id, root, riga);
+    riga = taglio + 1;
+  }
+  ui_menu_add_button(id, root, riga);
+}
+
 static void a_capo_in_voci(char *testo, struct menu_item *root, int id) {
   char *riga = testo;
   char *dopo;
   while ((dopo = strchr(riga, '\n')) != NULL) {
     *dopo = '\0';
-    ui_menu_add_button(id, root, riga);
+    una_riga_in_voci(riga, root, id);
     riga = dopo + 1;
   }
-  ui_menu_add_button(id, root, riga);
+  una_riga_in_voci(riga, root, id);
 }
 
 
@@ -7836,6 +10320,20 @@ void ui_error(const char *format, ...) {
   ui_render_single_frame();
 }
 
+
+
+
+#define ATTESA_DAL_MENU_MS 45000U
+#define ATTESA_SECONDI_DA 3UL
+static struct attesa_rete {
+  char testo[256];
+  unsigned long da;
+  unsigned long secondi;
+  const void *chi;
+  int fermata;
+} attesa;
+extern const void *circle_compito(void) __attribute__((weak));
+
 void ui_info(const char *format, ...) {
   va_list prima;
   va_start(prima, format);
@@ -7843,6 +10341,12 @@ void ui_info(const char *format, ...) {
     va_end(prima);
     return;
   }
+
+
+  va_list com_era;
+  va_start(com_era, format);
+  vsnprintf(attesa.testo, sizeof(attesa.testo) - 1, format, com_era);
+  va_end(com_era);
   va_end(prima);
 
 
@@ -7863,6 +10367,38 @@ void ui_info(const char *format, ...) {
   }
   a_capo_in_voci(buffer, root, MENU_INFO_DIALOG);
   ui_render_single_frame();
+
+  attesa.da = circle_get_ticks();
+  attesa.secondi = 0;
+  attesa.chi = circle_compito != NULL ? circle_compito() : NULL;
+  attesa.fermata = 0;
+}
+
+int bmc_rete_basta(const void *chi, unsigned ms, unsigned limite);
+int bmc_rete_basta(const void *chi, unsigned ms, unsigned limite) {
+  const struct menu_item *cima = ui_menu_in_cima();
+  unsigned long s;
+
+  if (!ui_enabled || chi != attesa.chi || cima == NULL || cima->first_child == NULL || cima->first_child->id != MENU_INFO_DIALOG) {
+    return ms >= limite;
+  }
+  if (ui_ferma_chiesto()) {
+    attesa.fermata = 1;
+    return 1;
+  }
+  s = (circle_get_ticks() - attesa.da) / 1000000UL;
+  if (s >= ATTESA_SECONDI_DA && s != attesa.secondi) {
+    const struct attesa_rete prima = attesa;
+    ui_pop_menu();
+    ui_info("%s\n%lu s, ESC: stop", prima.testo, s);
+    attesa = prima;
+    attesa.secondi = s;
+  }
+  return ms >= ATTESA_DAL_MENU_MS;
+}
+
+int ui_attesa_fermata(void) {
+  return attesa.fermata;
 }
 
 
@@ -7874,14 +10410,8 @@ void ui_info(const char *format, ...) {
 #define CONF_MAX_RIGHE 20
 #define CONF_MAX_ALTEZZA 24
 
-void ui_confirm_wrapped_labels(char *title, const char *txt, int ok_value,
-                               int ok_id, const char *ok_label,
-                               const char *cancel_label) {
 
-
-
-
-  char righe[CONF_MAX_RIGHE][CONF_COLONNE + 2];
+static int conf_a_capo(const char *txt, char righe[CONF_MAX_RIGHE][CONF_COLONNE + 2]) {
   int n_righe = 0;
   char buf[512];
   char line[CONF_COLONNE + 2];
@@ -7898,10 +10428,21 @@ void ui_confirm_wrapped_labels(char *title, const char *txt, int ok_value,
         strcat(line, " ");
         line_pos += word_len + 1;
      } else {
-        strcpy(righe[n_righe++], line);
-        strncpy(line, word, CONF_COLONNE);
-        line[CONF_COLONNE] = '\0';
-        strcat(line, " ");
+        if (line_pos > 0) {
+           strcpy(righe[n_righe++], line);
+        }
+
+        while (word_len >= CONF_COLONNE && n_righe < CONF_MAX_RIGHE) {
+           int k = CONF_COLONNE - 1;
+           while (k > 1 && ((unsigned char)word[k] & 0xC0) == 0x80) {
+              k--;
+           }
+           memcpy(righe[n_righe], word, k);
+           righe[n_righe++][k] = '\0';
+           word += k;
+           word_len -= k;
+        }
+        snprintf(line, sizeof(line), "%s ", word);
         line_pos = word_len + 1;
      }
      word = strtok(NULL," ");
@@ -7909,6 +10450,50 @@ void ui_confirm_wrapped_labels(char *title, const char *txt, int ok_value,
   if (strlen(line) > 0 && n_righe < CONF_MAX_RIGHE) {
       strcpy(righe[n_righe++], line);
   }
+  return n_righe;
+}
+
+
+struct menu_item *ui_scelte_wrapped(const char *title, const char *txt, const char *const *voci, const int *valori, int n,
+                                    void (*scelto)(struct menu_item *)) {
+  char righe[CONF_MAX_RIGHE][CONF_COLONNE + 2];
+  const int n_righe = conf_a_capo(txt, righe);
+  const int altezza = 1   + 1   + n_righe + 1   + n;
+  struct menu_item *root = ui_push_menu(CONF_LARGHEZZA, altezza > CONF_MAX_ALTEZZA ? CONF_MAX_ALTEZZA : altezza);
+  int i;
+
+  if (root == NULL) {
+    return NULL;
+  }
+  root->scroll_text_first_row = 2;
+  root->scroll_text_end_row = 2 + n_righe;
+  ui_menu_add_read_only(root, title, READ_ONLY_HEADING);
+  ui_menu_add_divider(root);
+  for (i = 0; i < n_righe; i++) {
+    ui_menu_add_read_only(root, righe[i], READ_ONLY_DESCRIPTION);
+  }
+  ui_menu_add_divider(root);
+  for (i = 0; i < n; i++) {
+    struct menu_item *item = ui_menu_add_button(MENU_ID_DO_NOTHING, root, voci[i]);
+    if (item != NULL) {
+      item->value = valori[i];
+      item->on_value_changed = scelto;
+    }
+  }
+  ui_menu_fit_height(20);
+  ui_select_first_interactive_item();
+  return root;
+}
+
+void ui_confirm_wrapped_labels(char *title, const char *txt, int ok_value,
+                               int ok_id, const char *ok_label,
+                               const char *cancel_label) {
+
+
+
+
+  char righe[CONF_MAX_RIGHE][CONF_COLONNE + 2];
+  const int n_righe = conf_a_capo(txt, righe);
 
 
 
@@ -7958,6 +10543,11 @@ void ui_confirm_wrapped(char *title, const char *txt, int ok_value, int ok_id) {
 
 int ui_keyboard_shift_active(void) {
   return keyboard_shift != 0;
+}
+
+
+int ui_keyboard_ctrl_active(void) {
+  return ui_ctrl != 0 || ui_commodore_down;
 }
 
 void ui_keyboard_clear_shift(void) {
@@ -8259,6 +10849,7 @@ void ui_enable_osd(void) {
 
   joy_alza_tutto();
   emux_alza_la_tastiera();
+  vkbd_tasti_alzati();
   if (!ui_enabled) {
     ui_tasti_del_menu_alzati();
   }
@@ -8269,6 +10860,7 @@ void ui_enable_osd(void) {
     ui_mouse_sessione_apri();
   }
   ui_alt = 0;
+  ui_ctrl = 0;
 
 
   ui_stato_normale();
@@ -8487,6 +11079,16 @@ void emu_exit(void) {
   circle_set_palette_fbl(FB_LAYER_VIC, 1, COLOR16(255, 255, 255));
   circle_update_palette_fbl(FB_LAYER_VIC);
   circle_present_fbl(FB_LAYER_MASK(FB_LAYER_VIC), 0);
+
+
+
+  for (;;) {
+    if (modo_sicuro_chiesto) {
+      modo_sicuro_chiesto = 0;
+      menu_modo_sicuro_senza_macchina();
+    }
+    circle_sleep(20000);
+  }
 }
 
 static void ui_update_children(struct menu_item *node,

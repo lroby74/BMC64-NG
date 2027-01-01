@@ -18,7 +18,7 @@ APP_INCLUDES = -I"$(NEWLIBDIR)/include" -I$(STDDEF_INCPATH) \
 	      -Ithird_party/circle-stdlib/include \
 	      -I$(CIRCLEHOME)/include \
 	      -I$(CIRCLEHOME)/addon \
-	      -Ithird_party/vice-3.10/src \
+	      -Ithird_party/vice-3.11/src \
 	      -I$(CIRCLEHOME)/addon/fatfs
 
 ifeq ($(MACHINE_CLASS),RASPI_PLUS4EMU)
@@ -155,6 +155,16 @@ OBJS	+= wic64/service.o
 endif
 ifeq ($(MACHINE_CLASS),RASPI_C64)
 ifeq ($(filter -DRASPI_SCPU64,$(CPPFLAGS)),)
+
+OBJS	+= bmc_uci_rete.o
+
+OBJS	+= bmc_uci_http.o third_party/uci_http/http_protocol.o third_party/uci_http/multipart.o
+
+bmc_uci_http.o: CPPFLAGS += -I third_party/uci_http/bmc -funsigned-char
+
+OBJS	+= bmc_c64u_servizi.o
+bmc_c64u_servizi.o: CPPFLAGS += -I third_party/uci_http/bmc -funsigned-char
+third_party/uci_http/%.o: CFLAGS += -w -funsigned-char
 OBJS	+= wic64_bmc.o wic64/engine.o wic64/policy.o wic64/reply_buffer.o wic64/persistence.o \
 	   network/io/deadline.o network/io/dns_query.o network/io/tcp_endpoint.o \
 	   network/io/circle_tcp_stream.o network/io/circle_tcp_stream_factory.o \
@@ -197,8 +207,6 @@ endif
 
 
 
-ifneq ($(findstring libc64sc.a,$(VICELIBS)),)
-endif
 
 include $(CIRCLEHOME)/Rules.mk
 

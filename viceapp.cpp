@@ -54,8 +54,15 @@ extern "C" int circle_board_type(void);
 extern "C" int uscita_avvio(int board, int qemu, int n_display, int edid);
 extern "C" const char *uscita_avvio_perche(void);
 extern "C" int emux_c64u;
+extern "C" void bmc_uci_rete_avvia(void);
+extern "C" void bmc_uci_http_avvia(void);
+extern "C" void bmc_c64u_servizi_avvia(void);
 extern "C" unsigned bmc_alimentazione_chiedi(void);
 extern "C" const char *bmc_alimentazione_it(unsigned v);
+extern "C" volatile unsigned bmc_emmc_mhz;
+extern "C" volatile unsigned bmc_compiti_vivi, bmc_compiti_massimo;
+extern "C" const unsigned bmc_compiti_posti;
+extern "C" volatile unsigned bmc_emmc_rallentate;
 #include "third_party/common/circle.h"
 #include <circle/sound/hdmisoundbasedevice.h>
 
@@ -160,15 +167,42 @@ static int cicli_composito(int cicli_hdmi, int hz, int randy) {
   if (p == 0 || p < nominale * 0.98 || p > nominale * 1.02) {
     fatti[i] = randy;
     printf("boot: composito: ritorno di quadro %lu us, fuori misura: "
-           "cicli di Randy %d\r\n", p, randy);
+           "cicli senza la misura %d\r\n", p, randy);
   } else {
     fatti[i] = (int)((double)cicli_hdmi * nominale / (double)p + 0.5);
     const unsigned long mhz = (unsigned long)(1000000000000.0 / (double)p);
     printf("boot: composito: ritorno di quadro %lu us (%lu.%04lu Hz), "
-           "cicli %d (Randy %d)\r\n", p, mhz / 1000000UL,
+           "cicli %d (senza la misura %d)\r\n", p, mhz / 1000000UL,
            (mhz % 1000000UL) / 100UL, fatti[i], randy);
   }
   return fatti[i];
+}
+
+
+
+
+
+
+
+
+
+
+extern "C" long bmc_cicli_del_suono(long cicli, long quadro);
+extern "C" long bmc_cicli_del_suono(long cicli, long quadro) {
+  if (!circle_composito_chiesto() || cicli <= 0 || quadro <= 0) {
+    return cicli;
+  }
+  const double macchina = (double)cicli / (double)quadro;
+  double segnale = macchina > 55.0 ? 13500000.0 / (858.0 * 262.0) : 13500000.0 / (864.0 * 312.0);
+  const unsigned long p = bmc_fw_quadro_misurato_us();
+  if (p != 0) {
+    const double misurato = 1000000.0 / (double)p;
+    const double scarto = misurato / segnale - 1.0;
+    if ((scarto > 0.001 && scarto < 0.02) || (scarto < -0.001 && scarto > -0.02)) {
+      segnale = misurato;
+    }
+  }
+  return macchina > segnale ? (long)((double)quadro * segnale + 0.5) : cicli;
 }
 
 #if defined(RASPI_PLUS4) | defined(RASPI_PLUS4EMU)
@@ -201,7 +235,8 @@ int ViceApp::circle_cycles_per_second() {
 #elif defined(RASPI_VIC20)
 int ViceApp::circle_cycles_per_second() {
   int timing = circle_get_machine_timing();
-  if (timing == MACHINE_TIMING_NTSC_HDMI) {
+
+  if (timing == MACHINE_TIMING_NTSC_HDMI || timing == MACHINE_TIMING_NTSC_DPI) {
     // 60hz
     return 1017900;
   } else if (timing == MACHINE_TIMING_NTSC_COMPOSITE) {
@@ -211,7 +246,7 @@ int ViceApp::circle_cycles_per_second() {
     return cicli_composito(1017900, 60, 1018804);
   } else if (timing == MACHINE_TIMING_NTSC_CUSTOM_HDMI || timing == MACHINE_TIMING_NTSC_CUSTOM_DPI) {
     return mViceOptions.GetCyclesPerSecond();
-  } else if (timing == MACHINE_TIMING_PAL_HDMI) {
+  } else if (timing == MACHINE_TIMING_PAL_HDMI || timing == MACHINE_TIMING_PAL_DPI) {
     // 50hz
     return 1107600;
   } else if (timing == MACHINE_TIMING_PAL_COMPOSITE) {
@@ -228,7 +263,8 @@ int ViceApp::circle_cycles_per_second() {
 #elif defined(RASPI_C64) | defined(RASPI_C128)
 int ViceApp::circle_cycles_per_second() {
   int timing = circle_get_machine_timing();
-  if (timing == MACHINE_TIMING_NTSC_HDMI) {
+
+  if (timing == MACHINE_TIMING_NTSC_HDMI || timing == MACHINE_TIMING_NTSC_DPI) {
     // 60hz
     return 1025700;
   } else if (timing == MACHINE_TIMING_NTSC_COMPOSITE) {
@@ -238,7 +274,7 @@ int ViceApp::circle_cycles_per_second() {
     return cicli_composito(1025700, 60, 1026611);
   } else if (timing == MACHINE_TIMING_NTSC_CUSTOM_HDMI || timing == MACHINE_TIMING_NTSC_CUSTOM_DPI) {
     return mViceOptions.GetCyclesPerSecond();
-  } else if (timing == MACHINE_TIMING_PAL_HDMI) {
+  } else if (timing == MACHINE_TIMING_PAL_HDMI || timing == MACHINE_TIMING_PAL_DPI) {
     // 50hz
     return 982800;
   } else if (timing == MACHINE_TIMING_PAL_COMPOSITE) {
@@ -255,7 +291,8 @@ int ViceApp::circle_cycles_per_second() {
 #elif defined(RASPI_PET)
 int ViceApp::circle_cycles_per_second() {
   int timing = circle_get_machine_timing();
-  if (timing == MACHINE_TIMING_NTSC_HDMI) {
+
+  if (timing == MACHINE_TIMING_NTSC_HDMI || timing == MACHINE_TIMING_NTSC_DPI) {
     // 60hz
     return 1013760;
   } else if (timing == MACHINE_TIMING_NTSC_COMPOSITE) {
@@ -265,7 +302,7 @@ int ViceApp::circle_cycles_per_second() {
     return cicli_composito(1013760, 60, 1014661);
   } else if (timing == MACHINE_TIMING_NTSC_CUSTOM_HDMI || timing == MACHINE_TIMING_NTSC_CUSTOM_DPI) {
     return mViceOptions.GetCyclesPerSecond();
-  } else if (timing == MACHINE_TIMING_PAL_HDMI) {
+  } else if (timing == MACHINE_TIMING_PAL_HDMI || timing == MACHINE_TIMING_PAL_DPI) {
     // 50hz
     return 1001600;
   } else if (timing == MACHINE_TIMING_PAL_COMPOSITE) {
@@ -286,6 +323,9 @@ int ViceApp::circle_cycles_per_second() {
 //
 // ViceScreenApp impl
 //
+
+
+int bmc_vchiq_acceso = 0;
 
 bool ViceScreenApp::Initialize(void) {
   if (!ViceApp::Initialize()) {
@@ -325,9 +365,14 @@ bool ViceScreenApp::Initialize(void) {
 
 
 
-  if (mViceOptions.GetAudioOut() == VCHIQSoundDestinationHeadphones ||
-      mViceOptions.AudioForceVCHIQ()) {
-    if (!mVCHIQ.Initialize()) {
+
+
+  const unsigned modo_video = mViceOptions.GetMachineTiming();
+  const bool vchiq_chiesto = mViceOptions.GetAudioOut() == VCHIQSoundDestinationHeadphones || mViceOptions.AudioForceVCHIQ();
+  if (vchiq_chiesto || mViceOptions.Composito() ||
+      modo_video == MACHINE_TIMING_NTSC_COMPOSITE || modo_video == MACHINE_TIMING_PAL_COMPOSITE) {
+    bmc_vchiq_acceso = mVCHIQ.Initialize() ? 1 : 0;
+    if (!bmc_vchiq_acceso && vchiq_chiesto) {
       return false;
     }
   }
@@ -590,6 +635,9 @@ extern "C" void circle_diag_schermo(const char *quando) {
               ? bmc_core0_nella_scheda_cosa : "");
 
 
+  fprintf(fp, "   compiti di Circle: %u adesso, %u al massimo, %u posti\n", bmc_compiti_vivi, bmc_compiti_massimo, bmc_compiti_posti);
+
+
   {
     extern unsigned kbd_tasti_arrivati, kbd_tasti_col_gs;
     extern long kbd_ultimo_tasto;
@@ -841,6 +889,8 @@ void ViceStdioApp::WriteBootDiag(void) {
     fprintf(fp, "alimentazione     %s (0x%08x)\n",
             bmc_alimentazione_it(alimentazione), alimentazione);
   }
+  fprintf(fp, "microSD           %u MHz%s\n", bmc_emmc_mhz,
+          bmc_emmc_rallentate ? " (tornata da 50 dopo un errore)" : "");
   fprintf(fp, "jack cuffie       %s\n",
           uscita_audio_ha_il_jack(CMachineInfo::Get()->GetMachineModel())
               ? "si'" : "no (audio_out=analog suona dall'HDMI)");
@@ -1011,6 +1061,25 @@ static bool LeggiIndirizzo(const char *testo, u8 *byte) {
   return true;
 }
 
+
+static bool rete_nel_file(const char *nome) {
+  FILE *f = fopen(nome, "r");
+  if (f == nullptr) {
+    return false;
+  }
+  char riga[192];
+  int scelta = 0, sua = 0, letta;
+  while (fgets(riga, sizeof(riga), f) != nullptr) {
+    if (sscanf(riga, "network_device=%d", &letta) == 1) {
+      scelta = letta;
+    } else if (sscanf(riga, "network_own=%d", &letta) == 1) {
+      sua = letta;
+    }
+  }
+  fclose(f);
+  return scelta > 0 || sua;
+}
+
 void ViceStdioApp::LoadNetworkDevice() {
   memset(mStaticAddress, 0, sizeof(mStaticAddress));
   const char *settings_path;
@@ -1021,6 +1090,10 @@ void ViceStdioApp::LoadNetworkDevice() {
 #elif defined(RASPI_C64)
 
   settings_path = cmdline_cifra("lettore_sid") == 1 ? "/settings-sidplayer.txt" : "/settings.txt";
+
+  if (!emux_c64u && cmdline_cifra("lettore_sid") != 1 && cmdline_cifra("max_machine") == 1 && rete_nel_file("/settings-max.txt")) {
+    settings_path = "/settings-max.txt";
+  }
 #elif defined(RASPI_C128)
   settings_path = "/settings-c128.txt";
 #elif defined(RASPI_VIC20)
@@ -1036,6 +1109,16 @@ void ViceStdioApp::LoadNetworkDevice() {
 #else
   return;
 #endif
+
+
+
+  if (emux_c64u && strcmp(settings_path, "/settings.txt") == 0) {
+    const bool sua = rete_nel_file("/settings-c64u.txt");
+    if (sua) {
+      settings_path = "/settings-c64u.txt";
+    }
+    CLogger::Get()->Write(GetKernelName(), LogNotice, "[516] C64U: la rete da %s", settings_path);
+  }
 
   FILE *settings = fopen(settings_path, "r");
   if (settings == nullptr) {
@@ -1564,6 +1647,12 @@ bool ViceStdioApp::Initialize(void) {
 
 
   bmc_wic64_avvia();
+
+  if (emux_c64u) {
+    bmc_uci_rete_avvia();
+    bmc_uci_http_avvia();
+    bmc_c64u_servizi_avvia();
+  }
 #endif
   bmc_core0_dove = "lancio del VICE";
 
@@ -1779,6 +1868,7 @@ void ViceStdioApp::circle_find_floppy(int (*flp)[2]) {
 extern volatile unsigned bmc_tcp_raq_accodati, bmc_tcp_raq_rimessi, bmc_tcp_raq_piena, bmc_tcp_raq_vecchi;
 extern volatile unsigned bmc_tcp_tagliati, bmc_tcp_ritrasmessi, bmc_tcp_scadute;
 extern volatile unsigned bmc_tcp_rinvii_parziali;
+extern volatile unsigned bmc_tcp_a_meta, bmc_rete_rotti;
 
 void ViceStdioApp::RegistraContatoriWlan(void) {
 
@@ -1796,6 +1886,16 @@ void ViceStdioApp::RegistraContatoriWlan(void) {
                     "ricevuti tolti %u, segmenti tagliati %u; ritrasmessi %u, connessioni scadute %u, "
                     "rimandati alla conferma %u",
                     tcp_ora[0], tcp_ora[1], tcp_ora[2], tcp_ora[3], tcp_ora[4], tcp_ora[5], tcp_ora[6], tcp_ora[7]);
+    }
+  }
+  {
+
+    static unsigned a_meta_prima = 0, rotti_prima = 0;
+    const unsigned a_meta = bmc_tcp_a_meta, rotti = bmc_rete_rotti;
+    if (a_meta != a_meta_prima || rotti != rotti_prima) {
+      a_meta_prima = a_meta;
+      rotti_prima = rotti;
+      mLogger.Write("tcp", LogNotice, "contatori: collegamenti lasciati a meta' e chiusi %u, pacchetti rotti buttati %u", a_meta, rotti);
     }
   }
   static unsigned long rx_prima = ~0UL;

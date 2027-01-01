@@ -206,5 +206,12 @@ boolean CTCPRejector::SendSegment (unsigned nFlags, u32 nSequenceNumber, u32 nAc
 #endif
 
 	assert (m_pNetworkLayer != 0);
-	return m_pNetworkLayer->Send (m_ForeignIP, pNetBuffer, IPPROTO_TCP);
+	if (!m_pNetworkLayer->Send (m_ForeignIP, pNetBuffer, IPPROTO_TCP))
+	{
+		delete pNetBuffer;
+
+		return FALSE;
+	}
+
+	return TRUE;
 }

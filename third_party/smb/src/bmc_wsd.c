@@ -1,4 +1,4 @@
-/* WS-Discovery messages based on ZiFi-ESP32-S3-Zero: Copyright (c) 2026 Andrew Lazarev, MIT License (LICENSE-ZiFi-ESP32-S3-Zero.txt). */
+
 
 
 

@@ -424,9 +424,10 @@ ViceOptions::ViceOptions(void)
   } else if (m_nMachineTiming == MACHINE_TIMING_NTSC_CUSTOM_DPI &&
              m_nCyclesPerSecond == 0) {
     m_nMachineTiming = MACHINE_TIMING_NTSC_DPI;
-  } else if (m_nMachineTiming == MACHINE_TIMING_NTSC_CUSTOM_DPI &&
+  } else if (m_nMachineTiming == MACHINE_TIMING_PAL_CUSTOM_DPI &&
              m_nCyclesPerSecond == 0) {
-    m_nMachineTiming = MACHINE_TIMING_NTSC_DPI;
+
+    m_nMachineTiming = MACHINE_TIMING_PAL_DPI;
   }
 
 #if RASPPI == 3

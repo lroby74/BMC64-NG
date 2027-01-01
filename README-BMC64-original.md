@@ -7,13 +7,14 @@ audio/video.
 
 What is different from the original:
 
-  * **VICE 3.10** instead of VICE 3.3, in 64-bit.
-  * **Raspberry Pi 4, 400, 5, 500 and 500+ only.** The original supports
-    the Pi Zero / 2 / 3 and does *not* run on the Pi 4 or later; this fork
-    is the other way round. Everything below that talks about the Pi Zero,
-    Pi 2 or Pi 3 belongs to the original and does not apply here.
-  * Six machines from one source tree - C64 (cycle exact and plain), C128,
-    VIC-20, Plus/4 and PET - plus a separate Plus4Emu kernel.
+  * **VICE 3.11** instead of VICE 3.3, in 64-bit.
+  * **Raspberry Pi 3 (3 B, 3 B+ and 3 A+), 4, 400, 5 and 500.** The original
+    supports the Pi Zero / 2 / 3 and does *not* run on the Pi 4 or later.
+    Everything below that talks about the Pi Zero or the Pi 2 belongs to the
+    original and does not apply here.
+  * More machines from one source tree: C64 (cycle exact and standard),
+    C64 Ultimate, SuperCPU 64, C64 DTV, MAX Machine, C128, VIC-20, Plus/4,
+    PET and MEGA65, plus a separate Plus4Emu kernel.
   * Real Commodore drives over an xum1541 / ZoomFloppy adapter.
 
 Everything from the original README that follows is still broadly true and

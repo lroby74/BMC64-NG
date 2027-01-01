@@ -1,5 +1,5 @@
 /*----------------------------------------------------------------------------/
-/  FatFs - Generic FAT Filesystem Module  R0.16 w/patch 1                     /
+/  FatFs - Generic FAT Filesystem Module  R0.16 w/patch 2                     /
 /-----------------------------------------------------------------------------/
 /
 / Copyright (C) 2025, ChaN, all right reserved.
@@ -41,6 +41,7 @@
 #define MAX_FAT16	0xFFF5			/* Max FAT16 clusters (differs from specs, but right for real DOS/Windows behavior) */
 #define MAX_FAT32	0x0FFFFFF5		/* Max FAT32 clusters (not defined in specs, practical limit) */
 #define MAX_EXFAT	0x7FFFFFFD		/* Max exFAT clusters (differs from specs, implementation limit) */
+#define MIN_EXFAT	0x00000100		/* Min exFAT clusters (Not defined in specs, implementation limit) */
 #define MIN_FAT12	32				/* Min FAT12 clusters (Not defined in specs, implementation limit) */
 #define MIN_VOLUME	64				/* Min volume sectors (Not defined in specs, implementation limit) */
 
@@ -3560,7 +3561,7 @@ static FRESULT mount_volume (	/* FR_OK(0): successful, !=0: an error occurred */
 		if (fs->csize == 0)	return FR_NO_FILESYSTEM;	/* (Must be 1..32768 sectors) */
 
 		ncl = ld_32(fs->win + BPB_NumClusEx);			/* Number of clusters */
-		if (ncl > MAX_EXFAT) return FR_NO_FILESYSTEM;	/* (Too many clusters) */
+		if (ncl < MIN_EXFAT || ncl > MAX_EXFAT) return FR_NO_FILESYSTEM;	/* (Wrong cluster count) */
 		fs->n_fatent = ncl + 2;
 
 		/* Boundaries and Limits */
@@ -3605,6 +3606,7 @@ static FRESULT mount_volume (	/* FR_OK(0): successful, !=0: an error occurred */
 
 		fasize = ld_16(fs->win + BPB_FATSz16);		/* Number of sectors per FAT */
 		if (fasize == 0) fasize = ld_32(fs->win + BPB_FATSz32);
+		if (fasize >= 0x200000) return FR_NO_FILESYSTEM;	/* (Must be smaller than max FAT size) */
 		fs->fsize = fasize;
 
 		fs->n_fats = fs->win[BPB_NumFATs];				/* Number of FATs */
@@ -4009,6 +4011,16 @@ FRESULT f_open (
 /* API: Read File                                                        */
 /*-----------------------------------------------------------------------*/
 
+
+
+
+
+
+
+#define BMC_TETTO(fs) ((fs)->pdrv < 2 ? 1024U : 128U)
+#define BMC_FILA(fp, fs) ((fs)->pdrv < 5 && !(fp)->cltbl)
+unsigned bmc_ff_fila;
+
 FRESULT f_read (
 	FIL* fp, 	/* Open file to be read */
 	void* buff,	/* Data buffer to store the read data */
@@ -4058,10 +4070,21 @@ FRESULT f_read (
 			sect += csect;
 			cc = btr / SS(fs);					/* When remaining bytes >= sector size, */
 			if (cc > 0) {						/* Read maximum contiguous sectors directly */
+				if (cc > BMC_TETTO(fs)) cc = BMC_TETTO(fs);
 				if (csect + cc > fs->csize) {	/* Clip at cluster boundary */
-					cc = fs->csize - csect;
+
+					UINT fila = fs->csize - csect;
+					DWORD ultimo = fp->clust;
+
+					while (fila < cc && BMC_FILA(fp, fs) && get_fat(&fp->obj, ultimo) == ultimo + 1) {
+						ultimo++;
+						fila += fs->csize;
+					}
+					if (cc > fila) cc = fila;
+					if (ultimo != fp->clust) bmc_ff_fila++;
 				}
 				if (disk_read(fs->pdrv, rbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
+				fp->clust += (csect + cc - 1) / fs->csize;
 #if !FF_FS_READONLY && FF_FS_MINIMIZE <= 2		/* Replace one of the read sectors with cached data if it contains a dirty sector */
 #if FF_FS_TINY
 				if (fs->wflag && fs->winsect - sect < cc) {
@@ -4123,6 +4146,7 @@ FRESULT f_write (
 	LBA_t sect;
 	UINT wcnt, cc, csect;
 	const BYTE *wbuff = (const BYTE*)buff;
+	DWORD preso = 0;
 
 
 	*bw = 0;	/* Clear write byte counter */
@@ -4151,7 +4175,8 @@ FRESULT f_write (
 					} else
 #endif
 					{
-						clst = create_chain(&fp->obj, fp->clust);	/* Follow or stretch cluster chain on the FAT */
+						clst = preso ? preso : create_chain(&fp->obj, fp->clust);	/* Follow or stretch cluster chain on the FAT */
+						preso = 0;
 					}
 				}
 				if (clst == 0) break;		/* Could not allocate a new cluster (disk full) */
@@ -4173,10 +4198,31 @@ FRESULT f_write (
 			sect += csect;
 			cc = btw / SS(fs);				/* When remaining bytes >= sector size, */
 			if (cc > 0) {					/* Write maximum contiguous sectors directly */
+				if (cc > BMC_TETTO(fs)) cc = BMC_TETTO(fs);
 				if (csect + cc > fs->csize) {	/* Clip at cluster boundary */
-					cc = fs->csize - csect;
+
+
+
+					const FSIZE_t vera = fp->obj.objsize;
+					UINT fila = fs->csize - csect;
+					DWORD ultimo = fp->clust;
+
+					while (fila < cc && BMC_FILA(fp, fs)) {
+						if (fp->fptr + (FSIZE_t)fila * SS(fs) > fp->obj.objsize) fp->obj.objsize = fp->fptr + (FSIZE_t)fila * SS(fs);
+						clst = create_chain(&fp->obj, ultimo);
+						if (clst != ultimo + 1) {
+							if (clst >= 2 && clst != 0xFFFFFFFF) preso = clst;
+							break;
+						}
+						ultimo = clst;
+						fila += fs->csize;
+					}
+					fp->obj.objsize = vera;
+					if (cc > fila) cc = fila;
+					if (ultimo != fp->clust) bmc_ff_fila++;
 				}
 				if (disk_write(fs->pdrv, wbuff, sect, cc) != RES_OK) ABORT(fs, FR_DISK_ERR);
+				fp->clust += (csect + cc - 1) / fs->csize;
 #if FF_FS_MINIMIZE <= 2
 #if FF_FS_TINY
 				if (fs->winsect - sect < cc) {	/* Refill sector cache if it gets invalidated by the direct write */
@@ -4947,6 +4993,44 @@ FRESULT f_stat (
 
 
 
+
+
+FRESULT f_creata (
+	const TCHAR* path,	/* Pointer to the file path */
+	WORD* day,
+	WORD* hour
+)
+{
+	FRESULT res;
+	DIR dj;
+	const BYTE* p;
+	DEF_NAMEBUFF
+
+
+	*day = *hour = 0;
+	res = mount_volume(&path, &dj.obj.fs, 0);
+	if (res == FR_OK) {
+		INIT_NAMEBUFF(dj.obj.fs);
+		res = follow_path(&dj, path);
+		if (res == FR_OK) {
+			if (dj.fn[NSFLAG] & NS_NONAME) {	/* It is origin directory */
+				res = FR_INVALID_NAME;
+			} else {
+				p = dj.dir + DIR_CrtTime;
+#if FF_FS_EXFAT
+				if (dj.obj.fs->fs_type == FS_EXFAT) p = dj.obj.fs->dirbuf + XDIR_CrtTime;
+#endif
+				*hour = ld_16(p);
+				*day = ld_16(p + 2);
+			}
+		}
+		FREE_NAMEBUFF();
+	}
+	LEAVE_FF(dj.obj.fs, res);
+}
+
+
+
 #if !FF_FS_READONLY
 /*-----------------------------------------------------------------------*/
 /* API: Get Number of Free Clusters                                      */
@@ -5542,7 +5626,7 @@ FRESULT f_getlabel (
 					WCHAR hs;
 					UINT nw;
 
-					for (si = di = hs = 0; si < dj.dir[XDIR_NumLabel]; si++) {	/* Extract volume label from 83 entry */
+					for (si = di = hs = 0; si < dj.dir[XDIR_NumLabel] && si < 11; si++) {	/* Extract volume label from 83 entry */
 						wc = ld_16(dj.dir + XDIR_Label + si * 2);
 						if (hs == 0 && IsSurrogate(wc)) {	/* Is the code a surrogate? */
 							hs = wc; continue;

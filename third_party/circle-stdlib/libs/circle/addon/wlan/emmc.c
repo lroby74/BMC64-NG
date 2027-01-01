@@ -218,6 +218,21 @@ WR(int reg, u32int val)
 	r[reg] = val;
 }
 
+
+static int
+emmcdown(int reg, u32int mask)
+{
+	volatile u32int *r = (u32int*)EMMCREGS;
+	uvlong start = p9microseconds();
+
+	while(r[reg] & mask)
+		if(p9microseconds() - start > 100000){
+			print("emmc: register %x does not clear (%x)\n", reg<<2, r[reg]);
+			return 0;
+		}
+	return 1;
+}
+
 static uint
 clkdiv(uint d)
 {
@@ -486,20 +501,16 @@ emmccmd(u32int cmd, u32int arg, u32int *resp)
 		print("emmccmd: need to reset Cmdinhibit intr %x stat %x\n",
 			r[Interrupt], r[Status]);
 		WR(Control1, r[Control1] | Srstcmd);
-		while(r[Control1] & Srstcmd)
-			;
-		while(r[Status] & Cmdinhibit)
-			;
+		if(!emmcdown(Control1, Srstcmd) || !emmcdown(Status, Cmdinhibit))
+			error(Eio);
 	}
 	if((r[Status] & Datinhibit) &&
 	   ((c & Isdata) || (c & Respmask) == Resp48busy)){
 		print("emmccmd: need to reset Datinhibit intr %x stat %x\n",
 			r[Interrupt], r[Status]);
 		WR(Control1, r[Control1] | Srstdata);
-		while(r[Control1] & Srstdata)
-			;
-		while(r[Status] & Datinhibit)
-			;
+		if(!emmcdown(Control1, Srstdata) || !emmcdown(Status, Datinhibit))
+			error(Eio);
 	}
 	WR(Arg1, arg);
 	if((i = (r[Interrupt] & ~Cardintr)) != 0){
@@ -518,8 +529,7 @@ emmccmd(u32int cmd, u32int arg, u32int *resp)
 		WR(Interrupt, i);
 		if(r[Status]&Cmdinhibit){
 			WR(Control1, r[Control1]|Srstcmd);
-			while(r[Control1]&Srstcmd)
-				;
+			emmcdown(Control1, Srstcmd);
 		}
 		error(Eio);
 	}
@@ -626,6 +636,9 @@ emmcio(int write, uchar *buf, int len)
 	okay(1);
 	if(waserror()){
 		okay(0);
+
+		WR(Control1, r[Control1] | Srstdata);
+		emmcdown(Control1, Srstdata);
 		nexterror();
 	}
 #if RASPPI <= 4
@@ -642,6 +655,20 @@ emmcio(int write, uchar *buf, int len)
 	}else
 		dmastart(DmaChanEmmc, DmaDevEmmc, DmaD2M,
 			(void *) &r[Data], dmabuf ? dmabuf : buf, len);
+	{
+
+		uvlong start = p9microseconds();
+		while(dmabusy(DmaChanEmmc)){
+			i = r[Interrupt];
+			if((i & Err) != 0 || p9microseconds() - start > 500000){
+				dmacancel(DmaChanEmmc);
+				print("emmcio: %d dma %s intr %x stat %x\n",
+					write, (i & Err) != 0? "error" : "timeout", i, r[Status]);
+				WR(Interrupt, i);
+				error(Eio);
+			}
+		}
+	}
 	if(dmawait(DmaChanEmmc) < 0)
 		error(Eio);
 	if(!write){

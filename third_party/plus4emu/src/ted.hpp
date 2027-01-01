@@ -402,6 +402,7 @@ namespace Plus4 {
     void runOneCycle_freezeMode();
     void processDelayedEvents(uint32_t n);
     void checkVerticalEvents();
+    void applyVideoStandard(bool isNTSC);
     // -----------------------------------------------------------------
     static const uint32_t soundDecayCycles = 0x02E000U; // in sound clock cycles
     static const uint8_t  soundVolumeTable[16];
@@ -552,6 +553,10 @@ namespace Plus4 {
     bool        incrementingCharacterPosition;
     bool        cpuHaltedFlag;
     uint8_t     singleClockCycleLength;         // PAL: 20, NTSC: 16
+
+
+
+    int         forcedVideoStandard;
     DelayedEventsMask   delayedEvents0;
     DelayedEventsMask   delayedEvents1;
     int         savedVideoLine;
@@ -801,8 +806,9 @@ namespace Plus4 {
     }
     inline bool getIsNTSCMode() const
     {
-      return !!(tedRegisters[0x07] & 0x40);
+      return !!(videoOutputFlags & 0x01);
     }
+    void setVideoStandard(int standard);
     inline uint8_t getVideoPositionX() const
     {
       return uint8_t((videoColumn & 0x7F) << 1);

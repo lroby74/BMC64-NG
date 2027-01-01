@@ -71,6 +71,7 @@ int raspi_snd_vol_cb = 0;
 unsigned raspi_snd_vol_pct = 0;
 unsigned raspi_snd_canali = 1;
 unsigned raspi_snd_porta = 0;
+volatile int bmc_audio_hdmi_rifai = 0;
 
 
 
@@ -117,8 +118,18 @@ int raspi_userport_enabled;
 
 
 static bool key_states[MAX_USB_DEVICES][MAX_KEY_CODES];
+
+
+
+
+extern "C" volatile int emu_due_cursori;
+static bool quattro_frecce[MAX_USB_DEVICES];
 static unsigned char mod_states[MAX_USB_DEVICES];
 static unsigned mouse_button_states[MAX_USB_DEVICES];
+
+
+
+static bool mouse_pannello[MAX_USB_DEVICES];
 static unsigned usb_input_indices[MAX_USB_DEVICES];
 static bool merged_key_states[MAX_KEY_CODES];
 static unsigned char merged_mod_states;
@@ -168,8 +179,24 @@ static void aspetta_che_si_fermi(ViceSoundOut *snd) {
 }
 
 
+static TVCHIQSoundDestination uscita_del_vchiq(const ViceOptions &opzioni) {
+  const TMachineModel modello = CMachineInfo::Get()->GetMachineModel();
+  const unsigned modo = opzioni.GetMachineTiming();
+  if (opzioni.Composito() || modo == MACHINE_TIMING_NTSC_COMPOSITE || modo == MACHINE_TIMING_PAL_COMPOSITE) {
+    return uscita_audio_vera(VCHIQSoundDestinationHeadphones, modello);
+  }
+  const TVCHIQSoundDestination dest = uscita_audio_vera(opzioni.GetAudioOut(), modello);
+  return dest == VCHIQSoundDestinationUSB ? VCHIQSoundDestinationAuto : dest;
+}
+static ViceSoundOut *s_vchiq_da_parte = 0;
+extern int bmc_vchiq_acceso;
+
+
+
+static int s_suono_tentato = 0;
 
 ViceSoundOut *CKernel::CreateSound(void) {
+  s_suono_tentato = 1;
   mCanaliAperti = mNumSoundChannels;
   ViceSoundOut *snd;
 
@@ -220,7 +247,9 @@ ViceSoundOut *CKernel::CreateSound(void) {
                    "cambia: si torna all'HDMI\n", frequenza);
             usb->CancelPlayback();
             aspetta_che_si_fermi(usb);
-            delete usb;
+            if (!usb->PlaybackActive()) {
+              delete usb;
+            }
             usb = 0;
           }
         }
@@ -293,11 +322,20 @@ ViceSoundOut *CKernel::CreateSound(void) {
 
 
 
-  TVCHIQSoundDestination dest = uscita;
-  if (dest == VCHIQSoundDestinationUSB) {
-    dest = VCHIQSoundDestinationAuto;
+  const TVCHIQSoundDestination dest = uscita_del_vchiq(mViceOptions);
+
+
+  if (!bmc_vchiq_acceso) {
+    printf("[AUDIO] nessuna uscita: l'HDMI non ha l'audio e il VCHIQ non e' acceso\n");
+    return 0;
   }
-  snd = new ViceSound(&mVCHIQ, dest);
+
+  snd = s_vchiq_da_parte;
+  s_vchiq_da_parte = 0;
+  const bool ripreso = snd != 0;
+  if (!ripreso) {
+    snd = new ViceSound(&mVCHIQ, dest);
+  }
   raspi_snd_dev = 1;
   raspi_snd_hz = mSoundSampleRate;
 #else
@@ -314,8 +352,13 @@ ViceSoundOut *CKernel::CreateSound(void) {
 
   raspi_snd_play = snd->Playback(vol_percent_to_vchiq(mVolume),
                                  mNumSoundChannels) ? 1 : 0;
+#ifndef BMC64_USE_HDMI_SOUND
+  if (ripreso) {
+    snd->SetControl(vol_percent_to_vchiq(mVolume), dest);
+  }
+#endif
   printf("[AUDIO] uscita: VCHIQ (%s), avvio %d\n",
-         uscita == VCHIQSoundDestinationHeadphones ? "jack" : "auto/HDMI",
+         uscita_del_vchiq(mViceOptions) == VCHIQSoundDestinationHeadphones ? "jack" : "auto/HDMI",
          raspi_snd_play);
   return snd;
 }
@@ -1592,6 +1635,7 @@ static int s_ventola_gradino = 0;
 static volatile unsigned s_ventola_gpio_voluti = 0;
 static unsigned s_ventola_gpio_fissati = 0;
 static volatile int s_ventola_gpio_spinta = 0;
+static unsigned long s_ventola_gpio_spinta_da = 0;
 static volatile int s_ventola_gpio_alto = 0;
 static volatile unsigned s_ventola_milli = 0;
 static const char *s_ventola_perche = "no: non partita";
@@ -1654,7 +1698,13 @@ static void bmc_ventola_aggiorna(unsigned milli) {
   }
   if (m != 0U && s_ventola_gpio_fissati == 0U && !s_ventola_gpio_spinta) {
     s_ventola_gpio_spinta = 1;
+    s_ventola_gpio_spinta_da = circle_get_ticks();
     s_ventola_gpio_voluti = 1000U;
+    return;
+  }
+
+
+  if (s_ventola_gpio_spinta && m != 0U && circle_get_ticks() - s_ventola_gpio_spinta_da < 900000UL) {
     return;
   }
   s_ventola_gpio_spinta = 0;
@@ -1771,6 +1821,21 @@ bool CKernel::Initialize(void) {
 
 
 void CKernel::PrimaDelVice(void) {
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 #if RASPPI >= 5
 
   bmc_ventola_pi5(mViceOptions.Ventola());
@@ -2256,6 +2321,7 @@ void CKernel::KeyRemovedHandler(CDevice *pDevice, void *pContext) {
 
         KeyStatusHandlerRaw(0, nessun_tasto, &usb_input_indices[i]);
         static_kernel->m_pKeyboard[i] = 0;
+        quattro_frecce[i] = false;
       }
     }
   }
@@ -2266,6 +2332,14 @@ void CKernel::GamePadRemovedHandler(CDevice *pDevice, void *pContext) {
   if (static_kernel) {
      for (int i=0; i<MAX_USB_DEVICES; i++) {
          if (static_kernel->m_pGamePad[i] == pDevice) {
+
+
+             {
+               const int nel_menu = emu_is_ui_activated();
+               handle_gamepad_menu_directions(i, nel_menu, 0);
+               handle_button_function(nel_menu != 0, i, 0);
+               emu_set_joy_usb_interrupt(i, emu_add_button_values(i, 0));
+             }
              static_kernel->m_pGamePad[i] = 0;
              pad_scheda_tolto(i);
              CLogger::Get()->Write("kernel", LogNotice, "Gamepad %d removed.", i);
@@ -2303,6 +2377,7 @@ void CKernel::SetupUSBMouse() {
       m_pMouse[i] = (CMouseDevice *)mDeviceNameService.GetDevice(nome, FALSE);
       if (m_pMouse[i] != 0) {
         m_pMouse[i]->RegisterRemovedHandler(MouseRemovedHandler);
+        mouse_pannello[i] = m_pMouse[i]->GetButtonCount() == 9;
         m_pMouse[i]->RegisterStatusHandler(MouseStatusHandler,
                                            &usb_input_indices[i]);
         CLogger::Get()->Write("kernel", LogNotice,
@@ -2387,9 +2462,11 @@ void CKernel::SetupUSBGamepads() {
   for (unsigned nDevice = 1; nDevice <= MAX_USB_DEVICES; nDevice++) {
     if (m_pGamePad[nDevice-1] != 0) {
       const TGamePadState *pState = m_pGamePad[nDevice-1]->GetInitialState();
-      num_axes[num_pads] = pState->naxes;
-      num_hats[num_pads] = pState->nhats;
-      num_buttons[num_pads] = pState->nbuttons;
+
+
+      num_axes[nDevice-1] = pState->naxes;
+      num_hats[nDevice-1] = pState->nhats;
+      num_buttons[nDevice-1] = pState->nbuttons;
       num_pads++;
       continue;
     }
@@ -2434,9 +2511,9 @@ void CKernel::SetupUSBGamepads() {
       pad_scheda_segna(nDevice - 1, m_pGamePad[nDevice-1], profile);
 
       const TGamePadState *pState = m_pGamePad[nDevice-1]->GetInitialState();
-      num_axes[num_pads] = pState->naxes;
-      num_hats[num_pads] = pState->nhats;
-      num_buttons[num_pads] = pState->nbuttons;
+      num_axes[nDevice-1] = pState->naxes;
+      num_hats[nDevice-1] = pState->nhats;
+      num_buttons[nDevice-1] = pState->nbuttons;
       num_pads++;
     }
   }
@@ -3587,6 +3664,10 @@ static void cane_da_guardia(void) {
 extern "C" int sid_coda_aiuta(int core, int limite) __attribute__((weak));
 extern "C" int sid_coda_aperta_ora(void) __attribute__((weak));
 
+
+
+extern "C" int bmc_core0_lavoro(void) __attribute__((weak));
+
 ViceApp::TShutdownMode CKernel::Run(void) {
 
   bmc_core0_dove = "Run: tastiera, mouse, gamepad USB";
@@ -3644,6 +3725,10 @@ ViceApp::TShutdownMode CKernel::Run(void) {
 
 
       UpdateKeyboardLEDs();
+      if (bmc_core0_lavoro != nullptr && bmc_core0_lavoro()) {
+        asm volatile("wfe" ::: "memory");
+        continue;
+      }
 
 
 
@@ -3729,8 +3814,16 @@ void CKernel::ScanKeyboard() {
         // the handle functions directly in kbd.c so we can invoke the
         // same hotkey funcs.
         if (val == LOW && kbdMatrixStates[kbdPA][kbdPB] == HIGH) {
+          const int prima633 = emu_due_cursori;
+          emu_due_cursori = kbdMatrixStates[1][7] == LOW || kbdMatrixStates[6][4] == LOW ? 3 : 1;
           emu_key_pressed(keycode);
+          emu_due_cursori = prima633;
         } else if (val == HIGH && kbdMatrixStates[kbdPA][kbdPB] == LOW) {
+          if (keycode == KEYCODE_LeftShift) {
+             uiLeftShift = false;
+          } else if (keycode == KEYCODE_RightShift) {
+             uiRightShift = false;
+          }
           emu_key_released(keycode);
         }
       }
@@ -3746,11 +3839,22 @@ void CKernel::ScanKeyboard() {
 // If gpioConfig is 1, the Keyboard+Joys PCB config is used (where
 // selector is used to drive pins low instead of GND).
 // If gpioConfig is 2, the Waveshare HAT layout is used.
-void CKernel::ReadJoystick(int device, int gpioConfig) {
-  // For remembering button states for UI only
-  static int js_prev_0[5] = {HIGH, HIGH, HIGH, HIGH, HIGH};
-  static int js_prev_1[5] = {HIGH, HIGH, HIGH, HIGH, HIGH};
 
+
+static int porta_del_banco_gpio(int dispositivo) {
+  for (int i = 0; i < MAX_JOY_PORTS; i++) {
+    if (joydevs[i].device == dispositivo) {
+      return joydevs[i].port;
+    }
+  }
+  return 0;
+}
+
+
+static int js_prev_0[5] = {HIGH, HIGH, HIGH, HIGH, HIGH};
+static int js_prev_1[5] = {HIGH, HIGH, HIGH, HIGH, HIGH};
+
+void CKernel::ReadJoystick(int device, int gpioConfig) {
   int *js_prev;
   CGPIOPin **js_pins = NULL;
   CGPIOPin *js_selector = NULL;
@@ -3763,11 +3867,7 @@ void CKernel::ReadJoystick(int device, int gpioConfig) {
   // function in the ui even if the control port is not assigned to be
   // gpio.
   if (device == 0) {
-    if (joydevs[0].device == JOYDEV_GPIO_0) {
-      port = joydevs[0].port;
-      devd = JOYDEV_GPIO_0;
-    } else if (joydevs[1].device == JOYDEV_GPIO_0) {
-      port = joydevs[1].port;
+    if ((port = porta_del_banco_gpio(JOYDEV_GPIO_0)) != 0) {
       devd = JOYDEV_GPIO_0;
     } else if (!ui_activated) {
       return;
@@ -3792,11 +3892,7 @@ void CKernel::ReadJoystick(int device, int gpioConfig) {
          assert(false);
     }
   } else {
-    if (joydevs[0].device == JOYDEV_GPIO_1) {
-      port = joydevs[0].port;
-      devd = JOYDEV_GPIO_1;
-    } else if (joydevs[1].device == JOYDEV_GPIO_1) {
-      port = joydevs[1].port;
+    if ((port = porta_del_banco_gpio(JOYDEV_GPIO_1)) != 0) {
       devd = JOYDEV_GPIO_1;
     } else if (!ui_activated) {
       return;
@@ -3928,16 +4024,14 @@ void CKernel::ReadCustomGPIO() {
       } else {
         int dev_match = bank == 1 ? JOYDEV_GPIO_0 : JOYDEV_GPIO_1;
 
-        int port;
-        if (joydevs[0].device == dev_match) {
-          port = joydevs[0].port;
-        } else if (joydevs[1].device == dev_match) {
-          port = joydevs[1].port;
-        } else {
+
+        const int porta_vera = porta_del_banco_gpio(dev_match);
+        if (porta_vera == 0) {
           continue;
         }
+        const int port = bank == 1 ? 1 : 2;
 
-        port_is_gpio_joy[port-1] = 1;
+        port_is_gpio_joy[port-1] = porta_vera;
 
         switch (func) {
           case BTN_ASSIGN_UP:
@@ -4004,7 +4098,7 @@ void CKernel::ReadCustomGPIO() {
    // Only send a value if there was a device match
    // The device here doesn't really matter.
    if (port_is_gpio_joy[0]) {
-      emu_joy_interrupt_abs(1, JOYDEV_GPIO_0,
+      emu_joy_interrupt_abs(port_is_gpio_joy[0], JOYDEV_GPIO_0,
                          js_up_1 == LOW,
                          js_down_1 == LOW,
                          js_left_1 == LOW,
@@ -4016,7 +4110,7 @@ void CKernel::ReadCustomGPIO() {
 
    // The device here doesn't really matter.
    if (port_is_gpio_joy[1]) {
-      emu_joy_interrupt_abs(2, JOYDEV_GPIO_1,
+      emu_joy_interrupt_abs(port_is_gpio_joy[1], JOYDEV_GPIO_1,
                          js_up_2 == LOW,
                          js_down_2 == LOW,
                          js_left_2 == LOW,
@@ -4027,17 +4121,32 @@ void CKernel::ReadCustomGPIO() {
    }
 }
 
+
+
+static int userport_ddr_messo = -1;
+
 // Configure user port DDR
 void CKernel::SetupUserport() {
   // Unless enable_gpio_outputs is true, this will have no effect. Menu item
   // should reflect this.
   if (circle_gpio_outputs_enabled()) {
     uint8_t ddr = circle_get_userport_ddr();
+    uint8_t value = circle_get_userport();
     for (int i = 0; i < 8; i++) {
       uint8_t bit_pos = 1<<i;
       uint8_t ddr_value = ddr & bit_pos;
-      config_3_userportPins[i]->SetMode(ddr_value ? GPIOModeOutput : GPIOModeInputPullUp);
+      if (userport_ddr_messo >= 0 && ((userport_ddr_messo ^ ddr) & bit_pos) == 0) {
+        continue;
+      }
+      if (ddr_value) {
+
+        config_3_userportPins[i]->Write((value & bit_pos) ? HIGH : LOW);
+        config_3_userportPins[i]->SetMode(GPIOModeOutput, FALSE);
+      } else {
+        config_3_userportPins[i]->SetMode(GPIOModeInputPullUp);
+      }
     }
+    userport_ddr_messo = ddr;
   }
 }
 
@@ -4190,9 +4299,14 @@ int CKernel::circle_sound_init(const char *param, int *speed, int *fragsize,
      if (mViceSound->PlaybackActive()) {
        raspi_snd_restart = -2;
      } else {
+       const int e_il_dac = raspi_snd_dev == 3;
+       const int prestata = e_il_dac ? circle_usb_presta() : 1;
        raspi_snd_restart =
-           mViceSound->Playback(vol_percent_to_vchiq(mVolume),
+           prestata && mViceSound->Playback(vol_percent_to_vchiq(mVolume),
                                 mNumSoundChannels) ? 1 : 0;
+       if (e_il_dac) {
+         circle_usb_restituisci();
+       }
        mCanaliAperti = mNumSoundChannels;
      }
      raspi_snd_restarts++;
@@ -4212,10 +4326,13 @@ extern "C" __attribute__((weak)) int radio_flusso_riempi(int16_t *pbuf, unsigned
   return 0;
 }
 
+extern "C" void bmc_riverbero_suono(int16_t *p, unsigned n, int canali, unsigned hz);
+
 // Called from VICE: Core 1
 int CKernel::circle_sound_write(int16_t *pbuf, size_t nr) {
 
   radio_flusso_riempi(pbuf, (unsigned)nr, (int)mNumSoundChannels, (unsigned)mSoundSampleRate);
+  bmc_riverbero_suono(pbuf, (unsigned)nr, (int)mNumSoundChannels, (unsigned)mSoundSampleRate);
 
 
 
@@ -4325,6 +4442,9 @@ void CKernel::MouseStatusHandler(unsigned nButtons, int deltaX, int deltaY,
   unsigned posto = *(unsigned *)pContext;
   if (posto >= MAX_USB_DEVICES) {
     return;
+  }
+  if (mouse_pannello[posto] && (nButtons & ~7U) != 0) {
+    nButtons |= MOUSE_BUTTON_LEFT;
   }
 
   unsigned prev_buttons = 0;
@@ -4648,6 +4768,8 @@ extern "C" void circle_tynemouth_diag(char *riga, unsigned n) {
            tyn_cambi_shift, tyn_cambi_sterlina);
 }
 
+extern "C" volatile int ui_si_scrive;
+
 void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
                                   const unsigned char RawKeys[6],
                                   void *pContext) {
@@ -4659,10 +4781,19 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
 
   {
     unsigned char dati[9];
-    dati[0] = (unsigned char)posto;
-    dati[1] = ucModifiers;
+
+
+    static bool coperta[MAX_USB_DEVICES];
+    bool giu = false;
     for (unsigned i = 0; i < 6; i++) {
-      dati[2 + i] = RawKeys[i];
+      giu = giu || RawKeys[i] != 0;
+    }
+    coperta[posto] = giu && (ui_si_scrive != 0 || coperta[posto]);
+    const bool si_scrive = ui_si_scrive != 0 || coperta[posto];
+    dati[0] = (unsigned char)posto;
+    dati[1] = si_scrive ? 0 : ucModifiers;
+    for (unsigned i = 0; i < 6; i++) {
+      dati[2 + i] = si_scrive && RawKeys[i] != 0 ? 0xFF : RawKeys[i];
     }
     dati[8] = kbd_led_voluto;
     unsigned tot = kbd_rapporti_n;
@@ -4696,7 +4827,13 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
 
 
   mod_states[posto] = ucModifiers;
-  for (unsigned i = 0; i < 6; i++) {
+
+
+  const bool troppi = RawKeys[0] == 1 && RawKeys[1] == 1 && RawKeys[2] == 1;
+  if (troppi) {
+    memcpy(new_states, key_states[posto], sizeof(new_states));
+  }
+  for (unsigned i = 0; i < 6 && !troppi; i++) {
     const unsigned char key = RawKeys[i];
 
 
@@ -4719,6 +4856,9 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
     kbd_caps_ultimo_ms = (unsigned)(CTimer::GetClockTicks64() / 1000u);
   }
   memcpy(key_states[posto], new_states, sizeof(new_states));
+  if (new_states[KEYCODE_Up] || new_states[KEYCODE_Left]) {
+    quattro_frecce[posto] = true;
+  }
 
 
   unsigned char mod_uniti = 0;
@@ -4850,15 +4990,11 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
         emu_key_released(KEYCODE_RightControl);
         break;
       case 1: // LeftShift
-        if (emu_is_ui_activated()) {
-          uiLeftShift = false;
-        }
+        uiLeftShift = false;
         emu_key_released(KEYCODE_LeftShift);
         break;
       case 5: // RightShift
-        if (emu_is_ui_activated()) {
-          uiRightShift = false;
-        }
+        uiRightShift = false;
         emu_key_released(KEYCODE_RightShift);
         break;
       case 3: // LeftSuper
@@ -4920,7 +5056,14 @@ void CKernel::KeyStatusHandlerRaw(unsigned char ucModifiers,
         emu_key_pressed(i);
         emu_tasto_riga_shift = 0;
       } else {
+        bool due = i == KEYCODE_Down || i == KEYCODE_Right;
+        for (unsigned d = 0; d < MAX_USB_DEVICES && due; d++) {
+          due = !(key_states[d][i] && quattro_frecce[d]);
+        }
+        const int prima633 = emu_due_cursori;
+        emu_due_cursori = !due ? 0 : (merged_mod_states & 0x22) ? 3 : 1;
         emu_key_pressed(i);
+        emu_due_cursori = prima633;
       }
     }
     merged_key_states[i] = stato_unito;
@@ -4954,6 +5097,67 @@ int CKernel::ReadDebounced(int pinIndex) {
     }
   }
   return gpio_debounce_state[pinIndex];
+}
+
+
+
+
+static void rilascia_gpio_tenuti(int config_di_prima, int *debounce, int *prev) {
+  const int ui_activated = emu_is_ui_activated();
+  for (int kbdPA = 0; kbdPA < 8; kbdPA++) {
+    for (int kbdPB = 0; kbdPB < 8; kbdPB++) {
+      if (kbdMatrixStates[kbdPA][kbdPB] != LOW) {
+        continue;
+      }
+      kbdMatrixStates[kbdPA][kbdPB] = HIGH;
+      const long keycode = kbdMatrixKeyCodes[kbdPB][kbdPA];
+      if (keycode == KEYCODE_LeftShift) {
+        uiLeftShift = false;
+      } else if (keycode == KEYCODE_RightShift) {
+        uiRightShift = false;
+      }
+      emu_key_released(keycode);
+    }
+  }
+  if (kbdRestoreState == LOW) {
+    kbdRestoreState = HIGH;
+    emu_key_released(restore_key_sym);
+  }
+  static const long tasti_js[5] = {KEYCODE_Up, KEYCODE_Down, KEYCODE_Left, KEYCODE_Right, KEYCODE_Return};
+  for (int i = 0; i < 5; i++) {
+    if (js_prev_0[i] == LOW) {
+      js_prev_0[i] = HIGH;
+      if (ui_activated) {
+        emu_ui_key_interrupt(tasti_js[i], 0);
+      }
+    }
+    if (js_prev_1[i] == LOW) {
+      js_prev_1[i] = HIGH;
+      if (ui_activated) {
+        emu_ui_key_interrupt(tasti_js[i], 0);
+      }
+    }
+  }
+  if (config_di_prima != GPIO_CONFIG_CUSTOM) {
+    return;
+  }
+  for (int i = 0; i < NUM_GPIO_PINS; i++) {
+    const unsigned int bank = gpio_bindings[i] >> 8;
+    const unsigned int func = gpio_bindings[i] & 0xFF;
+    if (bank > 0) {
+      if (prev[i] == LOW) {
+        prev[i] = HIGH;
+        if (ui_activated) {
+          emu_ui_key_interrupt(func_to_keycode(func), 0);
+        }
+      }
+    } else if (debounce[i] == BTN_PRESS || debounce[i] == BTN_DOWN) {
+      debounce[i] = BTN_UP;
+      if (func != BTN_ASSIGN_MENU) {
+        exec_button_func(func, 0, ui_activated);
+      }
+    }
+  }
 }
 
 // Called from main emulation loop before pending event queues are
@@ -5034,8 +5238,18 @@ void CKernel::circle_check_gpio() {
 #endif
 
   ApplicaCambioAudioUsb();
+  RifaiAudioHdmi();
 
   int gpio_config = emu_get_gpio_config();
+
+  static int config_vista = -1;
+  if (gpio_config != config_vista) {
+    if (config_vista >= 0) {
+      rilascia_gpio_tenuti(config_vista, gpio_debounce_state, gpio_prev_state);
+      userport_ddr_messo = -1;
+    }
+    config_vista = gpio_config;
+  }
 
   switch(gpio_config) {
     case GPIO_CONFIG_NAV_JOY:
@@ -5124,6 +5338,7 @@ void CKernel::circle_reset_gpio(int gpio_config) {
 
   raspi_userport_enabled =
       gpio_config == GPIO_CONFIG_USERPORT && circle_gpio_outputs_enabled();
+  userport_ddr_messo = -1;
 
   switch (gpio_config) {
     case GPIO_CONFIG_NAV_JOY:
@@ -5145,6 +5360,12 @@ void CKernel::circle_reset_gpio(int gpio_config) {
       break;
     default:
       // Disabled
+
+      if (circle_gpio_enabled()) {
+        for (int i = 0; i < NUM_GPIO_PINS; i++) {
+          gpioPins[i]->SetMode(GPIOModeInputPullUp);
+        }
+      }
       break;
   }
 }
@@ -5201,6 +5422,33 @@ bool CKernel::SuonoPuoPartire(void) {
 
 
 
+
+
+
+void CKernel::RifaiAudioHdmi(void) {
+#if RASPPI == 4
+  if (!bmc_audio_hdmi_rifai) {
+    return;
+  }
+  bmc_audio_hdmi_rifai = 0;
+  if (mViceSound == nullptr || raspi_snd_dev != 2) {
+    return;
+  }
+  mViceSound->CancelPlayback();
+  aspetta_che_si_fermi(mViceSound);
+  if (mViceSound->PlaybackActive()) {
+    printf("[AUDIO] dopo il cambio di modo l'uscita HDMI non si ferma: la lascio\n");
+    return;
+  }
+  delete mViceSound;
+  mViceSound = nullptr;
+  raspi_snd_dev = 0;
+  raspi_snd_play = 0;
+  mViceSound = CreateSound();
+  printf("[AUDIO] l'uscita HDMI riaccesa dopo il cambio di modo (%u, avvio %d)\n", raspi_snd_dev, raspi_snd_play);
+#endif
+}
+
 void CKernel::ApplicaCambioAudioUsb(void) {
 #ifdef BMC64_HAVE_USB_SOUND
 
@@ -5213,6 +5461,16 @@ void CKernel::ApplicaCambioAudioUsb(void) {
   if (cambiata) {
     mCambioUsbAudio = 0;
     DataMemBarrier();
+  }
+
+
+  if (mViceSound == nullptr && s_suono_tentato && cambiata &&
+      mViceOptions.GetAudioOut() == VCHIQSoundDestinationUSB && ViceSoundUSB::UscitaPresente()) {
+    mDacViaDa = 0;
+    raspi_snd_cambi++;
+    mViceSound = CreateSound();
+    usblog_riga("audio: il DAC e' tornato, adesso si suona %s a %u Hz", raspi_snd_dev == 3 ? "dal DAC USB" : "dall'uscita di sempre", mSoundSampleRate);
+    return;
   }
   if (mViceSound == nullptr ||
       mViceOptions.GetAudioOut() != VCHIQSoundDestinationUSB) {
@@ -5243,9 +5501,15 @@ void CKernel::ApplicaCambioAudioUsb(void) {
         return;
       }
       mDacRiprova = ora | 1;
-      mDacViaDa = 0;
-      raspi_snd_play = mViceSound->Playback(vol_percent_to_vchiq(mVolume),
-                                            mNumSoundChannels) ? 1 : 0;
+
+
+
+      {
+        const int prestata = circle_usb_presta();
+        raspi_snd_play = prestata && mViceSound->Playback(vol_percent_to_vchiq(mVolume),
+                                              mNumSoundChannels) ? 1 : 0;
+        circle_usb_restituisci();
+      }
       mCanaliAperti = mNumSoundChannels;
       usblog_riga("audio: il DAC si era fermato, riacceso (%d)",
                   raspi_snd_play);
@@ -5281,7 +5545,13 @@ void CKernel::ApplicaCambioAudioUsb(void) {
     usblog_riga("audio: l'uscita di prima non si ferma, niente cambio");
     return;
   }
-  delete mViceSound;
+  if (raspi_snd_dev == 1) {
+
+
+    s_vchiq_da_parte = mViceSound;
+  } else {
+    delete mViceSound;
+  }
   mViceSound = nullptr;
   raspi_snd_dev = 0;
   raspi_snd_play = 0;
@@ -5368,6 +5638,9 @@ int CKernel::TakeScreenshot(int stage, int maximum_width, int layer, int x,
                             int y, int width, int height, int format,
                             char *name, int name_size) {
   if (layer != FB_LAYER_VIC && layer != FB_LAYER_VDC) return 0;
+#if !BMX_PI4_LEGACY_DISPLAY
+  FrameBufferLayer::BmcColoriSu bmc_colori;
+#endif
 
 
 
@@ -5458,8 +5731,10 @@ void CKernel::circle_set_volume(int value) {
   // TODO: This is a race condition between two cores. Fix this.
   mVolume = value;
   if (mViceSound) {
-     mViceSound->SetControl(vol_percent_to_vchiq(value),
-                            mViceOptions.GetAudioOut());
+
+
+
+     mViceSound->SetControl(vol_percent_to_vchiq(value), uscita_del_vchiq(mViceOptions));
   }
 }
 

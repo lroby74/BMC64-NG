@@ -102,6 +102,12 @@ boolean CUSBSerialHostDevice::Configure (void)
 	}
 
 	m_nBufferInSize = m_pEndpointIn->GetMaxPacketSize ();
+	if (m_nBufferInSize == 0)
+	{
+		ConfigurationError (From);
+
+		return FALSE;
+	}
 	m_pBufferIn = new u8[m_nBufferInSize];
 	assert (m_pBufferIn != 0);
 

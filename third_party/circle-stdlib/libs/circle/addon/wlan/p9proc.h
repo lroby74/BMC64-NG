@@ -37,6 +37,8 @@ int canqlock (QLock *qlock);
 
 typedef struct Rendez
 {
+	int unused;
+
 }
 Rendez;
 

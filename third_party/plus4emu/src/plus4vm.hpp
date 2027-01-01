@@ -110,6 +110,11 @@ namespace Plus4 {
     SID       *sid_;
     int32_t   soundOutputAccumulator;
     int32_t   soundOutputSignal;
+
+
+    enum { SID_CODA = 64 };
+    int32_t   sidCodaNastro[SID_CODA];
+    int16_t   sidCodaTED[SID_CODA];
     int32_t   sidOutputVolume;
     bool      sidEnabled;
     bool      digiBlasterEnabled;
@@ -164,6 +169,10 @@ namespace Plus4 {
     void resetACIA();
     M7501 * getDebugCPU();
     const M7501 * getDebugCPU() const;
+
+    inline void campione(int32_t altri, int32_t ted_);
+    void sidSvuota();
+    void sidChiudi();
     static PLUS4EMU_REGPARM1 void tapeCallback(void *userData);
     // run SID emulation at 10/9 * TED single clock frequency
     static PLUS4EMU_REGPARM1 void sidCallbackC64(void *userData);
@@ -234,6 +243,13 @@ namespace Plus4 {
      * Set TED input clock frequency (defaults to 17734475 Hz).
      */
     virtual void setVideoFrequency(size_t freq_);
+
+
+
+
+
+    void setVideoStandard(int standard);
+    bool getIsNTSCMode() const;
     /*!
      * Set if the 6551 ACIA should be emulated.
      */
@@ -434,6 +450,7 @@ namespace Plus4 {
 
 
     void setEmptyFloppyDrive(int n, int driveType);
+    void flushFloppyDrives(int n = -1);
     /*!
      * Set if the floppy drive emulation should use higher timing resolution
      * at the expense of increased CPU usage. The default is 'true'.

@@ -13,6 +13,7 @@ struct machine_t *m = &machine;
 
 #if RASPPI <= 4
 static CDMAChannel *s_pDMA;
+static unsigned s_nDMAChannel;
 #endif
 
 void gpiosel (unsigned pin, gpio_mode_t mode)
@@ -228,6 +229,26 @@ int dmawait (unsigned chan)
 	return 0;
 }
 
+
+
+int dmabusy (unsigned chan)
+{
+	PeripheralEntry ();
+
+	u32 nCS = read32 (ARM_DMACHAN_CS (s_nDMAChannel));
+
+	PeripheralExit ();
+
+	return nCS & CS_ACTIVE ? 1 : 0;
+}
+
+void dmacancel (unsigned chan)
+{
+	delete s_pDMA;
+	s_pDMA = new CDMAChannel (s_nDMAChannel);
+	assert (s_pDMA != 0);
+}
+
 #endif
 
 void cachedinvse (void *buf, size_t len)
@@ -243,7 +264,11 @@ static void PeriodicHandler (void)
 void p9arch_init(void)
 {
 #if RASPPI <= 4
-	s_pDMA = new CDMAChannel (DMA_CHANNEL_NORMAL);
+	s_nDMAChannel = CMachineInfo::Get ()->AllocateDMAChannel (DMA_CHANNEL_NORMAL);
+	assert (s_nDMAChannel <= DMA_CHANNEL_MAX);
+	CMachineInfo::Get ()->FreeDMAChannel (s_nDMAChannel);
+
+	s_pDMA = new CDMAChannel (s_nDMAChannel);
 	assert (s_pDMA != 0);
 #endif
 

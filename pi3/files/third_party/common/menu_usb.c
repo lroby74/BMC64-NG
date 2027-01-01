@@ -59,6 +59,10 @@ struct menu_item *raw_buttons_item;
 struct menu_item *raw_hats_item[MAX_USB_HATS];
 struct menu_item *raw_axes_item[MAX_USB_AXES];
 
+
+static int raw_hats_n = 0;
+static int raw_axes_n = 0;
+
 // For pot x y as buttons
 struct menu_item *potx_high_item;
 struct menu_item *potx_low_item;
@@ -131,7 +135,7 @@ static void show_usb_monitor(int device) {
   int i;
   char scratch[16];
 
-  want_raw_usb = 1;
+
   want_raw_usb_device = device;
 
   struct menu_item *root = ui_push_menu(-1, -1);
@@ -154,6 +158,9 @@ static void show_usb_monitor(int device) {
     raw_axes_item[i] =
         ui_menu_add_button_with_value(MENU_TEXT, root, scratch, 0, "", "");
   }
+  raw_hats_n = joy_num_hats[device];
+  raw_axes_n = joy_num_axes[device];
+  want_raw_usb = 1;
 }
 
 // Called after key bindings menu was popped. Need to update the choice
@@ -212,7 +219,8 @@ static int button_assignment_available(int assignment) {
 
   if (emux_mega65 &&
       (assignment == BTN_ASSIGN_PAD_ATTACH_TAPE || assignment == BTN_ASSIGN_PAD_ATTACH_DISK_8 ||
-       assignment == BTN_ASSIGN_PAD_ATTACH_DISK_9)) {
+       assignment == BTN_ASSIGN_PAD_ATTACH_DISK_9 ||
+       assignment == BTN_ASSIGN_PAD_ATTACH_DISK_10 || assignment == BTN_ASSIGN_PAD_ATTACH_DISK_11)) {
     return 0;
   }
   if (assignment == BTN_ASSIGN_PAD_ATTACH_CART &&
@@ -285,7 +293,7 @@ static void format_function_buttons(int device, int assignment, char *buffer,
 
 static void refresh_function_items(int device) {
   char buttons[96];
-  int device_available = joy_num_pads > device && joy_num_buttons[device] > 0;
+  int device_available = joy_pad_presente(device) && joy_num_buttons[device] > 0;
 
   for (int assignment = BTN_ASSIGN_FIRE;
        assignment < NUM_BUTTON_ASSIGNMENTS; assignment++) {
@@ -316,8 +324,8 @@ static void refresh_usb_menu_values(int device) {
   usb_pref_items[device]->value = usb_pref[device];
   usb_x_axis_items[device]->value = usb_x_axis[device];
   usb_y_axis_items[device]->value = usb_y_axis[device];
-  usb_x_thresh_items[device]->value = (int)(usb_x_thresh[device] * 100.0f);
-  usb_y_thresh_items[device]->value = (int)(usb_y_thresh[device] * 100.0f);
+  usb_x_thresh_items[device]->value = (int)(usb_x_thresh[device] * 100.0f + 0.5f);
+  usb_y_thresh_items[device]->value = (int)(usb_y_thresh[device] * 100.0f + 0.5f);
 
   for (int button = 0; button < joy_num_buttons[device]; button++) {
     if (usb_button_items[device][button] != NULL) {
@@ -457,7 +465,7 @@ static void scrivi_diagnosi_pad(int dev) {
   }
 
   fprintf(fp, "gamepad %d: %s\n", dev + 1,
-          joy_num_pads > dev ? "detected" : "NOT detected");
+          joy_pad_presente(dev) ? "detected" : "NOT detected");
   fprintf(fp, "gamepad %d: %d axes, %d hats, %d buttons\n", dev + 1,
           joy_num_axes[dev], joy_num_hats[dev], joy_num_buttons[dev]);
   {
@@ -566,7 +574,7 @@ static void menu_usb_value_changed(struct menu_item *item) {
                              : BTN_ASSIGN_UNDEF;
     bmx_gamepad_button_capture_cancel(&button_capture);
     if (configured_device < 0 || configured_device >= MAX_USB_DEVICES ||
-        joy_num_pads <= configured_device ||
+        !joy_pad_presente(configured_device) ||
         joy_num_buttons[configured_device] <= 0 ||
         !bmx_gamepad_button_capture_begin(&button_capture, configured_device,
                                           capture_assignment)) {
@@ -804,7 +812,7 @@ void build_usb_menu(int dev, struct menu_item *root) {
   memset(usb_button_items[dev], 0, sizeof(usb_button_items[0]));
   memset(function_items, 0, sizeof(function_items));
 
-  if (joy_num_pads > dev) {
+  if (joy_pad_presente(dev)) {
     profile_name = usb_gamepad_default_profile_display_name_for_device(dev);
     if (profile_name != NULL) {
       sprintf(scratch, "USB %d: %s", dev + 1, profile_name);
@@ -845,12 +853,12 @@ void build_usb_menu(int dev, struct menu_item *root) {
   snprintf(y_axis_item->name, MAX_MENU_STR, "USB %d Analog Y #", dev+1);
   x_thresh_item = usb_x_thresh_items[dev] = ui_menu_add_range(MENU_USB_0_X_THRESH+dev, root,
                                     "", 10, 90, 1,
-                                    (int)(usb_x_thresh[dev] * 100.0f));
-  snprintf(x_thresh_item->name, MAX_MENU_STR, "USB %d Analog X Threshold % #", dev+1);
+                                    (int)(usb_x_thresh[dev] * 100.0f + 0.5f));
+  snprintf(x_thresh_item->name, MAX_MENU_STR, "USB %d Analog X Threshold %% #", dev+1);
   y_thresh_item = usb_y_thresh_items[dev] = ui_menu_add_range(MENU_USB_0_Y_THRESH+dev, root,
                                     "", 10, 90, 1,
-                                    (int)(usb_y_thresh[dev] * 100.0f));
-  snprintf(y_thresh_item->name, MAX_MENU_STR, "USB %d Analog Y Threshold % #", dev+1);
+                                    (int)(usb_y_thresh[dev] * 100.0f + 0.5f));
+  snprintf(y_thresh_item->name, MAX_MENU_STR, "USB %d Analog Y Threshold %% #", dev+1);
 
   ui_menu_add_divider(root);
   tmp_item = ui_menu_add_button(MENU_USB_0_WATCH_RAW+dev, root,
@@ -862,7 +870,7 @@ void build_usb_menu(int dev, struct menu_item *root) {
   snprintf(tmp_item->name, MAX_MENU_STR, "Write USB %d info to BMC64-DIAG.TXT", dev+1);
   tmp_item->on_value_changed = menu_usb_value_changed;
 
-  if (joy_num_pads > dev) {
+  if (joy_pad_presente(dev)) {
     ui_menu_add_divider(root);
     tmp_item = ui_menu_add_button(MENU_USB_0_RESET_DEFAULTS+dev, root,
                                   "Reset to Default Bindings");
@@ -927,10 +935,10 @@ void emu_set_raw_usb(int device,
   int i;
   if (device == want_raw_usb_device) {
     raw_buttons_item->value = buttons;
-    for (i = 0; i < joy_num_hats[device]; i++) {
+    for (i = 0; i < joy_num_hats[device] && i < raw_hats_n; i++) {
       raw_hats_item[i]->value = hats[i];
     }
-    for (i = 0; i < joy_num_axes[device]; i++) {
+    for (i = 0; i < joy_num_axes[device] && i < raw_axes_n; i++) {
       raw_axes_item[i]->value = axes[i];
     }
   }
@@ -1084,7 +1092,7 @@ void menu_usb_capture_refresh(void) {
     return;
   }
   if (configured_device < 0 || configured_device >= MAX_USB_DEVICES ||
-      joy_num_pads <= configured_device ||
+      !joy_pad_presente(configured_device) ||
       joy_num_buttons[configured_device] <= 0) {
     bmx_gamepad_button_capture_cancel(&button_capture);
     ui_menu_set_button_value_fitted(capture_status_item,

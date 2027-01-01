@@ -25,6 +25,7 @@ void bmc_ftp_fdset(fd_set *rfds, fd_set *wfds, int *maxfd);
 void bmc_ftp_servi(fd_set *rfds, fd_set *wfds);
 void bmc_ftp_chiudi(void);
 int bmc_ftp_in_ascolto(void);
+int bmc_ftp_tiene(const char *fat, int cartella);
 
 #ifdef __cplusplus
 }

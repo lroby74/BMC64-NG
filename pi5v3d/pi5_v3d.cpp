@@ -42,6 +42,8 @@ bool g_runtime_qpu_failure_logged = false;
 bool g_runtime_fragment_failed = false;
 bool g_runtime_fragment_failure_logged = false;
 bool g_direct_scanout_failed = false;
+
+u64 g_bmc_disegno_finito_us = 0ULL;
 bool g_direct_scanout_logged = false;
 bool g_direct_scanout_failure_logged = false;
 bool g_qpu_warmup_done = false;
@@ -2085,6 +2087,10 @@ void RecordCompletedRenderTarget(const OutputTarget &target) {
       target.rendered_plane->framebuffer_bus_address != 0) {
     width = target.rendered_plane->source.width;
     height = target.rendered_plane->source.height;
+  } else if (SelectedOutputResolutionPath() != kOutputResolutionPathDisabled) {
+
+
+    ::bmc_v3d_scala_lati_pi5(&width, &height);
   }
   if (buffer.cpu == nullptr || buffer.depth != 16 || width == 0 ||
       height == 0 || width > buffer.width || height > buffer.height ||
@@ -4485,8 +4491,10 @@ bool BuildFragmentReplayTargetPlane(
 
 
 
+
     (geometry.log_name != nullptr &&
-     strcmp(geometry.log_name, "fragment_frame_output") == 0 &&
+     (strcmp(geometry.log_name, "fragment_frame_output") == 0 ||
+      strcmp(geometry.log_name, "fragment_bloom_composite") == 0) &&
      (geometry.width < target.destination_rect.width ||
       geometry.height < target.destination_rect.height))
         ? pi5kms::kScaleFilterMitchell : pi5kms::kScaleFilterNearest,
@@ -4520,6 +4528,7 @@ bool PresentFragmentReplayTargetDirect(const OutputTarget &target,
     return false;
   }
 
+  g_bmc_disegno_finito_us = CTimer::GetClockTicks64();
   if (!pi5kms::PresentScanout(&plane, 1, target.display_width,
                               target.display_height,
                               target.wait_for_vblank)) {
@@ -8379,6 +8388,7 @@ bool PresentQpuFrameTargetDirect(const OutputTarget &target,
     return false;
   }
 
+  g_bmc_disegno_finito_us = CTimer::GetClockTicks64();
   if (!pi5kms::PresentScanout(&plane, 1, target.display_width,
                               target.display_height,
                               target.wait_for_vblank)) {
@@ -9946,6 +9956,10 @@ bool RenderFullscreen(const TextureSource &source,
     g_unavailable_logged = true;
   }
   return false;
+}
+
+u64 BmcDisegnoFinitoUs() {
+  return g_bmc_disegno_finito_us;
 }
 
 bool ReadCompletedRenderTarget(RenderReadback *readback) {

@@ -1,0 +1,9 @@
+BMC64-NG does not include the Commodore ROMs. Copy them into this folder
+from a legal source, for example the SCPU64 folder of the official VICE 3.11
+(data/SCPU64 in the source package) or C64 Forever. The names must be exactly
+these, as in VICE 3.11. The simplest way is to copy all the
+files of that folder here, not the folder itself.
+
+Needed:
+  scpu64                  the SuperCPU ROM that comes with VICE (no extension)
+  chargen-901225-01.bin   character generator

@@ -1,6 +1,7 @@
 #include "menu_quick_access.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "ui.h"
@@ -80,13 +81,26 @@ int menu_quick_access_menu_id_for_slot(int slot) {
   return quick_access_menu_ids[slot];
 }
 
+
+
+
+
+
+#define QUICK_PRIMO_FISSO 25000
+
 const char *menu_quick_access_id_name(int id) {
+  static char fisso[24];
   switch (id) {
 #define BMX_MENU_ID(name) case name: return #name;
 #include "menu_ids.inc"
 #undef BMX_MENU_ID
-    default: return NULL;
+    default: break;
   }
+  if (id < QUICK_PRIMO_FISSO) {
+    return NULL;
+  }
+  snprintf(fisso, sizeof(fisso), "MENU_%d", id);
+  return fisso;
 }
 
 int menu_quick_access_id_from_name(const char *name, int *id) {
@@ -98,6 +112,14 @@ int menu_quick_access_id_from_name(const char *name, int *id) {
   }
 #include "menu_ids.inc"
 #undef BMX_MENU_ID
+  if (strncmp(name, "MENU_", 5) == 0 && name[5] >= '1' && name[5] <= '9') {   /* (voce 862) un numero fisso */
+    char *fine;
+    const long n = strtol(name + 5, &fine, 10);
+    if (*fine == '\0' && n >= QUICK_PRIMO_FISSO && n <= 0x7FFFFFFFL) {
+      *id = (int)n;
+      return 1;
+    }
+  }
   return 0;
 }
 

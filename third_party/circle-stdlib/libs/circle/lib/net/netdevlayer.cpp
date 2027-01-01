@@ -298,8 +298,20 @@ int CNetDeviceLayer::RestartAutoNegotiation (void)
 	return 0;
 }
 
+
+static u8 s_LastMACAddress[MAC_ADDRESS_SIZE];
+static boolean s_bLastMACAddress = FALSE;
+
 void CNetDeviceLayer::Process (void)
 {
+	if (   m_pDevice != 0
+	    && !CNetDevice::IsNetDevice (m_pDevice))
+	{
+		CLogger::Get ()->Write (FromNetDev, LogWarning, "Net device is gone");
+
+		m_pDevice = 0;
+	}
+
 	if (m_pDevice == 0)
 	{
 		m_pDevice = CNetDevice::GetNetDevice (m_DeviceType);
@@ -362,6 +374,11 @@ void CNetDeviceLayer::Process (void)
 	assert (m_pRxBuffer != 0);
 	while (m_pDevice->ReceiveFrame (m_pRxBuffer->GetPtr (), &nLength))
 	{
+		if (nLength == 0)
+		{
+			continue;
+		}
+
 		assert (nLength < FRAME_BUFFER_SIZE);
 		NetDevTraceDHCPFrame ("netdev rx", m_pRxBuffer->GetPtr (), nLength);
 		NetDevLowDHCPFrame (BMX_DHCP_STAGE_NETDEV_RX, m_pRxBuffer->GetPtr (), nLength);
@@ -376,12 +393,28 @@ void CNetDeviceLayer::Process (void)
 
 const CMACAddress *CNetDeviceLayer::GetMACAddress (void) const
 {
-	if (m_pDevice == 0)
+	if (   m_pDevice == 0
+	    || !CNetDevice::IsNetDevice (m_pDevice))
 	{
-		return 0;
+		static CMACAddress LastMACAddress;
+		if (!s_bLastMACAddress)
+		{
+			return 0;
+		}
+
+		LastMACAddress.Set (s_LastMACAddress);
+
+		return &LastMACAddress;
 	}
 
-	return m_pDevice->GetMACAddress ();
+	const CMACAddress *pMACAddress = m_pDevice->GetMACAddress ();
+	if (pMACAddress != 0)
+	{
+		pMACAddress->CopyTo (s_LastMACAddress);
+		s_bLastMACAddress = TRUE;
+	}
+
+	return pMACAddress;
 }
 
 void CNetDeviceLayer::Send (CNetBuffer *pNetBuffer)
@@ -401,11 +434,18 @@ void CNetDeviceLayer::FlushReceiveQueue (void)
 
 boolean CNetDeviceLayer::IsRunning (void) const
 {
-	return m_pDevice != 0 && m_pDevice->IsLinkUp ();
+	return    m_pDevice != 0
+	       && CNetDevice::IsNetDevice (m_pDevice)
+	       && m_pDevice->IsLinkUp ();
 }
 
 boolean CNetDeviceLayer::SetMulticastFilter (const u8 Groups[][MAC_ADDRESS_SIZE])
 {
-	assert (m_pDevice != 0);
+	if (   m_pDevice == 0
+	    || !CNetDevice::IsNetDevice (m_pDevice))
+	{
+		return FALSE;
+	}
+
 	return m_pDevice->SetMulticastFilter (Groups);
 }

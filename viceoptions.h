@@ -48,7 +48,7 @@ public:
   bool AudioForceVCHIQ(void) const;
   bool DPIEnabled(void) const;
 
-
+  // the options of the screen of BMX by kdre76 (GPL v3)
   unsigned GetFramebufferWidth(void) const;
   unsigned GetFramebufferHeight(void) const;
   unsigned GetFramebufferDepth(void) const;

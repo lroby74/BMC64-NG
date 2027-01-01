@@ -71,6 +71,8 @@
 #
 # http://www.6502.org/users/andre/petindex/keyboards.html
 
+# BMC64-NG (14 Dec 2026): the second line of a key pair (after a 32) has 16 (deshift): with VICE 3.10 a 0 no longer
+# removes the SHIFT of the PC (on the PET ! " # $ % & ( ) and the others are keys without SHIFT).
 !CLEAR
 !LSHIFT 8 0
 !RSHIFT 8 5

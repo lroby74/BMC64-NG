@@ -9,6 +9,7 @@
 
 
 
+
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -62,6 +63,15 @@ static int https_leggi_risposta(https_ricevi_t ricevi, void *ctx, char *dati, un
   stato = atoi(testa + 9);
   if (stato < 100 || stato > 999) {
     return -3;
+  }
+  if (stato >= 300 && stato < 400 && *lunghezza > 0) {
+    v = https_intestazione(testa, fine, "Location");
+    for (n = 0; v != NULL && n + 1 < *lunghezza && v[n] != '\r' && v[n] != '\n' && v[n] != '\0'; n++) {
+      dati[n] = v[n];
+    }
+    dati[n] = '\0';
+    *lunghezza = n;
+    return stato;
   }
   v = https_intestazione(testa, fine, "Transfer-Encoding");
   if (v != NULL && strncasecmp(v, "chunked", 7) == 0) {

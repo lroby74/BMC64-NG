@@ -77,6 +77,7 @@ boolean CUSBTouchScreenDevice::Configure (void)
 {
 	TUSBHIDDescriptor *pHIDDesc = (TUSBHIDDescriptor *) GetDescriptor (DESCRIPTOR_HID);
 	if (   pHIDDesc == 0
+	    || pHIDDesc->bLength < sizeof *pHIDDesc
 	    || pHIDDesc->wReportDescriptorLength == 0)
 	{
 		ConfigurationError (From);
@@ -85,6 +86,10 @@ boolean CUSBTouchScreenDevice::Configure (void)
 	}
 
 	u16 nDescSize = pHIDDesc->wReportDescriptorLength;
+	if (nDescSize > 4096)
+	{
+		return FALSE;
+	}
 	DMA_BUFFER (u8, ReportDescriptor, nDescSize);
 
 	if (   GetHost ()->GetDescriptor (GetEndpoint0 (),
@@ -253,6 +258,13 @@ boolean CUSBTouchScreenDevice::DecodeReportDescriptor (const u8 *pDesc, unsigned
 	{
 		u8 ucItem = *pDesc++;
 		nDescSize--;
+
+
+		static const u8 ArgSize[4] = {0, 1, 2, 4};
+		if (nDescSize < ArgSize[ucItem & 0x03])
+		{
+			break;
+		}
 
 		u32 nArg;
 

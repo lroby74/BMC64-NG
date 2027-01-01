@@ -81,6 +81,8 @@ private:
 	// get streaming device with 0-based index of the given kind (TX or RX)
 	CUSBAudioStreamingDevice *GetStreamingDevice (boolean bTX, unsigned nIndex);
 
+	void StopAfterError (void);
+
 	boolean SendChunk (void);
 	boolean ReceiveChunk (void);
 
@@ -107,8 +109,8 @@ private:
 	};
 
 private:
-	unsigned m_nBitResolution;
-	unsigned m_nSubframeSize;
+	unsigned m_nTXSubframeSize;
+	unsigned m_nRXSubframeSize;
 
 	unsigned m_nSampleRate;
 	TDeviceMode m_DeviceMode;

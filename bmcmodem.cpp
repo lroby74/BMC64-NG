@@ -47,7 +47,7 @@ const uint8_t kTelnetSubnegotiation = 250;
 const uint8_t kTelnetSubnegotiationEnd = 240;
 const uint8_t kTelnetBinary = 0;
 const char FromBmcModem[] = "bmc-modem";
-/* Modem behaviour as in modem.cc of the 1541 Ultimate-II+ firmware (Gideon Zweijtzer and the 1541ultimate authors), GNU GPL v3 license. */
+
 
 const u16 kListenPort = 3000;
 const unsigned kMaxRings = 10;
@@ -58,7 +58,7 @@ class BmcModem;
 class NetworkTask : public CTask {
 public:
   explicit NetworkTask(BmcModem *modem)
-      : CTask(12 * 1024), modem_(modem) {
+      : CTask(32 * 1024), modem_(modem) {
     SetName("bmc-modem-net");
   }
 
@@ -98,7 +98,8 @@ public:
         telnetState_(kTelnetData), telnetCommand_(0),
         telnetDetected_(false), telnetEnabled_(true), lastTransmitTime_(0),
         escapeDeadline_(0),
-        telnetCandidateDeadline_(0) {}
+        telnetCandidateDeadline_(0),
+        dialPending_(false), dialing_(false), dialData_(false), dialPort_(0), dialGen_(0) {}
 
   ~BmcModem() { Disconnect(); }
 
@@ -115,7 +116,17 @@ public:
 
   int Open(int device) {
     CMutexGuard guard(lock_);
-    Reset();
+
+
+    Disconnect();
+    read_ = 0;
+    write_ = 0;
+    commandLength_ = 0;
+    commandInputActive_ = false;
+    answerPending_ = false;
+    AbortDial();
+    dtrEnabled_ = false;
+    receiveEnabled_ = true;
     open_ = true;
     if (listener_ == 0) {
       listener_ = new ListenTask(this);
@@ -128,12 +139,25 @@ public:
   void Close(int) {
     CMutexGuard guard(lock_);
     Disconnect();
+    AbortDial();
     open_ = false;
+  }
+
+
+
+  void Unplug() {
+    CMutexGuard guard(lock_);
+    if (incoming_ != 0) {
+      delete incoming_;
+      incoming_ = 0;
+    }
+    answerPending_ = false;
   }
 
   void Reset() {
     CMutexGuard guard(lock_);
     Disconnect();
+    AbortDial();
     read_ = 0;
     write_ = 0;
     transmitLength_ = 0;
@@ -144,9 +168,8 @@ public:
     numericResponses_ = false;
 
     crlf_ = false;
-    dtrEnabled_ = false;
     commandInputActive_ = false;
-    receiveEnabled_ = true;
+
     plusCount_ = 0;
     telnetState_ = kTelnetData;
     telnetCommand_ = 0;
@@ -164,7 +187,7 @@ public:
 
   void Incoming(CSocket *caller) {
     CMutexGuard guard(lock_);
-    if (socket_ != 0 || incoming_ != 0) {
+    if (socket_ != 0 || incoming_ != 0 || dialing_) {
       SendText(caller, "The modem you are connecting to is currently busy.\n");
       delete caller;
       return;
@@ -250,8 +273,11 @@ public:
     CMutexGuard guard(lock_);
     bool dtrEnabled = (status & 0x02) != 0;
     // Treat a DTR drop as a hardware hangup, matching a physical modem.
-    if (dtrEnabled_ && !dtrEnabled && socket_ != 0) {
-      Disconnect();
+    if (dtrEnabled_ && !dtrEnabled) {
+      AbortDial();
+      if (socket_ != 0) {
+        Disconnect();
+      }
     }
     dtrEnabled_ = dtrEnabled;
     receiveEnabled_ = (status & 0x01) != 0;
@@ -263,6 +289,72 @@ public:
   void ServiceNetwork() {
     CMutexGuard guard(lock_);
     Pump();
+  }
+
+
+
+  void Dial() {
+    char target[kCommandSize];
+    unsigned port, gen;
+    bool data;
+    {
+      CMutexGuard guard(lock_);
+      if (!dialPending_) {
+        return;
+      }
+      dialPending_ = false;
+      strcpy(target, dialTarget_);
+      port = dialPort_;
+      data = dialData_;
+      gen = dialGen_;
+    }
+    CNetSubSystem *net = ViceNetworkGetSubsystem();
+    CIPAddress address;
+    bool found = false;
+    if (net != 0) {
+      CDNSClient dns(net);
+      found = dns.Resolve(target, &address);
+    }
+    {
+      CMutexGuard guard(lock_);
+      if (gen != dialGen_) {
+        return;
+      }
+      if (found) {
+        Disconnect();
+      }
+    }
+    CSocket *call = 0;
+    if (found) {
+      call = new CSocket(net, IPPROTO_TCP);
+      if (call != 0 && call->Connect(address, static_cast<u16>(port)) < 0) {
+        delete call;
+        call = 0;
+      }
+    }
+    CMutexGuard guard(lock_);
+    if (gen != dialGen_) {
+      delete call;
+      return;
+    }
+    dialing_ = false;
+    if (call == 0) {
+      CLogger::Get()->Write(FromBmcModem, LogNotice,
+                            found ? "dial failed: TCP connection refused" : "dial failed: DNS lookup failed");
+      Result("NO CARRIER");
+      return;
+    }
+    // Preserve binary CNP data verbatim. Other ports retain ZiModem-style
+    // Telnet negotiation for traditional BBS connections.
+    telnetEnabled_ = port != 6400;
+    socket_ = call;
+    // ATC leaves command mode active; ATD immediately forwards CNP payload.
+    dataMode_ = data;
+    if (data) {
+      lastTransmitTime_ = (u64) bmc_tempo_us();
+    }
+    CLogger::Get()->Write(FromBmcModem, LogNotice, "TCP connection established");
+    Result("CONNECT");
   }
 
 private:
@@ -287,6 +379,7 @@ private:
 
   void Answer() {
     Disconnect();
+    AbortDial();
     socket_ = incoming_;
     incoming_ = 0;
     answerPending_ = false;
@@ -319,6 +412,13 @@ private:
     ++rings_;
     regs_[1] = static_cast<uint8_t>(rings_);
     nextRing_ = now + kRingMicroseconds;
+  }
+
+
+  void AbortDial() {
+    ++dialGen_;
+    dialPending_ = false;
+    dialing_ = false;
   }
 
   void Disconnect() {
@@ -828,13 +928,11 @@ private:
       }
 
       if (operation == 'Z') {
-        if (index != commandLength_) {
-          Result("ERROR");
-          return;
-        }
+
+        const unsigned lungo = commandLength_;
         Reset();
-        Result("OK");
-        return;
+        commandLength_ = lungo;
+        continue;
       }
       if (operation == 'A') {
 
@@ -849,6 +947,8 @@ private:
       if (operation == 'H') {
         // ATH may include an ignored numeric modifier (for example ATH0).
         Disconnect();
+        AbortDial();
+        answerPending_ = false;
         if (incoming_ != 0) {
           delete incoming_;
           incoming_ = 0;
@@ -937,11 +1037,7 @@ private:
         continue;
       }
 
-      if (index >= commandLength_ || command_[index] < '0' ||
-          command_[index] > '9') {
-        Result("ERROR");
-        return;
-      }
+
       unsigned value = 0;
       while (index < commandLength_ && command_[index] >= '0' &&
              command_[index] <= '9') {
@@ -975,6 +1071,7 @@ private:
           }
           numericResponses_ = value == 0;
           break;
+        case 'M':
         case 'X':
         case 'B':
           // Dial-result level and requested baud are modeled by the ACIA/TCP
@@ -992,7 +1089,7 @@ private:
 
 
 
-    if (*target != '\0') {
+    if (*target != '\0' && *target != '"') {
       ++target;
     }
     while (*target == ' ') {
@@ -1045,35 +1142,14 @@ private:
 
     CLogger::Get()->Write(FromBmcModem, LogNotice, "dialing %s:%u", target,
                           port);
-    CIPAddress address;
-    CDNSClient dns(net);
-    if (!dns.Resolve(target, &address)) {
-      CLogger::Get()->Write(FromBmcModem, LogNotice,
-                            "dial failed: DNS lookup failed");
-      Result("NO CARRIER");
-      return;
-    }
 
-    Disconnect();
-    // Preserve binary CNP data verbatim. Other ports retain ZiModem-style
-    // Telnet negotiation for traditional BBS connections.
-    telnetEnabled_ = port != 6400;
-    socket_ = new CSocket(net, IPPROTO_TCP);
-    if (socket_ == 0 || socket_->Connect(address, static_cast<u16>(port)) < 0) {
-      Disconnect();
-      CLogger::Get()->Write(FromBmcModem, LogNotice,
-                            "dial failed: TCP connection refused");
-      Result("NO CARRIER");
-      return;
-    }
-
-    // ATC leaves command mode active; ATD immediately forwards CNP payload.
-    dataMode_ = enterDataMode;
-    if (enterDataMode) {
-      lastTransmitTime_ = (u64) bmc_tempo_us();
-    }
-    CLogger::Get()->Write(FromBmcModem, LogNotice, "TCP connection established");
-    Result("CONNECT");
+    strncpy(dialTarget_, target, sizeof dialTarget_ - 1);
+    dialTarget_[sizeof dialTarget_ - 1] = '\0';
+    dialPort_ = port;
+    dialData_ = enterDataMode;
+    ++dialGen_;
+    dialPending_ = true;
+    dialing_ = true;
   }
 
   void Pump() {
@@ -1200,6 +1276,13 @@ private:
   u64 lastTransmitTime_;
   u64 escapeDeadline_;
   u64 telnetCandidateDeadline_;
+
+  bool dialPending_;
+  bool dialing_;
+  bool dialData_;
+  unsigned dialPort_;
+  unsigned dialGen_;
+  char dialTarget_[kCommandSize];
 };
 
 void ListenTask::Run() {
@@ -1229,6 +1312,7 @@ void ListenTask::Run() {
 
 void NetworkTask::Run() {
   for (;;) {
+    modem_->Dial();
     modem_->ServiceNetwork();
     CScheduler::Get()->MsSleep(1);
   }
@@ -1241,6 +1325,8 @@ BmcModem modem;
 extern "C" int bmcmodem_open(int device) { return modem.Open(device); }
 
 extern "C" void bmcmodem_close(int device) { modem.Close(device); }
+
+extern "C" void bmcmodem_unplug(void) { modem.Unplug(); }
 
 extern "C" int bmcmodem_putc(int device, uint8_t byte) {
   (void)device;

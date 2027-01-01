@@ -262,9 +262,13 @@ bool PresentScanout(const Plane *planes, unsigned plane_count,
       g_composite_channel_height != g_composite_canvas_height &&
       display_height == g_composite_canvas_height) {
     for (unsigned i = 0U; i < plane_count; ++i) {
-      const u32 top = translated[i].destination_y / 2U;
+
+
+      const u32 top = translated[i].destination_y * g_composite_channel_height /
+                      g_composite_canvas_height;
       const u32 bottom = (translated[i].destination_y +
-                          translated[i].destination_height) / 2U;
+                          translated[i].destination_height) * g_composite_channel_height /
+                         g_composite_canvas_height;
       translated[i].destination_y = top;
       translated[i].destination_height = bottom > top ? bottom - top : 1U;
     }
@@ -357,6 +361,7 @@ bool SetCompositeMode(u32 canvas_width, u32 canvas_height,
   g_composite_channel_height = height;
   *channel_width = width;
   *channel_height = height;
+  pi4kms::CompositeStandardFissa();
   return true;
 }
 
@@ -377,6 +382,75 @@ void CompositeLascia() {
   pi4kms::CompositeLascia();
   g_composite_canvas_height = 0U;
   g_composite_channel_height = 0U;
+}
+
+
+
+
+
+
+int CompositeStandardOra() {
+  return g_composite_canvas_height != 0U ? pi4kms::CompositeStandardOra() : -1;
+}
+
+int CompositeStandardAvvio() {
+  return pi4kms::CompositeStandardAvvio();
+}
+
+
+
+u32 CompositeTela() {
+  return g_composite_canvas_height;
+}
+
+
+
+static bool CompositeMetti(bool ntsc, const Plane *planes, unsigned plane_count, u32 display_width, u32 display_height) {
+  u32 w = 0U;
+  u32 h = 0U;
+  uint32_t quadro_us = 0U;
+  pi4kms::CompositeStandardScrivi(ntsc, true);
+  const bool righe = pi4kms::GetPlannedDisplaySize(&w, &h);
+  g_composite_channel_height = h;
+  const bool lista = righe && PresentScanout(planes, plane_count, display_width, display_height, false);
+  pi4kms::CompositeStandardRiaccendi();
+  const bool gira = lista && pi4kms::CompositeStandardGira(&quadro_us);
+  printf("boot: composito dal vivo: %s, canale %ux%u, lista %s, quadro %u us: %s\r\n", ntsc ? "NTSC 240p" : "PAL 288p",
+         static_cast<unsigned>(w), static_cast<unsigned>(h), lista ? "messa" : "NON messa",
+         static_cast<unsigned>(quadro_us), gira ? "fatto" : "NON gira");
+
+  static bool detto[2] = {false, false};
+  static unsigned guasti = 0U;
+  if (gira ? !detto[ntsc ? 1 : 0] : guasti++ < 2U) {
+    if (gira) {
+      detto[ntsc ? 1 : 0] = true;
+    }
+    pi4kms::LogCompositeState(gira ? "dopo il cambio" : "cambio non riuscito", true);
+  }
+  return gira;
+}
+
+int CompositeCambiaStandard(bool ntsc, const Plane *planes, unsigned plane_count,
+                            u32 display_width, u32 display_height) {
+  const int ora = CompositeStandardOra();
+  if (ora < 0 || planes == nullptr || plane_count == 0U || !pi4kms::NativeScanoutCommitted()) {
+    return 1;
+  }
+  if (ora == (ntsc ? 1 : 0)) {
+    return 0;
+  }
+
+  const bool intero = g_composite_channel_height == g_composite_canvas_height;
+  if (CompositeMetti(ntsc, planes, plane_count, display_width, display_height)) {
+
+
+    g_composite_canvas_height = intero ? g_composite_channel_height : 2U * g_composite_channel_height;
+    return 0;
+  }
+  const bool tornato = CompositeMetti(!ntsc, planes, plane_count, display_width, display_height);
+  printf("boot: composito dal vivo: %s non riuscito, %s\r\n", ntsc ? "NTSC 240p" : "PAL 288p",
+         tornato ? "tornato com'era" : "e nemmeno il ritorno");
+  return -1;
 }
 
 

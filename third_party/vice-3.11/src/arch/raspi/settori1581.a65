@@ -1,0 +1,307 @@
+; settori1581.a65 - the sectors of a real 1581 on the XUM1541: the drive program sent by opencbm_settori1581.h.
+; The table in opencbm_settori1581_blob.h is this file assembled at $0500.
+;
+; Made from turboread1581.a65, turbowrite1581.a65 and s2-1581.a65 of OpenCBM (libimgcopy and libcbmcopy),
+; Copyright 1999 Michael Klein, 2008 Spiro Trikaliotis. The changes are Copyright 2026 Roberto Lari.
+; GPL version 2 or later.
+;
+; To assemble it with ACME:  acme -o settori1581.bin settori1581.a65
+;
+; It starts at $0503 (U4). A command is two bytes, a track and a sector:
+;   track 1-80, sector 0-38 (even)   reads two DOS sectors (512 bytes): the answer is a status byte and, if it is 0, the data
+;   track + $80                      writes them: 512 bytes from the computer, then the status byte
+;   sector 255                       formats the track, both sides: the answer is the status byte
+;   track 0, sector 1                has the disk been changed? Bit 0: yes, since the last time; bit 1: the signal is on now
+;   track 0, sector 0                the end: back to the DOS
+; Two bits at a time on CLOCK and DATA, with ATN as the handshake. If the computer goes away in the middle of a command
+; the drive goes back to the DOS by itself after about two seconds. The green light is on while the drive works.
+
+!cpu 6502
+!to "settori1581.bin", plain
+
+PORTA   = $4001
+SEGNALE = $4000
+TMP     = $66
+CONTA   = $67
+SPIE    = $79
+JOB     = $FF54
+T0      = $0B
+ULTIMO  = $8F
+RIEMPI  = $9B
+BUF0    = $0300
+BUF1    = $0400
+
+!macro ATN_SU {
+        bit PORTA
+        bpl .si
+        bit PORTA
+        bpl .si
+        bit PORTA
+        bpl .si
+.no     jsr passa
+        bit PORTA
+        bmi .no
+.si
+}
+!macro ATN_GIU {
+        bit PORTA
+        bmi .si
+        bit PORTA
+        bmi .si
+        bit PORTA
+        bmi .si
+.no     jsr passa
+        bit PORTA
+        bpl .no
+.si
+}
+
+        * = $0500
+
+        nop
+        nop
+        nop
+        jsr inizio
+ciclo   sei
+        jsr orologio
+ozio    ldx #0
+        ldy #0
+p0      lda PORTA
+        bpl chiede
+        inx
+        bne p0
+        iny
+        bne p0
+        jsr spegni
+        jmp ozio
+chiede  jsr gbyte
+        sta traccia
+        jsr gbyte
+        sta settore
+        lda traccia
+        bne .t
+        jmp zero
+.t
+        ldx settore
+        inx
+        beq forma
+        tax
+        bpl leggi
+
+        and #$7f
+        sta traccia
+        ldy #0
+s0      jsr gbyte
+        sta BUF0,y
+        iny
+        bne s0
+s1      jsr gbyte
+        sta BUF1,y
+        iny
+        bne s1
+        lda #$90
+        jsr lavoro
+        jsr sbyte
+        jmp ciclo
+
+leggi   lda #$80
+        jsr lavoro
+        pha
+        jsr sbyte
+        pla
+        bne ciclo
+        tay
+l0      lda BUF0,y
+        jsr sbyte
+        iny
+        bne l0
+l1      lda BUF1,y
+        jsr sbyte
+        iny
+        bne l1
+        beq ciclo
+
+forma   ldx traccia
+        stx T0
+        dex
+        lda ULTIMO
+        pha
+        stx ULTIMO
+        lda #0
+        sta T0+1
+        sta RIEMPI
+        jsr guarda
+        jsr accendi
+        cli
+        lda #$F0
+        ldx #0
+        jsr cosa+2
+        sei
+        jsr orologio
+        tax
+        pla
+        sta ULTIMO
+        txa
+        pha
+        jsr guarda
+        pla
+        jsr sbyte
+        jmp ciclo
+
+zero    lda settore
+        beq fine
+        jsr guarda
+        lda cambiato
+        ldx #0
+        stx cambiato
+        bit prima
+        bmi zz
+        ora #2
+zz      jsr sbyte
+        jmp ciclo
+
+fine    +ATN_SU
+        jsr spegni
+        lda #$00
+        sta PORTA
+        rts
+
+lavoro  sta cosa+1
+        jsr guarda
+        jsr accendi
+        lda traccia
+        sta T0
+        sta T0+2
+        ldx settore
+        stx T0+1
+        inx
+        stx T0+3
+        cli
+        ldx #0
+        jsr cosa
+        bne lfine
+        ldx #1
+        jsr cosa
+lfine   sei
+        jsr orologio
+        pha
+        jsr guarda
+        pla
+        cmp #0
+        rts
+cosa    lda #$80
+        jsr JOB
+        cmp #2
+        bcs male
+        lda #0
+male    cmp #0
+        rts
+
+accendi lda SPIE
+        ora #$40
+        sta SPIE
+        lda SEGNALE
+        ora #$40
+        sta SEGNALE
+        rts
+spegni  lda SPIE
+        and #$bf
+        sta SPIE
+        lda SEGNALE
+        and #$bf
+        sta SEGNALE
+spento  rts
+
+guarda  lda SEGNALE
+        bmi gfine
+        bit prima
+        bpl gfine
+        ldx #1
+        stx cambiato
+gfine   sta prima
+        rts
+
+sbyte   sta TMP
+        ldx #4
+w0      lda #$00
+        lsr TMP
+        rol
+        asl
+        sta PORTA
+        +ATN_SU
+        lda #$06
+        lsr TMP
+        rol
+        asl
+        sta PORTA
+        +ATN_GIU
+        dex
+        bne w0
+        lda #$18
+        sta PORTA
+        rts
+
+gbyte   ldx #4
+r0      +ATN_SU
+        lda PORTA
+        lsr
+        ror TMP
+        lda #$00
+        sta PORTA
+        +ATN_GIU
+        lda PORTA
+        lsr
+        ror TMP
+        lda #$18
+        sta PORTA
+        dex
+        bne r0
+        lda TMP
+        rts
+
+orologio
+        pha
+        lda #0
+        sta CONTA
+        sta CONTA+1
+        lda #2
+        sta CONTA+2
+        pla
+        rts
+passa   dec CONTA
+        bne pfine
+        dec CONTA+1
+        bne pfine
+        dec CONTA+2
+        bne pfine
+        jsr spegni
+        ldx pila
+        txs
+        lda #$00
+        sta PORTA
+pfine   rts
+
+inizio  tsx
+        inx
+        inx
+        stx pila
+        lda SEGNALE
+        sta prima
+        lda #$00
+        sta cambiato
+        lda #$04
+i0      bit PORTA
+        bne i0
+        lda #$0c
+        sta PORTA
+i1      lda PORTA
+        bpl i1
+        rts
+
+traccia !byte 0
+settore !byte 0
+pila    !byte 0
+prima   !byte 0
+cambiato
+        !byte 0
+        !byte $15, $65

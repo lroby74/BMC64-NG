@@ -1,0 +1,2 @@
+The C64 Ultimate uses the ROMs of the C64 folder: there is nothing to copy
+here. A ROM put here with the same name is used instead of the one in C64.

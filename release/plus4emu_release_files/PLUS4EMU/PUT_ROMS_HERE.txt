@@ -1,0 +1,10 @@
+BMC64-NG does not include the Commodore ROMs. Copy them into this folder
+from a legal source, for example the roms folder of Plus4Emu. These are
+the names Plus4Emu uses:
+  p4kernal.rom    KERNAL, PAL
+  p4_ntsc.rom     KERNAL, NTSC
+  p4_basic.rom    BASIC
+  3plus1.rom      3-plus-1
+  dos1541.rom     1541
+  dos1551.rom     1551
+  dos1581.rom     1581

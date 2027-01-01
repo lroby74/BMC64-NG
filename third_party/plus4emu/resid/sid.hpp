@@ -32,7 +32,7 @@ namespace Plus4 {
 
   class SID {
   public:
-    SID(int32_t& soundOutputAccumulator_);
+    SID();
     ~SID();
 
     void set_chip_model(chip_model model);
@@ -43,6 +43,21 @@ namespace Plus4 {
 
     // callback function for Plus4VM, 'userData' is a pointer to "this"
     static PLUS4EMU_REGPARM1 void clockCallback(void *userData);
+
+
+
+    enum { BLOCCO = 256, CODA = 64, DOPPI = 40, POCHI = 4 };
+
+    void cicloDoppio();
+
+    int chiudi();
+    void porta();
+
+    int quantiCampioni() const { return campioni; }
+    const int32_t *somme() const { return somma; }
+    void presi();
+
+    int32_t resto();
     PLUS4EMU_INLINE void clock();
     void clock(cycle_count delta_t);
     void reset();
@@ -62,9 +77,26 @@ namespace Plus4 {
 
   protected:
     void write();
-    // simplified version with no external filter,
-    // adds the output to soundOutputAccumulator
-    PLUS4EMU_INLINE void clock_fast();
+
+    PLUS4EMU_INLINE int clock_fast();
+
+
+    struct tratto_t { unsigned short da, val; };
+    struct onda_t { int tratti; tratto_t t[BLOCCO + 1]; unsigned short w[BLOCCO]; };
+    static int veloce_inviluppo(EnvelopeGenerator& g, int n, tratto_t *t);
+    static void veloce_rumore(WaveformGenerator& g, int n, onda_t *o);
+    static void veloce_onda(WaveformGenerator& g, reg24 altra, reg24 altra_passo, int n, onda_t& o, bool serve);
+    template<bool MOS6581_> void veloce_filtro(int n, const int *in, int in0, const int *mx, int mx0, int *fuori);
+    int veloce_quanti(int n) const;
+    void veloce_blocco(int n, int *fuori);
+    void veloce_cicli(int n, int *fuori);
+    int sospesi;
+    int doppi_n;
+    unsigned short doppi[DOPPI];
+    int campioni;
+    int pronti;
+    unsigned short fine[CODA];
+    int32_t somma[CODA + 1];
 
     chip_model sid_model;
     Voice voice[3];
@@ -83,7 +115,7 @@ namespace Plus4 {
     cycle_count write_pipeline;
     reg8 write_address;
 
-    int32_t&  soundOutputAccumulator;
+
 
   public:
     void saveState(Plus4Emu::File::Buffer&);

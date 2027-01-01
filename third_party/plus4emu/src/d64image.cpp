@@ -21,6 +21,7 @@
 #include "d64image.hpp"
 #include "system.hpp"
 #include "fileio.hpp"
+#include "fileno_wrapper.h"
 
 namespace Plus4 {
 
@@ -447,6 +448,18 @@ namespace Plus4 {
   }
 
   // --------------------------------------------------------------------------
+
+
+
+
+  void D64Image::syncImageFile()
+  {
+    if (imageFile && !writeProtectFlag) {
+      (void) flushTrack();
+      std::fflush(imageFile);
+      (void) plus4_fsync(imageFile);
+    }
+  }
 
   D64Image::D64Image()
     : trackDirtyFlag(false),

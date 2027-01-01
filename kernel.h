@@ -182,6 +182,7 @@ private:
   ViceSoundOut *CreateSound(void);
   bool SuonoPuoPartire(void);
   void ApplicaCambioAudioUsb(void);
+  void RifaiAudioHdmi(void);
 #ifndef ARM_ALLOW_MULTI_CORE
   USBPlugAndPlayTask *mUSBPlugAndPlayTask;
 #endif

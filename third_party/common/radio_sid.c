@@ -101,7 +101,10 @@ __attribute__((weak)) void radio_flusso_stazione(int i, int n, const char *nome,
 extern int sid_lettore_stereo __attribute__((weak));
 extern void emux_sid_uscita_come_i_chip(void) __attribute__((weak));
 
-#define RADIO_MAX 40
+
+
+
+#define RADIO_MAX 88
 #define RADIO_URL 4
 #define DEEPSID_SITO "deepsid.chordian.net"
 #define DEEPSID_A_CASO "/php/radio_random_file.php"
@@ -109,7 +112,7 @@ extern void emux_sid_uscita_come_i_chip(void) __attribute__((weak));
 struct stazione {
   char nome[40];
   int tipo;
-  char url[RADIO_URL][160];
+  char url[RADIO_URL][320];
   int n_url;
   char np[160];
 };
@@ -268,6 +271,10 @@ static void metti(int k, const char *nome, int tipo, const char *const *url, int
   s->tipo = tipo;
   s->n_url = 0;
   for (i = 0; i < n_url && i < RADIO_URL; i++) {
+    if (url[i] != NULL && strlen(url[i]) >= sizeof(s->url[0])) {
+      printf("[RADIO] %s: un indirizzo di %u caratteri non ci sta (al piu' %u)\n", s->nome, (unsigned)strlen(url[i]), (unsigned)sizeof(s->url[0]) - 1);
+      continue;
+    }
     if (url[i] != NULL && url[i][0] != '\0') {
       testo(s->url[s->n_url++], sizeof(s->url[0]), url[i]);
     }
@@ -398,6 +405,9 @@ static void accendi(int i) {
   titolo_visto[0] = '\0';
   ds_guasto[0] = '\0';
   emu_sid_in_pausa = 0;
+  if (bmc_velocita_sid_imposta != NULL) {
+    bmc_velocita_sid_imposta(100);
+  }
   if (s->tipo == RADIO_TIPO_MP3) {
     const char *u[RADIO_URL];
     int k;
@@ -447,6 +457,10 @@ int radio_sid_pausa(void) {
 
 int radio_sid_mp3(void) {
   return radio_sid_attiva() && n_stazioni > 0 && stazioni[ora].tipo == RADIO_TIPO_MP3;
+}
+
+int radio_sid_in_pausa(void) {
+  return radio_sid_mp3() && radio_flusso_stato() == RADIO_MP3_PAUSA;
 }
 
 int radio_sid_quante(void) {
@@ -550,7 +564,8 @@ static void hvsc_chiedi(void) {
   ds_domande++;
   if (hvsc_pronto() != 0) {
     const char *e = hvsc_errore();
-    if (++ds_tentativi >= 5) {
+    ds_tentativi += 5;
+    if (ds_tentativi >= 5) {
       ds_guasti++;
       snprintf(ds_guasto, sizeof(ds_guasto), "%s", strncmp(e, "No network", 10) == 0 ? "NO NETWORK: SEE THE NETWORK MENU" :
                strstr(e, "(NTP)") != NULL ? "WAITING FOR NETWORK TIME" : "HVSC DOES NOT ANSWER");
@@ -800,7 +815,9 @@ static void ds_quadro(void) {
           break;
         }
       }
-      if (++ds_tentativi >= 5) {
+
+      ds_tentativi += st < 0 ? 5 : st == 408 || st == 550 ? 3 : 1;
+      if (ds_tentativi >= 5) {
         ds_guasti++;
         snprintf(ds_guasto, sizeof(ds_guasto), "%s", st == -1 ? "NO NETWORK: SEE THE NETWORK MENU" :
                  st == -2 ? "DEEPSID NAME NOT FOUND" : st == -5 ? "WAITING FOR NETWORK TIME" : "DEEPSID DOES NOT ANSWER");

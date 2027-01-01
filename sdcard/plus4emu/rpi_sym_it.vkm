@@ -14,10 +14,10 @@ Escape         63   8   # Stop         ESC -> Run/Stop
 0              53  16   # [SHIFT] =            =
 Dash           24  33   # 7            '
 Dash           55   1   # [SHIFT] /            ?
-Equals         35  33   # 0            ^           (scelta)
-Equals         52   1   # [SHIFT] Esc          Pi          (scelta)
-Pound          53  32   # =            = -> =
-Pound          54  16   # [SHIFT] +            + -> +
+Equals 35 33 # up arrow (choice)
+Equals 35 1 # up arrow ^
+Pound 52 32 # Escape (choice)
+Pound 53 1 # left arrow (choice)
 BackSpace       0   8   # Del          Backspace -> DEL
 Control_L      61   8   # C=           Cntrl -> CBM
 q              62   8   # Q            Q -> Q
@@ -49,7 +49,8 @@ SemiColon       7  32   # @            @           (scelta)
 SemiColon      45  16   # [SHIFT] :            :           (scelta)
 SingleQuote     8  33   # 3            #           (scelta)
 SingleQuote    59   1   # [SHIFT] 2            "           (scelta)
-BackSlash      52   8   # Esc          Freccia sx  (scelta)
+BackSlash 52 32 # Escape (choice)
+BackSlash 53 1 # left arrow (choice)
 Shift_L        15   8   # Shift        Left Shift -> Left Shift
 CapsLock       15  64   # Shift        Caps Lock -> Shift Lock
 z              12   8   # Z            Z -> Z

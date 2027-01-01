@@ -102,7 +102,7 @@ static int shift_down = 0;
 
 
 static int solo_gs(void) {
-  return menu_is_cartridge_only();
+  return menu_is_cartridge_only() && !emux_max_machine();
 }
 
 
@@ -116,7 +116,7 @@ static int e_modificatore(long key) {
 
 
 static int combo_ammessa(int funzione) {
-  if (!solo_gs()) {
+  if (!menu_is_cartridge_only()) {
     return 1;
   }
   return funzione == BTN_ASSIGN_MENU || funzione == BTN_ASSIGN_RESET_MENU ||
@@ -173,7 +173,7 @@ int kbd_pad_ammesso(int b) {
     return 0;
   }
   if (!combo_ammessa(f)) {
-    overlay_avviso("NOT ON C64 GS");
+    overlay_avviso(emux_max_machine() ? "NOT ON MAX MACHINE" : "NOT ON C64 GS");
     return 0;
   }
   if (ui_lettore_sid_a_schermo() &&
@@ -182,6 +182,7 @@ int kbd_pad_ammesso(int b) {
        f == BTN_ASSIGN_ATTACH_DISK_10_2 || f == BTN_ASSIGN_ATTACH_DISK_11_2 ||
        f == BTN_ASSIGN_SID_OSD)) {
     overlay_avviso("NOT IN SID PLAYER");
+    ui_lettore_sid_avviso("NOT IN SID PLAYER");
     return 0;
   }
   return 1;
@@ -195,8 +196,26 @@ int kbd_pad_ammesso(int b) {
 
 
 static int tasto_alt_gs(long key) {
+
+  if (emux_max_machine() &&
+      (key == KEYCODE_m || key == KEYCODE_Equals || key == KEYCODE_RightBracket || key == KEYCODE_KP_Add || key == KEYCODE_Dash || key == KEYCODE_Slash ||
+       key == KEYCODE_KP_Subtract || key == KEYCODE_BackSlash || key == KEYCODE_KP_BackSlash || key == KEYCODE_j || key == KEYCODE_t || key == KEYCODE_Up ||
+       key == KEYCODE_Down || key == KEYCODE_Left || key == KEYCODE_Right || key == KEYCODE_Delete)) {
+    return 1;
+  }
   return key == KEYCODE_r || key == KEYCODE_Escape ||
          key == KEYCODE_c || key == KEYCODE_o;
+}
+
+
+
+
+
+
+
+
+static int numero_sid(long key) {
+  return key >= KEYCODE_1 && key <= KEYCODE_9 ? (int)(key - KEYCODE_1) : key == KEYCODE_0 ? 9 : -1;
 }
 
 
@@ -224,8 +243,16 @@ static int tasto_alt_lettore(long key) {
     return 1;
   }
 
+  if (!shift_down && (key == KEYCODE_9 || key == KEYCODE_0) && ui_lettore_sid_quanti() > 8) {
+    return 1;
+  }
+
 
   if (key == KEYCODE_c && !shift_down && radio_sid_attiva()) {
+    return 1;
+  }
+
+  if (key == KEYCODE_h && !radio_sid_attiva()) {
     return 1;
   }
   switch (key) {
@@ -466,6 +493,11 @@ static int comando_nastro(long key) {
     emu_quick_func_interrupt(BTN_ASSIGN_SID_MUTA_5 + (int)(key - KEYCODE_5));
     return 1;
   }
+
+  if (!shift_down && ui_lettore_sid_a_schermo() && ui_lettore_sid_quanti() > 8 && (key == KEYCODE_9 || key == KEYCODE_0)) {
+    emu_quick_func_interrupt(key == KEYCODE_9 ? BTN_ASSIGN_SID_MUTA_9 : BTN_ASSIGN_SID_MUTA_10);
+    return 1;
+  }
   switch (key) {
   case KEYCODE_Up:
     emu_quick_func_interrupt(BTN_ASSIGN_TAPE_PLAY2);
@@ -494,6 +526,7 @@ static int comando_nastro(long key) {
 
     if (ui_lettore_sid_a_schermo()) {
       overlay_avviso("NOT IN SID PLAYER");
+      ui_lettore_sid_avviso("NOT IN SID PLAYER");
       return 1;
     }
     emu_quick_func_interrupt(BTN_ASSIGN_WARP);
@@ -539,7 +572,8 @@ static int comando_nastro(long key) {
                                         : BTN_ASSIGN_ATTACH_TAPE_2);
     return 1;
   case KEYCODE_j:
-    emu_quick_func_interrupt(BTN_ASSIGN_SWAP_PORTS);
+
+    emu_quick_func_interrupt(shift_down ? BTN_ASSIGN_JOYPORT_VIA : BTN_ASSIGN_SWAP_PORTS);
     return 1;
   case KEYCODE_r:
 
@@ -855,7 +889,7 @@ signed long kbd_arch_keyname_to_keynum(char *keyname) {
     case '0':
       return KEYCODE_0;
     }
-    return 0;
+    return -1;
   } else if (KCMP("Return")) {
     return (long)KEYCODE_Return;
   } else if (KCMP("BackSpace")) {
@@ -1034,7 +1068,9 @@ signed long kbd_arch_keyname_to_keynum(char *keyname) {
       return da_bmx;
     }
   }
-  return 0;
+
+
+  return -1;
 }
 
 const char *kbd_arch_keynum_to_keyname(signed long keynum) { return 0; }
@@ -1115,6 +1151,8 @@ static void handle_key_combo_function() {
     if (key_combo_states[i].invoked) {
       key_combo_states[i].invoked = 0;
 
+      segna_mangiata(combo_tasto_fisico[i], 1);
+
       switch (key_combo_states[i].function) {
       case BTN_ASSIGN_MENU:
         // When transitioning to the menu, make sure to give emulator
@@ -1145,11 +1183,25 @@ static void handle_key_combo_function() {
       case BTN_ASSIGN_SID_OSD:
         if (ui_lettore_sid_a_schermo()) {
           overlay_avviso("NOT IN SID PLAYER");
+          ui_lettore_sid_avviso("NOT IN SID PLAYER");
           break;
         }
         emu_quick_func_interrupt(key_combo_states[i].function);
         break;
       case BTN_ASSIGN_SCREENSHOT:
+
+
+      case BTN_ASSIGN_WARP:
+      case BTN_ASSIGN_SWAP_PORTS:
+      case BTN_ASSIGN_STATUS_TOGGLE:
+      case BTN_ASSIGN_CART_FREEZE:
+      case BTN_ASSIGN_ACTIVE_DISPLAY:
+      case BTN_ASSIGN_PIP_LOCATION:
+      case BTN_ASSIGN_PIP_SWAP:
+      case BTN_ASSIGN_40_80_COLUMN:
+      case BTN_ASSIGN_FLUSH_DISK:
+      case BTN_ASSIGN_RIAVVIA_PI:
+      case BTN_ASSIGN_SPEGNI_PI:
         emu_quick_func_interrupt(key_combo_states[i].function);
         break;
 
@@ -1358,7 +1410,9 @@ void kbd_tyn215_battito(void) {
 
 void emu_key_pressed(long key) {
   kbd_tasti_arrivati++;
-  kbd_ultimo_tasto = key;
+  if (!ui_si_scrive) {
+    kbd_ultimo_tasto = key;
+  }
   if (solo_gs()) {
     kbd_tasti_col_gs++;
   }
@@ -1412,6 +1466,9 @@ void emu_key_pressed(long key) {
     return;
   }
 
+  if (raw_keycode_func && !ui_enabled) {
+    raw_keycode_func = NULL;
+  }
   if (raw_keycode_func) {
     // Just consume this.
     return;
@@ -1420,6 +1477,7 @@ void emu_key_pressed(long key) {
   if (key == KEYCODE_LeftShift || key == KEYCODE_RightShift) {
 
     shift_down = 1;
+    joy_shift(key, 1);
   }
 
   if (key == KEYCODE_LeftAlt || key == KEYCODE_RightAlt) {
@@ -1454,10 +1512,10 @@ void emu_key_pressed(long key) {
     }
     emux_key_interrupt(finto, 1);
     return;
-  } else if (alt_down && !ui_enabled && solo_gs() && !e_modificatore(key) &&
+  } else if (alt_down && !ui_enabled && menu_is_cartridge_only() && !e_modificatore(key) &&
              !tasto_alt_gs(key)) {
 
-    overlay_avviso("NOT ON C64 GS");
+    overlay_avviso(emux_max_machine() ? "NOT ON MAX MACHINE" : "NOT ON C64 GS");
     segna_mangiata(key, 1);
     return;
   } else if ((alt_down || commodore_down) && !ui_enabled &&
@@ -1478,11 +1536,19 @@ void emu_key_pressed(long key) {
                                  : BTN_ASSIGN_SID_NEXT);
     segna_mangiata(key, 1);
     return;
+  } else if ((commodore_down || control_down) && !alt_down && !ui_enabled &&
+             ui_lettore_sid_a_schermo() && !radio_sid_attiva() && numero_sid(key) >= 0) {
+
+    const int s = numero_sid(key);
+    emu_quick_func_interrupt(s < 4 ? BTN_ASSIGN_SID_LATO_1 + s : s < 8 ? BTN_ASSIGN_SID_LATO_5 + s - 4 : BTN_ASSIGN_SID_LATO_9 + s - 8);
+    segna_mangiata(key, 1);
+    return;
   } else if (alt_down && !ui_enabled && ui_lettore_sid_a_schermo() &&
              !e_modificatore(key) && !tasto_alt_lettore(key)) {
 
 
     overlay_avviso("NOT IN SID PLAYER");
+    ui_lettore_sid_avviso("NOT IN SID PLAYER");
     segna_mangiata(key, 1);
     return;
   } else if (alt_down && !ui_enabled && comando_nastro(key)) {
@@ -1521,16 +1587,46 @@ void emu_key_pressed(long key) {
 
 
     const long f = tasto_rapido_f(key);
-    if (key >= KEYCODE_1 && key <= KEYCODE_9) {
-      b = BTN_ASSIGN_SID_VOCE_1 + (int)(key - KEYCODE_1);
+
+    const int n = numero_sid(key), radio = radio_sid_attiva(), voci = shift_down || radio;
+    if (n >= 0) {
+      b = !voci ? BTN_ASSIGN_SID_NUMERO_1 + n : n < 9 ? BTN_ASSIGN_SID_VOCE_1 + n : BTN_ASSIGN_SID_VOCE_10;
+    } else if (!radio && (key == KEYCODE_z || key == KEYCODE_x)) {
+      b = key == KEYCODE_z ? BTN_ASSIGN_SID_PREV : BTN_ASSIGN_SID_NEXT;
+    } else if (!radio && key == KEYCODE_q) {
+      b = BTN_ASSIGN_SID_ESCI;
+    } else if (!radio && key == KEYCODE_l) {
+      b = BTN_ASSIGN_SID_NUMERI;
+    } else if (key == KEYCODE_b) {
+      b = BTN_ASSIGN_SID_RIVERBERO;
+    } else if (key == KEYCODE_a) {
+      b = BTN_ASSIGN_SID_TASTI;
+    } else if (!radio && (key == KEYCODE_j || key == KEYCODE_k)) {
+      b = key == KEYCODE_j ? BTN_ASSIGN_SID_PIANO : BTN_ASSIGN_SID_SVELTO;
+    } else if (!radio && key == KEYCODE_c) {
+      b = BTN_ASSIGN_SID_CANALI;
+    } else if (!radio && key == KEYCODE_h) {
+      b = BTN_ASSIGN_SYSTEM_MODE;
+    } else if (key == KEYCODE_s) {
+
+
+      b = BTN_ASSIGN_SID_2;
     } else if (key == KEYCODE_v) {
       b = BTN_ASSIGN_SID_VU;
     } else if (key == KEYCODE_t) {
       b = BTN_ASSIGN_SID_TEMPO;
     } else if (key == KEYCODE_n) {
       b = BTN_ASSIGN_SID_INFO;
+    } else if (key == KEYCODE_i) {
+      b = BTN_ASSIGN_SID_STRUMENTI;
     } else if (key == KEYCODE_r) {
       b = BTN_ASSIGN_SID_CASO;
+    } else if (key == KEYCODE_l && radio_sid_attiva()) {
+
+
+
+
+      b = BTN_ASSIGN_SID_2;
     } else if (key == KEYCODE_Comma) {
 
 
@@ -1546,25 +1642,27 @@ void emu_key_pressed(long key) {
       b = BTN_ASSIGN_SID_PAUSA;
     } else if (key == KEYCODE_m) {
       b = BTN_ASSIGN_MUTO;
-    } else if (key == KEYCODE_0) {
-
-
-
-
-
-
-      b = BTN_ASSIGN_SID_VOCE_10;
     } else if (key == KEYCODE_Dash || key == KEYCODE_Slash ||
                key == KEYCODE_KP_Subtract) {
-      b = BTN_ASSIGN_SID_VOCE_11;
+
+
+
+
+
+
+
+
+      b = voci ? BTN_ASSIGN_SID_VOCE_11 : BTN_ASSIGN_SID_NUMERO_1 + 10;
     } else if (key == KEYCODE_Equals || key == KEYCODE_RightBracket ||
                key == KEYCODE_KP_Add) {
-      b = BTN_ASSIGN_SID_VOCE_12;
-    } else if (key == KEYCODE_s) {
+      b = voci ? BTN_ASSIGN_SID_VOCE_12 : BTN_ASSIGN_SID_NUMERO_1 + 11;
+    } else if (key == KEYCODE_e) {
 
 
 
       b = BTN_ASSIGN_SID_MOTORE;
+    } else if (key == KEYCODE_f && emux_c64u && !radio_sid_attiva()) {
+      b = BTN_ASSIGN_SID_FILTRO;
     } else if (key == KEYCODE_BackSlash || key == KEYCODE_KP_BackSlash ||
                key == KEYCODE_BackQuote) {
       b = BTN_ASSIGN_ASPETTO_2;
@@ -1587,6 +1685,8 @@ void emu_key_pressed(long key) {
       b = BTN_ASSIGN_SID_LATO_5 + (f == KEYCODE_F5 ? 0 :
                                    f == KEYCODE_F6 ? 1 :
                                    f == KEYCODE_F7 ? 2 : 3);
+    } else if ((key == KEYCODE_F9 || key == KEYCODE_F10) && ui_lettore_sid_quanti() > 8) {
+      b = key == KEYCODE_F9 ? BTN_ASSIGN_SID_LATO_9 : BTN_ASSIGN_SID_LATO_10;
     } else if (key == KEYCODE_Left || key == KEYCODE_Right) {
 
 
@@ -1632,9 +1732,8 @@ void emu_key_pressed(long key) {
     control_down = 1;
   } else if (key == KEYCODE_F7) {
     f7_down = 1;
-    if (commodore_down) {
-       video_reset_time_down = circle_get_ticks();
-    }
+
+    video_reset_time_down = commodore_down ? circle_get_ticks() : 0;
   }
 
   // Intercept keys meant to become joystick values
@@ -1684,7 +1783,7 @@ void emu_key_pressed(long key) {
 
     tyn215_preso = 1;
     tyn215_giu_n++;
-  } else {
+  } else if (joy_shift_alla_macchina(key, 1)) {
     kbd_alla_macchina(key, 1);
     emux_key_interrupt(key, 1 /* down */);
   }
@@ -1704,6 +1803,9 @@ void emu_key_released(long key) {
     segna_mangiata(key, 0);
     return;
   }
+  if (raw_keycode_func && !ui_enabled) {
+    raw_keycode_func = NULL;
+  }
   if (raw_keycode_func) {
     raw_keycode_func(key);
     return;
@@ -1714,6 +1816,7 @@ void emu_key_released(long key) {
 
   if (key == KEYCODE_LeftShift || key == KEYCODE_RightShift) {
     shift_down = 0;
+    joy_shift(key, 0);
     shift_lasciato = circle_get_ticks();
   }
 
@@ -1769,7 +1872,7 @@ void emu_key_released(long key) {
     control_down = 0;
   } else if (key == KEYCODE_F7) {
     f7_down = 0;
-    if (commodore_down &&
+    if (commodore_down && video_reset_time_down != 0 &&
        (circle_get_ticks() - video_reset_time_down >= video_reset_time_delay)) {
 
 
@@ -1816,6 +1919,11 @@ void emu_key_released(long key) {
         continue;
       }
       if (joy_key_up(porta, key)) {
+
+
+        if (key == commodore_key_sym || key == ctrl_key_sym) {
+          handle_key_combo_function();
+        }
         return;
       }
     }
@@ -1833,7 +1941,7 @@ void emu_key_released(long key) {
   }
   if (ui_enabled) {
     emu_ui_key_interrupt(key, 0 /* up */);
-  } else if (!solo_gs()) {
+  } else if (!solo_gs() && joy_shift_alla_macchina(key, 0)) {
     kbd_alla_macchina(key, 0);
     emux_key_interrupt(key, 0 /* up */);
   }

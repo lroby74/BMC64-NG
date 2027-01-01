@@ -66,6 +66,7 @@ boolean CUSBKeyboardDevice::Configure (void)
 	if (   pDeviceDesc->idVendor == 0x1C59
 	    && pDeviceDesc->idProduct == 0x99
 	    && pHIDDesc != 0
+	    && pHIDDesc->bLength >= sizeof *pHIDDesc
 	    && pHIDDesc->wReportDescriptorLength == 78)
 	{
 		m_nReportSize++;

@@ -33,6 +33,7 @@ void bmc_web_fdset(fd_set *rfds, fd_set *wfds, int *maxfd);
 void bmc_web_servi(fd_set *rfds, fd_set *wfds);
 void bmc_web_chiudi(void);
 int bmc_web_in_ascolto(void);
+int bmc_web_tiene(const char *fat, int cartella);
 
 
 struct bmc_web_pagina {

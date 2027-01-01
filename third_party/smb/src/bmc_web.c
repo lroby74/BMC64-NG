@@ -101,6 +101,8 @@ struct web_cliente {
   unsigned out_da, out_a;
   int finito;
   char fat[WEB_FAT];
+  char vol[16];
+  char volf[16];
   char tmp[WEB_TMP];
   char blocco[WEB_BLOCCO];
 };
@@ -612,6 +614,14 @@ static int pulisci(const char *in, char *out, size_t max) {
     if (l == 2 && seg[0] == '.' && seg[1] == '.') {
       return -1;
     }
+
+
+    while (l > 0 && (seg[l - 1] == '.' || seg[l - 1] == ' ')) {
+      l--;
+    }
+    if (l == 0) {
+      return -1;
+    }
     for (size_t i = 0; i < l; i++) {
       const unsigned char ch = (unsigned char)seg[i];
       if (ch < 0x20 || ch == '\\' || ch == ':' || ch == '*' || ch == '?' || ch == '"' || ch == '<' || ch == '>' || ch == '|') {
@@ -635,14 +645,56 @@ static int pulisci(const char *in, char *out, size_t max) {
 }
 
 
+
+
+
+static const char *const usb_id_nome[3] = {"USB", "USB2", "USB3"};
+static const char *const usb_vol[3] = {"USB:", "USB2:", "USB3:"};
+
+
+static int usb_montata(int k) {
+  DIR d;
+  char radice[16];
+  snprintf(radice, sizeof(radice), "%s/", usb_vol[k]);
+  if (f_opendir(&d, radice) != FR_OK) {
+    return 0;
+  }
+  f_closedir(&d);
+  return 1;
+}
+
+
+
+static void nome_vero(struct web_cliente *c, char *clean) {
+  FILINFO fi;
+  char *b = strrchr(clean, '/');
+
+  if (b == NULL || b[1] == '\0' || f_stat(c->fat, &fi) != FR_OK || fi.fname[0] == '\0' ||
+      (size_t)(b + 1 - clean) + strlen(fi.fname) >= WEB_PERCORSO) {
+    return;
+  }
+  strcpy(b + 1, fi.fname);
+  snprintf(c->fat, sizeof(c->fat), "%s%s", c->volf, clean);
+}
+
+
 static int bersaglio(struct web_cliente *c, const char *query, char *clean, int vuole_file) {
   char vol[24];
   char grezzo[WEB_PERCORSO];
   int p = parametro(query, "vol", vol, sizeof(vol));
 
+  snprintf(c->vol, sizeof(c->vol), "%s", vol_id);
+  snprintf(c->volf, sizeof(c->volf), "%s", volume_web);
   if (p == 0 && vol[0] != '\0' && strcmp(vol, vol_id) != 0) {
-    errore(c, 404, "unknown volume\n");
-    return -1;
+    int k;
+    for (k = 0; k < 3 && strcmp(vol, usb_id_nome[k]) != 0; k++) {
+    }
+    if (k == 3 || !usb_montata(k)) {
+      errore(c, 404, "unknown volume\n");
+      return -1;
+    }
+    snprintf(c->vol, sizeof(c->vol), "%s", usb_id_nome[k]);
+    snprintf(c->volf, sizeof(c->volf), "%s", usb_vol[k]);
   }
   p = parametro(query, "path", grezzo, sizeof(grezzo));
   if (p < 0) {
@@ -660,7 +712,8 @@ static int bersaglio(struct web_cliente *c, const char *query, char *clean, int 
     errore(c, 400, "not a file\n");
     return -1;
   }
-  snprintf(c->fat, sizeof(c->fat), "%s%s", volume_web, clean);
+  snprintf(c->fat, sizeof(c->fat), "%s%s", c->volf, clean);
+  nome_vero(c, clean);
   return 0;
 }
 
@@ -716,9 +769,10 @@ static int e_segreto(const char *nome) {
 }
 
 
+
 static int e_di_avvio(const char *nome) {
   return e_segreto(nome) || uguale_ci(nome, "config.txt") || uguale_ci(nome, "cmdline.txt") || uguale_ci(nome, "machines.txt") ||
-         comincia_ci(nome, "kernel") || uguale_ci(nome, "bootcode.bin") ||
+         comincia_ci(nome, "kernel") || uguale_ci(nome, "bootcode.bin") || comincia_ci(nome, "armstub") || uguale_ci(nome, "config-pi3.txt") ||
          (comincia_ci(nome, "start") && finisce_ci(nome, ".elf")) || (comincia_ci(nome, "fixup") && finisce_ci(nome, ".dat")) ||
          finisce_ci(nome, ".dtb");
 }
@@ -961,7 +1015,7 @@ static void stato(struct web_cliente *c) {
 
 
 static void volumi(struct web_cliente *c) {
-  char t[200];
+  char t[600];
   char radice[24];
   DWORD liberi = 0;
   FATFS *fs = NULL;
@@ -976,6 +1030,23 @@ static void volumi(struct web_cliente *c) {
     u_json(&u, vol_id);
     u_testo(&u, ",\"kind\":\"sdcard\",\"total_kb\":%lu,\"free_kb\":%lu}", (unsigned long)(tutti * grappolo / 1024ULL),
             (unsigned long)((unsigned long long)liberi * grappolo / 1024ULL));
+  }
+  for (int k = 0; k < 3; k++) {
+    if (!usb_montata(k)) {
+      continue;
+    }
+    u_testo(&u, u.k > 13 ? ",{\"id\":" : "{\"id\":");
+    u_json(&u, usb_id_nome[k]);
+    u_testo(&u, ",\"kind\":\"usb\"");
+    snprintf(radice, sizeof(radice), "%s/", usb_vol[k]);
+    fs = NULL;
+    if (f_getfree(radice, &liberi, &fs) == FR_OK && fs != NULL) {
+      const unsigned long long grappolo = (unsigned long long)fs->csize * 512ULL;
+      const unsigned long long tutti = fs->n_fatent > 2 ? (unsigned long long)fs->n_fatent - 2 : 0;
+      u_testo(&u, ",\"total_kb\":%lu,\"free_kb\":%lu", (unsigned long)(tutti * grappolo / 1024ULL),
+              (unsigned long)((unsigned long long)liberi * grappolo / 1024ULL));
+    }
+    u_testo(&u, "}");
   }
   u_testo(&u, "]}");
   if (!u.ok) {
@@ -1065,7 +1136,7 @@ static void avvia_lista(struct web_cliente *c, const char *query) {
   c->radice = strcmp(clean, "/") == 0;
   snprintf(c->tmp, sizeof(c->tmp), "%s", clean);
   u_testo(&u, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\nCache-Control: no-store\r\n\r\n{\"vol\":");
-  u_json(&u, vol_id);
+  u_json(&u, c->vol);
   u_testo(&u, ",\"path\":");
   u_json(&u, clean);
   u_testo(&u, ",\"entries\":[");
@@ -1175,6 +1246,16 @@ static void finisci_carica(struct web_cliente *c) {
     errore(c, 423, "the emulator is using that file\n");
     return;
   }
+  {
+
+
+    FILINFO nuovo;
+    if (f_stat(c->tmp, &nuovo) != FR_OK) {
+      registra("caricato ma il temporaneo non c'e' piu': %s", c->tmp);
+      errore(c, 409, "the uploaded file is gone, the old one was not touched\n");
+      return;
+    }
+  }
   if (c->salva) {
     char bak[WEB_TMP];
     snprintf(bak, sizeof(bak), "%s.bak", c->fat);
@@ -1197,8 +1278,28 @@ static void finisci_carica(struct web_cliente *c) {
     }
     registra("salvato %s: %llu byte", c->fat, c->tot);
   } else {
-    f_unlink(c->fat);
-    if (f_rename(c->tmp, c->fat) != FR_OK) {
+
+
+    char via[WEB_TMP + 8];
+    FILINFO fv;
+    int da_parte = 0;
+    snprintf(via, sizeof(via), "%s.old~", c->tmp);
+    if (f_stat(c->fat, &fv) == FR_OK) {
+      f_unlink(via);
+      da_parte = f_rename(c->fat, via) == FR_OK;
+      if (!da_parte) {
+        f_unlink(c->fat);
+      }
+    }
+    const FRESULT messo = f_rename(c->tmp, c->fat);
+    if (da_parte) {
+      if (messo == FR_OK) {
+        f_unlink(via);
+      } else {
+        f_rename(via, c->fat);
+      }
+    }
+    if (messo != FR_OK) {
       f_unlink(c->tmp);
       registra("caricato ma non rinominato: %s", c->fat);
       errore(c, 500, "cannot finalise upload\n");
@@ -1246,7 +1347,7 @@ static void carica(struct web_cliente *c, const struct richiesta *r, const char 
     return;
   }
   if (in_uso(c->fat, 0)) {
-    errore(c, 423, "the emulator is using that file\n");
+    errore(c, 423, "that file is in use (the emulator, another PC or another upload)\n");
     return;
   }
   c_e = f_stat(c->fat, &fi) == FR_OK;
@@ -1392,7 +1493,7 @@ static void cancella(struct web_cliente *c, const char *query) {
   }
   c_e = f_stat(c->fat, &fi) == FR_OK;
   if (c_e && in_uso(c->fat, (fi.fattrib & AM_DIR) ? 1 : 0)) {
-    errore(c, 423, "the emulator is using that\n");
+    errore(c, 423, "that is in use (the emulator, another PC or an upload)\n");
     return;
   }
 
@@ -1495,15 +1596,19 @@ static void rinomina(struct web_cliente *c, const char *query) {
     errore(c, 403, "that path is protected\n");
     return;
   }
+  if (e_segreto(vecchio)) {
+    errore(c, 403, "passwords and settings are not served to the browser\n");
+    return;
+  }
   if (f_stat(c->fat, &fi) != FR_OK) {
     errore(c, 404, "no such file\n");
     return;
   }
   if (in_uso(c->fat, (fi.fattrib & AM_DIR) ? 1 : 0)) {
-    errore(c, 423, "the emulator is using that\n");
+    errore(c, 423, "that is in use (the emulator, another PC or an upload)\n");
     return;
   }
-  if (snprintf(nuovo_fat, sizeof(nuovo_fat), "%s%s", volume_web, nuovo_clean) >= (int)sizeof(nuovo_fat)) {
+  if (snprintf(nuovo_fat, sizeof(nuovo_fat), "%s%s", c->volf, nuovo_clean) >= (int)sizeof(nuovo_fat)) {
     errore(c, 400, "path too long\n");
     return;
   }
@@ -1801,6 +1906,26 @@ static void chiudi_tutto(void) {
     clienti = NULL;
   }
   coda_n = 0;
+}
+
+
+
+int bmc_web_tiene(const char *fat, int cartella) {
+  const size_t n = strlen(fat);
+  int i;
+  for (i = 0; clienti != NULL && i < WEB_CLIENTI; i++) {
+    const struct web_cliente *c = &clienti[i];
+    if (c->fd < 0 || !c->fil_aperto) {
+      continue;
+    }
+    if (strncasecmp(c->fat, fat, n) == 0 && (c->fat[n] == '\0' || (cartella && c->fat[n] == '/'))) {
+      return 1;
+    }
+    if (c->stato == WS_CARICA && strcasecmp(c->tmp, fat) == 0) {
+      return 1;
+    }
+  }
+  return 0;
 }
 
 int bmc_web_apri(const unsigned char ip[4], unsigned short porta, const char *volume, const char *utente, const char *parola,

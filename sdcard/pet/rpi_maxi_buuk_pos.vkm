@@ -1,10 +1,13 @@
 # BMC64 keyboard mapping file suitable for both
 # USB and real C64 keyboards using GPIO
+#
 # A Keyboard map is read in as patch to the current map.
+#
 # File format:
 # - comment lines start with '#'
 # - keyword lines start with '!keyword'
 # - normal line has 'keysym/scancode row column shiftflag'
+#
 # Keywords and their lines are:
 # '!CLEAR'               clear whole table
 # '!INCLUDE filename'    read file as mapping file
@@ -12,6 +15,7 @@
 # '!RSHIFT row col'      right shift keyboard row/column
 # '!VSHIFT shiftkey'     virtual shift key (RSHIFT or LSHIFT)
 # '!UNDEF keysym'        remove keysym from table
+#
 # Shiftflag can have the values:
 # 0      key is not shifted for this keysym/scancode
 # 1      key is shifted for this keysym/scancode
@@ -20,6 +24,7 @@
 # 8      key can be shifted or not with this keysym/scancode
 # 16     deshift key for this keysym/scancode
 # 32     another definition for this keysym/scancode follows
+#
 # Negative row values:
 # 'keysym -1 n' joystick #1, direction n
 # 'keysym -2 n' joystick #2, direction n
@@ -27,19 +32,38 @@
 # 'keysym -3 1' second RESTORE key
 # 'keysym -4 0' 40/80 column key
 # 'keysym -4 1' CAPS (ASCII/DIN) key
+#
+# BMC64-NG: "Maxi Positional" for the PET BUSINESS keyboard (3032B, 4032B,
+# 8032, 8096, 8296, SuperPET; the UK matrix of VICE 3.10). A TheC64 Maxi, or
+# a real C64 keyboard, types on the PET what is printed on the C64 key, like
+# PLUS4\rpi_maxi_pos.vkm: + * = are SHIFT + ; : - on the PET, [ and ] have
+# their own keys. The C64 pound key is the PET \ key (same character code).
+# CTRL is TAB, as the PC Tab key in VICE.
+# The PET has no C=, F1-F8 or RESTORE keys.
+#
 # Business (UK) keyboard matrix:
+#
 #       0        1        2        3        4        5        6        7
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 0 |   2 "  |  5 %   |  8 (   |  - =   |  8 kp  | crsr rt|  ^N    |        |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 1 |  1 !   |  4 $   |  7 '   |  0     |  7 kp  |   ^    |        |  9 kp  |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 2 | escape |   s    |   f    |   h    |   ]    |   k    |  ; +   |  5 kp  |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 3 |   a    |   d    |   g    |   j    | return |   l    |   @    |  6 kp  |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
 # 4 |  tab   |   w    |   r    |   y    |   \    |   i    |   p    |  del   |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 5 |   q    |   e    |   t    |   u    | crsr dn|   o    |   [    |  4 kp  |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 6 | l shift|   c    |   b    |  . >   |  . kp  |  ^Y    | r shift|  3 kp  |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 7 |   z    |   v    |   n    |  , <   |  0 kp  |  ^O    | repeat |  2 kp  |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 8 |  rvs   |   x    | space  |   m    |  home  |  ^U    |  / ?   |  1 kp  |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+# 9 |  <--   |  3 #   |  6 &   |  9 )   |  stop  |  : *   |        |  ^V    |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
 
 !CLEAR

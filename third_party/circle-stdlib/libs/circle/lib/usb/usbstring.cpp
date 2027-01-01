@@ -127,7 +127,7 @@ boolean CUSBString::GetFromDescriptor (u8 ucID, u16 usLanguageID)
 	}
 
 	// convert into ASCII string
-	assert (m_pUSBString->bLength > 2);
+	assert (m_pUSBString->bLength >= 2);
 	assert ((m_pUSBString->bLength & 1) == 0);
 	size_t nLength = (m_pUSBString->bLength-2) / 2;
 

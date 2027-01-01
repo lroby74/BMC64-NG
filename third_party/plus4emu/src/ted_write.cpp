@@ -193,6 +193,37 @@ namespace Plus4 {
     }
   }
 
+
+
+
+
+
+  void TED7360::applyVideoStandard(bool isNTSC)
+  {
+    if (isNTSC) {
+      videoOutputFlags |= uint8_t(0x01);
+      singleClockCycleLength = 16;
+      ntscModeChangeCallback(true);
+    }
+    else {
+      videoOutputFlags &= uint8_t(0xFC);
+      singleClockCycleLength = 20;
+      ntscModeChangeCallback(false);
+    }
+    if (savedVideoLine >= 226 && savedVideoLine <= 269) {
+      checkVerticalEvents();
+    }
+  }
+
+  void TED7360::setVideoStandard(int standard)
+  {
+    const bool  isNTSC =
+        standard < 0 ? !!(tedRegisters[0x07] & 0x40) : standard > 0;
+    forcedVideoStandard = standard;
+    if (isNTSC != getIsNTSCMode())
+      applyVideoStandard(isNTSC);
+  }
+
   PLUS4EMU_REGPARM3 void TED7360::write_register_FF07(
       void *userData, uint16_t addr, uint8_t value)
   {
@@ -220,21 +251,8 @@ namespace Plus4 {
           }
         }
       }
-      if (bitsChanged & uint8_t(0x40)) {
-        if (value & uint8_t(0x40)) {
-          ted.videoOutputFlags |= uint8_t(0x01);
-          ted.singleClockCycleLength = 16;
-          ted.ntscModeChangeCallback(true);
-        }
-        else {
-          ted.videoOutputFlags &= uint8_t(0xFC);
-          ted.singleClockCycleLength = 20;
-          ted.ntscModeChangeCallback(false);
-        }
-        if (ted.savedVideoLine >= 226 && ted.savedVideoLine <= 269) {
-          ted.checkVerticalEvents();
-        }
-      }
+      if ((bitsChanged & uint8_t(0x40)) && ted.forcedVideoStandard < 0)
+        ted.applyVideoStandard(!!(value & uint8_t(0x40)));
     }
     if (bitsChanged & uint8_t(0x90)) {
       ted.updateVideoMode();

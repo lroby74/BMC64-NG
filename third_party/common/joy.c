@@ -65,48 +65,129 @@ struct joydev_config joydevs[MAX_JOY_PORTS];
 
 
 
-
-
-
-
-
-
-
-
-
 #define BMC64_FIRE2_BIT 0x200000
 #define BMC64_FIRE3_BIT 0x400000
 
-static int direzione_del_tasto(int devd, int key) {
-  if (devd == JOYDEV_CURS_SP || devd == JOYDEV_CURS_LC) {
-    if (key == KEYCODE_Up) return 0;
-    if (key == KEYCODE_Down) return 1;
-    if (key == KEYCODE_Left) return 2;
-    if (key == KEYCODE_Right) return 3;
-    if (devd == JOYDEV_CURS_SP && key == KEYCODE_Space) return 4;
-    if (devd == JOYDEV_CURS_LC && key == KEYCODE_LeftControl) return 4;
-    return -1;
-  }
-  if (devd == JOYDEV_KEYSET1 || devd == JOYDEV_KEYSET2) {
-    int n = (devd == JOYDEV_KEYSET1) ? 0 : 1;
-    if (keyset_codes[n][KEYSET_UP] == key) return 0;
-    if (keyset_codes[n][KEYSET_DOWN] == key) return 1;
-    if (keyset_codes[n][KEYSET_LEFT] == key) return 2;
-    if (keyset_codes[n][KEYSET_RIGHT] == key) return 3;
 
 
-    if (keyset_codes[n][KEYSET_FIRE] == key) return 4;
-    if (keyset_codes[n][KEYSET_POTX] == key) return 4;
-    if (keyset_codes[n][KEYSET_POTY] == key) return 4;
-    return -1;
-  }
-  return -1;
+
+
+
+
+
+
+
+volatile int emu_due_cursori = 0;
+static unsigned char curs_shift;
+static unsigned char curs_shift_macchina;
+static unsigned char curs_shift_tolto;
+static unsigned char curs_acceso[MAX_JOY_PORTS][2];
+static unsigned char curs_gira[MAX_JOY_PORTS][2];
+
+static int curs_direzione(int quale, int gira) {
+  return gira && curs_shift ? (quale ? 0x04 : 0x01) : (quale ? 0x08 : 0x02);
 }
 
 
-static const long tasto_del_menu[5] = {
-  KEYCODE_Up, KEYCODE_Down, KEYCODE_Left, KEYCODE_Right, KEYCODE_Return
-};
+static void curs_shift_alza(void) {
+  int b;
+  for (b = 1; b <= 2; b <<= 1) {
+    if (curs_shift_macchina & b) {
+      emux_key_interrupt(b == 1 ? KEYCODE_LeftShift : KEYCODE_RightShift, 0);
+      curs_shift_macchina = (unsigned char)(curs_shift_macchina & ~b);
+      curs_shift_tolto = (unsigned char)(curs_shift_tolto | b);
+    }
+  }
+}
+
+static int curs_girato(void) {
+  int i, q;
+  for (i = 0; i < MAX_JOY_PORTS; i++) {
+    for (q = 0; q < 2; q++) {
+      if (curs_acceso[i][q] && curs_gira[i][q] && curs_shift) {
+        return 1;
+      }
+    }
+  }
+  return 0;
+}
+
+
+int joy_shift_alla_macchina(long key, int giu) {
+  int b;
+  if (key != KEYCODE_LeftShift && key != KEYCODE_RightShift) {
+    if (giu && curs_shift_tolto && !curs_girato()) {
+      for (b = 1; b <= 2; b <<= 1) {
+        if (curs_shift_tolto & b) {
+          emux_key_interrupt(b == 1 ? KEYCODE_LeftShift : KEYCODE_RightShift, 1);
+          curs_shift_macchina = (unsigned char)(curs_shift_macchina | b);
+        }
+      }
+      curs_shift_tolto = 0;
+    }
+    return 1;
+  }
+  b = key == KEYCODE_RightShift ? 2 : 1;
+  if (giu) {
+    if (curs_girato()) {
+      curs_shift_tolto = (unsigned char)(curs_shift_tolto | b);
+      return 0;
+    }
+    curs_shift_macchina = (unsigned char)(curs_shift_macchina | b);
+    return 1;
+  }
+  curs_shift_macchina = (unsigned char)(curs_shift_macchina & ~b);
+  if (curs_shift_tolto & b) {
+    curs_shift_tolto = (unsigned char)(curs_shift_tolto & ~b);
+    return 0;
+  }
+  return 1;
+}
+
+static void curs_premuto(unsigned int porta, int key) {
+  const int q = key == KEYCODE_Right;
+  if (emu_due_cursori == 1) {
+    curs_shift = 0;
+  } else if (emu_due_cursori == 3 && !curs_shift) {
+    curs_shift = 1;
+  }
+  curs_gira[porta][q] = emu_due_cursori != 0;
+  curs_acceso[porta][q] = (unsigned char)curs_direzione(q, curs_gira[porta][q]);
+  if (curs_gira[porta][q] && curs_shift) {
+    curs_shift_alza();
+  }
+  emux_joy_interrupt(PENDING_EMU_JOY_TYPE_OR, joydevs[porta].port, joydevs[porta].device, curs_acceso[porta][q]);
+}
+
+static void curs_lasciato(unsigned int porta, int key) {
+  const int q = key == KEYCODE_Right;
+  const int d = curs_acceso[porta][q] ? curs_acceso[porta][q] : curs_direzione(q, 0);
+  curs_acceso[porta][q] = 0;
+  emux_joy_interrupt(PENDING_EMU_JOY_TYPE_AND, joydevs[porta].port, joydevs[porta].device, ~d);
+}
+
+
+void joy_shift(long key, int giu) {
+  const unsigned char tasto = key == KEYCODE_RightShift ? 2 : 1, prima = curs_shift;
+  int i, q;
+  curs_shift = giu ? (unsigned char)(prima | tasto) : (unsigned char)(prima & ~tasto);
+  if (!prima == !curs_shift) {
+    return;
+  }
+  for (i = 0; i < MAX_JOY_PORTS; i++) {
+    for (q = 0; q < 2; q++) {
+      if (curs_acceso[i][q] && curs_gira[i][q]) {
+        const int nuova = curs_direzione(q, 1);
+        if (curs_shift) {
+          curs_shift_alza();
+        }
+        emux_joy_interrupt(PENDING_EMU_JOY_TYPE_AND, joydevs[i].port, joydevs[i].device, ~curs_acceso[i][q]);
+        emux_joy_interrupt(PENDING_EMU_JOY_TYPE_OR, joydevs[i].port, joydevs[i].device, nuova);
+        curs_acceso[i][q] = (unsigned char)nuova;
+      }
+    }
+  }
+}
 
 
 
@@ -116,6 +197,8 @@ static const long tasto_del_menu[5] = {
 
 void joy_alza_tutto(void) {
   int i;
+  memset(curs_acceso, 0, sizeof(curs_acceso));
+  curs_shift_macchina = curs_shift_tolto = 0;
   for (i = 0; i < MAX_JOY_PORTS; i++) {
     if (joydevs[i].device == JOYDEV_NONE) {
       continue;
@@ -180,14 +263,6 @@ int joy_key_up(unsigned int device, int key) {
       default:
         return 0;
       }
-    } else {
-
-
-      int d = direzione_del_tasto(joydevs[device].device, key);
-      if (d >= 0) {
-        emu_ui_key_interrupt(tasto_del_menu[d], 0 /* up */);
-        return 1;
-      }
     }
     return 0;
   }
@@ -240,14 +315,12 @@ int joy_key_up(unsigned int device, int key) {
     case KEYCODE_Up:
       emux_joy_interrupt(PENDING_EMU_JOY_TYPE_AND, port, devd, ~0x01);
       return 1;
-    case KEYCODE_Down:
-      emux_joy_interrupt(PENDING_EMU_JOY_TYPE_AND, port, devd, ~0x02);
-      return 1;
     case KEYCODE_Left:
       emux_joy_interrupt(PENDING_EMU_JOY_TYPE_AND, port, devd, ~0x04);
       return 1;
+    case KEYCODE_Down:
     case KEYCODE_Right:
-      emux_joy_interrupt(PENDING_EMU_JOY_TYPE_AND, port, devd, ~0x08);
+      curs_lasciato(device, key);
       return 1;
     case KEYCODE_Space:
       if (devd == JOYDEV_CURS_SP) {
@@ -359,13 +432,6 @@ int joy_key_down(unsigned int device, int key) {
       default:
         return 0;
       }
-    } else {
-
-      int d = direzione_del_tasto(joydevs[device].device, key);
-      if (d >= 0) {
-        emu_ui_key_interrupt(tasto_del_menu[d], 1 /* down */);
-        return 1;
-      }
     }
     return 0;
   }
@@ -418,14 +484,12 @@ int joy_key_down(unsigned int device, int key) {
     case KEYCODE_Up:
       emux_joy_interrupt(PENDING_EMU_JOY_TYPE_OR, port, devd, 0x01);
       return 1;
-    case KEYCODE_Down:
-      emux_joy_interrupt(PENDING_EMU_JOY_TYPE_OR, port, devd, 0x02);
-      return 1;
     case KEYCODE_Left:
       emux_joy_interrupt(PENDING_EMU_JOY_TYPE_OR, port, devd, 0x04);
       return 1;
+    case KEYCODE_Down:
     case KEYCODE_Right:
-      emux_joy_interrupt(PENDING_EMU_JOY_TYPE_OR, port, devd, 0x08);
+      curs_premuto(device, key);
       return 1;
     case KEYCODE_Space:
       if (devd == JOYDEV_CURS_SP) {
@@ -523,6 +587,12 @@ void emu_set_joy_usb_interrupt(unsigned int device, int value) {
 
 // Setup stuff
 int joy_arch_init(void) { return 0; }
+
+
+int joy_pad_presente(int dispositivo) {
+  return dispositivo >= 0 && dispositivo < MAX_USB_DEVICES &&
+         (joy_num_buttons[dispositivo] > 0 || joy_num_axes[dispositivo] > 0 || joy_num_hats[dispositivo] > 0);
+}
 
 void emu_set_gamepad_info(int num_pads,
                           int num_buttons[MAX_USB_DEVICES],

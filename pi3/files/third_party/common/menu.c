@@ -27,6 +27,7 @@
 #include "menu.h"
 
 #include <math.h>
+#include <stdarg.h>
 #include <assert.h>
 #include <dirent.h>
 #include <sys/stat.h>
@@ -41,6 +42,7 @@
 #include "../smb/src/bmc_web_ponte.h"
 #include "crt_preset.h"
 #include "zipsd.h"
+#include "c64u_cfg.h"
 
 
 static char *zip_etichetta(const char *nome) {
@@ -98,7 +100,13 @@ extern void reboot(void);
 static int uscita_avvisata = 0;
 
 static int salva_prima_di_uscire(void) {
-  if (uscita_avvisata || emux_prepare_shutdown() == 0) {
+
+
+  if (emux_prepare_shutdown() == 0) {
+    uscita_avvisata = 0;
+    return 0;
+  }
+  if (uscita_avvisata) {
     return 0;
   }
   uscita_avvisata = 1;
@@ -152,6 +160,16 @@ static void spegni(void) {
 
 
 
+
+void menu_modo_sicuro_senza_macchina(void) {
+  switch_safe();
+  fflush(NULL);
+  passo_nota("modo video sicuro (C= + F7) dalla pagina della macchina non partita: mezzo secondo alla scheda, poi il reset");
+  circle_sleep(500000);
+  circle_usb_spegni_per_riavvio();
+  reboot();
+}
+
 void menu_modo_sicuro(void) {
   switch_safe();
   emux_prepare_shutdown();
@@ -184,7 +202,9 @@ void menu_modo_sicuro(void) {
 
 
 
-#define VERSIONE_BMC64_NG "1.8"
+
+
+#define VERSIONE_BMC64_NG "2.0"
 
 #ifdef RASPI_LITE
 #define VARIANT_STRING "-Lite"
@@ -298,9 +318,9 @@ const char *bmc64_version_string(void) {
                          "NOT come back by itself: config.txt must then " \
                          "be fixed on a PC. Turn the timer off?"
 
-#define SWITCH_FAIL_MSG "Something went wrong. File a bug with the error " \
-                        "code above. You may have to manually edit " \
-                        "config.txt and/or cmdline.txt to restore boot."
+#define SWITCH_FAIL_MSG "The change was not saved: config.txt and " \
+                        "cmdline.txt stay as they were. If the microSD " \
+                        "is full, free some space on it and try again."
 
 // For filename filters
 typedef enum {
@@ -418,6 +438,7 @@ long key_bindings[6];
 
 #define DRIVE_MOD_2000   2000
 #define DRIVE_MOD_4000   4000
+#define DRIVE_MOD_CMDHD  4844
 #define DRIVE_MOD_2031   2031
 #define DRIVE_MOD_2040   2040
 #define DRIVE_MOD_3040   3040
@@ -536,6 +557,16 @@ static int modello_per_immagine(const char *nome, int adesso) {
 
 
 
+
+  if (estensione_e(nome, "d1m") || estensione_e(nome, "d2m") || estensione_e(nome, "d4m")) {
+    if (pet || adesso == DRIVE_MOD_2000 || adesso == DRIVE_MOD_4000) {
+      return adesso;
+    }
+    return estensione_e(nome, "d4m") ? DRIVE_MOD_4000 : DRIVE_MOD_2000;
+  }
+  if (estensione_e(nome, "dhd")) {
+    return pet ? adesso : DRIVE_MOD_CMDHD;
+  }
   if (estensione_e(nome, "d81")) {
     if (pet || adesso == DRIVE_MOD_1581 || adesso == DRIVE_MOD_2000 ||
         adesso == DRIVE_MOD_4000) {
@@ -557,7 +588,7 @@ static int modello_per_immagine(const char *nome, int adesso) {
   if (estensione_e(nome, "d90")) {
     return pet ? DRIVE_MOD_9000 : adesso;
   }
-  if (estensione_e(nome, "d64") || estensione_e(nome, "g64") ||
+  if (estensione_e(nome, "d64") || estensione_e(nome, "g64") || estensione_e(nome, "g41") ||
       estensione_e(nome, "d67") || estensione_e(nome, "p64") ||
       estensione_e(nome, "x64") || estensione_e(nome, "nib")) {
     switch (adesso) {
@@ -900,7 +931,8 @@ extern void vsync_suspend_speed_eval(void) __attribute__((weak));
 extern void c64u_turbo_imposta(int mhz) __attribute__((weak));
 extern void c64u_turbo_menu_scelto(int mhz) __attribute__((weak));
 
-static const int c64u_velocita[] = {1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48, 64};
+static const int c64u_velocita[] = {1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 20, 24, 32, 40, 48, 64,
+                                    77};
 #define C64U_VELOCITA ((int)(sizeof(c64u_velocita) / sizeof(c64u_velocita[0])))
 static struct menu_item *c64u_mhz_item = NULL;
 static int c64u_mhz = 1;
@@ -973,6 +1005,8 @@ static void c64u_cambiata(struct menu_item *item) {
 
     c64u_controllo_applica(1);
     snprintf(avviso, sizeof(avviso), "CPU %d MHZ (MANUAL)", c64u_mhz);
+  } else if (c64u_controllo == 2 && c64u_mhz > 64) {
+    snprintf(avviso, sizeof(avviso), "CPU 64 MHZ (REGISTERS)");
   } else {
     snprintf(avviso, sizeof(avviso), "CPU %d MHZ", c64u_mhz);
   }
@@ -1086,7 +1120,7 @@ static void c64u_firmware_cambiato(struct menu_item *item) {
 
 
   overlay_avviso(c64u_firmware ? "C64U FIRMWARE ON: EXPERIMENTAL"
-                              : (voluto ? "NO FIRMWARE IN /C64U" : "C64U FIRMWARE OFF"));
+                              : (voluto ? (c64u_fw_quanti > 0 ? "FIRMWARE NOT LOADED" : "NO FIRMWARE IN /C64U") : "C64U FIRMWARE OFF"));
 }
 
 
@@ -1115,6 +1149,10 @@ static void c64u_fw_file_cambiato(struct menu_item *item) {
   if (c64u_firmware) {
     c64u_firmware_applica(0);
     c64u_firmware_applica(1);
+    if (!c64u_firmware) {
+      overlay_avviso("FIRMWARE NOT LOADED");
+      return;
+    }
   }
   snprintf(avv, sizeof(avv), "FIRMWARE %s", c64u_fw_file);
   overlay_avviso(avv);
@@ -1144,7 +1182,7 @@ static void menu_c64u_voci(struct menu_item *root) {
     if (i == 0) {
       snprintf(c64u_mhz_item->choices[i], sizeof(c64u_mhz_item->choices[i]), "1 MHz (standard)");
     } else {
-      snprintf(c64u_mhz_item->choices[i], sizeof(c64u_mhz_item->choices[i]), "%d MHz", c64u_velocita[i]);
+      snprintf(c64u_mhz_item->choices[i], sizeof(c64u_mhz_item->choices[i]), c64u_velocita[i] == 77 ? "%d MHz (Commodore 77)" : "%d MHz", c64u_velocita[i]);
     }
     c64u_mhz_item->choice_ints[i] = c64u_velocita[i];
     if (c64u_velocita[i] == c64u_mhz) {
@@ -1232,6 +1270,8 @@ static int c64u_audio = 0;
 static struct menu_item *c64u_audio_voce = NULL;
 static const char *c64u_audio_nomi[2] = {"Disabled", "Enabled"};
 
+static void c64u_sid_applica(void);
+
 static void c64u_audio_applica(int on) {
   c64u_audio = on ? 1 : 0;
   if (emux_c64u && emux_machine_class == BMC64_MACHINE_CLASS_C64 && c64u_audio_accendi != NULL) {
@@ -1243,6 +1283,7 @@ static void c64u_audio_applica(int on) {
     c64u_audio_voce->value = c64u_audio;
   }
   printf("[C64U] Ultimate Audio: %s\n", c64u_audio ? "Enabled ($DF20-$DFFF)" : "Disabled");
+  c64u_sid_applica();
 }
 
 static void c64u_audio_cambiato(struct menu_item *item) {
@@ -1290,6 +1331,10 @@ static void c64u_audio_voci(struct menu_item *root) {
 extern int c64u_uci_accendi(int on) __attribute__((weak));
 static int c64u_uci = 0;
 static struct menu_item *c64u_uci_voce = NULL;
+static int c64_uci = 1;
+static struct menu_item *c64_uci_voce = NULL;
+static int uci_768_mia = 0;
+static int uci_768_prima = 0;
 static const char *c64u_uci_nomi[2] = {"Disabled", "Enabled"};
 
 static void c64u_uci_applica(int on) {
@@ -1306,7 +1351,31 @@ static void c64u_uci_applica(int on) {
 }
 
 static void c64u_uci_cambiato(struct menu_item *item) {
+  uci_768_mia = 0;
   c64u_uci_applica(item->value);
+}
+
+
+
+
+#define MENU_C64U_UCI_NOME 26020
+extern int c64u_uci_elite __attribute__((weak));
+static int c64u_uci_nome = 0;
+static struct menu_item *c64u_uci_nome_voce = NULL;
+
+static void c64u_uci_nome_applica(int elite) {
+  c64u_uci_nome = elite ? 1 : 0;
+  if (&c64u_uci_elite != NULL) {
+    c64u_uci_elite = emux_c64u ? c64u_uci_nome : 0;
+  }
+  if (c64u_uci_nome_voce != NULL) {
+    c64u_uci_nome_voce->value = c64u_uci_nome;
+  }
+}
+
+static void c64u_uci_nome_cambiato(struct menu_item *item) {
+  c64u_uci_nome_applica(item->value);
+  printf("[C64U] Command Interface Name: %s\n", c64u_uci_nome ? "Ultimate 64-II" : "C64 Ultimate");
 }
 
 
@@ -1325,6 +1394,9 @@ extern void emux_c64u_reu_grigie(int si) __attribute__((weak));
 static void c64u_312f_grigie(void) {
   if (c64u_audio_voce != NULL) {
     c64u_audio_voce->disabled = c64u_firmware;
+  }
+  if (c64u_uci_nome_voce != NULL) {
+    c64u_uci_nome_voce->disabled = c64u_firmware;
   }
   if (c64u_uci_voce != NULL) {
     c64u_uci_voce->disabled = c64u_firmware;
@@ -1468,6 +1540,19 @@ static void c64u_uci_voci(struct menu_item *root) {
   c64u_uci_voce->value = c64u_uci;
   c64u_uci_voce->on_value_changed = c64u_uci_cambiato;
   c64u_uci_voce->disabled = c64u_firmware;
+  c64u_uci_nome_voce = NULL;
+  if (&c64u_uci_elite != NULL) {
+    c64u_uci_nome_voce = ui_menu_add_multiple_choice(MENU_C64U_UCI_NOME, f, "Command Interface Name");
+    c64u_uci_nome_voce->num_choices = 2;
+    snprintf(c64u_uci_nome_voce->choices[0], sizeof(c64u_uci_nome_voce->choices[0]), "C64 Ultimate");
+    snprintf(c64u_uci_nome_voce->choices[1], sizeof(c64u_uci_nome_voce->choices[1]), "Ultimate 64-II");
+
+    c64u_uci_nome_voce->choice_ints[0] = 0;
+    c64u_uci_nome_voce->choice_ints[1] = 1;
+    c64u_uci_nome_voce->value = c64u_uci_nome;
+    c64u_uci_nome_voce->on_value_changed = c64u_uci_nome_cambiato;
+    c64u_uci_nome_voce->disabled = c64u_firmware;
+  }
   c64u_vol_voci(f);
 }
 
@@ -1500,14 +1585,91 @@ static int c64u_sid_indirizzo[2] = {1, 1};
 static int c64u_sid_split = 0;
 static int c64u_sid_specchi = 1;
 static int c64u_sid_pan[2] = {5, 5};
+
+static int c64u_sid_ulti_base[2] = {0x40, 0x40};
+static int c64u_sid_ulti_maschera[2] = {0xfe, 0xfe};
 static int c64u_sid_nel_lettore = 0;
-static struct menu_item *c64u_sid_voce[6];
+static struct menu_item *c64u_sid_voce[13];
+static struct menu_item *c64u_us_voce[9];
 static const char *c64u_sid_split_nomi[8] = {"Off", "1/2 (A5)", "1/2 (A6)", "1/2 (A7)", "1/2 (A8)", "1/4 (A5,A6)", "1/4 (A5,A8)",
                                              "1/4 (A7,A8)"};
 static const unsigned char c64u_sid_split_bit[8] = {0x00, 0x02, 0x04, 0x08, 0x10, 0x06, 0x12, 0x18};
 static const char *c64u_sid_pan_nomi[11] = {"Left 5", "Left 4", "Left 3", "Left 2", "Left 1", "Center", "Right 1", "Right 2",
                                             "Right 3", "Right 4", "Right 5"};
 static const char *c64u_sid_specchi_nomi[2] = {"Disabled", "Enabled"};
+
+
+
+
+
+
+#define MENU_C64U_VOL_MASTER 25904
+#define MENU_C64U_PAN_SL 25909
+#define C64U_MIX_SERIE 180
+static int c64u_mix_vol[5] = {24, 24, 24, 24, 24};
+static int c64u_mix_pan[2] = {2, 8};
+
+
+
+#define MENU_C64U_VOL_DT 25931
+#define MENU_C64U_PAN_DT 25935
+static int c64u_dt_vol[4] = {0, 0, 0, 0};
+static int c64u_dt_pan[4] = {3, 7, 5, 5};
+static struct menu_item *c64u_dt_voce[8];
+extern void drive_sound_c64u_mixer(int unita, int sx, int dx) __attribute__((weak));
+extern int drive_sound_c64u_guarda(int unita, int lato) __attribute__((weak));
+extern void datasette_sound_c64u_mixer(int scrive, int sx, int dx) __attribute__((weak));
+extern int datasette_sound_c64u_guarda(int scrive, int lato) __attribute__((weak));
+static const char *c64u_mix_nomi[31] = {"OFF", "-42 dB", "-36 dB", "-30 dB", "-27 dB", "-24 dB", "-18 dB", "-17 dB", "-16 dB", "-15 dB", "-14 dB", "-13 dB", "-12 dB",
+                                        "-11 dB", "-10 dB", "-9 dB", "-8 dB", "-7 dB", "-6 dB", "-5 dB", "-4 dB", "-3 dB", "-2 dB", "-1 dB", "0 dB", "+1 dB", "+2 dB",
+                                        "+3 dB", "+4 dB", "+5 dB", "+6 dB"};
+static const unsigned char c64u_mix_vol_val[31] = {0x00, 0x01, 0x02, 0x04, 0x06, 0x08, 0x10, 0x12, 0x14, 0x17, 0x1a, 0x1d, 0x20, 0x24, 0x28, 0x2d,
+                                                   0x33, 0x39, 0x40, 0x48, 0x51, 0x5b, 0x66, 0x72, 0x80, 0x90, 0xa1, 0xb5, 0xcb, 0xe4, 0xff};
+static const unsigned short c64u_mix_pan_val[11] = {0, 40, 79, 116, 150, 181, 207, 228, 243, 253, 256};
+static int c64u_sid_g[8][2] = {{180, 180}, {180, 180}, {180, 180}, {180, 180}, {180, 180}, {180, 180}, {180, 180}, {180, 180}};
+static int c64u_mix_due = 0;
+extern void sid_c64u_mixer_imposta(const int *g, int serie) __attribute__((weak));
+extern void sid_c64u_livello_accendi(int si) __attribute__((weak));
+extern int sid_c64u_mixer_guarda(int chip, int lato) __attribute__((weak));
+extern void c64u_audio_mixer_imposta(int lsx, int ldx, int rsx, int rdx) __attribute__((weak));
+extern int c64u_audio_mixer_guarda(int quale) __attribute__((weak));
+
+
+
+
+#define MENU_C64U_US 25911
+#define MENU_C64U_US_MOTORE 25919
+static int c64u_us[2][4] = {{0, 0, 0, 2}, {0, 0, 0, 2}};
+static int c64u_us_motore = 1;
+static int c64u_sid_di[8];
+static const char *c64u_us_curve[7] = {"8580 Lo", "8580 Hi", "6581", "6581 Alt", "U2 Low", "U2 Mid", "U2 High"};
+static const char *c64u_us_ris[2] = {"Low", "High"};
+static const char *c64u_us_comb[2] = {"6581", "8580"};
+static const char *c64u_us_digi[4] = {"Off", "Low", "Medium", "High"};
+static const char *c64u_us_motori[2] = {"SID chips (VICE)", "UltiSID"};
+static const int c64u_us_quante[4] = {7, 2, 2, 4};
+static const char **const c64u_us_nomi[4] = {c64u_us_curve, c64u_us_ris, c64u_us_comb, c64u_us_digi};
+extern void sid_ultisid_accendi(int si) __attribute__((weak));
+extern int sid_ultisid_in_uso(void) __attribute__((weak));
+extern void sid_ultisid_opzioni(int quale, int curva, int risonanza, int combinate, int digi) __attribute__((weak));
+extern int sid_ultisid_guarda(int quale, int voce) __attribute__((weak));
+extern void sid_ultisid_mappa(const int *di, int quanti) __attribute__((weak));
+
+
+static int c64u_mix_guadagno(int vol, int pan, int lato) {
+  const unsigned v = c64u_mix_vol_val[vol % 31], m = c64u_mix_vol_val[c64u_mix_vol[0] % 31];
+  unsigned c = v == 0 || m == 0 ? 0 : (v * m + 0x40) >> 7;
+  if (c > 0xff) {
+    c = 0xff;
+  }
+  return (int)((c64u_mix_pan_val[(lato ? pan : 10 - pan) % 11] * c) >> 8);
+}
+
+
+static int c64u_dt_guadagno(int quale, int lato) {
+  return c64u_dt_vol[quale] > 0 ? c64u_mix_guadagno(c64u_dt_vol[quale], c64u_dt_pan[quale], lato) : -1;
+}
+
 
 static int c64u_sid_quanti = 1;
 static int c64u_sid_ind[8] = {0xd400, 0xd400, 0xd400, 0xd400, 0xd400, 0xd400, 0xd400, 0xd400};
@@ -1548,11 +1710,19 @@ static int c64u_sid_lettera(unsigned char a, unsigned char s) {
   }
 }
 
+
+void menu_c64u_ultisid(int k, int *base, int *maschera) {
+  *base = c64u_sid_ulti_base[k & 1];
+  *maschera = c64u_sid_ulti_maschera[k & 1];
+}
+
 static void c64u_sid_calcola(void) {
   unsigned char base[4], mask[4], split[4];
   unsigned long long fin[8];
   int lato[8];
+  int gu[8][2];
   int ordine[8];
+  int di[8];
   int i, a, k, w, u, d;
   int m = 0;
   int q = 0;
@@ -1599,12 +1769,18 @@ static void c64u_sid_calcola(void) {
       }
     }
   }
+  for (u = 0; u < 2; u++) {
+    c64u_sid_ulti_base[u] = base[2 + u];
+    c64u_sid_ulti_maschera[u] = mask[2 + u];
+  }
 
 
   for (u = 0; u < 2; u++) {
     unsigned char s = split[2 + u];
     int motori = s == 0 ? 1 : ((s == 0x06 || s == 0x12 || s == 0x18) ? 4 : 2);
     int l = c64u_sid_pan[u] < 5 ? 0 : (c64u_sid_pan[u] > 5 ? 2 : 1);
+    const int sx = c64u_mix_guadagno(c64u_mix_vol[1 + u], c64u_sid_pan[u], 0);
+    const int dx = c64u_mix_guadagno(c64u_mix_vol[1 + u], c64u_sid_pan[u], 1);
     if (c64u_sid_indirizzo[u] <= 0) {
       continue;
     }
@@ -1625,11 +1801,16 @@ static void c64u_sid_calcola(void) {
         if (lato[d] != l) {
           lato[d] = 1;
         }
+        gu[d][0] += sx;
+        gu[d][1] += dx;
         continue;
       }
       if (m < 8) {
         fin[m] = f;
         lato[m] = l;
+        gu[m][0] = sx;
+        gu[m][1] = dx;
+        di[m] = u;
         m++;
       }
     }
@@ -1657,6 +1838,8 @@ static void c64u_sid_calcola(void) {
   for (k = 0; k < 8; k++) {
     c64u_sid_ind[k] = 0xd400;
     c64u_sid_lato[k] = 1;
+    c64u_sid_g[k][0] = c64u_sid_g[k][1] = C64U_MIX_SERIE;
+    c64u_sid_di[k] = 0;
   }
   for (k = 0; k < q; k++) {
     d = ordine[k];
@@ -1664,6 +1847,9 @@ static void c64u_sid_calcola(void) {
       continue;
     }
     c64u_sid_lato[k] = lato[d];
+    c64u_sid_g[k][0] = gu[d][0];
+    c64u_sid_g[k][1] = gu[d][1];
+    c64u_sid_di[k] = di[d];
     for (w = 0; w < 48 && !(fin[d] & (1ULL << w)); w++) {
     }
     c64u_sid_ind[k] = c64u_sid_finestra_ind(w);
@@ -1682,24 +1868,132 @@ static void c64u_sid_calcola(void) {
   }
 }
 
+
+
+
+
+
+
+
+
+
+
+#define MENU_C64U_PLAYER 25944
+static int c64u_player_auto = 1;
+static int c64u_player_us = 1;
+static struct menu_item *c64u_player_voce[2];
+static const char *c64u_player_nomi[2][2] = {{"Disabled", "Enabled"}, {"No", "Yes"}};
+static int c64u_lettore_quanti = 1;
+static int c64u_lettore_us = -1;
+static int c64u_lettore_curva = -1;
+extern void sid_lettore_guadagni(const int *g) __attribute__((weak));
+extern void emux_sid_autoconfig_cambiata(void) __attribute__((weak));
+
+
+static int c64u_lettore_di(int k) {
+  static const unsigned char pochi[4][4] = {{0}, {0, 1}, {0, 0, 1}, {0, 0, 1, 1}};
+
+  if (k < 0 || k >= c64u_lettore_quanti) {
+    return 0;
+  }
+  return c64u_lettore_quanti <= 4 ? pochi[c64u_lettore_quanti - 1][k] : k & 1;
+}
+
+
+static int c64u_motore_ora(void) {
+  if (c64u_sid_nel_lettore && c64u_lettore_us >= 0) {
+    return c64u_lettore_us;
+  }
+  return c64u_us_motore && (c64u_sid_nel_lettore != 1 || c64u_player_us);
+}
+
+static void c64u_us_metti(const int *di, int quanti) {
+  int u;
+
+  for (u = 0; u < 2; u++) {
+    sid_ultisid_opzioni(u, c64u_sid_nel_lettore && c64u_lettore_curva >= 0 ? c64u_lettore_curva : c64u_us[u][0], c64u_us[u][1], c64u_us[u][2], c64u_us[u][3]);
+  }
+  sid_ultisid_mappa(di, quanti);
+  sid_ultisid_accendi(c64u_motore_ora());
+}
+
+
+static void c64u_sid_lettore_applica(void) {
+  int di[EMUX_SID_MAX], g[EMUX_SID_MAX], k;
+
+  for (k = 0; k < EMUX_SID_MAX; k++) {
+    int vol, v;
+
+    di[k] = c64u_lettore_di(k);
+    vol = c64u_mix_vol[1 + di[k]] % 31;
+    v = (c64u_mix_vol_val[vol] * c64u_mix_vol_val[c64u_mix_vol[0] % 31] + 0x40) >> 7;
+    if (v > 0xff) {
+      v = 0xff;
+    }
+    if (vol == 0 && c64u_mix_vol[0] != 0) {
+      v = 0x80;
+    }
+    g[k] = 2 * v;
+  }
+  if (sid_lettore_guadagni != NULL) {
+    sid_lettore_guadagni(g);
+  }
+  if (sid_ultisid_accendi != NULL) {
+    c64u_us_metti(di, EMUX_SID_MAX);
+  }
+  printf("[C64U] SID Player: %d SID, Autoconfig, motore %s, volumi %d %d (256 = 0 dB), filtro %s\n", c64u_lettore_quanti, c64u_us_motori[c64u_motore_ora()], g[0], g[c64u_lettore_quanti - 1],
+         c64u_lettore_curva >= 0 ? c64u_us_curve[c64u_lettore_curva] : "del menu");
+}
+
+
+
+static void c64u_rumori_solo_dal_mixer(void) {
+  emux_set_int(Setting_DriveSoundEmulation, 0);
+  emux_set_int(Setting_DriveSoundEmulationVolume, 1000);
+  emux_set_int(Setting_TapeSoundEmulation, 0);
+  emux_set_int(Setting_TapeSoundEmulationVolume, 1024);
+}
+
 static void c64u_sid_applica(void) {
   int k;
   int n = 0;
-  int centro = 1;
-  char sid[8 * 9 + 1];
+  int serie = 1;
+  int mix[4];
+  char sid[8 * 17 + 1];
   char mappa[33];
 
   if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64) {
     return;
   }
+  c64u_rumori_solo_dal_mixer();
   c64u_sid_calcola();
   sid[0] = '\0';
   for (k = 0; k < c64u_sid_quanti; k++) {
-    if (c64u_sid_lato[k] != 1) {
-      centro = 0;
+    if (c64u_sid_g[k][0] != C64U_MIX_SERIE || c64u_sid_g[k][1] != C64U_MIX_SERIE) {
+      serie = 0;
     }
-    n += snprintf(sid + n, sizeof(sid) - n, " $%04X %c", (unsigned)c64u_sid_ind[k], "LCR"[c64u_sid_lato[k] % 3]);
+    n += snprintf(sid + n, sizeof(sid) - n, " $%04X %c %d/%d", (unsigned)c64u_sid_ind[k], "LCR"[c64u_sid_lato[k] % 3], c64u_sid_g[k][0], c64u_sid_g[k][1]);
   }
+
+  for (k = 0; k < 4; k++) {
+    mix[k] = c64u_mix_guadagno(c64u_mix_vol[3 + k / 2], c64u_mix_pan[k / 2], k % 2);
+  }
+  c64u_mix_due = !serie || (c64u_audio && (mix[0] != mix[1] || mix[2] != mix[3]));
+  if (c64u_audio_mixer_imposta != NULL) {
+    c64u_audio_mixer_imposta(mix[0], mix[1], mix[2], mix[3]);
+  }
+  for (k = 0; k < 4; k++) {
+    const int sx = c64u_dt_guadagno(k, 0), dx = c64u_dt_guadagno(k, 1);
+    c64u_mix_due |= sx != dx;
+    if (k < 2 && drive_sound_c64u_mixer != NULL) {
+      drive_sound_c64u_mixer(k, sx, dx);
+    } else if (k >= 2 && datasette_sound_c64u_mixer != NULL) {
+      datasette_sound_c64u_mixer(k - 2, sx, dx);
+    }
+  }
+  printf("[C64U] Audio Mixer: Master %s, UltiSid %s %s, Sampler %s %s, pan del campionatore %d/%d %d/%d, %d canali\n", c64u_mix_nomi[c64u_mix_vol[0] % 31],
+         c64u_mix_nomi[c64u_mix_vol[1] % 31], c64u_mix_nomi[c64u_mix_vol[2] % 31], c64u_mix_nomi[c64u_mix_vol[3] % 31], c64u_mix_nomi[c64u_mix_vol[4] % 31], mix[0],
+         mix[1], mix[2], mix[3], c64u_mix_due ? 2 : 1);
   for (k = 0; k < 32; k++) {
     mappa[k] = c64u_sid_mappa[k] < 0 ? '-' : (char)('0' + c64u_sid_mappa[k]);
   }
@@ -1707,14 +2001,27 @@ static void c64u_sid_applica(void) {
   printf("[C64U] UltiSID: 1 %d, 2 %d, split %d, mirroring %d, pan %d %d: %d SID nel VICE:%s, mappa %s (%s)\n",
          c64u_sid_indirizzo[0], c64u_sid_indirizzo[1], c64u_sid_split, c64u_sid_specchi, c64u_sid_pan[0], c64u_sid_pan[1],
          c64u_sid_quanti, sid, mappa, c64u_sid_mappa_accesa ? "accesa" : "quella di sempre");
-  if (c64u_sid_nel_lettore) {
+  if (c64u_sid_nel_lettore == 1) {
+    c64u_sid_lettore_applica();
     return;
   }
   if (c64u_sid_mappa_imposta != NULL) {
     c64u_sid_mappa_imposta(c64u_sid_mappa_accesa ? c64u_sid_mappa : NULL);
   }
   if (sid_c64u_lati_imposta != NULL) {
-    sid_c64u_lati_imposta(centro ? NULL : c64u_sid_lato);
+    sid_c64u_lati_imposta(c64u_mix_due ? c64u_sid_lato : NULL);
+  }
+  if (sid_c64u_mixer_imposta != NULL) {
+    sid_c64u_mixer_imposta(c64u_mix_due ? &c64u_sid_g[0][0] : NULL, C64U_MIX_SERIE);
+  }
+  if (sid_c64u_livello_accendi != NULL) {
+    sid_c64u_livello_accendi(1);
+  }
+  if (sid_ultisid_accendi != NULL) {
+    c64u_us_metti(c64u_sid_di, 8);
+    printf("[C64U] UltiSID Configuration: motore %s; UltiSID 1 %s, %s, %s, %s; UltiSID 2 %s, %s, %s, %s\n", c64u_us_motori[c64u_us_motore & 1], c64u_us_curve[c64u_us[0][0]],
+           c64u_us_ris[c64u_us[0][1]], c64u_us_comb[c64u_us[0][2]], c64u_us_digi[c64u_us[0][3]], c64u_us_curve[c64u_us[1][0]], c64u_us_ris[c64u_us[1][1]],
+           c64u_us_comb[c64u_us[1][2]], c64u_us_digi[c64u_us[1][3]]);
   }
   if (c64u_sid_risorse != NULL) {
     c64u_sid_risorse(c64u_sid_quanti, c64u_sid_ind);
@@ -1724,15 +2031,10 @@ static void c64u_sid_applica(void) {
 
 int c64u_sid_uscita(void) {
   int k;
-  if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64 || c64u_sid_nel_lettore || c64u_sid_voce[0] == NULL) {
+  if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64 || c64u_sid_nel_lettore == 1 || c64u_sid_voce[0] == NULL) {
     return -1;
   }
-  for (k = 0; k < c64u_sid_quanti; k++) {
-    if (c64u_sid_lato[k] != 1) {
-      return 2;
-    }
-  }
-  return 1;
+  return c64u_mix_due ? 2 : 1;
 }
 
 
@@ -1743,25 +2045,75 @@ void c64u_sid_riapplica(void) {
 }
 
 
-void c64u_sid_lettore(int acceso) {
+
+int c64u_sid_lettore(int quanti) {
   if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64) {
-    return;
+    return quanti > 0;
   }
-  c64u_sid_nel_lettore = acceso ? 1 : 0;
-  if (acceso) {
-    if (c64u_sid_mappa_imposta != NULL) {
-      c64u_sid_mappa_imposta(NULL);
-    }
-    if (sid_c64u_lati_imposta != NULL) {
-      sid_c64u_lati_imposta(NULL);
-    }
-    printf("[C64U] UltiSID: col lettore di SID la mappa e i lati si spengono\n");
+  if (quanti > 0) {
+    c64u_lettore_quanti = quanti > EMUX_SID_MAX ? EMUX_SID_MAX : quanti;
+    c64u_sid_nel_lettore = c64u_player_auto ? 1 : 2;
   } else {
+    c64u_sid_nel_lettore = 0;
+    c64u_lettore_us = c64u_lettore_curva = -1;
+  }
+  if (c64u_sid_nel_lettore != 1) {
+    if (sid_lettore_guadagni != NULL) {
+      sid_lettore_guadagni(NULL);
+    }
     c64u_sid_applica();
+    return 0;
+  }
+  if (c64u_sid_mappa_imposta != NULL) {
+    c64u_sid_mappa_imposta(NULL);
+  }
+  if (sid_c64u_lati_imposta != NULL) {
+    sid_c64u_lati_imposta(NULL);
+  }
+  if (sid_c64u_mixer_imposta != NULL) {
+    sid_c64u_mixer_imposta(NULL, C64U_MIX_SERIE);
+  }
+  if (sid_c64u_livello_accendi != NULL) {
+    sid_c64u_livello_accendi(0);
+  }
+  c64u_sid_lettore_applica();
+  return 1;
+}
+
+
+void c64u_sid_dopo_il_brano(void) {
+  if (c64u_sid_nel_lettore == 2 && c64u_sid_risorse != NULL) {
+    c64u_sid_risorse(c64u_sid_quanti, c64u_sid_ind);
   }
 }
 
+
+int c64u_sid_lettore_us(int cosa) {
+  if (!c64u_sid_nel_lettore || sid_ultisid_accendi == NULL) {
+    return -1;
+  }
+  if (cosa >= 0) {
+    c64u_lettore_us = cosa ? 1 : 0;
+    c64u_sid_applica();
+  }
+  return c64u_motore_ora();
+}
+
+
+const char *c64u_sid_lettore_nome(int chip) {
+  static const char *const nomi[3][2] = {{"UltiSID 1", "UltiSID 2"}, {"Ulti 1", "Ulti 2"}, {"U1", "U2"}};
+  int q, di;
+
+  if (c64u_sid_lettore_us(-1) <= 0 || chip < 0 || chip >= (c64u_sid_nel_lettore == 1 ? EMUX_SID_MAX : 8)) {
+    return NULL;
+  }
+  q = c64u_sid_nel_lettore == 1 ? c64u_lettore_quanti : c64u_sid_quanti;
+  di = c64u_sid_nel_lettore == 1 ? c64u_lettore_di(chip) : c64u_sid_di[chip];
+  return nomi[q <= 2 ? 0 : (q <= 4 ? 1 : 2)][di & 1];
+}
+
 static void c64u_sid_voci_valori(void) {
+  int i;
   if (c64u_sid_voce[0] == NULL) {
     return;
   }
@@ -1771,6 +2123,19 @@ static void c64u_sid_voci_valori(void) {
   c64u_sid_voce[3]->value = c64u_sid_specchi;
   c64u_sid_voce[4]->value = c64u_sid_pan[0];
   c64u_sid_voce[5]->value = c64u_sid_pan[1];
+  for (i = 0; i < 7; i++) {
+    c64u_sid_voce[6 + i]->value = i < 5 ? c64u_mix_vol[i] : c64u_mix_pan[i - 5];
+  }
+  for (i = 0; i < 8; i++) {
+    c64u_dt_voce[i]->value = i < 4 ? c64u_dt_vol[i] : c64u_dt_pan[i - 4];
+  }
+  for (i = 0; i < 9 && c64u_us_voce[8] != NULL; i++) {
+    c64u_us_voce[i]->value = i < 8 ? c64u_us[i / 4][i % 4] : c64u_us_motore;
+  }
+  if (c64u_player_voce[0] != NULL) {
+    c64u_player_voce[0]->value = c64u_player_auto;
+    c64u_player_voce[1]->value = c64u_player_us;
+  }
 }
 
 static void c64u_sid_cambiato(struct menu_item *item) {
@@ -1794,6 +2159,46 @@ static void c64u_sid_cambiato(struct menu_item *item) {
       c64u_sid_pan[1] = item->value;
       break;
     default:
+      if (item->id >= MENU_C64U_VOL_MASTER && item->id < MENU_C64U_VOL_MASTER + 5) {
+        c64u_mix_vol[item->id - MENU_C64U_VOL_MASTER] = item->value;
+        break;
+      }
+      if (item->id == MENU_C64U_PAN_SL || item->id == MENU_C64U_PAN_SL + 1) {
+        c64u_mix_pan[item->id - MENU_C64U_PAN_SL] = item->value;
+        break;
+      }
+      if (item->id >= MENU_C64U_VOL_DT && item->id < MENU_C64U_VOL_DT + 4) {
+        c64u_dt_vol[item->id - MENU_C64U_VOL_DT] = item->value;
+        break;
+      }
+      if (item->id >= MENU_C64U_PAN_DT && item->id < MENU_C64U_PAN_DT + 4) {
+        c64u_dt_pan[item->id - MENU_C64U_PAN_DT] = item->value;
+        break;
+      }
+      if (item->id >= MENU_C64U_US && item->id < MENU_C64U_US + 8) {
+        c64u_us[(item->id - MENU_C64U_US) / 4][(item->id - MENU_C64U_US) % 4] = item->value;
+        if ((item->id - MENU_C64U_US) % 4 == 0) {
+          c64u_lettore_curva = -1;
+        }
+        break;
+      }
+      if (item->id == MENU_C64U_US_MOTORE) {
+        c64u_us_motore = item->value ? 1 : 0;
+        c64u_lettore_us = -1;
+        break;
+      }
+      if (item->id == MENU_C64U_PLAYER + 1) {
+        c64u_player_us = item->value ? 1 : 0;
+        c64u_lettore_us = -1;
+        break;
+      }
+      if (item->id == MENU_C64U_PLAYER) {
+        c64u_player_auto = item->value ? 1 : 0;
+        if (c64u_sid_nel_lettore && emux_sid_autoconfig_cambiata != NULL) {
+          emux_sid_autoconfig_cambiata();
+        }
+        return;
+      }
       return;
   }
   c64u_sid_applica();
@@ -1822,11 +2227,16 @@ static struct menu_item *c64u_sid_scelta(struct menu_item *f, int id, char *nome
 
 
 static void c64u_sid_voci(struct menu_item *root) {
+  static char *const nomi[5] = {"Vol Master", "Vol UltiSid 1", "Vol UltiSid 2", "Vol Sampler L", "Vol Sampler R"};
+  static char *const nomi_dt[8] = {"Vol Drive 1", "Vol Drive 2", "Vol Tape Read", "Vol Tape Write", "Pan Drive 1", "Pan Drive 2", "Pan Tape Read", "Pan Tape Write"};
   struct menu_item *f;
   int i;
 
-  for (i = 0; i < 6; i++) {
+  for (i = 0; i < 13; i++) {
     c64u_sid_voce[i] = NULL;
+  }
+  for (i = 0; i < 9; i++) {
+    c64u_us_voce[i] = NULL;
   }
   if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64) {
     return;
@@ -1838,10 +2248,64 @@ static void c64u_sid_voci(struct menu_item *root) {
   c64u_sid_voce[3] = c64u_sid_scelta(f, MENU_C64U_SID_MIRROR, "Auto Address Mirroring", 2, c64u_sid_specchi_nomi,
                                      c64u_sid_specchi);
   f = ui_menu_add_folder(root, "Audio Mixer");
+  for (i = 0; i < 5; i++) {
+    c64u_sid_voce[6 + i] = c64u_sid_scelta(f, MENU_C64U_VOL_MASTER + i, nomi[i], 31, c64u_mix_nomi, c64u_mix_vol[i]);
+  }
+  for (i = 0; i < 4; i++) {
+    c64u_dt_voce[i] = c64u_sid_scelta(f, MENU_C64U_VOL_DT + i, nomi_dt[i], 31, c64u_mix_nomi, c64u_dt_vol[i]);
+  }
   c64u_sid_voce[4] = c64u_sid_scelta(f, MENU_C64U_PAN1, "Pan UltiSID 1", 11, c64u_sid_pan_nomi, c64u_sid_pan[0]);
   c64u_sid_voce[5] = c64u_sid_scelta(f, MENU_C64U_PAN2, "Pan UltiSID 2", 11, c64u_sid_pan_nomi, c64u_sid_pan[1]);
+  c64u_sid_voce[11] = c64u_sid_scelta(f, MENU_C64U_PAN_SL, "Pan Sampler L", 11, c64u_sid_pan_nomi, c64u_mix_pan[0]);
+  c64u_sid_voce[12] = c64u_sid_scelta(f, MENU_C64U_PAN_SL + 1, "Pan Sampler R", 11, c64u_sid_pan_nomi, c64u_mix_pan[1]);
+  for (i = 0; i < 4; i++) {
+    c64u_dt_voce[4 + i] = c64u_sid_scelta(f, MENU_C64U_PAN_DT + i, nomi_dt[4 + i], 11, c64u_sid_pan_nomi, c64u_dt_pan[i]);
+  }
+  if (sid_ultisid_accendi != NULL) {
+    static char *const us[8] = {"UltiSID 1 Filter Curve", "UltiSID 1 Filter Resonance", "UltiSID 1 Combined Waveforms", "UltiSID 1 Digis Level",
+                                "UltiSID 2 Filter Curve", "UltiSID 2 Filter Resonance", "UltiSID 2 Combined Waveforms", "UltiSID 2 Digis Level"};
+    f = ui_menu_add_folder(root, "UltiSID Configuration");
+    for (i = 0; i < 8; i++) {
+      const int n = (i % 2) * 4 + i / 2;
+      c64u_us_voce[n] = c64u_sid_scelta(f, MENU_C64U_US + n, us[n], c64u_us_quante[n % 4], c64u_us_nomi[n % 4], c64u_us[n / 4][n % 4]);
+    }
+    c64u_us_voce[8] = c64u_sid_scelta(f, MENU_C64U_US_MOTORE, "SID Emulation", 2, c64u_us_motori, c64u_us_motore);
+  }
+  c64u_player_voce[0] = c64u_player_voce[1] = NULL;
+  if (sid_ultisid_accendi != NULL && sid_lettore_guadagni != NULL) {
+    f = ui_menu_add_folder(root, "SID Player Behavior");
+    c64u_player_voce[0] = c64u_sid_scelta(f, MENU_C64U_PLAYER, "SID Player Autoconfig", 2, c64u_player_nomi[0], c64u_player_auto);
+    c64u_player_voce[1] = c64u_sid_scelta(f, MENU_C64U_PLAYER + 1, "Allow Autoconfig uses UltiSid", 2, c64u_player_nomi[1], c64u_player_us);
+  }
   c64u_sid_applica();
 }
+
+
+static void c64u_net_voci(struct menu_item *root);
+static void c64u_net_applica(void);
+static void c64u_net_parola_metti(const char *p);
+static void c64u_net_salva(FILE *fp);
+static int c64u_net_chiave(const char *name, const char *value_str, int value);
+static void c64u_net_da_cfg(const int *v);
+static void c64u_net_rileggi(int *v);
+static void c64u_595_fotografa(void);
+static void c64u_595_quadro(void);
+#define MENU_C64U_RESET_FLASH 26010
+static void c64u_678_dal_flash(struct menu_item *item);
+static int c64u_595_foto;
+
+
+static void c64u_596_voci(struct menu_item *root);
+static void c64u_596_salva(FILE *fp);
+static int c64u_596_chiave(const char *name, const char *value_str, int value);
+static void c64u_596_da_cfg(const int *v);
+static void c64u_596_rileggi(int *v);
+static void c64u_596_testi(const struct c64u_cfg *c);
+static void c64u_596_dopo_il_cfg(const char *percorso, const int *v);
+static void c64u_596_quadro(void);
+static void c64u_596_fotografa(void);
+static void c64u_596_questo(struct menu_item *item);
+static void c64u_pre_img_metti(int quale, const char *percorso);
 
 
 static int c64u_sid_chiave(const char *name, int value) {
@@ -1853,6 +2317,23 @@ static int c64u_sid_chiave(const char *name, int value) {
     c64u_sid_specchi = value ? 1 : 0;
   } else if (strcmp(name, "c64u_pan1") == 0 || strcmp(name, "c64u_pan2") == 0) {
     c64u_sid_pan[name[8] == '2' ? 1 : 0] = (value >= 0 && value <= 10) ? value : 5;
+  } else if (strncmp(name, "c64u_mix_vol", 12) == 0 && name[12] >= '0' && name[12] <= '4' && name[13] == '\0') {
+    c64u_mix_vol[name[12] - '0'] = (value >= 0 && value <= 30) ? value : 24;
+  } else if (strncmp(name, "c64u_mix_pan", 12) == 0 && name[12] >= '0' && name[12] <= '1' && name[13] == '\0') {
+    c64u_mix_pan[name[12] - '0'] = (value >= 0 && value <= 10) ? value : (name[12] == '0' ? 2 : 8);
+  } else if (strncmp(name, "c64u_dt_vol", 11) == 0 && name[11] >= '0' && name[11] <= '3' && name[12] == '\0') {
+    c64u_dt_vol[name[11] - '0'] = (value >= 0 && value <= 30) ? value : 0;
+  } else if (strncmp(name, "c64u_dt_pan", 11) == 0 && name[11] >= '0' && name[11] <= '3' && name[12] == '\0') {
+    static const unsigned char di_serie[4] = {3, 7, 5, 5};
+    c64u_dt_pan[name[11] - '0'] = (value >= 0 && value <= 10) ? value : di_serie[name[11] - '0'];
+  } else if (strcmp(name, "c64u_player_auto") == 0) {
+    c64u_player_auto = value ? 1 : 0;
+  } else if (strcmp(name, "c64u_player_ultisid") == 0) {
+    c64u_player_us = value ? 1 : 0;
+  } else if (strcmp(name, "c64u_us_motore") == 0) {
+    c64u_us_motore = value ? 1 : 0;
+  } else if (strncmp(name, "c64u_us", 7) == 0 && name[7] >= '0' && name[7] <= '1' && name[8] >= '0' && name[8] <= '3' && name[9] == '\0') {
+    c64u_us[name[7] - '0'][name[8] - '0'] = (value >= 0 && value < c64u_us_quante[name[8] - '0']) ? value : (name[8] == '3' ? 2 : 0);
   } else {
     return 0;
   }
@@ -1984,7 +2465,10 @@ static void c64u_vpl_voce_valore(void) {
 }
 
 
+static void c64u_uci_tav_dimentica(void);
+
 static int c64u_vpl_applica(const char *nome, int avvisa) {
+  c64u_uci_tav_dimentica();
   unsigned int rgb[48];
   int i;
   char avv[80];
@@ -2705,15 +3189,24 @@ static void update_network_address_items(void) {
 
 
 
+
+
+static struct menu_item *condivisione_aperta = NULL;
+static void liste_da_rileggere(void);
 static void condivisione_chiusa(struct menu_item *old_root,
                                 struct menu_item *new_root) {
   circle_smb_stop();
+  condivisione_aperta = NULL;
+  liste_da_rileggere();
 }
 
 int circle_ftp_in_ascolto(void);
 int circle_web_in_ascolto(void);
 static void condividi_scheda(void) {
   char ip[MAX_STR_VAL_LEN];
+  if (condivisione_aperta != NULL) {
+    return;
+  }
   if (!circle_get_network_ip_address(ip, sizeof(ip))) {
     ui_error("No network: set it in Network");
     return;
@@ -2755,7 +3248,9 @@ static void condividi_scheda(void) {
 
 
 
-  struct menu_item *root = ui_push_menu(36, 14);
+  const int lunga = strlen(password) > 14;
+  struct menu_item *root = ui_push_menu(36, lunga ? 15 : 14);
+  condivisione_aperta = root;
   root->on_popped_off = condivisione_chiusa;
   ui_menu_add_button(MENU_ID_DO_NOTHING, root,
                      "SD Card Sharing is ON")->disabled = 1;
@@ -2776,8 +3271,11 @@ static void condividi_scheda(void) {
   ui_menu_add_button(MENU_ID_DO_NOTHING, root, riga)->disabled = 1;
   snprintf(riga, sizeof(riga), "\\\\%s\\sdcard", ip);
   ui_menu_add_button(MENU_ID_DO_NOTHING, root, riga)->disabled = 1;
-  snprintf(riga, sizeof(riga), "User bmc64  Password %s", password);
+  snprintf(riga, sizeof(riga), "User bmc64  Password%s%s", lunga ? ":" : " ", lunga ? "" : password);
   ui_menu_add_button(MENU_ID_DO_NOTHING, root, riga)->disabled = 1;
+  if (lunga) {
+    ui_menu_add_button(MENU_ID_DO_NOTHING, root, (char *)password)->disabled = 1;
+  }
 
 
   if (circle_ftp_in_ascolto()) {
@@ -2895,7 +3393,9 @@ int use_v_integer_stretch[2];
 
 
 static int switch_voce_visibile(const struct machine_entry *e) {
-  if (e->custom) {
+
+
+  if (e->custom && !switch_custom_visibile(e)) {
     return 0;
   }
 
@@ -2938,7 +3438,56 @@ static int geo_m65 = 0;
 
 static int geo_m65_320 = 0;
 
-static int geo_std(void) { return is_ntsc() ? 1 : 0; }
+static int geo_504 = 0;
+
+
+
+extern int emux_standard_dopo_reset(void) __attribute__((weak));
+static int geo_std(void) {
+  const int in_sospeso = emux_standard_dopo_reset != NULL ? emux_standard_dopo_reset() : -1;
+  return in_sospeso >= 0 ? in_sospeso : (is_ntsc() ? 1 : 0);
+}
+
+
+
+
+
+
+
+extern int circle_hz_schermo(int *e_avvio) __attribute__((weak));
+extern int circle_machine_timing_avvio(void) __attribute__((weak));
+extern int switch_standard_scala(int ntsc, int display, int *fbw, int *fbh, int *sx, int *sy);
+static int std_timing_ntsc(int t);
+static void do_video_settings(int layer);
+
+struct geo_strato {
+  struct geo_schermo v;
+  int uh, uv, ih, iv;
+};
+static struct geo_strato geo_viva[2];
+static struct geo_schermo geo_messa[2];
+
+
+static int geo_std_avvio(void) {
+  return circle_machine_timing_avvio != NULL ? std_timing_ntsc(circle_machine_timing_avvio()) : geo_std();
+}
+
+
+
+static int geo_std_schermo(void) {
+  const int hz = circle_hz_schermo != NULL ? circle_hz_schermo(NULL) : 0;
+  return hz > 0 ? (hz == 60 ? 1 : 0) : geo_std_avvio();
+}
+
+
+static int geo_in_passo(void) {
+  return is_composite() && geo_hdmi.presente == 0x3F && geo_std_schermo() == geo_std();
+}
+
+static int geo_uguale(const struct geo_schermo *a, const struct geo_schermo *b) {
+  return a->presente == b->presente && a->hc == b->hc && a->vc == b->vc && a->hb == b->hb && a->vb == b->vb && a->hs == b->hs &&
+         a->vs == b->vs;
+}
 
 
 static int geo_comp_legge(const char *name, int value) {
@@ -2952,6 +3501,11 @@ static int geo_comp_legge(const char *name, int value) {
 
   if (strcmp(name, "geo_m65_320") == 0) {
     geo_m65_320 = value;
+    return 1;
+  }
+
+  if (strcmp(name, "geo_504") == 0) {
+    geo_504 = value;
     return 1;
   }
   const size_t n = strlen(name);
@@ -3013,10 +3567,26 @@ static void geo_salva(FILE *fp) {
   if (emux_mega65) {
     fprintf(fp, "geo_m65_320=1\n");
   }
+
+
+  if (!emux_mega65 && (geo_504 || (geo_comp[0].presente != 0x3F && geo_comp[1].presente != 0x3F))) {
+    fprintf(fp, "geo_504=1\n");
+  }
   geo_dalle_voci(&adesso);
   if (is_composite() && geo_hdmi.presente == 0x3F) {
     geo_scrivi(fp, "0", &geo_hdmi);
-    geo_comp[geo_std()] = adesso;
+
+
+
+    const int in_passo = geo_in_passo() || geo_std() == geo_std_avvio();
+    if (in_passo) {
+      geo_comp[geo_std()] = adesso;
+    }
+    for (s = 0; s < 2; s++) {
+      if (!(in_passo && s == geo_std()) && geo_viva[s].v.presente == 0x3F && !geo_uguale(&geo_viva[s].v, &geo_messa[s])) {
+        geo_comp[s] = geo_viva[s].v;
+      }
+    }
   } else {
     geo_scrivi(fp, "0", &adesso);
   }
@@ -3224,7 +3794,23 @@ const char ide64_filt_ext[2][5] = {".cfa", ".hdd"};
 static const char default_volume_name[8] = "SD:";
 static const char default_dir_names[NUM_DIR_TYPES][16] = {
     "/", "/disks", "/tapes", "/carts", "/snapshots", "/roms", "/", "/sids",
-    "/REU", "/prg", "/C64U"};
+    "/REU", "/prg", "/C64U",
+    "/"};
+
+
+
+
+
+#define MENU_FILE_MANAGER 26000
+#define MENU_FM_FILE 26001
+#define MENU_FM_NUOVA 26002
+#define MENU_FM_INCOLLA 26003
+#define MENU_FM_AZIONE 26004
+#define MENU_FM_CREA 26005
+static void fm_righe(struct menu_item *lista);
+static void fm_azioni(struct menu_item *voce);
+static int fm_evento(struct menu_item *item);
+static int fm_dal_riquadro = 0;
 
 // Keep track of the current volume
 static char current_volume_name[8] = "";
@@ -3410,7 +3996,7 @@ TEST_FILTER_MACRO(test_reu_name, num_reu_ext, reu_filt_ext);
 static void rtrim(char *txt) {
   if (!txt) return;
   int p=strlen(txt)-1;
-  while (isspace(txt[p])) { txt[p] = '\0'; p--; }
+  while (p >= 0 && isspace((unsigned char)txt[p])) { txt[p] = '\0'; p--; }
 }
 
 static char* ltrim(char *txt) {
@@ -3468,11 +4054,34 @@ static int wifi_psk_esadecimale(const char *p) {
   return 1;
 }
 
+
+
+
+
+static char wifi_ssid_letto[MAX_STR_VAL_LEN];
+static int wifi_sicurezza_letta = 0;
+static int wifi_file_letto = 0;
+
+
+
+static char wifi_psk_rete[MAX_STR_VAL_LEN];
+static int wifi_psk_di_questa_rete(void) {
+  return wifi_psk_rete[0] == '\0' || strcmp(wifi_psk_rete, wifi_ssid_item->str_value) == 0;
+}
+
+
+
+static int wifi_psk_valida(const char *p) {
+  const size_t n = strlen(p);
+  return (n >= 8 && n <= 63) || wifi_psk_esadecimale(p);
+}
+
 static void load_wifi_settings(void) {
   FILE *fp = fopen("/wpa_supplicant.conf", "r");
   if (fp == NULL) {
     return;
   }
+  wifi_file_letto = 1;
 
   char line[MAX_STR_VAL_LEN];
   while (fgets(line, sizeof(line), fp) != NULL) {
@@ -3483,7 +4092,10 @@ static void load_wifi_settings(void) {
       continue;
     }
     unquote_wifi_value(value);
-    if (strcmp(name, "ssid") == 0) {
+    if (strcmp(name, "network") == 0) {
+      wifi_psk[0] = '\0';
+      wifi_psk_letta[0] = '\0';
+    } else if (strcmp(name, "ssid") == 0) {
       strncpy(wifi_ssid_item->str_value, value, wifi_ssid_item->max_length);
       wifi_ssid_item->str_value[wifi_ssid_item->max_length] = '\0';
     } else if (strcmp(name, "psk") == 0) {
@@ -3505,10 +4117,132 @@ static void load_wifi_settings(void) {
 
   wifi_ssid_item->value = strlen(wifi_ssid_item->str_value);
   wifi_country_item->value = strlen(wifi_country_item->str_value);
+  snprintf(wifi_ssid_letto, sizeof(wifi_ssid_letto), "%s", wifi_ssid_item->str_value);
+  wifi_sicurezza_letta = wifi_security_item->value;
+  snprintf(wifi_psk_rete, sizeof(wifi_psk_rete), "%s", wifi_ssid_item->str_value);
+}
+
+
+static int wifi_da_scrivere(void) {
+  const int stesso = strcmp(wifi_ssid_item->str_value, wifi_ssid_letto) == 0;
+
+  if (wifi_ssid_item->str_value[0] == '\0') {
+    return 0;
+  }
+
+  if (wifi_security_item->value == 0 && (!wifi_psk_valida(wifi_psk) || !wifi_psk_di_questa_rete())) {
+    return 0;
+  }
+  if (!wifi_file_letto) {
+    return wifi_security_item->value != 0 || wifi_psk[0] != '\0';
+  }
+  if (stesso && wifi_security_item->value == wifi_sicurezza_letta && strcmp(wifi_psk, wifi_psk_letta) == 0) {
+    return 0;
+  }
+
+  return wifi_security_item->value != 0 || (wifi_psk[0] != '\0' && (stesso || strcmp(wifi_psk, wifi_psk_letta) != 0));
+}
+
+
+static int wifi_password_scartata(void) {
+  return network_device_item != NULL && network_device_item->value == 2 && wifi_ssid_item->str_value[0] != '\0' &&
+         wifi_security_item->value == 0 && wifi_psk[0] != '\0' && !wifi_psk_valida(wifi_psk) && wifi_psk_di_questa_rete() &&
+         (strcmp(wifi_psk, wifi_psk_letta) != 0 || strcmp(wifi_ssid_item->str_value, wifi_ssid_letto) != 0);
+}
+
+
+
+static int wifi_le_altre(const char *file, const char *ssid, char *nuovo, size_t misura, int *priorita, int *reti) {
+  const char *r = file;
+  size_t k = 0, inizio = 0;
+  int dentro = 0, e_lei = 0, sua = 0, guasta = 0;
+
+  *priorita = 0;
+  *reti = 0;
+  while (*r) {
+    const char *fine = strchr(r, '\n');
+    const size_t lungo = fine ? (size_t)(fine - r) + 1 : strlen(r);
+    const char *p = r + strspn(r, " \t");
+    const size_t resto = lungo - (size_t)(p - r);
+
+    if (k + lungo + 2 > misura) {
+      return -1;
+    }
+    if (!dentro && strncmp(p, "country=", 8) == 0) {
+      r += lungo;
+      continue;
+    }
+    if (!dentro && strncmp(p, "network={", 9) == 0) {
+      dentro = 1;
+      e_lei = 0;
+      sua = 0;
+      guasta = 0;
+      inizio = k;
+    } else if (dentro && strncmp(p, "ssid=", 5) == 0) {
+      const size_t n = strlen(ssid);
+      e_lei = resto >= n + 7 && p[5] == '"' && strncmp(p + 6, ssid, n) == 0 && p[6 + n] == '"';
+    } else if (dentro && strncmp(p, "priority=", 9) == 0) {
+      sua = atoi(p + 9);
+    } else if (dentro && strncmp(p, "psk=\"", 5) == 0) {
+
+
+      const char *q = r + lungo;
+      while (q > p + 5 && q[-1] != '"') {
+        q--;
+      }
+      if (q > p + 5) {
+        const size_t n = (size_t)(q - 1 - (p + 5));
+        guasta = n < 8 || n > 63;
+      }
+    }
+    memcpy(nuovo + k, r, lungo);
+    k += lungo;
+    if (dentro && *p == '}') {
+      dentro = 0;
+      if (nuovo[k - 1] != '\n') {
+        nuovo[k++] = '\n';
+      }
+      if (e_lei || guasta) {
+        k = inizio;
+      } else {
+        (*reti)++;
+        if (sua > *priorita) {
+          *priorita = sua;
+        }
+      }
+    }
+    r += lungo;
+  }
+  if (dentro) {
+    return -1;
+  }
+  if (k > 0 && nuovo[k - 1] != '\n') {
+    nuovo[k++] = '\n';
+  }
+  while (k > 1 && nuovo[k - 1] == '\n' && nuovo[k - 2] == '\n') {
+    k--;
+  }
+  nuovo[k] = '\0';
+  return (int)k;
 }
 
 static int save_wifi_settings(void) {
-  FILE *fp = fopen("/wpa_supplicant.conf", "w");
+  static char prima[8192], altre[8192];
+  int quante = 0, priorita = 0, reti = 0;
+  FILE *fp;
+
+  if (wifi_security_item->value == 0 && !wifi_psk_valida(wifi_psk)) {
+    return 1;
+  }
+  fp = fopen("/wpa_supplicant.conf", "r");
+  if (fp != NULL) {
+    const size_t n = fread(prima, 1, sizeof(prima) - 1, fp);
+    const int intero = n < sizeof(prima) - 1;
+    fclose(fp);
+    prima[n] = '\0';
+    quante = intero && strlen(prima) == n ? wifi_le_altre(prima, wifi_ssid_item->str_value, altre, sizeof(altre), &priorita, &reti) : -1;
+  }
+  fp = fopen("/wpa_supplicant.conf", "w");
   if (fp == NULL) {
     return 1;
   }
@@ -3516,8 +4250,14 @@ static int save_wifi_settings(void) {
   fprintf(fp, "country=%s\n\n",
           wifi_paese_valido(wifi_country_item->str_value)
               ? wifi_country_item->str_value : wifi_country_saved);
+  if (quante > 0) {
+    fwrite(altre + strspn(altre, "\r\n"), 1, strlen(altre + strspn(altre, "\r\n")), fp);
+  }
   fprintf(fp, "network={\n");
   fprintf(fp, "\tssid=\"%s\"\n", wifi_ssid_item->str_value);
+  if (quante > 0 && reti > 0) {
+    fprintf(fp, "\tpriority=%d\n", priorita + 1);
+  }
   if (wifi_security_item->value == 0) {
     if (wifi_psk_esadecimale(wifi_psk)) {
       fprintf(fp, "\tpsk=%s\n", wifi_psk);
@@ -3529,7 +4269,13 @@ static int save_wifi_settings(void) {
     fprintf(fp, "\tkey_mgmt=NONE\n");
   }
   fprintf(fp, "}\n");
-  fclose(fp);
+  if (fclose(fp) != 0) {
+    return 1;
+  }
+  wifi_file_letto = 1;
+  snprintf(wifi_ssid_letto, sizeof(wifi_ssid_letto), "%s", wifi_ssid_item->str_value);
+  snprintf(wifi_psk_letta, sizeof(wifi_psk_letta), "%s", wifi_psk);
+  wifi_sicurezza_letta = wifi_security_item->value;
   return 0;
 }
 
@@ -3541,8 +4287,9 @@ static int save_wifi_settings(void) {
 
 
 static void wifi_paese_cambiato(void) {
-  char vecchio[2048];
-  char nuovo[2048 + 32];
+
+  static char vecchio[8192];
+  static char nuovo[8192 + 32];
   size_t n, k = 0;
   int scritto = 0;
   const char *c = wifi_country_item->str_value;
@@ -3595,7 +4342,10 @@ static void wifi_paese_cambiato(void) {
     ui_error("Cannot save WiFi country");
     return;
   }
-  fclose(fp);
+  if (fclose(fp) != 0) {
+    ui_error("Cannot save WiFi country");
+    return;
+  }
   strcpy(wifi_country_saved, c);
   ui_info("WiFi country saved, reboot to apply");
 }
@@ -3606,6 +4356,12 @@ static void show_wifi_connect_dialog(void) {
       MENU_ID_DO_NOTHING, root, "Enter WiFi PSK");
   prompt->disabled = 1;
   ui_menu_add_divider(root);
+
+  if (!wifi_psk_di_questa_rete()) {
+    snprintf(wifi_psk, sizeof(wifi_psk), "%s",
+             strcmp(wifi_ssid_item->str_value, wifi_ssid_letto) == 0 ? wifi_psk_letta : "");
+    snprintf(wifi_psk_rete, sizeof(wifi_psk_rete), "%s", wifi_ssid_item->str_value);
+  }
 
 
 
@@ -3876,13 +4632,14 @@ static int ricerca_combacia(const char *pat, const char *nome) {
 
 
 
+static int max_rom_per_nome(const char *nome);
 static int nome_passa_il_filtro(const char *nome, int filter) {
   if (filter == FILTER_DISK) {
     return test_disk_name(nome);
   } else if (filter == FILTER_TAPE) {
     return test_tape_name(nome);
   } else if (filter == FILTER_CART) {
-    return test_cart_name(nome);
+    return test_cart_name(nome) || max_rom_per_nome(nome);
   } else if (filter == FILTER_SNAP) {
     return test_snap_name(nome);
   } else if (filter == FILTER_PRGS) {
@@ -4050,12 +4807,14 @@ static const char *preferiti_file_c64u(void) {
 #define PREFERITI_LUNGO (MAX_STR_VAL_LEN * 2)
 static char preferiti[PREFERITI_MAX][PREFERITI_LUNGO];
 static int preferiti_n = -1;
+static int preferiti_troppi = 0;
 
 static void preferiti_leggi(void) {
   char riga[PREFERITI_LUNGO];
   FILE *fp;
 
   preferiti_n = 0;
+  preferiti_troppi = 0;
   fp = fopen(PREFERITI_FILE, "r");
 
 
@@ -4069,13 +4828,17 @@ static void preferiti_leggi(void) {
   if (fp == NULL) {
     return;
   }
-  while (preferiti_n < PREFERITI_MAX && fgets(riga, sizeof(riga), fp) != NULL) {
+  while (fgets(riga, sizeof(riga), fp) != NULL) {
     size_t n = strlen(riga);
     while (n > 0 && (riga[n - 1] == '\n' || riga[n - 1] == '\r' || riga[n - 1] == ' ')) {
       riga[--n] = '\0';
     }
     if (n == 0 || riga[0] == '#') {
       continue;
+    }
+    if (preferiti_n >= PREFERITI_MAX) {
+      preferiti_troppi = 1;
+      break;
     }
     snprintf(preferiti[preferiti_n], PREFERITI_LUNGO, "%s", riga);
     preferiti_n++;
@@ -4091,9 +4854,14 @@ static void preferiti_leggi(void) {
 }
 
 static int preferiti_scrivi(void) {
-  FILE *fp = fopen(PREFERITI_FILE, "w");
+  FILE *fp;
   int i;
 
+  if (preferiti_troppi) {
+    printf("[PREF] %s ha piu' di %d voci: non si riscrive\n", PREFERITI_FILE, PREFERITI_MAX);
+    return -1;
+  }
+  fp = fopen(PREFERITI_FILE, "w");
   if (fp == NULL) {
     printf("[PREF] %s non si scrive\n", PREFERITI_FILE);
     return -1;
@@ -4102,7 +4870,10 @@ static int preferiti_scrivi(void) {
   for (i = 0; i < preferiti_n; i++) {
     fprintf(fp, "%s\n", preferiti[i]);
   }
-  fclose(fp);
+  if (fclose(fp) != 0) {
+    printf("[PREF] %s non si scrive\n", PREFERITI_FILE);
+    return -1;
+  }
   return 0;
 }
 
@@ -4127,6 +4898,9 @@ static int preferito_cambia(const char *percorso) {
 
   snprintf(quale, sizeof(quale), "%s", percorso);
   i = preferito_indice(quale);
+  if (preferiti_troppi) {
+    return -3;
+  }
   if (i >= 0) {
     for (; i + 1 < preferiti_n; i++) {
       memcpy(preferiti[i], preferiti[i + 1], PREFERITI_LUNGO);
@@ -4256,7 +5030,9 @@ static int pref_tasto_sposta(struct menu_item *current, long key) {
 
     if (j != pref_sposta) {
       pref_sposta = j;
-      preferiti_scrivi();
+      if (preferiti_scrivi() != 0) {
+        overlay_avviso(preferiti_troppi ? "FAVOURITES.TXT TOO LONG: NOT SAVED" : "CANNOT WRITE FAVOURITES");
+      }
     }
     pref_di_nuovo(pref_sposta);
     return 1;
@@ -4268,12 +5044,14 @@ static int pref_tasto_sposta(struct menu_item *current, long key) {
 
 static int pref_invio(int v) {
   if (v == LISTA_SORT_AZ || v == LISTA_SORT_ZA) {
+    int male;
     righe_ordina(preferiti, preferiti_n, v == LISTA_SORT_ZA);
-    preferiti_scrivi();
+    male = preferiti_scrivi() != 0;
     pref_sposta = -1;
     printf("[PREF] ordinati %s\n", v == LISTA_SORT_AZ ? "A-Z" : "Z-A");
     pref_di_nuovo(v);
-    overlay_avviso(v == LISTA_SORT_AZ ? "SORTED A-Z" : "SORTED Z-A");
+    overlay_avviso(male ? (preferiti_troppi ? "FAVOURITES.TXT TOO LONG: NOT SAVED" : "CANNOT WRITE FAVOURITES")
+                        : (v == LISTA_SORT_AZ ? "SORTED A-Z" : "SORTED Z-A"));
     return 1;
   }
   if (pref_sposta >= 0) {
@@ -4300,6 +5078,7 @@ static int pref_invio(int v) {
 #define LISTA_MAX 500
 static char lista[LISTA_MAX][PREFERITI_LUNGO];
 static int lista_n = -1;
+static int lista_troppi = 0;
 static int lista_ora = -1;
 static char sid_percorso_ora[PREFERITI_LUNGO];
 static int sid_durate[SID_DURATA_MAX_BRANI];
@@ -4312,6 +5091,24 @@ static struct menu_item *sid_preload_item = NULL;
 
 #define MENU_SID_PRELOAD_TUTTA 25871
 static struct menu_item *sid_preload_tutta_item = NULL;
+
+
+#define MENU_SID_MOSTRA 26021
+#define SID_MOSTRA 4
+static struct menu_item *sid_mostra_item[SID_MOSTRA];
+static const struct {
+  const char *voce, *salvata;
+  int prima;
+} sid_mostra_voci[SID_MOSTRA] = {
+  {"Show VU meters", "sid_show_vu", 1},
+  {"Show tune time", "sid_show_time", 1},
+  {"Show tune info", "sid_show_info", 1},
+  {"Show instrument names", "sid_show_instruments", 0},
+};
+
+static void sid_mostra_cambiata(struct menu_item *item) {
+  ui_lettore_sid_mostra_metti(item->id - MENU_SID_MOSTRA, item->value);
+}
 static const int sid_durata_minuti[5] = { 1, 2, 3, 5, 10 };
 static void menu_attesa_file(const char *percorso, const char *avviso);
 
@@ -4320,17 +5117,22 @@ static void lista_leggi(void) {
   FILE *fp;
 
   lista_n = 0;
+  lista_troppi = 0;
   fp = fopen(LISTA_FILE, "r");
   if (fp == NULL) {
     return;
   }
-  while (lista_n < LISTA_MAX && fgets(riga, sizeof(riga), fp) != NULL) {
+  while (fgets(riga, sizeof(riga), fp) != NULL) {
     size_t n = strlen(riga);
     while (n > 0 && (riga[n - 1] == '\n' || riga[n - 1] == '\r' || riga[n - 1] == ' ')) {
       riga[--n] = '\0';
     }
     if (n == 0 || riga[0] == '#') {
       continue;
+    }
+    if (lista_n >= LISTA_MAX) {
+      lista_troppi = 1;
+      break;
     }
     snprintf(lista[lista_n], PREFERITI_LUNGO, "%s", riga);
     lista_n++;
@@ -4340,9 +5142,14 @@ static void lista_leggi(void) {
 }
 
 static int lista_scrivi(void) {
-  FILE *fp = fopen(LISTA_FILE, "w");
+  FILE *fp;
   int i;
 
+  if (lista_troppi) {
+    printf("[LISTA] %s ha piu' di %d voci: non si riscrive\n", LISTA_FILE, LISTA_MAX);
+    return -1;
+  }
+  fp = fopen(LISTA_FILE, "w");
   if (fp == NULL) {
     printf("[LISTA] %s non si scrive\n", LISTA_FILE);
     return -1;
@@ -4351,7 +5158,10 @@ static int lista_scrivi(void) {
   for (i = 0; i < lista_n; i++) {
     fprintf(fp, "%s\n", lista[i]);
   }
-  fclose(fp);
+  if (fclose(fp) != 0) {
+    printf("[LISTA] %s non si scrive\n", LISTA_FILE);
+    return -1;
+  }
   return 0;
 }
 
@@ -4376,13 +5186,21 @@ static int lista_cambia(const char *percorso) {
 
   snprintf(quale, sizeof(quale), "%s", percorso);
   i = lista_indice(quale);
+  if (lista_troppi) {
+    return -3;
+  }
   if (i >= 0) {
+    const int tolto = i;
     for (; i + 1 < lista_n; i++) {
       memcpy(lista[i], lista[i + 1], PREFERITI_LUNGO);
     }
     lista_n--;
-    if (lista_ora >= lista_n) {
-      lista_ora = lista_n > 0 ? 0 : -1;
+
+
+    if (lista_n <= 0) {
+      lista_ora = -1;
+    } else if (lista_ora >= 0 && tolto <= lista_ora) {
+      lista_ora = lista_ora > 0 ? lista_ora - 1 : (tolto == 0 ? lista_n - 1 : 0);
     }
     printf("[LISTA] tolto '%s'\n", quale);
     return lista_scrivi() == 0 ? 0 : -2;
@@ -4447,7 +5265,9 @@ static int lista_tasto_sposta(struct menu_item *current, long key) {
     if (j != lista_sposta) {
       lista_sposta = j;
       lista_ora_segue(suona);
-      lista_scrivi();
+      if (lista_scrivi() != 0) {
+        overlay_avviso(lista_troppi ? "PLAYLIST.TXT TOO LONG: NOT SAVED" : "CANNOT WRITE PLAY LIST");
+      }
     }
     lista_di_nuovo(lista_sposta);
     return 1;
@@ -4458,16 +5278,18 @@ static int lista_tasto_sposta(struct menu_item *current, long key) {
 
 static int lista_invio(int v) {
   char suona[PREFERITI_LUNGO];
+  int i;
 
   if (v == LISTA_SORT_AZ || v == LISTA_SORT_ZA) {
     lista_chi_suona(suona, sizeof(suona));
     righe_ordina(lista, lista_n, v == LISTA_SORT_ZA);
     lista_ora_segue(suona);
-    lista_scrivi();
+    i = lista_scrivi();
     lista_sposta = -1;
     printf("[LISTA] ordinata %s, suona il posto %d\n", v == LISTA_SORT_AZ ? "A-Z" : "Z-A", lista_ora);
     lista_di_nuovo(v);
-    overlay_avviso(v == LISTA_SORT_AZ ? "SORTED A-Z" : "SORTED Z-A");
+    overlay_avviso(i != 0 ? (lista_troppi ? "PLAYLIST.TXT TOO LONG: NOT SAVED" : "CANNOT WRITE PLAY LIST")
+                          : (v == LISTA_SORT_AZ ? "SORTED A-Z" : "SORTED Z-A"));
     return 1;
   }
   if (lista_sposta >= 0) {
@@ -4519,6 +5341,19 @@ static void sid_lista_ferma(void) {
 }
 
 
+static void liste_da_rileggere(void) {
+  char suona[PREFERITI_LUNGO];
+
+  preferiti_n = -1;
+  lista_chi_suona(suona, sizeof(suona));
+  lista_n = -1;
+  lista_ora = -1;
+  lista_ora_segue(suona);
+}
+
+static int lista_verso = 1;
+
+
 static int sid_carica_ora(const char *percorso) {
   char p[PREFERITI_LUNGO];
   int tentativi = (lista_ora >= 0 && lista_n > 0) ? lista_n : 1;
@@ -4535,7 +5370,7 @@ static int sid_carica_ora(const char *percorso) {
     if (lista_ora < 0 || lista_n <= 0) {
       break;
     }
-    lista_ora = (lista_ora + 1) % lista_n;
+    lista_ora = (lista_ora + lista_verso + lista_n) % lista_n;
     snprintf(p, sizeof(p), "%s", lista[lista_ora]);
   }
   lista_ora = -1;
@@ -4553,6 +5388,7 @@ static void lista_vai(int i, const char *avviso) {
     overlay_avviso("PLAY LIST EMPTY");
     return;
   }
+  lista_verso = lista_ora >= 0 && i == lista_ora - 1 ? -1 : 1;
   i = ((i % lista_n) + lista_n) % lista_n;
   lista_ora = i;
   menu_attesa_file(lista[i], avviso);
@@ -4617,7 +5453,8 @@ static void sid_cartella_vai(int passo, const char *avviso) {
   }
   while ((ep = readdir(dp)) != NULL) {
     size_t l = strlen(ep->d_name);
-    if (ep->d_type == DT_DIR || l < 5 || strcasecmp(ep->d_name + l - 4, ".sid") != 0) {
+
+    if (ep->d_type == DT_DIR || l < 5 || strcasecmp(ep->d_name + l - 4, ".sid") != 0 || (ep->d_name[0] == '.' && ep->d_name[1] == '_')) {
       continue;
     }
     if (n == cap) {
@@ -4694,7 +5531,7 @@ int sid_vicini_cartella(const char *percorso, char *prima, char *dopo, int max) 
   }
   while ((ep = readdir(dp)) != NULL) {
     size_t l = strlen(ep->d_name);
-    if (ep->d_type == DT_DIR || l < 5 || strcasecmp(ep->d_name + l - 4, ".sid") != 0) {
+    if (ep->d_type == DT_DIR || l < 5 || strcasecmp(ep->d_name + l - 4, ".sid") != 0 || (ep->d_name[0] == '.' && ep->d_name[1] == '_')) {
       continue;
     }
     if (n == cap) {
@@ -4770,7 +5607,8 @@ char **sid_cartella_tutti(const char *percorso, int *n_out, int *qui) {
   }
   while ((ep = readdir(dp)) != NULL) {
     size_t l = strlen(ep->d_name);
-    if (ep->d_type == DT_DIR || l < 5 || strcasecmp(ep->d_name + l - 4, ".sid") != 0 || ld + l >= PREFERITI_LUNGO) {
+    if (ep->d_type == DT_DIR || l < 5 || strcasecmp(ep->d_name + l - 4, ".sid") != 0 || ld + l >= PREFERITI_LUNGO ||
+        (ep->d_name[0] == '.' && ep->d_name[1] == '_')) {
       continue;
     }
     if (n == cap) {
@@ -4861,6 +5699,8 @@ static void sid_precarica_vicini(void) {
   }
 }
 
+static void fop_proprieta_apri(const char *percorso);
+
 
 static void mostra_lista(void);
 
@@ -4872,6 +5712,12 @@ static int lista_key_listener(struct menu_item *parent,
   (void) parent;
   if (current == NULL || current->id != MENU_SID_PLAYLIST_PICK) {
     return 0;
+  }
+  if (key == KEYCODE_p && ui_keyboard_ctrl_active()) {
+    if (current->value >= 0 && current->value < lista_n) {
+      fop_proprieta_apri(lista[current->value]);
+    }
+    return 1;
   }
 
   if (lista_tasto_sposta(current, key)) {
@@ -4889,10 +5735,11 @@ static int lista_key_listener(struct menu_item *parent,
     return 1;
   }
   snprintf(quale, sizeof(quale), "%s", lista[i]);
-  lista_cambia(quale);
+  i = lista_cambia(quale);
   ui_pop_menu();
   mostra_lista();
-  overlay_avviso("REMOVED FROM PLAY LIST");
+  overlay_avviso(i == -3 ? "PLAYLIST.TXT TOO LONG: NOT SAVED"
+                         : i == -2 ? "CANNOT WRITE PLAY LIST" : "REMOVED FROM PLAY LIST");
   return 1;
 }
 
@@ -5018,6 +5865,12 @@ static int radice_delle_macchine(DirType dir_type) {
   return 0;
 }
 
+
+static int fop_rilista = 0;
+static void fop_segni_lista(const char *cartella);
+static void fop_segno_riga(struct menu_item *riga);
+static void fop_segno_rinomina(const char *vecchio, const char *nuovo);
+
 static void list_files(struct menu_item *parent,
                        DirType dir_type, FileFilter filter,
                        int menu_id) {
@@ -5081,6 +5934,7 @@ static void list_files(struct menu_item *parent,
   archivi_riga_lunga(cur_dir);
   cur_dir->symbol = 31;  // left arrow
   ui_menu_add_divider(parent);
+  fop_segni_lista(fullpath(dir_type, ""));
   if (volume_perso[0] != '\0') {
     struct menu_item *avviso =
         ui_menu_add_button(MENU_ID_DO_NOTHING, parent, volume_perso);
@@ -5113,6 +5967,10 @@ static void list_files(struct menu_item *parent,
       }
     }
     ricerca_pos = -1;
+  }
+
+  if (menu_id == MENU_FM_FILE) {
+    fm_righe(parent);
   }
 
   // When we are picking dirs, include a button to select the current dir.
@@ -5179,6 +6037,7 @@ static void list_files(struct menu_item *parent,
               menu_id, &dirs_root, ep->d_name, 0, ep->d_name, ep->d_type == DT_DIR ? "(dir)" : zip_etichetta(ep->d_name));
           if (cartella != NULL) {
             cartella->sub_id = MENU_SUB_ENTER_DIR;
+            fop_segno_riga(cartella);
             trovati++;
           }
         }
@@ -5197,6 +6056,7 @@ static void list_files(struct menu_item *parent,
           if (new_button != NULL) {
             new_button->sub_id = MENU_SUB_PICK_FILE;
             strncpy(new_button->str_value, ep->d_name, MAX_STR_VAL_LEN - 1);
+            fop_segno_riga(new_button);
             trovati++;
             if (dir_type == DIR_SIDS) {
 
@@ -5409,6 +6269,7 @@ static void rimetti_voci_riavvio(int pos) {
       pos != active_display_item->render_index) {
     due_hdmi_attesa = 0;
     active_display_item->value = MENU_ACTIVE_DISPLAY_VICII;
+    refresh_crt_shader_runtime();
   }
 }
 
@@ -5588,6 +6449,10 @@ static void main_menu_cursor_listener(struct menu_item* parent, int new_pos) {
   network_device_was_selected = network_device_is_selected;
 }
 
+
+
+static FileFilter lista_filtro;
+
 static struct menu_item *show_files(DirType dir_type, FileFilter filter,
                                    int menu_id, int reset_cur_pos) {
 
@@ -5603,6 +6468,7 @@ static struct menu_item *show_files(DirType dir_type, FileFilter filter,
   ricerca_item_primo = NULL;
 
   // Show files
+  lista_filtro = filter;
   struct menu_item *file_root = ui_push_menu(-1, -1);
   ricerca_root = file_root;
 
@@ -5801,6 +6667,12 @@ static void tasto_mette_il_modello(int unita, int tasto, int modello) {
   }
 
 
+  if (emux_machine_class == BMC64_MACHINE_CLASS_PET && modello != 0) {
+    overlay_avviso("NOT A DRIVE OF THE PET");
+    return;
+  }
+
+
 
 
 
@@ -5817,6 +6689,9 @@ static void tasto_mette_il_modello(int unita, int tasto, int modello) {
   emux_leave_real_drive(unita);
   passo_fatto("lasciare il drive vero");
   emux_use_emulated_drive(unita);
+  if (emux_tde_scelta != NULL) {
+    emux_tde_scelta(unita);
+  }
   passo_prima("mettere il modello (legge la ROM dalla scheda)");
   emux_set_int_1(Setting_DriveNType, modello, unita);
   passo_fatto("mettere il modello (legge la ROM dalla scheda)");
@@ -5881,10 +6756,6 @@ static void tasto_stacca_la_cartuccia(void) {
 
 
   emux_sid_lascia_la_porta();
-  if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU) {
-    emux_detach_cart(MENU_PLUS4_DETACH_CART_C1_LO);
-    return;
-  }
   emux_detach_cart(0);
 }
 
@@ -5937,6 +6808,9 @@ static void show_about() {
               NOME_PROGETTO VARIANT_STRING " Ver. " VERSIONE_BMC64_NG);
 
     strncpy (desc, lettore_sid_impostazioni() ? "A Bare Metal SID Player" : "A Bare Metal C64 Emulator", 31);
+    if (emux_max_machine()) {
+      strncpy(desc, "A Bare Metal MAX Machine", 31);
+    }
     break;
   case BMC64_MACHINE_CLASS_SCPU64:
     snprintf (title, 31, "%s",
@@ -6211,11 +7085,27 @@ static char nas_dir_prima[NUM_DIR_TYPES][256];
 
 
 
-static const char *const nas_path_chiavi[5] = {
-  "c64", "c128", "vic20", "pet", "plus4"};
-static char nas_path_letti[5][MAX_STR_VAL_LEN];
 
-static int nas_famiglia(void) {
+
+
+
+static const struct {
+  const char *chiave;
+  int prima;
+} nas_macchine[] = {
+  {"c64", 0}, {"c128", 1}, {"vic20", 2}, {"pet", 3}, {"plus4", 4},
+  {"c64u", 0}, {"scpu64", 0}, {"c64dtv", 0}, {"sidplayer", 0},
+  {"plus4emu", 4}, {"mega65", 4}, {"max", 0}};
+#define NAS_MACCHINE ((int)(sizeof(nas_macchine) / sizeof(nas_macchine[0])))
+static char nas_path_letti[NAS_MACCHINE][MAX_STR_VAL_LEN];
+
+static int nas_macchina(void) {
+  if (emux_c64u) {
+    return 5;
+  }
+  if (emux_mega65) {
+    return 10;
+  }
   switch (emux_machine_class) {
   case BMC64_MACHINE_CLASS_C128:
     return 1;
@@ -6224,10 +7114,15 @@ static int nas_famiglia(void) {
   case BMC64_MACHINE_CLASS_PET:
     return 3;
   case BMC64_MACHINE_CLASS_PLUS4:
-  case BMC64_MACHINE_CLASS_PLUS4EMU:
     return 4;
+  case BMC64_MACHINE_CLASS_SCPU64:
+    return 6;
+  case BMC64_MACHINE_CLASS_C64DTV:
+    return 7;
+  case BMC64_MACHINE_CLASS_PLUS4EMU:
+    return 9;
   default:
-    return 0;
+    return lettore_sid_impostazioni() ? 8 : (emux_max_machine() ? 11 : 0);
   }
 }
 
@@ -6291,12 +7186,14 @@ static void nas_applica(void) {
 
 static void nas_carica(void) {
   char riga[256];
+  char nel_file[NAS_MACCHINE];
   FILE *fp;
 
   if (nas_ip_item == NULL) {
     return;
   }
   memset(nas_path_letti, 0, sizeof(nas_path_letti));
+  memset(nel_file, 0, sizeof(nel_file));
   fp = fopen("/nas.txt", "r");
   while (fp != NULL && fgets(riga, sizeof(riga), fp) != NULL) {
     char *v = strchr(riga, '=');
@@ -6319,9 +7216,10 @@ static void nas_carica(void) {
         nas_protocol_item->value = n;
       }
     } else if (strncmp(riga, "nas_path_", 9) == 0) {
-      for (int i = 0; i < 5; i++) {
-        if (strcmp(riga + 9, nas_path_chiavi[i]) == 0) {
+      for (int i = 0; i < NAS_MACCHINE; i++) {
+        if (strcmp(riga + 9, nas_macchine[i].chiave) == 0) {
           snprintf(nas_path_letti[i], sizeof(nas_path_letti[i]), "%s", v);
+          nel_file[i] = 1;
         }
       }
     }
@@ -6336,8 +7234,15 @@ static void nas_carica(void) {
   }
 
 
+  for (int i = 0; i < NAS_MACCHINE; i++) {
+    if (!nel_file[i] && nas_macchine[i].prima != i) {
+      strcpy(nas_path_letti[i], nas_path_letti[nas_macchine[i].prima]);
+    }
+  }
+
+
   snprintf(nas_path_item->str_value, sizeof(nas_path_item->str_value), "%s",
-           nas_path_letti[nas_famiglia()]);
+           nas_path_letti[nas_macchina()]);
   nas_path_item->str_value[nas_path_item->max_length] = '\0';
   nas_path_item->value = strlen(nas_path_item->str_value);
 
@@ -6363,15 +7268,14 @@ static int nas_salva(void) {
   fprintf(fp, "nas_smb=%d\n", nas_protocol_item->value);
 
 
-  snprintf(nas_path_letti[nas_famiglia()], sizeof(nas_path_letti[0]), "%s",
+  snprintf(nas_path_letti[nas_macchina()], sizeof(nas_path_letti[0]), "%s",
            nas_path_item->str_value);
-  for (int i = 0; i < 5; i++) {
-    if (nas_path_letti[i][0] != '\0') {
-      fprintf(fp, "nas_path_%s=%s\n", nas_path_chiavi[i], nas_path_letti[i]);
-    }
+
+
+  for (int i = 0; i < NAS_MACCHINE; i++) {
+    fprintf(fp, "nas_path_%s=%s\n", nas_macchine[i].chiave, nas_path_letti[i]);
   }
-  fclose(fp);
-  return 0;
+  return fclose(fp) != 0;
 }
 
 
@@ -6426,6 +7330,7 @@ static int nas_entra_nel_volume(void) {
     return 0;
   }
   if (strcmp(current_volume_name, "NAS:") != 0) {
+    nas_torna_alla_scheda();
     memcpy(nas_dir_prima, current_dir_names, sizeof(nas_dir_prima));
     for (int t = 0; t < NUM_DIR_TYPES; t++) {
       strcpy(current_dir_names[t], nas_cartella_macchina());
@@ -6465,6 +7370,7 @@ static int hvsc_della_macchina(void) {
 
 
 
+static void sito_errore(const char *format, ...);
 static int hvsc_entra_nel_volume(void) {
   if (!hvsc_sito_ok) {
     int ok;
@@ -6472,7 +7378,7 @@ static int hvsc_entra_nel_volume(void) {
     ok = hvsc_pronto() == 0;
     ui_pop_menu();
     if (!ok) {
-      ui_error("%s", hvsc_errore());
+      sito_errore("%s", hvsc_errore());
       return 0;
     }
     hvsc_sito_ok = 1;
@@ -6674,6 +7580,20 @@ static int archivi_della_macchina(int sito) {
 
 
 
+
+static void sito_errore(const char *format, ...) {
+  char b[256];
+  va_list a;
+
+  if (ui_attesa_fermata()) {
+    return;
+  }
+  va_start(a, format);
+  vsnprintf(b, sizeof(b), format, a);
+  va_end(a);
+  ui_error("%s", b);
+}
+
 static int archivi_entra_nel_volume(int sito) {
   const char *pref = archivi_prefisso(sito);
 
@@ -6684,7 +7604,7 @@ static int archivi_entra_nel_volume(int sito) {
     ok = archivi_pronto(sito) == 0;
     ui_pop_menu();
     if (!ok) {
-      ui_error("%s: %s", archivi_nome(sito), archivi_errore());
+      sito_errore("%s: %s", archivi_nome(sito), archivi_errore());
       return 0;
     }
     archivi_sito_ok[sito] = 1;
@@ -6966,7 +7886,7 @@ static int modland_entra_nel_volume(void) {
     ok = modland_pronto() == 0;
     ui_pop_menu();
     if (!ok) {
-      ui_error("Modland: %s", modland_errore());
+      sito_errore("Modland: %s", modland_errore());
       return 0;
     }
     modland_sito_ok = 1;
@@ -7136,7 +8056,48 @@ static void m65_togli(struct menu_item *padre, const char *nome) {
     p->next = voce->next;
   }
   voce->next = NULL;
-  printf("[M65] menu: '%s' fuori dal menu del MEGA65\n", nome);
+  if (emux_mega65) {
+    printf("[M65] menu: '%s' fuori dal menu del MEGA65\n", nome);
+  }
+}
+
+
+
+
+static const char *scritta_autostart(void);
+static void max_menu(struct menu_item *root) {
+  static const char *const via[] = {"Autostart Warp", "PRG loading", "Favourites...", "Drives", "SuperCPU 64", "Ram Expansion Unit (REU)", "Printer", "SID Player"};
+  static const char *const cart[] = {"Attach 8k raw...", "Attach 16 raw...", "Save EasyFlash Now", "EasyFlash Write CRT", "EasyFlash Optimize CRT", "Save Magic Desk Plus Now",
+                                     "Auto-save Magic Desk Plus", "Cartridge Freeze", "IDE64"};
+  static const char *const rete[] = {"Modem (SwiftLink)", "Modem Address", "WiC64"};
+  static const char *const suono[] = {"Channels", "Number of SIDs", "SID2 Address", "SID2 Model", "SID 3 to SID 10", "SFX Sound Expander", "SFX FM Chip"};
+  struct menu_item *c;
+  unsigned k;
+
+  if (!emux_max_machine()) {
+    return;
+  }
+  m65_togli(root, scritta_autostart());
+  for (k = 0; k < sizeof(via) / sizeof(via[0]); k++) {
+    m65_togli(root, via[k]);
+  }
+  c = m65_figlia(root, "Cartridge");
+  for (k = 0; k < sizeof(cart) / sizeof(cart[0]); k++) {
+    m65_togli(c, cart[k]);
+  }
+  c = c != NULL ? m65_figlia(c, "Attach Ultimax raw...") : NULL;
+  if (c != NULL) {
+    snprintf(c->name, sizeof(c->name), "Attach raw 4K/8K/16K...");
+  }
+  c = m65_figlia(root, "Network");
+  for (k = 0; k < sizeof(rete) / sizeof(rete[0]); k++) {
+    m65_togli(c, rete[k]);
+  }
+  c = m65_figlia(root, "Sound");
+  for (k = 0; k < sizeof(suono) / sizeof(suono[0]); k++) {
+    m65_togli(c, suono[k]);
+  }
+  m65_togli(m65_figlia(root, "Video"), "System Mode");
 }
 
 static int p4w_della_macchina(void) {
@@ -7155,7 +8116,7 @@ static int p4w_entra_nel_volume(void) {
     ok = p4w_pronto() == 0;
     ui_pop_menu();
     if (!ok) {
-      ui_error("P4W: %s", p4w_errore());
+      sito_errore("P4W: %s", p4w_errore());
       return 0;
     }
     p4w_sito_ok = 1;
@@ -7313,7 +8274,7 @@ static int csdb_entra_nel_volume(void) {
     ok = csdb_pronto() == 0;
     ui_pop_menu();
     if (!ok) {
-      ui_error("CSDB: %s", csdb_errore());
+      sito_errore("CSDB: %s", csdb_errore());
       return 0;
     }
   }
@@ -7687,6 +8648,9 @@ static char e8b_dir_prima[NUM_DIR_TYPES][256];
 #define MENU_VOLUME_E8B (MENU_VOLUME_NAS + 1)
 
 static const char *e8b_cartella_macchina(void) {
+  if (emux_mega65) {
+    return "/C64";
+  }
   switch (emux_machine_class) {
   case BMC64_MACHINE_CLASS_VIC20:
     return "/VIC20";
@@ -7709,7 +8673,7 @@ static int e8b_entra_nel_volume(void) {
     ok = e8b_pronto() == 0;
     ui_pop_menu();
     if (!ok) {
-      ui_error("E8B: %s", e8b_errore());
+      sito_errore("E8B: %s", e8b_errore());
       return 0;
     }
   }
@@ -8096,6 +9060,23 @@ static void set_joy_item_to_value(int p, int value) {
 
 
 
+static int joyport_da_parte[2] = {-1, -1};
+
+
+static int joyport_da_salvare(const struct menu_item *it, int porta) {
+  int i;
+  for (i = 0; joyport_da_parte[porta] >= 0 && i < it->num_choices; i++) {
+    if (it->choice_ints[i] == joyport_da_parte[porta]) {
+      return i;
+    }
+  }
+  return it->value;
+}
+
+
+
+
+
 
 
 
@@ -8167,6 +9148,25 @@ void ui_set_joy_items() {
   set_need_mouse();
 }
 
+
+
+
+static int schermo_da_tv(int layer, int *righe) {
+  int dpw = 0, dph = 0, t;
+  circle_get_fbl_dimensions(layer, &dpw, &dph, &t, &t, &t, &t, &t, &t);
+  *righe = dph;
+  return dpw == 720 && (dph == 576 || dph == 480);
+}
+
+
+
+static void scala_non_applicata(int layer, int canvas_index) {
+  int righe;
+  if (!schermo_da_tv(layer, &righe)) {
+    use_scaling_params_item[canvas_index]->value = 0;
+  }
+}
+
 static int do_use_int_scaling(int layer, int silent) {
   int canvas_index;
   if (layer == FB_LAYER_VIC) {
@@ -8198,6 +9198,29 @@ static int do_use_int_scaling(int layer, int silent) {
      display_num = cols == 40 ? 0 : 1;
   }
   circle_get_scaling_params(display_num, &fbw, &fbh, &sx, &sy);
+
+
+
+  if (is_composite() && geo_std_schermo() != geo_std_avvio()) {
+     if (!switch_standard_scala(geo_std_schermo(), display_num, &fbw, &fbh, &sx, &sy)) {
+        fbw = fbh = sx = sy = 0;
+     }
+  }
+
+
+
+
+
+  {
+     int tv_righe = 0, tv[4];
+     if (schermo_da_tv(layer, &tv_righe) && (fbw <= 0 || fbh <= 0 || sx <= 0 || sy <= 0 || sx > 720 || sy > tv_righe) &&
+         switch_standard_scala(tv_righe == 480, display_num, &tv[0], &tv[1], &tv[2], &tv[3])) {
+        fbw = tv[0];
+        fbh = tv[1];
+        sx = tv[2];
+        sy = tv[3];
+     }
+  }
 
 
 
@@ -8361,11 +9384,150 @@ static int do_use_int_scaling(int layer, int silent) {
 
   use_h_integer_stretch[canvas_index] = 1;
   use_v_integer_stretch[canvas_index] = 1;
+
+
+  if (canvas_index == VDC_INDEX && dpw == 720 && (dph == 576 || dph == 480)) {
+     use_h_integer_stretch[canvas_index] = 0;
+     use_v_integer_stretch[canvas_index] = 0;
+  }
   return 1;
 }
 
 
 
+
+
+
+
+static int c64u_righe_a_mano = 0;
+static int aspetto_conto(int idx, int largo, int *hs_out, int *vs_out);
+
+static void c64u_righe_vere(void) {
+  const int meta = canvas_state[VIC_INDEX].gfx_h / 2;
+  const int giuste = (is_ntsc() ? 120 : 135) - meta;
+  const int altre = (is_ntsc() ? 135 : 120) - meta;
+  int largo, hs, vs, righe;
+
+  if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64 || is_composite() || c64u_righe_a_mano || v_border_item[VIC_INDEX] == NULL || h_stretch_item[VIC_INDEX] == NULL ||
+      v_stretch_item[VIC_INDEX] == NULL || use_scaling_params_item[VIC_INDEX] == NULL || use_scaling_params_item[VIC_INDEX]->value || v_border_item[VIC_INDEX]->value != altre ||
+      schermo_da_tv(FB_LAYER_VIC, &righe)) {
+    return;
+  }
+  for (largo = 0; largo < 2; largo++) {
+    if (aspetto_conto(VIC_INDEX, largo, &hs, &vs) && h_stretch_item[VIC_INDEX]->value == hs && v_stretch_item[VIC_INDEX]->value == vs) {
+      v_border_item[VIC_INDEX]->value = giuste;
+      printf("boot: c64u, %s scelto a mano: %d righe come il C64U vero, prima %d (voce 746)\r\n", largo ? "16:9" : "4:3", 2 * (meta + giuste), 2 * (meta + altre));
+      return;
+    }
+  }
+}
+
+extern int switch_standard_gemello(int ntsc);
+
+
+
+
+
+static void geo_uso_controlla(int canvas_index, int fabbrica_h, int fabbrica_v) {
+  const int hs = h_stretch_item[canvas_index]->value;
+  const int vs = v_stretch_item[canvas_index]->value;
+  if (geo_504 || emux_mega65 || use_scaling_params_item[canvas_index]->value || h_center_item[canvas_index]->value != 0 ||
+      v_center_item[canvas_index]->value != 0 || h_border_item[canvas_index]->value != canvas_state[canvas_index].max_border_w) {
+    return;
+  }
+  if ((hs == fabbrica_h && vs == fabbrica_v) || (canvas_index == VDC_INDEX && hs == 1778 && vs == 950)) {
+    use_scaling_params_item[canvas_index]->value = 1;
+    printf("boot: Apply scaling params at boot (schermo %d) l'aveva spento il composito, coi tratti %d,%d: di nuovo acceso (voce 507)\r\n",
+           canvas_index, hs, vs);
+  }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+extern int switch_standard_gemello(int ntsc);
+
+
+
+
+static int geo_comp_fatta_da(const struct geo_schermo *g, int fbw, int sx, int sy, double righe) {
+  return fbw > 0 && sx > 0 && sy > 0 && g->hb <= (fbw - canvas_state[VIC_INDEX].gfx_w) / 2 && g->hs == (int)ceil(sx * 1000.0 / righe) &&
+         g->vs == (int)ceil(sy * 1000.0 / righe);
+}
+
+static void geo_comp_controlla(void) {
+  const int qui = geo_std();
+  int schermo = VIC_INDEX;
+  int certo = 1;
+  int s;
+  if (geo_504 || emux_mega65) {
+    return;
+  }
+  if (emux_machine_class == BMC64_MACHINE_CLASS_PET) {
+    int cols = 40;
+    emux_get_int(Setting_VideoSize, &cols);
+    schermo = cols == 40 ? 0 : 1;
+  }
+  for (s = 0; s < 2; s++) {
+    const struct geo_schermo *g = &geo_comp[s];
+    const double righe = s ? 576.0 : 480.0;
+    const char *chi = NULL;
+    int n[2][4];
+    int i, quanti = 0;
+    if (g->presente != 0x3F) {
+      continue;
+    }
+    memset(n, 0, sizeof(n));
+    if (s != qui) {
+      circle_get_scaling_params(schermo, &n[0][0], &n[0][1], &n[0][2], &n[0][3]);
+    }
+    switch_standard_gemello(!s);
+    switch_standard_scala(!s, schermo, &n[1][0], &n[1][1], &n[1][2], &n[1][3]);
+    for (i = 0; i < 2; i++) {
+      quanti += n[i][0] > 0 && n[i][2] > 0 && n[i][3] > 0;
+      if (chi == NULL && geo_comp_fatta_da(g, n[i][0], n[i][2], n[i][3], righe)) {
+        chi = s ? "del PAL" : "del NTSC";
+      }
+    }
+    if (quanti == 0) {
+      certo = 0;
+      continue;
+    }
+
+
+    for (i = 0; chi == NULL && emux_machine_class == BMC64_MACHINE_CLASS_VIC20 && i < 2; i++) {
+      if ((i != s || (g->hc == 0 && g->vc == 0)) && geo_comp_fatta_da(g, 422, i ? 720 : 668, i ? 456 : 480, i ? 480.0 : 576.0)) {
+        chi = i ? "di serie del NTSC, prima della voce 483" : "di serie del PAL, prima della voce 483";
+      }
+    }
+
+
+    if (chi == NULL && g->hb == h_border_item[VIC_INDEX]->value && g->vb == v_border_item[VIC_INDEX]->value &&
+        g->hs == h_stretch_item[VIC_INDEX]->value && g->vs == v_stretch_item[VIC_INDEX]->value) {
+      chi = "dell'HDMI";
+    }
+    if (chi != NULL) {
+      printf("boot: composito: la misura salvata per il %s era quella %s (bordi %d,%d tratti %d,%d), si rifa' (voce 441)\r\n",
+             s ? "NTSC" : "PAL", chi, g->hb, g->vb, g->hs, g->vs);
+      geo_comp[s].presente = 0;
+    }
+  }
+  geo_504 = certo;
+}
+
+
+
+
+static void geo_composito_misura(const int std);
 
 static void geo_composito_all_avvio(void) {
   const int std = geo_std();
@@ -8373,6 +9535,13 @@ static void geo_composito_all_avvio(void) {
     return;
   }
   geo_dalle_voci(&geo_hdmi);
+  geo_composito_misura(std);
+  geo_dalle_voci(&geo_messa[std]);
+}
+
+
+
+static void geo_composito_misura(const int std) {
   if (geo_comp[std].presente == 0x3F) {
     h_center_item[0]->value = geo_comp[std].hc;
     v_center_item[0]->value = geo_comp[std].vc;
@@ -8404,6 +9573,81 @@ static void geo_composito_all_avvio(void) {
       use_h_integer_stretch[VIC_INDEX] = 0;
       use_v_integer_stretch[VIC_INDEX] = 0;
     }
+  }
+}
+
+
+static void geo_composito_ricorda(void) {
+  struct geo_strato *g = &geo_viva[geo_std()];
+  if (!geo_in_passo()) {
+    return;
+  }
+  geo_dalle_voci(&g->v);
+  g->uh = use_h_integer_stretch[VIC_INDEX];
+  g->uv = use_v_integer_stretch[VIC_INDEX];
+  g->ih = h_integer_stretch[VIC_INDEX];
+  g->iv = v_integer_stretch[VIC_INDEX];
+}
+
+
+
+
+
+
+
+static void geo_composito_dal_vivo(void) {
+  const int std = geo_std();
+  const int ripresa = geo_viva[std].v.presente == 0x3F;
+  const struct geo_schermo *g = ripresa ? &geo_viva[std].v : &geo_hdmi;
+  if (!geo_in_passo()) {
+    return;
+  }
+
+
+
+
+
+
+  h_center_item[0]->value = g->hc;
+  v_center_item[0]->value = g->vc;
+  h_border_item[0]->value = g->hb;
+  v_border_item[0]->value = g->vb;
+  h_stretch_item[0]->value = g->hs;
+  v_stretch_item[0]->value = g->vs;
+  use_h_integer_stretch[VIC_INDEX] = ripresa ? geo_viva[std].uh : 0;
+  use_v_integer_stretch[VIC_INDEX] = ripresa ? geo_viva[std].uv : 0;
+  if (ripresa) {
+    h_integer_stretch[VIC_INDEX] = geo_viva[std].ih;
+    v_integer_stretch[VIC_INDEX] = geo_viva[std].iv;
+  } else {
+
+    geo_composito_misura(std);
+    geo_dalle_voci(&geo_messa[std]);
+  }
+  do_video_settings(FB_LAYER_VIC);
+  if (emux_machine_class == BMC64_MACHINE_CLASS_C128) {
+
+    if (use_scaling_params_item[VDC_INDEX]->value) {
+      do_use_int_scaling(FB_LAYER_VDC, 1 /* silent */);
+    }
+    do_video_settings(FB_LAYER_VDC);
+  }
+  printf("[504] la misura del composito %s%s: centro %d,%d bordi %d,%d tratti %d,%d\n", std ? "NTSC" : "PAL",
+         ripresa ? ", quella lasciata" : ", come all'avvio", h_center_item[0]->value, v_center_item[0]->value,
+         h_border_item[0]->value, v_border_item[0]->value, h_stretch_item[0]->value, v_stretch_item[0]->value);
+}
+
+
+
+
+
+
+static void schermo_sd_come_composito(void) {
+  int dpw = 0, dph = 0, tmp;
+  circle_get_fbl_dimensions(FB_LAYER_VIC, &dpw, &dph, &tmp, &tmp, &tmp, &tmp, &tmp, &tmp);
+  if (dpw == 720 && (dph == 576 || dph == 480)) {
+    use_h_integer_stretch[VIC_INDEX] = 0;
+    use_v_integer_stretch[VIC_INDEX] = 0;
   }
 }
 
@@ -8624,6 +9868,11 @@ static int lettore_sid_impostazioni(void) {
   return v;
 }
 
+
+static const char *impostazioni_c64(void) {
+  return lettore_sid_impostazioni() ? "/settings-sidplayer.txt" : (emux_max_machine() ? "/settings-max.txt" : "/settings.txt");
+}
+
 static int save_settings() {
   FILE *fp;
   int i;
@@ -8631,7 +9880,7 @@ static int save_settings() {
   switch (emux_machine_class) {
   case BMC64_MACHINE_CLASS_C64:
 
-    settings_filename = lettore_sid_impostazioni() ? "/settings-sidplayer.txt" : "/settings.txt";
+    settings_filename = impostazioni_c64();
     break;
   case BMC64_MACHINE_CLASS_SCPU64:
     settings_filename = "/settings-scpu64.txt";
@@ -8665,22 +9914,18 @@ static int save_settings() {
     settings_filename = "/settings-c64u.txt";
   }
 
-  fp = fopen(settings_filename, "w");
-
   int r = emux_save_settings();
   if (r >= 0) {
     memoria_salvata_ora();
   }
   if (r < 0) {
     printf("resource_save failed with %d\n", r);
-
-
-    if (fp != NULL) {
-      fclose(fp);
-    }
     return 1;
   }
 
+
+
+  fp = fopen(settings_filename, "w");
   if (fp == NULL)
     return 1;
 
@@ -8690,7 +9935,13 @@ static int save_settings() {
   }
 
   if (c64u_uci_voce != NULL) {
-    fprintf(fp, "c64u_uci=%d\n", c64u_uci);
+    fprintf(fp, "c64u_uci=%d\n", uci_768_mia ? uci_768_prima : c64u_uci);
+  }
+  if (c64_uci_voce != NULL) {
+    fprintf(fp, "c64_uci=%d\n", c64_uci);
+  }
+  if (c64u_uci_nome_voce != NULL) {
+    fprintf(fp, "c64u_uci_name=%d\n", c64u_uci_nome);
   }
 
   if (c64u_vol_voce[0] != NULL) {
@@ -8709,11 +9960,30 @@ static int save_settings() {
     fprintf(fp, "c64u_sid_mirror=%d\n", c64u_sid_specchi);
     fprintf(fp, "c64u_pan1=%d\n", c64u_sid_pan[0]);
     fprintf(fp, "c64u_pan2=%d\n", c64u_sid_pan[1]);
+    int n;
+    for (n = 0; n < 5; n++) {
+      fprintf(fp, "c64u_mix_vol%d=%d\n", n, c64u_mix_vol[n]);
+    }
+    fprintf(fp, "c64u_mix_pan0=%d\nc64u_mix_pan1=%d\n", c64u_mix_pan[0], c64u_mix_pan[1]);
+    for (n = 0; n < 4; n++) {
+      fprintf(fp, "c64u_dt_vol%d=%d\nc64u_dt_pan%d=%d\n", n, c64u_dt_vol[n], n, c64u_dt_pan[n]);
+    }
+    if (c64u_us_voce[8] != NULL) {
+      for (n = 0; n < 8; n++) {
+        fprintf(fp, "c64u_us%d%d=%d\n", n / 4, n % 4, c64u_us[n / 4][n % 4]);
+      }
+      fprintf(fp, "c64u_us_motore=%d\n", c64u_us_motore);
+    }
+    if (c64u_player_voce[0] != NULL) {
+      fprintf(fp, "c64u_player_auto=%d\nc64u_player_ultisid=%d\n", c64u_player_auto, c64u_player_us);
+    }
   }
 
   if (c64u_mhz_item != NULL) {
     fprintf(fp, "c64u_mhz=%d\n", c64u_mhz);
   }
+  c64u_net_salva(fp);
+  c64u_596_salva(fp);
 
   if (c64u_reg_item != NULL) {
     fprintf(fp, "c64u_turbo_control=%d\n", c64u_controllo);
@@ -8739,10 +10009,13 @@ static int save_settings() {
     }
   }
   if (port_1_menu_item) {
-    fprintf(fp, "port_1=%d\n", port_1_menu_item->value);
+    fprintf(fp, "port_1=%d\n", joyport_da_salvare(port_1_menu_item, 0));
   }
   if (port_2_menu_item) {
-    fprintf(fp, "port_2=%d\n", port_2_menu_item->value);
+    fprintf(fp, "port_2=%d\n", joyport_da_salvare(port_2_menu_item, 1));
+  }
+  if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU && !emux_mega65) {
+    fprintf(fp, "p4e_ports=1\n");
   }
   if (port_3_menu_item) {
     fprintf(fp, "port_3=%d\n", port_3_menu_item->value);
@@ -8770,8 +10043,8 @@ static int save_settings() {
     fprintf(fp, "usb_%d=%d\n", k, usb_pref[k]);
     fprintf(fp, "usb_x_%d=%d\n", k, usb_x_axis[k]);
     fprintf(fp, "usb_y_%d=%d\n", k, usb_y_axis[k]);
-    fprintf(fp, "usb_x_t_%d=%d\n", k, (int)(usb_x_thresh[k] * 100.0f));
-    fprintf(fp, "usb_y_t_%d=%d\n", k, (int)(usb_y_thresh[k] * 100.0f));
+    fprintf(fp, "usb_x_t_%d=%d\n", k, (int)(usb_x_thresh[k] * 100.0f + 0.5f));
+    fprintf(fp, "usb_y_t_%d=%d\n", k, (int)(usb_y_thresh[k] * 100.0f + 0.5f));
   }
 
 
@@ -8804,14 +10077,16 @@ static int save_settings() {
   if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU) {
     int prg_modo = BMX_AUTOSTART_PRG_DISK;
     emux_get_int(Setting_AutostartPrgMode, &prg_modo);
-    fprintf(fp, "autostart_prg_mode=%d\n", prg_modo);
+    fprintf(fp, "%s=%d\n", emux_c64u ? "c64u_prg_loading" : "autostart_prg_mode", prg_modo);
   }
   // Can't change the 'overlay_*' names, legacy.
   fprintf(fp, "overlay=%d\n", statusbar_item->value);
   fprintf(fp, "overlay_padding=%d\n", statusbar_padding_item->value);
   fprintf(fp, "overlay_info=%d\n", statusbar_info_item->value);
   fprintf(fp, "vkbd_trans=%d\n", vkbd_transparency_item->value);
-  fprintf(fp, "tapereset=%d\n", tape_reset_with_machine_item->value);
+  if (tape_reset_with_machine_item != NULL) {
+    fprintf(fp, "tapereset=%d\n", tape_reset_with_machine_item->value);
+  }
   fprintf(fp, "reset_confirm=%d\n", reset_confirm_item->value);
   fprintf(fp, "screenshot_stage=%d\n", screenshot_stage_item->value);
   fprintf(fp, "screenshot_width=%d\n",
@@ -8841,6 +10116,9 @@ static int save_settings() {
   fprintf(fp, "gpio_config=%d\n", gpio_config_item->choice_ints[gpio_config_item->value]);
   if (network_device_item != NULL) {
     fprintf(fp, "network_device=%d\n", network_device_item->value);
+    if (emux_c64u) {
+      fprintf(fp, "network_own=1\n");
+    }
     saved_network_device = network_device_item->value;
     network_reboot_prompted = 0;
   }
@@ -8897,7 +10175,7 @@ static int save_settings() {
             network_modem_bauds[network_modem_baud_item->value]);
   }
 
-  nas_salva();
+  const int nas_male = nas_salva();
 
   geo_salva(fp);
   if (emux_machine_class == BMC64_MACHINE_CLASS_C128) {
@@ -8922,16 +10200,15 @@ static int save_settings() {
     fprintf(fp, "kept_disk_%d=%s\n", 8 + i, disco_tenuto[i]);
   }
 
-  int drive_type;
 
-  emux_get_int_1(Setting_DriveNType, &drive_type, 8);
-  fprintf(fp, "drive_type_8=%d\n", drive_type);
-  emux_get_int_1(Setting_DriveNType, &drive_type, 9);
-  fprintf(fp, "drive_type_9=%d\n", drive_type);
-  emux_get_int_1(Setting_DriveNType, &drive_type, 10);
-  fprintf(fp, "drive_type_10=%d\n", drive_type);
-  emux_get_int_1(Setting_DriveNType, &drive_type, 11);
-  fprintf(fp, "drive_type_11=%d\n", drive_type);
+
+  if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU) {
+    for (int u = 8; u <= 11; u++) {
+      int drive_type = 0;
+      emux_get_int_1(Setting_DriveNType, &drive_type, u);
+      fprintf(fp, "drive_type_%d=%d\n", u, drive_type);
+    }
+  }
 
 
 
@@ -8973,6 +10250,15 @@ static int save_settings() {
   if (sid_preload_tutta_item != NULL) {
     fprintf(fp, "sid_preload_folder=%d\n", sid_preload_tutta_item->value);
   }
+  {
+    int i;
+
+    for (i = 0; i < SID_MOSTRA; i++) {
+      if (sid_mostra_item[i] != NULL) {
+        fprintf(fp, "%s=%d\n", sid_mostra_voci[i].salvata, sid_mostra_item[i]->value);
+      }
+    }
+  }
 
   fprintf(fp, "pot_x_high=%d\n", pot_x_high_value);
   fprintf(fp, "pot_x_low=%d\n", pot_x_low_value);
@@ -9008,12 +10294,17 @@ static int save_settings() {
 
   if (emux_machine_class == BMC64_MACHINE_CLASS_C128) {
      fprintf(fp, "active_display=%d\n", active_display_item->value);
+     fprintf(fp, "pip_location=%d\n", pip_location_item->value);
+     fprintf(fp, "pip_swapped=%d\n", pip_swapped_item->value);
      if (secondo_hdmi_item != NULL) {
         fprintf(fp, "second_hdmi=%d\n", secondo_hdmi_item->value);
      }
   }
   fprintf(fp, "dir_convention=%d\n", dir_convention_item->value);
   fprintf(fp, "use_int_scaling_0=%d\n", use_scaling_params_item[0]->value);
+  if (c64u_righe_a_mano) {
+    fprintf(fp, "v_border_manual=1\n");
+  }
   if (emux_machine_class == BMC64_MACHINE_CLASS_C128) {
      fprintf(fp, "use_int_scaling_1=%d\n", use_scaling_params_item[1]->value);
   }
@@ -9119,12 +10410,20 @@ static int save_settings() {
 
   emux_save_additional_settings(fp);
 
-  fclose(fp);
+  if (fclose(fp) != 0) {
+    printf("[IMPOST] %s non si scrive (la scheda e' piena?): resta quello di prima\n", settings_filename);
+    return 1;
+  }
   if (network_device_item != NULL && network_device_item->value == 2 &&
-      save_wifi_settings()) {
+      wifi_da_scrivere() && save_wifi_settings()) {
+    return 1;
+  }
+  if (nas_male) {
+    printf("[IMPOST] /nas.txt non si scrive (la scheda e' piena?)\n");
     return 1;
   }
   emux_log_settings_file(settings_filename);
+  c64u_595_fotografa();
 
   return 0;
 }
@@ -9259,9 +10558,101 @@ static void invio_coda_cambiato(struct menu_item *item) {
   }
 }
 
+
+
+
+struct scelta_di_fabbrica {
+  struct menu_item *voce;
+  int valore;
+};
+static struct scelta_di_fabbrica *scelte_fab;
+static int scelte_fab_n, scelte_fab_max;
+
+static void scelte_segna(struct menu_item *v) {
+  for (; v != NULL; v = v->next) {
+    if (v->type == MULTIPLE_CHOICE || v->type == TOGGLE || v->type == CHECKBOX) {
+      if (scelte_fab_n == scelte_fab_max) {
+        struct scelta_di_fabbrica *p = realloc(scelte_fab, (scelte_fab_max + 256) * sizeof(*p));
+        if (p == NULL) {
+          return;
+        }
+        scelte_fab = p;
+        scelte_fab_max += 256;
+      }
+      scelte_fab[scelte_fab_n].voce = v;
+      scelte_fab[scelte_fab_n].valore = v->value;
+      scelte_fab_n++;
+    }
+    if (v->first_child != NULL) {
+      scelte_segna(v->first_child);
+    }
+  }
+}
+
+static void scelte_controlla(void) {
+  int i;
+  for (i = 0; i < scelte_fab_n; i++) {
+    struct menu_item *v = scelte_fab[i].voce;
+    const int letto = v->value;
+    if (v->type != MULTIPLE_CHOICE) {
+      v->value = v->value ? 1 : 0;
+    } else if (v->num_choices > 0 && (v->value < 0 || v->value >= v->num_choices)) {
+      v->value = scelte_fab[i].valore >= 0 && scelte_fab[i].valore < v->num_choices ? scelte_fab[i].valore : 0;
+    }
+    if (v->value != letto) {
+      printf("[IMPOST] %s: %d non c'e', resta %d\n", v->name, letto, v->value);
+    }
+  }
+  free(scelte_fab);
+  scelte_fab = NULL;
+  scelte_fab_n = scelte_fab_max = 0;
+}
+
+
+
+
+static int c64u_rete_sua = 0;
+static void c64u_rete_dal_c64(void) {
+  char riga[256], *nome, *valore;
+  FILE *fp;
+
+  if ((!emux_c64u && !emux_max_machine()) || c64u_rete_sua || network_device_item == NULL || (fp = fopen("/settings.txt", "r")) == NULL) {
+    return;
+  }
+  while (fgets(riga, sizeof(riga), fp) != NULL) {
+    get_key_and_value(riga, &nome, &valore);
+    if (nome == NULL || valore == NULL || valore[0] == '\0') {
+      continue;
+    }
+    if (strcmp(nome, "network_device") == 0) {
+      const int v = atoi(valore);
+      if (v >= 0 && v < network_device_item->num_choices) {
+        network_device_item->value = v;
+        saved_network_device = v;
+      }
+    } else if (strcmp(nome, "network_address_mode") == 0 && network_address_mode_item != NULL) {
+      network_address_mode_item->value = atoi(valore) == 1 ? 1 : 0;
+    } else {
+      for (int i = 0; i < 4; i++) {
+        struct menu_item *campo = network_static_item[i];
+        if (campo != NULL && strcmp(nome, network_static_keys[i]) == 0) {
+          snprintf(campo->str_value, campo->max_length + 1, "%s", valore);
+          campo->value = strlen(campo->str_value);
+        }
+      }
+    }
+  }
+  fclose(fp);
+  printf("[C64U] la rete e' quella del C64 (/settings.txt): %d\n", network_device_item->value);
+}
+
 static int load_settings() {
 
   int tmp_value;
+
+
+  int porte_lette = 0;
+  int porte_vere = 0;
 
 
   int s_filtri_letti = 0;
@@ -9308,7 +10699,7 @@ static int load_settings() {
   switch (emux_machine_class) {
   case BMC64_MACHINE_CLASS_C64:
 
-    fp = fopen(lettore_sid_impostazioni() ? "/settings-sidplayer.txt" : "/settings.txt", "r");
+    fp = fopen(impostazioni_c64(), "r");
     break;
   case BMC64_MACHINE_CLASS_SCPU64:
     fp = fopen("/settings-scpu64.txt", "r");
@@ -9360,7 +10751,7 @@ static int load_settings() {
     return 0;
   }
 
-  char name_value[256];
+  char name_value[640];
   size_t len;
   int value;
   int usb_btn_i[MAX_USB_DEVICES];
@@ -9371,15 +10762,23 @@ static int load_settings() {
   int usb_modo[MAX_USB_DEVICES] = {0};
   int usb_mappa_letta[MAX_USB_DEVICES] = {0};
 
+  scelte_segna(menu_radice != NULL ? menu_radice->first_child : NULL);
   while (1) {
-    char *line = fgets(name_value, 255, fp);
-    if (feof(fp) || line == NULL) break;
 
-    strcpy(name_value, line);
+    if (fgets(name_value, sizeof(name_value), fp) == NULL) break;
 
     char *name;
     char *value_str;
     get_key_and_value(name_value, &name, &value_str);
+    if (name && value_str && value_str[0] == '\0' && strcmp(name, "ntp_server") == 0 && ntp_server_item != NULL) {
+       ntp_server_item->str_value[0] = '\0';
+       ntp_server_item->value = 0;
+       continue;
+    }
+    if (name && value_str && value_str[0] == '\0' && strcmp(name, "c64u_reu_image") == 0) {
+       c64u_596_chiave(name, value_str, 0);
+       continue;
+    }
     if (!name || !value_str ||
        strlen(name) == 0 ||
           strlen(value_str) == 0) {
@@ -9407,6 +10806,14 @@ static int load_settings() {
       continue;
     }
 
+    if (strcmp(name, "c64u_uci_name") == 0) {
+      c64u_uci_nome_applica(value == 1);
+      continue;
+    }
+    if (strcmp(name, "c64_uci") == 0) {
+      c64_uci = value ? 1 : 0;
+      continue;
+    }
     if (strcmp(name, "c64u_uci") == 0) {
       c64u_uci = value ? 1 : 0;
       if (c64u_uci_voce != NULL) {
@@ -9426,6 +10833,12 @@ static int load_settings() {
     }
 
     if (c64u_sid_chiave(name, value)) {
+      continue;
+    }
+    if (c64u_net_chiave(name, value_str, value)) {
+      continue;
+    }
+    if (c64u_596_chiave(name, value_str, value)) {
       continue;
     }
 
@@ -9495,10 +10908,16 @@ static int load_settings() {
       continue;
     }
 
+    if (strcmp(name, "p4e_ports") == 0) {
+      porte_vere = value;
+      continue;
+    }
     if (port_1_menu_item && strcmp(name, "port_1") == 0) {
       port_1_menu_item->value = value;
+      porte_lette = 1;
     } else if (port_2_menu_item && strcmp(name, "port_2") == 0) {
       port_2_menu_item->value = value;
+      porte_lette = 1;
     } else if (port_3_menu_item && strcmp(name, "port_3") == 0) {
       port_3_menu_item->value = value;
     } else if (port_4_menu_item && strcmp(name, "port_4") == 0) {
@@ -9567,7 +10986,9 @@ static int load_settings() {
     } else if (strcmp(name, "vkbd_trans") == 0) {
       vkbd_transparency_item->value = value;
     } else if (strcmp(name, "tapereset") == 0) {
-      tape_reset_with_machine_item->value = value;
+      if (tape_reset_with_machine_item != NULL) {
+        tape_reset_with_machine_item->value = value;
+      }
     } else if (strcmp(name, "pot_x_high") == 0) {
       pot_x_high_value = value;
     } else if (strcmp(name, "pot_x_low") == 0) {
@@ -9681,7 +11102,12 @@ static int load_settings() {
       if (value >= 0 && value < network_device_item->num_choices) {
         network_device_item->value = value;
         saved_network_device = value;
+        if (value > 0) {
+          c64u_rete_sua = 1;
+        }
       }
+    } else if (strcmp(name, "network_own") == 0) {
+      c64u_rete_sua = value ? 1 : c64u_rete_sua;
     } else if (network_modem_address_item != NULL &&
                strcmp(name, "network_modem_address") == 0) {
       if (value >= 0 && value < network_modem_address_item->num_choices &&
@@ -9769,10 +11195,17 @@ static int load_settings() {
     } else if (strcmp(name, "autostart_prg_mode") == 0) {
 
 
-      if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU &&
+
+      if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU && !emux_c64u &&
           (value == BMX_AUTOSTART_PRG_RAM || value == BMX_AUTOSTART_PRG_DISK)) {
         emux_set_int(Setting_AutostartPrgMode, value);
       }
+    } else if (emux_c64u && strcmp(name, "c64u_prg_loading") == 0) {
+      if (value == BMX_AUTOSTART_PRG_RAM || value == BMX_AUTOSTART_PRG_DISK) {
+        emux_set_int(Setting_AutostartPrgMode, value);
+      }
+    } else if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU && strncmp(name, "drive_type_", 11) == 0) {
+
     } else if (strcmp(name, "drive_type_8") == 0) {
       emux_set_int_1(Setting_DriveNType, value, 8);
     } else if (strcmp(name, "drive_type_9") == 0) {
@@ -9813,6 +11246,16 @@ static int load_settings() {
 
       if (sid_preload_tutta_item != NULL && (value == 0 || value == 1)) {
         sid_preload_tutta_item->value = value;
+      }
+    } else if (strncmp(name, "sid_show_", 9) == 0) {
+
+      int i;
+
+      for (i = 0; i < SID_MOSTRA; i++) {
+        if (strcmp(name, sid_mostra_voci[i].salvata) == 0 && sid_mostra_item[i] != NULL && (value == 0 || value == 1)) {
+          sid_mostra_item[i]->value = value;
+          sid_mostra_cambiata(sid_mostra_item[i]);
+        }
       }
     } else if (strcmp(name, "caps_led") == 0) {
 
@@ -9957,12 +11400,20 @@ static int load_settings() {
       if (value >= 0 && value < active_display_item->num_choices) {
          active_display_item->value = value;
       }
+    } else if (strcmp(name, "pip_location") == 0 && emux_machine_class == BMC64_MACHINE_CLASS_C128) {
+      if (value >= 0 && value < pip_location_item->num_choices) {
+         pip_location_item->value = value;
+      }
+    } else if (strcmp(name, "pip_swapped") == 0 && emux_machine_class == BMC64_MACHINE_CLASS_C128) {
+      pip_swapped_item->value = value ? 1 : 0;
     } else if (strcmp(name, "volume") == 0) {
       volume_item->value = value;
     } else if (strcmp(name, "dir_convention") == 0) {
       dir_convention_item->value = value;
     } else if (strcmp(name, "use_int_scaling_0") == 0) {
       use_scaling_params_item[0]->value = value;
+    } else if (strcmp(name, "v_border_manual") == 0) {
+      c64u_righe_a_mano = emux_c64u && value != 0;
     } else if (strcmp(name, "use_int_scaling_1") == 0 && emux_machine_class == BMC64_MACHINE_CLASS_C128) {
       use_scaling_params_item[1]->value = value;
     } else if (strcmp(name, "crt_preset") == 0) {
@@ -10137,6 +11588,8 @@ static int load_settings() {
          usb_mappa_letta[k] = 1;
          if (value >= NUM_BUTTON_ASSIGNMENTS) {
             value = NUM_BUTTON_ASSIGNMENTS - 1;
+         } else if (value < 0) {
+            value = 0;
          }
          usb_button_assignments[k][usb_btn_i[k]] = value;
          usb_btn_i[k]++;
@@ -10147,10 +11600,10 @@ static int load_settings() {
          usb_pref[k] = value;
          usb_mappa_letta[k] = 1;
        } else if (strcmp(name, usb_x_name[k]) == 0) {
-         usb_x_axis[k] = value;
+         usb_x_axis[k] = value >= 0 && value <= 12 ? value : 0;
          usb_mappa_letta[k] = 1;
        } else if (strcmp(name, usb_y_name[k]) == 0) {
-         usb_y_axis[k] = value;
+         usb_y_axis[k] = value >= 0 && value <= 12 ? value : 1;
          usb_mappa_letta[k] = 1;
        } else if (strcmp(name, usb_x_t_name[k]) == 0) {
          usb_x_thresh[k] = ((float)value) / 100.0f;
@@ -10163,6 +11616,14 @@ static int load_settings() {
     }
   }
   fclose(fp);
+  if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU && !emux_mega65 && porte_lette && !porte_vere && port_1_menu_item != NULL && port_2_menu_item != NULL) {
+    const int era_la_1 = port_1_menu_item->value;
+
+    port_1_menu_item->value = port_2_menu_item->value;
+    port_2_menu_item->value = era_la_1;
+    printf("[JOY] Plus4Emu: le porte di un file di prima, scambiate: %d e %d\n", port_1_menu_item->value, port_2_menu_item->value);
+  }
+  scelte_controlla();
   quick_access_refresh_slot_items();
   menu_usb_mapping_finish_load(usb_modo_letto, usb_modo, usb_mappa_letta);
   wic64_dopo_il_caricamento();
@@ -10230,6 +11691,17 @@ static int load_settings() {
   return 1;
 }
 
+
+
+static int porte_della_macchina = 0;
+
+void menu_porte_della_macchina(int scambiate) {
+  if (scambiate != porte_della_macchina) {
+    porte_della_macchina = scambiate;
+    overlay_joyswap_changed(joyswap ^ scambiate);
+  }
+}
+
 // Swap ports 1 & 2
 void menu_swap_joysticks() {
   if (port_1_menu_item &&
@@ -10242,12 +11714,48 @@ void menu_swap_joysticks() {
      emux_set_joy_port_device(2, JOYDEV_NONE);
   }
 
+  joy_alza_tutto();
   int tmp = joydevs[0].device;
   joydevs[0].device = joydevs[1].device;
   joydevs[1].device = tmp;
+  tmp = joyport_da_parte[0];
+  joyport_da_parte[0] = joyport_da_parte[1];
+  joyport_da_parte[1] = tmp;
   joyswap = 1 - joyswap;
-  overlay_joyswap_changed(joyswap);
+  overlay_joyswap_changed(joyswap ^ porte_della_macchina);
   ui_set_joy_items();
+}
+
+
+static void tasto_joyport_via(void) {
+  const int rimetti = joyport_da_parte[0] >= 0 || joyport_da_parte[1] >= 0;
+  const int una_sola = port_1_menu_item == NULL || port_2_menu_item == NULL;
+  int p, via = 0;
+
+  if (port_1_menu_item == NULL && port_2_menu_item == NULL) {
+    overlay_avviso("NO JOYPORT ON THIS MACHINE");
+    return;
+  }
+  joy_alza_tutto();
+  for (p = 0; p < 2; p++) {
+    if (rimetti) {
+      if (joyport_da_parte[p] >= 0) {
+        joydevs[p].device = joyport_da_parte[p];
+        joyport_da_parte[p] = -1;
+      }
+    } else if ((p ? port_2_menu_item : port_1_menu_item) != NULL && joydevs[p].device != JOYDEV_NONE) {
+      joyport_da_parte[p] = joydevs[p].device;
+      joydevs[p].device = JOYDEV_NONE;
+      via = 1;
+    }
+  }
+  if (!rimetti && !via) {
+    overlay_avviso(una_sola ? "JOYPORT IS ALREADY ON NONE" : "JOYPORTS ARE ALREADY ON NONE");
+    return;
+  }
+  ui_set_joy_items();
+  printf("[JOY] ALT + SHIFT + J: porta 1 %d, porta 2 %d (%s)\n", joydevs[0].device, joydevs[1].device, rimetti ? "rimesse" : "messe da parte");
+  overlay_avviso(una_sola ? (rimetti ? "JOYPORT ON" : "JOYPORT OFF") : (rimetti ? "JOYPORTS ON" : "JOYPORTS OFF"));
 }
 
 static struct menu_item *menu_trova_reu(void);
@@ -10474,7 +11982,135 @@ static int file_e_una_crt(const char *percorso) {
 
 
 
+
+static void c64u_449_avvio(const char *percorso);
+static void uci_768_via(void);
+static void c64u_684_reu_accanto(const char *percorso);
+
+
+
+
+
+
+
+
+
+#define MAX_NON_VA "Not for MAX Machine / Ultimax"
+static int max_rifiutata = 0;
+
+static int max_rom_del_c64(const unsigned char *d, size_t n) {
+  static const unsigned char kernal[5] = {0x85, 0x56, 0x20, 0x0F, 0xBC};
+
+  static const unsigned char basic[16] = {0x94, 0xE3, 0x7B, 0xE3, 'C', 'B', 'M', 'B', 'A', 'S', 'I', 'C', 0x30, 0xA8, 0x41, 0xA7};
+  static const unsigned char segni[8] = {0x3C, 0x66, 0x6E, 0x6E, 0x60, 0x62, 0x3C, 0x00}, segni_fine[8] = {0x0F, 0x0F, 0x0F, 0x0F, 0xF0, 0xF0, 0xF0, 0xF0};
+  size_t k;
+
+  for (k = 0; k + 0x1000 <= n; k += 0x1000) {
+    if (memcmp(d + k, kernal, sizeof(kernal)) == 0 || memcmp(d + k, basic, sizeof(basic)) == 0) {
+      return 1;
+    }
+  }
+
+  return n >= 0x1000 && memcmp(d + n - 0x1000, segni, sizeof(segni)) == 0 && memcmp(d + n - 8, segni_fine, sizeof(segni_fine)) == 0;
+}
+
+int menu_max_cartuccia(int tipo, const char *percorso);
+int menu_max_cartuccia(int tipo, const char *percorso) {
+  static const unsigned char firma[16] = {'C', '6', '4', ' ', 'C', 'A', 'R', 'T', 'R', 'I', 'D', 'G', 'E', ' ', ' ', ' '};
+  static const unsigned char cbm80[5] = {0xC3, 0xC2, 0xCD, 0x38, 0x30};
+  static const unsigned char max_basic[16] = {0x94, 0xE3, 0x7B, 0xE3, 'C', 'B', 'M', 'B', 'A', 'S', 'I', 'C', 0x30, 0x88, 0x41, 0x87};
+  const size_t limite = 0x12000;
+  unsigned char *d;
+  size_t n = 0, k;
+  FILE *f;
+  int va = 1;
+
+  if (!emux_max_machine() || percorso == NULL || (f = fopen(percorso, "rb")) == NULL) {
+    return 1;
+  }
+  d = (unsigned char *)malloc(limite);
+  if (d != NULL) {
+    n = fread(d, 1, limite, f);
+  }
+  fclose(f);
+  if (n >= 0x40 && memcmp(d, firma, sizeof(firma)) == 0) {
+    const int hardware = d[0x16] << 8 | d[0x17];
+    va = (hardware == 0 && d[0x18] == 1 && d[0x19] == 0) || hardware == 61 || hardware == 70;
+    for (k = (size_t)d[0x10] << 24 | (size_t)d[0x11] << 16 | (size_t)d[0x12] << 8 | d[0x13]; va && hardware == 0 && k + 0x10 <= n && memcmp(d + k, "CHIP", 4) == 0;) {
+      const size_t lungo = (size_t)d[k + 14] << 8 | d[k + 15];
+      if (k + 0x10 + lungo > n) {
+        break;
+      }
+      va = !max_rom_del_c64(d + k + 0x10, lungo);
+      k += 0x10 + lungo;
+    }
+  } else if (tipo == 0) {
+    va = 1;
+  } else {
+    const unsigned char *rom = d;
+    unsigned reset = 0;
+    if ((n & 0xfff) == 2) {
+      rom += 2;
+      n -= 2;
+    }
+
+    va = (tipo == -1 || tipo == -6 || tipo == 61) && (n == 0x1000 || n == 0x2000 || n == 0x3000 || n == 0x4000);
+    if (va) {
+      reset = rom[n - 4] | (unsigned)rom[n - 3] << 8;
+      va = ((reset >= 0xe000 && reset <= 0xfff9) || (n >= 0x3000 && reset >= 0x8000 && reset < 0xa000)) && !max_rom_del_c64(rom, n) &&
+           !(n >= 0x2000 && memcmp(rom + 4, cbm80, sizeof(cbm80)) == 0);
+    }
+    if (va && n == 0x4000 && memcmp(rom, max_basic, sizeof(max_basic)) == 0) {
+      va = 2;
+    } else if (tipo == 61) {
+      va = 0;
+    }
+  }
+  free(d);
+  if (!va) {
+    printf("[MAX] %s non e' una cartuccia della MAX Machine (tipo %d)\n", percorso, tipo);
+    max_rifiutata |= tipo != -1;
+  }
+  return va;
+}
+
+
+static int max_non_va(const char *percorso) {
+  if (menu_max_cartuccia(-1, percorso)) {
+    return 0;
+  }
+  ui_error(MAX_NON_VA);
+  return 1;
+}
+
+
+
+static int max_rom_per_nome(const char *nome) {
+  static const char *const est[] = {"e0", "f0", "bin", "rom"};
+  unsigned k;
+
+  if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4) {
+    return estensione_e(nome, "rom");
+  }
+  for (k = 0; emux_max_machine() && k < sizeof(est) / sizeof(est[0]); k++) {
+    if (estensione_e(nome, est[k])) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
 static void attach_cart(int menu_id, struct menu_item *item) {
+  if (max_non_va(fullpath(DIR_CARTS, item->str_value))) {
+    return;
+  }
+  uci_768_via();
+  if (menu_id == MENU_C64_CART_FILE && emux_max_machine() && !file_e_una_crt(fullpath(DIR_CARTS, item->str_value))) {
+    menu_id = MENU_C64_CART_ULTIMAX_FILE;
+  }
+  if (menu_id == MENU_C64_CART_FILE) {
+    c64u_449_avvio(fullpath(DIR_CARTS, item->str_value));
+  }
   menu_attacca_cartuccia(menu_id, fullpath(DIR_CARTS, item->str_value));
 }
 
@@ -10512,6 +12148,7 @@ static void set_current_dir_names() {
   strcpy(current_dir_names[DIR_ROMS], machine_sub_dir);
   strcpy(current_dir_names[DIR_IEC], "/");
   strcpy(current_dir_names[DIR_C64U], "/C64U");
+  strcpy(current_dir_names[DIR_FILES], "/");
 
 
   strcpy(current_dir_names[DIR_REU], "/REU");
@@ -10552,6 +12189,8 @@ static const char *scritta_autostart(void) {
       return "Autostart Prg/Disk...";
     case BMC64_MACHINE_CLASS_SCPU64:
       return "Autostart Prg/Disk/Crt...";
+    case BMC64_MACHINE_CLASS_C64:
+      return "Autostart Prg/Disk/Crt/Tape/Sid...";
     default:
       return "Autostart Prg/Disk/Crt/Tape...";
   }
@@ -10589,6 +12228,7 @@ static void porta_dal_nome(const char *percorso) {
   int porta = 0;
   int voglio, principale_sulla_2;
 
+  uci_768_via();
   if (percorso == NULL || emux_machine_class == BMC64_MACHINE_CLASS_VIC20 ||
       emux_machine_class == BMC64_MACHINE_CLASS_PET) {
     return;
@@ -10611,8 +12251,12 @@ static void porta_dal_nome(const char *percorso) {
     return;
   }
   joyswap_da_cartuccia = file_e_una_crt(percorso);
-  principale_sulla_2 = port_2_menu_item != NULL &&
-                       validated_port_choice(port_2_menu_item) != JOYDEV_NONE;
+  {
+
+
+    struct menu_item *due = joyswap ? port_1_menu_item : port_2_menu_item;
+    principale_sulla_2 = due != NULL && (validated_port_choice(due) != JOYDEV_NONE || joyport_da_parte[joyswap ? 0 : 1] >= 0);
+  }
   voglio = (porta == 1) ? (principale_sulla_2 ? 1 : 0)
                         : (principale_sulla_2 ? 0 : 1);
   if (joyswap != voglio) {
@@ -10663,6 +12307,8 @@ static int memoria_sigle(const char *nome_intero, int cartuccia) {
     {"16K", VIC20_BLOCK_1 | VIC20_BLOCK_2},
     {"8K", VIC20_BLOCK_1},
     {"3K", VIC20_BLOCK_0},
+    {"5K", 0},
+
   };
   static const struct {
     const char *sigla;
@@ -10854,10 +12500,92 @@ static void memoria_salvata_ora(void) {
 
 extern int vic20_basic_pronto(void) __attribute__((weak));
 
+
+
+
+
+
+
+
+
+
+struct programma_cercato {
+  unsigned int numero;
+  char *nome;
+  size_t n;
+  int trovato;
+};
+
+
+
+static void riga_programma_cercato(int tipo, unsigned int numero, const char *testo, void *ctx) {
+  struct programma_cercato *c = (struct programma_cercato *)ctx;
+  const unsigned char *p;
+  size_t k = 0;
+
+  if (tipo != 1 || numero != c->numero || c->trovato || testo == NULL) {
+    return;
+  }
+  p = (const unsigned char *)strchr(testo, '"');
+  if (p == NULL) {
+    return;
+  }
+  for (p++; *p != '\0' && *p != '"' && k < 16 && k + 1 < c->n; p++) {
+    unsigned char ch = *p;
+
+    if (ch >= 0x41 && ch <= 0x5A) {
+      c->nome[k++] = (char)ch;
+    } else if (ch >= 0x61 && ch <= 0x7A) {
+      c->nome[k++] = (char)(ch - 0x20);
+    } else if (ch >= 0xC1 && ch <= 0xDA) {
+      c->nome[k++] = (char)(ch - 0x80);
+    } else if ((ch >= 0x20 && ch <= 0x3F) || ch == 0x5B || ch == 0x5D) {
+      c->nome[k++] = (char)ch;
+    } else {
+      c->nome[k++] = ' ';
+    }
+  }
+  c->nome[k] = '\0';
+  c->trovato = 1;
+}
+
+
+static int programma_dentro(const char *percorso, unsigned int numero, char *nome, size_t n) {
+  struct programma_cercato c;
+
+  if (nome == NULL || n == 0) {
+    return -1;
+  }
+  nome[0] = '\0';
+  c.numero = numero;
+  c.nome = nome;
+  c.n = n;
+  c.trovato = 0;
+  if (emux_image_contents(percorso, riga_programma_cercato, &c) < 0 || !c.trovato) {
+    return -1;
+  }
+  return 0;
+}
+
+
+
+
+
+#define DENTRO_COME_PRIMA() 0
+
+
+static void memoria_dal_nome_n(const char *percorso, unsigned int numero);
+
 static void memoria_dal_nome(const char *percorso) {
+  memoria_dal_nome_n(percorso, 0);
+}
+
+
+static void memoria_dal_nome_n(const char *percorso, unsigned int numero) {
   const char *nome;
   struct menu_item *voce;
   int bits;
+  char dentro[24];
 
   if (percorso == NULL || emux_machine_class != BMC64_MACHINE_CLASS_VIC20 || menu_radice == NULL) {
     return;
@@ -10869,6 +12597,20 @@ static void memoria_dal_nome(const char *percorso) {
   nome = strrchr(percorso, '/');
   nome = (nome != NULL) ? nome + 1 : percorso;
   bits = memoria_sigle(nome, memoria_cartuccia(percorso, nome));
+  if (bits < 0 && numero > 0 && !DENTRO_COME_PRIMA() && programma_dentro(percorso, numero, dentro, sizeof dentro) == 0) {
+    char con_punto[32];
+    int sue;
+
+
+    snprintf(con_punto, sizeof con_punto, "%s.prg", dentro);
+    sue = memoria_sigle(con_punto, 0);
+    printf("[VIC20MEM] %s senza sigle: il programma %u dentro, \"%s\", %s\n", nome, numero, dentro,
+           sue >= 0 ? "con le sigle" : "senza sigle");
+    if (sue >= 0) {
+      bits = sue;
+      nome = dentro;
+    }
+  }
   if (bits < 0) {
 
 
@@ -10976,6 +12718,12 @@ static int preferiti_key_listener(struct menu_item *parent,
   if (current == NULL || current->id != MENU_FAVOURITE_PICK) {
     return 0;
   }
+  if (key == KEYCODE_p && ui_keyboard_ctrl_active()) {
+    if (current->value >= 0 && current->value < preferiti_n) {
+      fop_proprieta_apri(preferiti[current->value]);
+    }
+    return 1;
+  }
 
   if (pref_tasto_sposta(current, key)) {
     return 1;
@@ -10992,10 +12740,11 @@ static int preferiti_key_listener(struct menu_item *parent,
     return 1;
   }
   snprintf(quale, sizeof(quale), "%s", preferiti[i]);
-  preferito_cambia(quale);
+  i = preferito_cambia(quale);
   ui_pop_menu();
   mostra_preferiti();
-  overlay_avviso("REMOVED FROM FAVOURITES");
+  overlay_avviso(i == -3 ? "FAVOURITES.TXT TOO LONG: NOT SAVED"
+                         : i == -2 ? "CANNOT WRITE FAVOURITES" : "REMOVED FROM FAVOURITES");
   return 1;
 }
 
@@ -11067,13 +12816,63 @@ static void tasto_apre_i_preferiti(void) {
 
 
 
-static void avvia_percorso(char *percorso) {
+
+
+
+static void lettore_sid_via_per_l_avvio(void) {
+  if (emux_sid_quanti_brani() > 0) {
+    sid_lista_ferma();
+    emux_sid_ferma();
+    sid_aggiorna_righe();
+  }
+}
+
+
+static void avvia_prepara(char *percorso, int col_cfg) {
   modello_secondo_immagine(percorso, 8);
   porta_dal_nome(percorso);
   memoria_dal_nome(percorso);
+  if (col_cfg) {
+    c64u_449_avvio(percorso);
+  }
   if (file_e_una_crt(percorso)) {
     cartuccia_prende_la_porta(crt_spegne_la_reu(percorso));
   }
+  lettore_sid_via_per_l_avvio();
+}
+
+
+
+
+static int avvia_un_sid(const char *percorso) {
+  static char p[MAX_STR_VAL_LEN];
+
+  if (!estensione_e(percorso, "sid") || emux_machine_class != BMC64_MACHINE_CLASS_C64 || emux_max_machine()) {
+    return 0;
+  }
+  snprintf(p, sizeof(p), "%s", percorso);
+  ui_info("Loading SID (up to 15 s)...");
+  if (emux_sid_carica(p) < 0) {
+    ui_pop_menu();
+    ui_error("Not a valid SID file");
+  } else {
+    sid_lista_ferma();
+    sid_ora_e_durate(p);
+    sid_aggiorna_righe();
+    overlay_avviso(emux_sid_chi_suona(0));
+    ui_pop_all_and_toggle();
+  }
+  return 1;
+}
+
+static int avvia_istantanea(const char *percorso);
+
+static void avvia_percorso(char *percorso) {
+  if (avvia_istantanea(percorso) || avvia_un_sid(percorso) || max_non_va(percorso)) {
+    return;
+  }
+  avvia_prepara(percorso, 1);
+  c64u_684_reu_accanto(percorso);
   ui_info("Starting...");
   if (emux_autostart_file(percorso) < 0) {
     ui_pop_menu();
@@ -11104,9 +12903,17 @@ static void preferito_avvia(int i) {
 
 
 
+extern const char *emux_autostart_perche(void) __attribute__((weak));
+
 void menu_autostart_nome(char *nome) {
   char *dove;
 
+  if (avvia_istantanea(fullpath(DIR_PRGS, nome))) {
+    return;
+  }
+  if (avvia_un_sid(fullpath(DIR_PRGS, nome)) || max_non_va(fullpath(DIR_PRGS, nome))) {
+    return;
+  }
 
 
 
@@ -11116,16 +12923,25 @@ void menu_autostart_nome(char *nome) {
   dove = fullpath(DIR_PRGS, nome);
   porta_dal_nome(dove);
   memoria_dal_nome(dove);
+  c64u_449_avvio(dove);
+  c64u_684_reu_accanto(dove);
+  dove = fullpath(DIR_PRGS, nome);
   if (file_e_una_crt(dove)) {
     cartuccia_prende_la_porta(crt_spegne_la_reu(dove));
   }
+  lettore_sid_via_per_l_avvio();
   ui_info("Starting...");
   if (emux_autostart_file(dove) < 0) {
+    const char *perche = emux_autostart_perche != NULL ? emux_autostart_perche() : NULL;
     ui_pop_menu();
 
 
 
-    ui_error("Failed to autostart:\n%s", dove);
+    if (perche != NULL) {
+      ui_error("%s", perche);
+    } else {
+      ui_error("Failed to autostart:\n%s", dove);
+    }
   } else {
     ui_pop_all_and_toggle();
   }
@@ -11151,7 +12967,9 @@ static void menu_machine_reset(int type, int pop);
 
 
 #define WEB_AVVIO_C64 "d64,d71,d81,d82,g64,x64,t64,tap,prg,p00,crt"
+#define WEB_AVVIO_C64_SID WEB_AVVIO_C64 ",sid"
 #define WEB_AVVIO_VIC "d64,d71,d81,g64,x64,t64,tap,prg,p00"
+#define WEB_AVVIO_PLUS4 WEB_AVVIO_VIC ",crt,bin,rom"
 
 void menu_web_stato(struct bmc_web_stato *s) {
   const char *n;
@@ -11174,10 +12992,15 @@ void menu_web_stato(struct bmc_web_stato *s) {
   switch (emux_machine_class) {
   case BMC64_MACHINE_CLASS_C64:
     s->macchina = "C64";
-    s->impostazioni = lettore_sid_impostazioni() ? "/settings-sidplayer.txt" : "/settings.txt";
-    s->avvio = WEB_AVVIO_C64;
+    s->impostazioni = impostazioni_c64();
+    s->avvio = WEB_AVVIO_C64_SID;
     s->basic = "v2";
     s->stacca_cart = 1;
+    if (emux_max_machine()) {
+      s->macchina = "MAX";
+      s->avvio = "crt";
+      s->basic = "";
+    }
     break;
   case BMC64_MACHINE_CLASS_SCPU64:
     s->macchina = "SCPU64";
@@ -11207,18 +13030,19 @@ void menu_web_stato(struct bmc_web_stato *s) {
   case BMC64_MACHINE_CLASS_PLUS4:
     s->macchina = "Plus4";
     s->impostazioni = "/settings-plus4.txt";
-    s->avvio = WEB_AVVIO_VIC;
+    s->avvio = WEB_AVVIO_PLUS4;
     s->stacca_cart = 1;
     break;
   case BMC64_MACHINE_CLASS_PLUS4EMU:
     s->macchina = "Plus4Emu";
     s->impostazioni = "/settings-plus4emu.txt";
-    s->avvio = "d64,d71,d81,g64,prg,p00";
+    s->avvio = "d64,d81,prg,p00,crt,bin,rom";
     s->stacca_cart = 1;
     break;
   case BMC64_MACHINE_CLASS_PET:
     s->macchina = "Pet";
     s->impostazioni = "/settings-pet.txt";
+    s->avvio = "prg";
     break;
   default:
     break;
@@ -11567,6 +13391,20 @@ static int show_text_file_if_supported(struct menu_item *item) {
   }
   fclose(fp);
 
+  if (truncated) {
+
+    size_t k = length, code = 0;
+    while (k > 0 && code < 3 && ((unsigned char)text[k - 1] & 0xC0) == 0x80) {
+      k--;
+      code++;
+    }
+    if (k > 0 && (unsigned char)text[k - 1] >= 0xC0) {
+      const unsigned char c = (unsigned char)text[k - 1];
+      if (code < (size_t)(c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1)) {
+        length = k - 1;
+      }
+    }
+  }
   sanitize_text_file_contents(text, length);
   text[length] = '\0';
   if (!testo_utf8_valido((const unsigned char *)text, length)) {
@@ -11667,13 +13505,16 @@ static void c64u_vol_premuto(struct menu_item *item) {
 
 
 
+
+
+
 static int c64u_vol_usa_la_cartella(void) {
   char *qui = fullpath(DIR_C64U, "");
   int n = c64u_vol_scelto;
   size_t l;
 
-  if (strncmp(qui, "SD:", 3) != 0 && strncmp(qui, "USB", 3) != 0 && qui[0] != '/') {
-    ui_error("Only the SD card or a USB stick");
+  if (strncmp(qui, "SD:", 3) != 0 && strncmp(qui, "USB", 3) != 0 && strncmp(qui, "NAS:", 4) != 0 && qui[0] != '/') {
+    ui_error("Only the SD card, a USB stick or the NAS");
     return -1;
   }
   snprintf(c64u_vol[n], sizeof(c64u_vol[n]), "%s%s", qui[0] == '/' ? "SD:" : "", qui);
@@ -11848,7 +13689,961 @@ static int c64u_vpl_dal_navigatore(struct menu_item *item) {
   return 1;
 }
 
+
+
+
+
+
+
+
+
+
+
+#define MENU_C64U_CFG_LOAD 25902
+#define MENU_C64U_CFG_VIEW 25903
+extern int emux_c64u_cartuccia_via(void) __attribute__((weak));
+extern int emux_c64u_kernal_serie(void) __attribute__((weak));
+extern struct menu_item *sid_model_item[2] __attribute__((weak));
+static int c64u_449_standard(int ntsc);
+static char c64u_449_file[MAX_STR_VAL_LEN + 64];
+static struct menu_item c64u_449_scelta;
+extern int c64u_turbo_stato(int quale) __attribute__((weak));
+extern int emux_c64u_cartuccia_c_e(void) __attribute__((weak));
+extern int emux_c64u_kernal_e_di_serie(void) __attribute__((weak));
+
+static int c64u_449_qui(void) {
+  return emux_c64u && emux_machine_class == BMC64_MACHINE_CLASS_C64 && c64u_turbo_imposta != NULL;
+}
+
+
+static int c64u_449_applica(const int *v) {
+  int sid = 0;
+  int r = 0;
+
+  if (!c64u_595_foto) {
+    c64u_595_fotografa();
+  }
+  c64u_net_da_cfg(v);
+  c64u_596_da_cfg(v);
+
+  if (v[C64U_CFG_CARTUCCIA] == 0 && emux_c64u_cartuccia_via != NULL) {
+    emux_sid_lascia_la_porta();
+    if (emux_c64u_cartuccia_via()) {
+      automatici_finiti(1, "cartuccia staccata da un .cfg");
+      printf("[C64U] .cfg: la cartuccia si stacca\n");
+    }
+  }
+  if (v[C64U_CFG_KERNAL] == 0 && emux_c64u_kernal_serie != NULL && emux_c64u_kernal_serie()) {
+    printf("[C64U] .cfg: il kernal di serie\n");
+  }
+  c64u_fw_impostazioni(v[C64U_CFG_REU], v[C64U_CFG_REU_MISURA] >= 0 ? 128 << v[C64U_CFG_REU_MISURA] : -1, v[C64U_CFG_AUDIO], v[C64U_CFG_UCI]);
+  if (v[C64U_CFG_BADLINE] >= 0 && v[C64U_CFG_BADLINE] != c64u_badline) {
+    c64u_badline_applica(v[C64U_CFG_BADLINE]);
+  }
+  if (v[C64U_CFG_SCPU] >= 0 && v[C64U_CFG_SCPU] != c64u_scpu) {
+    c64u_scpu_applica(v[C64U_CFG_SCPU]);
+  }
+  if (v[C64U_CFG_VELOCITA] >= 0 && v[C64U_CFG_VELOCITA] < C64U_VELOCITA && c64u_velocita[v[C64U_CFG_VELOCITA]] != c64u_mhz) {
+    c64u_applica(c64u_velocita[v[C64U_CFG_VELOCITA]]);
+  }
+  if (v[C64U_CFG_TURBO] >= 0 && v[C64U_CFG_TURBO] != c64u_controllo) {
+    c64u_controllo_applica(v[C64U_CFG_TURBO]);
+  }
+#define C64U_449_SID(quale, dove)        \
+  if (v[quale] >= 0 && v[quale] != (dove)) { \
+    (dove) = v[quale];                     \
+    sid = 1;                               \
+  }
+  C64U_449_SID(C64U_CFG_SID1, c64u_sid_indirizzo[0])
+  C64U_449_SID(C64U_CFG_SID2, c64u_sid_indirizzo[1])
+  C64U_449_SID(C64U_CFG_SPLIT, c64u_sid_split)
+  C64U_449_SID(C64U_CFG_SPECCHI, c64u_sid_specchi)
+  C64U_449_SID(C64U_CFG_PAN1, c64u_sid_pan[0])
+  C64U_449_SID(C64U_CFG_PAN2, c64u_sid_pan[1])
+  C64U_449_SID(C64U_CFG_VOL_MASTER, c64u_mix_vol[0])
+  C64U_449_SID(C64U_CFG_VOL1, c64u_mix_vol[1])
+  C64U_449_SID(C64U_CFG_VOL2, c64u_mix_vol[2])
+  C64U_449_SID(C64U_CFG_VOL_SL, c64u_mix_vol[3])
+  C64U_449_SID(C64U_CFG_VOL_SR, c64u_mix_vol[4])
+  C64U_449_SID(C64U_CFG_PAN_SL, c64u_mix_pan[0])
+  C64U_449_SID(C64U_CFG_PAN_SR, c64u_mix_pan[1])
+  C64U_449_SID(C64U_CFG_VOL_D1, c64u_dt_vol[0])
+  C64U_449_SID(C64U_CFG_VOL_D2, c64u_dt_vol[1])
+  C64U_449_SID(C64U_CFG_VOL_TR, c64u_dt_vol[2])
+  C64U_449_SID(C64U_CFG_VOL_TW, c64u_dt_vol[3])
+  C64U_449_SID(C64U_CFG_PAN_D1, c64u_dt_pan[0])
+  C64U_449_SID(C64U_CFG_PAN_D2, c64u_dt_pan[1])
+  C64U_449_SID(C64U_CFG_PAN_TR, c64u_dt_pan[2])
+  C64U_449_SID(C64U_CFG_PAN_TW, c64u_dt_pan[3])
+  C64U_449_SID(C64U_CFG_FILTRO, c64u_us[0][0])
+  C64U_449_SID(C64U_CFG_FILTRO2, c64u_us[1][0])
+  C64U_449_SID(C64U_CFG_RISONANZA1, c64u_us[0][1])
+  C64U_449_SID(C64U_CFG_RISONANZA2, c64u_us[1][1])
+  C64U_449_SID(C64U_CFG_COMBINATE1, c64u_us[0][2])
+  C64U_449_SID(C64U_CFG_COMBINATE2, c64u_us[1][2])
+  C64U_449_SID(C64U_CFG_DIGI1, c64u_us[0][3])
+  C64U_449_SID(C64U_CFG_DIGI2, c64u_us[1][3])
+  C64U_449_SID(C64U_CFG_PLAYER_AUTO, c64u_player_auto)
+  C64U_449_SID(C64U_CFG_PLAYER_US, c64u_player_us)
+#undef C64U_449_SID
+  if (sid) {
+    c64u_sid_voci_valori();
+    c64u_sid_applica();
+  }
+
+
+  if (v[C64U_CFG_FILTRO] >= 0 && sid_model_item != NULL && sid_model_item[0] != NULL && !sid_model_item[0]->disabled) {
+    const int vecchio = sid_model_item[0]->value == MENU_SID_MODEL_6581;
+    const int voluto = v[C64U_CFG_FILTRO] >= 2;
+    if (vecchio != voluto) {
+      sid_model_item[0]->value = voluto ? MENU_SID_MODEL_6581 : MENU_SID_MODEL_8580;
+      emux_handle_menu_change(sid_model_item[0]);
+    }
+  }
+
+
+  if (v[C64U_CFG_STANDARD] >= 0) {
+    static const unsigned char sessanta[6] = {0, 1, 1, 0, 1, 0};
+    r = c64u_449_standard(sessanta[v[C64U_CFG_STANDARD] % 6]) < 0 ? -1 : 0;
+  }
+  return r;
+}
+
+
+
+
+
+
+#define C64U_519_REGISTRO "/CFG-LOG.TXT"
+#define C64U_519_SECONDI 5
+static int c64u_519_ntsc(void);
+static int c64u_519_chiesti[C64U_CFG_QUANTE];
+static int c64u_519_riletti[C64U_CFG_QUANTE];
+static char c64u_519_file[MAX_STR_VAL_LEN + 64];
+static int c64u_519_passati = -1;
+static int c64u_519_da_dire = 0;
+
+static void c64u_519_rileggi(int *v) {
+  char nome[24];
+  int k, n = 0, reu = 0, geo = 0, misura = 0, bene;
+
+  for (k = 0; k < C64U_CFG_QUANTE; k++) {
+    v[k] = C64U_CFG_NON_SI_SA;
+  }
+  v[C64U_CFG_STANDARD] = c64u_519_ntsc();
+  if (c64u_turbo_stato != NULL) {
+    v[C64U_CFG_TURBO] = c64u_turbo_stato(0);
+    v[C64U_CFG_VELOCITA] = C64U_CFG_NON_PRESA;
+    n = c64u_turbo_stato(1);
+    for (k = 0; k < C64U_VELOCITA; k++) {
+      if (c64u_velocita[k] == n) {
+        v[C64U_CFG_VELOCITA] = k;
+      }
+    }
+    v[C64U_CFG_BADLINE] = c64u_turbo_stato(2);
+  }
+  v[C64U_CFG_SCPU] = c64u_scpu;
+  v[C64U_CFG_AUDIO] = c64u_audio;
+  v[C64U_CFG_UCI] = c64u_uci;
+  v[C64U_CFG_PLAYER_AUTO] = c64u_player_auto;
+  v[C64U_CFG_PLAYER_US] = c64u_player_us;
+  c64u_net_rileggi(v);
+  c64u_596_rileggi(v);
+  if (emux_c64u_cartuccia_c_e != NULL) {
+    v[C64U_CFG_CARTUCCIA] = emux_c64u_cartuccia_c_e() ? 1 : 0;
+  }
+  if (emux_c64u_kernal_e_di_serie != NULL) {
+    v[C64U_CFG_KERNAL] = emux_c64u_kernal_e_di_serie() ? 0 : 1;
+  }
+  extern int resources_get_int(const char *name, int *value_return) __attribute__((weak));
+  if (resources_get_int == NULL) {
+    return;
+  }
+  if (resources_get_int("REU", &reu) == 0 && resources_get_int("GEORAM", &geo) == 0) {
+    v[C64U_CFG_REU] = reu ? 1 : (geo ? 2 : 0);
+  }
+  if (resources_get_int("REUsize", &misura) == 0) {
+    v[C64U_CFG_REU_MISURA] = C64U_CFG_NON_PRESA;
+    for (k = 0; k < 8; k++) {
+      if (128 << k == misura) {
+        v[C64U_CFG_REU_MISURA] = k;
+      }
+    }
+  }
+  if (sid_ultisid_guarda != NULL && c64u_us_motore) {
+    static const unsigned char quali[2][4] = {{C64U_CFG_FILTRO, C64U_CFG_RISONANZA1, C64U_CFG_COMBINATE1, C64U_CFG_DIGI1}, {C64U_CFG_FILTRO2, C64U_CFG_RISONANZA2, C64U_CFG_COMBINATE2, C64U_CFG_DIGI2}};
+    for (k = 0; k < 8; k++) {
+      v[quali[k / 4][k % 4]] = sid_ultisid_guarda(k / 4, k % 4);
+    }
+  } else if (resources_get_int("SidModel", &n) == 0) {
+    v[C64U_CFG_FILTRO] = n == 0 ? 2 : 0;
+  }
+
+  if (c64u_sid_nel_lettore != 1 && resources_get_int("SidStereo", &n) == 0) {
+    bene = n + 1 == c64u_sid_quanti;
+    for (k = 1; bene && k < c64u_sid_quanti; k++) {
+      snprintf(nome, sizeof(nome), "Sid%dAddressStart", k + 1);
+      bene = resources_get_int(nome, &n) == 0 && n == c64u_sid_ind[k];
+    }
+    v[C64U_CFG_SID1] = bene ? c64u_sid_indirizzo[0] : C64U_CFG_NON_PRESA;
+    v[C64U_CFG_SID2] = bene ? c64u_sid_indirizzo[1] : C64U_CFG_NON_PRESA;
+    v[C64U_CFG_SPLIT] = bene ? c64u_sid_split : C64U_CFG_NON_PRESA;
+    v[C64U_CFG_SPECCHI] = bene ? c64u_sid_specchi : C64U_CFG_NON_PRESA;
+    v[C64U_CFG_PAN1] = bene ? c64u_sid_pan[0] : C64U_CFG_NON_PRESA;
+    v[C64U_CFG_PAN2] = bene ? c64u_sid_pan[1] : C64U_CFG_NON_PRESA;
+
+    if (sid_c64u_mixer_guarda != NULL && c64u_audio_mixer_guarda != NULL) {
+      int sid_ok = 1, au_ok = 1;
+      for (k = 0; k < c64u_sid_quanti; k++) {
+        sid_ok &= sid_c64u_mixer_guarda(k, 0) == (c64u_mix_due ? c64u_sid_g[k][0] : C64U_MIX_SERIE) && sid_c64u_mixer_guarda(k, 1) == (c64u_mix_due ? c64u_sid_g[k][1] : C64U_MIX_SERIE);
+      }
+      for (k = 0; k < 4; k++) {
+        au_ok &= c64u_audio_mixer_guarda(k) == c64u_mix_guadagno(c64u_mix_vol[3 + k / 2], c64u_mix_pan[k / 2], k % 2);
+      }
+      v[C64U_CFG_VOL_MASTER] = sid_ok && au_ok ? c64u_mix_vol[0] : C64U_CFG_NON_PRESA;
+      v[C64U_CFG_VOL1] = sid_ok ? c64u_mix_vol[1] : C64U_CFG_NON_PRESA;
+      v[C64U_CFG_VOL2] = sid_ok ? c64u_mix_vol[2] : C64U_CFG_NON_PRESA;
+      v[C64U_CFG_VOL_SL] = au_ok ? c64u_mix_vol[3] : C64U_CFG_NON_PRESA;
+      v[C64U_CFG_VOL_SR] = au_ok ? c64u_mix_vol[4] : C64U_CFG_NON_PRESA;
+      v[C64U_CFG_PAN_SL] = au_ok ? c64u_mix_pan[0] : C64U_CFG_NON_PRESA;
+      v[C64U_CFG_PAN_SR] = au_ok ? c64u_mix_pan[1] : C64U_CFG_NON_PRESA;
+    }
+    if (drive_sound_c64u_guarda != NULL && datasette_sound_c64u_guarda != NULL) {
+      for (k = 0; k < 4; k++) {
+        const int uguali = k < 2 ? drive_sound_c64u_guarda(k, 0) == c64u_dt_guadagno(k, 0) && drive_sound_c64u_guarda(k, 1) == c64u_dt_guadagno(k, 1)
+                                 : datasette_sound_c64u_guarda(k - 2, 0) == c64u_dt_guadagno(k, 0) && datasette_sound_c64u_guarda(k - 2, 1) == c64u_dt_guadagno(k, 1);
+        v[C64U_CFG_VOL_D1 + k] = uguali ? c64u_dt_vol[k] : C64U_CFG_NON_PRESA;
+        v[C64U_CFG_PAN_D1 + k] = uguali ? c64u_dt_pan[k] : C64U_CFG_NON_PRESA;
+      }
+    }
+  }
+}
+
+
+
+static int c64u_519_registra(const char *cfg, const char *programma, const int *chiesti, int standard) {
+  const char *nome = programma != NULL ? strrchr(programma, '/') : NULL;
+  char come[MAX_STR_VAL_LEN + 32];
+  int v[C64U_CFG_QUANTE];
+  int k, male, qualcuna = 0;
+
+  c64u_519_rileggi(v);
+  if (standard < 0) {
+    v[C64U_CFG_STANDARD] = geo_std();
+  }
+  if (programma != NULL) {
+    snprintf(come, sizeof(come), "da solo, con %s", nome != NULL ? nome + 1 : programma);
+  } else {
+    snprintf(come, sizeof(come), "con Load Settings");
+  }
+  male = c64u_cfg_registro(C64U_519_REGISTRO, cfg, come, chiesti, v);
+  printf("[C64U] CFG-LOG.TXT: %s: %d non andate\n", cfg, male);
+  for (k = 0; k < C64U_CFG_QUANTE; k++) {
+    c64u_519_chiesti[k] = chiesti[k];
+    qualcuna |= chiesti[k] >= 0;
+  }
+  snprintf(c64u_519_file, sizeof(c64u_519_file), "%s", cfg);
+  c64u_519_passati = qualcuna ? 0 : -1;
+  c64u_519_da_dire = 0;
+  return male;
+}
+
+
+static void c64u_519_riguarda(int menu) {
+  const int hz = is_ntsc() ? 60 : 50;
+  int v[C64U_CFG_QUANTE];
+  int k, male = 0, secondi;
+
+  if (c64u_519_passati < 0 || (!menu && ++c64u_519_passati < C64U_519_SECONDI * hz)) {
+    return;
+  }
+  c64u_519_rileggi(v);
+  if (!menu && c64u_519_chiesti[C64U_CFG_STANDARD] >= 0 && v[C64U_CFG_STANDARD] == C64U_CFG_NON_SI_SA && c64u_519_passati < 20 * hz) {
+    return;
+  }
+  v[C64U_CFG_CARTUCCIA] = C64U_CFG_NON_SI_SA;
+  secondi = c64u_519_passati / hz;
+  c64u_519_passati = -1;
+  for (k = 0; k < C64U_CFG_QUANTE; k++) {
+    c64u_519_riletti[k] = v[k];
+    male += c64u_cfg_a_posto(k, c64u_519_chiesti[k], v[k]) == 0;
+  }
+  printf("[C64U] CFG-LOG.TXT: %s: dopo %d secondi, %d diverse\n", c64u_519_file, secondi, male);
+  if (menu || male > 0) {
+    c64u_cfg_registro_dopo(C64U_519_REGISTRO, c64u_519_file, secondi, c64u_519_chiesti, v);
+  } else {
+    c64u_519_da_dire = secondi;
+  }
+}
+
+static void c64u_519_menu_aperto(void) {
+  if (c64u_519_da_dire > 0) {
+    c64u_cfg_registro_dopo(C64U_519_REGISTRO, c64u_519_file, c64u_519_da_dire, c64u_519_chiesti, c64u_519_riletti);
+    c64u_519_da_dire = 0;
+  }
+  c64u_519_riguarda(1);
+}
+
+#include "menu_c64u_rete.inc"
+
+
+static void c64u_449_avvio(const char *percorso) {
+  char cfg[MAX_STR_VAL_LEN + 64];
+  char avviso[32];
+  const char *nome;
+  struct c64u_cfg c;
+  int r, male;
+
+  if (!c64u_449_qui() || !c64u_cfg_associato(percorso, cfg, sizeof(cfg))) {
+    return;
+  }
+  if (c64u_firmware) {
+    printf("[C64U] .cfg: %s c'e', ma comanda il C64U Firmware\n", cfg);
+    c64u_cfg_registro(C64U_519_REGISTRO, cfg, "NON letto: col C64U Firmware acceso i .cfg li fa valere lui, dal suo menu", NULL, NULL);
+    return;
+  }
+  if (c64u_cfg_leggi(cfg, &c, NULL, NULL) != 0) {
+    c64u_cfg_registro(C64U_519_REGISTRO, cfg, "NON letto: il file non si apre", NULL, NULL);
+    return;
+  }
+  printf("[C64U] .cfg: %s: %d voci, %d saltate, %d sbagliate\n", cfg, c.messe, c.altrove, c.errori);
+  if (c.messe == 0) {
+    c64u_519_registra(cfg, percorso, c.valore, 0);
+    return;
+  }
+  r = c64u_449_applica(c.valore);
+  c64u_596_testi(&c);
+  male = c64u_519_registra(cfg, percorso, c.valore, r);
+  c64u_596_dopo_il_cfg(percorso, c.valore);
+  nome = strrchr(cfg, '/');
+  if (male > 0) {
+    snprintf(avviso, sizeof(avviso), "C64U SETTINGS: %d NOT SET", male);
+  } else {
+    snprintf(avviso, sizeof(avviso), "C64U SETTINGS: %.16s", nome != NULL ? nome + 1 : cfg);
+  }
+  overlay_avviso(avviso);
+}
+
+struct c64u_449_finestra {
+  struct menu_item *root;
+  unsigned int righe;
+  const struct c64u_cfg *c;
+  int finali[C64U_CFG_QUANTE];
+  const char *sezione;
+};
+
+
+
+static void c64u_449_sezione(struct c64u_449_finestra *f) {
+  char riga[80];
+  const char *che;
+
+  if (f->c->sezione == NULL || f->c->sezione == f->sezione) {
+    return;
+  }
+  f->sezione = f->c->sezione;
+  if (c64u_cfg_sezione_nostra(f->sezione)) {
+    snprintf(riga, sizeof(riga), "[%s]", f->sezione);
+    add_text_viewer_row(f->root, riga, &f->righe, TEXT_FILE_VIEW_MAX_ROWS);
+    return;
+  }
+  snprintf(riga, sizeof(riga), "[%s]%s", f->sezione, "  (no effect here)");
+  add_text_viewer_line(f->root, riga, &f->righe, TEXT_FILE_VIEW_MAX_ROWS);
+  che = c64u_cfg_che_cosa_e(f->sezione, 0);
+  if (che[0] != '\0') {
+    add_text_viewer_row(f->root, che, &f->righe, TEXT_FILE_VIEW_MAX_ROWS);
+  }
+}
+
+static void c64u_449_riga(int tipo, const char *testo, void *ctx) {
+  struct c64u_449_finestra *f = (struct c64u_449_finestra *)ctx;
+  char riga[420];
+  char valore[40];
+
+  c64u_449_sezione(f);
+
+  snprintf(riga, sizeof(riga), "%s%s%s", tipo == 1 ? "(skipped) " : "", testo, tipo == 3 && c64u_cfg_sezione_nostra(f->c->sezione) ? "  (no effect here)" : "");
+  add_text_viewer_line(f->root, riga, &f->righe, TEXT_FILE_VIEW_MAX_ROWS);
+  if (tipo == 2 && f->c->voce >= 0 && f->finali[f->c->voce] >= 0) {
+
+    c64u_cfg_scelta(f->c->voce, f->finali[f->c->voce], valore, sizeof(valore));
+    snprintf(riga, sizeof(riga), "  (another line sets it: %s)", valore);
+    add_text_viewer_line(f->root, riga, &f->righe, TEXT_FILE_VIEW_MAX_ROWS);
+  }
+}
+
+
+static void c64u_449_carica(void) {
+  struct c64u_449_finestra f;
+  struct c64u_cfg c;
+  char conto[60];
+  int r = 0;
+
+  if (c64u_cfg_leggi(c64u_449_file, &c, NULL, NULL) != 0) {
+    ui_error("Cannot open the file");
+    return;
+  }
+  if (c.messe > 0) {
+    r = c64u_449_applica(c.valore);
+  }
+  c64u_596_testi(&c);
+  c64u_519_registra(c64u_449_file, NULL, c.valore, r);
+  f.c = &c;
+  memcpy(f.finali, c.valore, sizeof(f.finali));
+  printf("[C64U] Load Settings: %s: %d voci, %d saltate, %d sbagliate\n", c64u_449_file, c.messe, c.altrove, c.errori);
+  printf("[522] %d voci del C64U che qui non cambiano niente\n", c.ignorate);
+  f.righe = 0;
+  f.root = ui_push_menu(-1, -1);
+  if (f.root == NULL) {
+    return;
+  }
+  ui_menu_add_button(MENU_TEXT, f.root, c64u_449_scelta.str_value);
+  ui_menu_add_divider(f.root);
+  add_text_viewer_row(f.root, c.errori > 0 ? "There were errors." : (c.messe + c.ignorate > 0 ? "Loading configuration successful!" : "No settings for this machine."),
+                      &f.righe, TEXT_FILE_VIEW_MAX_ROWS);
+  f.sezione = NULL;
+  snprintf(conto, sizeof(conto), "%d set, %d not here, %d wrong", c.messe, c.ignorate + c.altrove, c.errori);
+  add_text_viewer_row(f.root, conto, &f.righe, TEXT_FILE_VIEW_MAX_ROWS);
+  if (r < 0) {
+    add_text_viewer_row(f.root, "System Mode cannot change now.", &f.righe, TEXT_FILE_VIEW_MAX_ROWS);
+  }
+  add_text_viewer_row(f.root, "Details in CFG-LOG.TXT", &f.righe, TEXT_FILE_VIEW_MAX_ROWS);
+  add_text_viewer_row(f.root, "", &f.righe, TEXT_FILE_VIEW_MAX_ROWS);
+  c64u_cfg_leggi(c64u_449_file, &c, c64u_449_riga, &f);
+}
+
+
+static void c64u_449_azione(struct menu_item *item) {
+  const int id = item->id;
+
+  ui_pop_menu();
+  if (id == MENU_C64U_CFG_VIEW) {
+    show_text_file_if_supported(&c64u_449_scelta);
+  } else {
+    c64u_449_carica();
+  }
+}
+
+
+static int c64u_449_dal_navigatore(struct menu_item *item) {
+  struct menu_item *root, *b;
+  int dir_index;
+
+  if (item == NULL || item->type != BUTTON || item->sub_id != MENU_SUB_PICK_FILE || !c64u_449_qui() || c64u_firmware || !c64u_cfg_e_cfg(item->str_value)) {
+    return 0;
+  }
+  dir_index = menu_file_item_to_dir_index(item);
+  if (dir_index < 0) {
+    return 0;
+  }
+  snprintf(c64u_449_file, sizeof(c64u_449_file), "%s", fullpath((DirType)dir_index, item->str_value));
+  c64u_449_scelta = *item;
+  root = ui_push_menu(16, 2);
+  if (root == NULL) {
+    return 1;
+  }
+  b = ui_menu_add_button(MENU_C64U_CFG_LOAD, root, "Load Settings");
+  b->on_value_changed = c64u_449_azione;
+  b = ui_menu_add_button(MENU_C64U_CFG_VIEW, root, "View");
+  b->on_value_changed = c64u_449_azione;
+  printf("[C64U] navigatore: '%s', le due azioni (Load Settings, View)\n", c64u_449_file);
+  return 1;
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+#define MENU_C64U_REU_LOAD 25920
+#define MENU_C64U_REU_OK 25921
+static char c64u_reu_file[MAX_STR_VAL_LEN + 64];
+
+
+static void c64u_reu_letto(struct menu_item *item) {
+  ui_pop_menu();
+}
+
+extern void emux_reu_dimentica_file(void) __attribute__((weak));
+
+
+
+
+
+static long reu_carica(const char *percorso) {
+  char dove[MAX_STR_VAL_LEN + 128];
+  struct stat info;
+  long byte;
+  int esito;
+
+  if (snprintf(dove, sizeof(dove), "%s", percorso) >= (int)sizeof(dove) || stat(dove, &info) != 0 || S_ISDIR(info.st_mode) || info.st_size <= 0) {
+    return -1;
+  }
+  byte = info.st_size > 0x1000000 ? 0x1000000 : (long)info.st_size;
+  ui_avanza_apri("Loading REU file..", (unsigned long)byte);
+  esito = emux_handle_reu_image_change(dove);
+  ui_avanza_chiudi();
+  return esito == 0 ? byte : -1;
+}
+
+
+static void reu_resoconto(long byte, void (*fatto)(struct menu_item *)) {
+  struct menu_item *root = ui_push_menu(36, 3), *b;
+  char riga[48];
+
+  if (root == NULL) {
+    return;
+  }
+  snprintf(riga, sizeof(riga), "Bytes loaded: %ld ($%08lx)", byte, byte);
+  ui_menu_add_read_only_heading(root, riga);
+  ui_menu_add_divider(root);
+  b = ui_menu_add_button(MENU_C64U_REU_OK, root, "OK");
+  b->on_value_changed = fatto;
+  ui_focus_item(b);
+}
+
+
+static void reu_letto_e_via(struct menu_item *item) {
+  ui_pop_all_and_toggle();
+}
+
+static void c64u_reu_azione(struct menu_item *item) {
+  long byte;
+
+  ui_pop_menu();
+  byte = reu_carica(c64u_reu_file);
+  if (byte < 0) {
+    ui_error("Failed to attach REU image");
+    return;
+  }
+  if (emux_reu_dimentica_file != NULL) {
+    emux_reu_dimentica_file();
+  }
+  printf("[C64U] Load into REU: '%s', %ld byte\n", c64u_reu_file, byte);
+  reu_resoconto(byte, c64u_reu_letto);
+}
+
+
+
+
+
+
+
+
+static int c64u_690_coppia(const char *programma, char *reu, size_t max) {
+  const char *barra = strrchr(programma, '/');
+  char cartella[MAX_STR_VAL_LEN + 128];
+  struct dirent *ep;
+  DIR *dp;
+  size_t l;
+  int prg = 0, quanti = 0;
+
+  l = barra != NULL ? (size_t)(barra - programma) + 1 : 0;
+  if (l == 0 || l >= sizeof(cartella)) {
+    return 0;
+  }
+  memcpy(cartella, programma, l);
+  cartella[l] = '\0';
+  dp = opendir(cartella);
+  if (dp == NULL) {
+    return 0;
+  }
+  while (prg < 2 && quanti < 2 && (ep = readdir(dp)) != NULL) {
+    const size_t n = strlen(ep->d_name);
+
+    if (ep->d_type == DT_DIR || ep->d_name[0] == '.' || n < 5) {
+      continue;
+    }
+    if (strcasecmp(ep->d_name + n - 4, ".prg") == 0) {
+      prg++;
+    } else if (strcasecmp(ep->d_name + n - 4, ".reu") == 0) {
+      quanti += snprintf(reu, max, "%s%s", cartella, ep->d_name) < (int)max ? 1 : 2;
+    }
+  }
+  closedir(dp);
+  return prg == 1 && quanti == 1;
+}
+
+
+
+
+
+
+
+#define MENU_C64_UCI 26040
+extern int c64u_uci_u2 __attribute__((weak));
+extern int c64u_dos_parti_da(const char *percorso) __attribute__((weak));
+static struct menu_item *menu_trova_reu(void);
+int menu_lettore_sid_attivo(void);
+
+static void uci_768_via(void) {
+  if (!uci_768_mia) {
+    return;
+  }
+  uci_768_mia = 0;
+  if (!emux_c64u) {
+    c64u_uci_accendi(0);
+  } else if (c64u_uci != uci_768_prima) {
+    c64u_uci_applica(uci_768_prima);
+  }
+  c64u_dos_parti_da(NULL);
+}
+
+static void voce_768_metti(struct menu_item *v, int valore) {
+  if (v->value != valore) {
+    v->value = valore;
+    if (v->on_value_changed) {
+      v->on_value_changed(v);
+    }
+  }
+}
+
+
+static int reu_768_accendi(unsigned long byte) {
+  struct menu_item *r = menu_trova_reu();
+  struct menu_item *m = r != NULL ? ui_find_item_by_id(menu_radice->first_child, emux_c64u ? 25889   : MENU_REU_SIZE) : NULL;
+  int n = 0;
+
+  if (r == NULL || m == NULL || r->disabled || m->disabled) {
+    return 0;
+  }
+  while (n < 7 && (0x20000ul << n) < byte) {
+    n++;
+  }
+  if (m->value < n) {
+    voce_768_metti(m, n);
+  }
+  voce_768_metti(r, 1);
+  return r->value == 1 && m->value >= n;
+}
+
+
+static int reu_768_conta(const char *programma, unsigned long *grande) {
+  const char *barra = strrchr(programma, '/');
+  char via[MAX_STR_VAL_LEN + 384];
+  struct dirent *ep;
+  struct stat info;
+  DIR *dp;
+  size_t l, n;
+  int quanti = 0;
+
+  *grande = 0;
+  l = barra != NULL ? (size_t)(barra - programma) + 1 : 0;
+  if (l == 0 || l >= MAX_STR_VAL_LEN) {
+    return 0;
+  }
+  memcpy(via, programma, l);
+  via[l] = '\0';
+  dp = opendir(via);
+  if (dp == NULL) {
+    return 0;
+  }
+  while ((ep = readdir(dp)) != NULL && (quanti < 2 || *grande < 0x1000000ul)) {
+    n = strlen(ep->d_name);
+    if (ep->d_type == DT_DIR || ep->d_name[0] == '.' || n < 5 || strcasecmp(ep->d_name + n - 4, ".reu") != 0 || l + n >= sizeof(via)) {
+      continue;
+    }
+    strcpy(via + l, ep->d_name);
+    if (stat(via, &info) == 0 && info.st_size > 0) {
+      quanti++;
+      if ((unsigned long)info.st_size > *grande) {
+        *grande = (unsigned long)info.st_size;
+      }
+    }
+  }
+  closedir(dp);
+  return quanti;
+}
+
+static void uci_768_serie(const char *percorso) {
+  unsigned long grande;
+
+  if ((!emux_c64u && !c64_uci) || c64u_uci_accendi == NULL || c64u_dos_parti_da == NULL || reu_768_conta(percorso, &grande) < 2 || !reu_768_accendi(grande)) {
+    return;
+  }
+  uci_768_mia = 1;
+  uci_768_prima = c64u_uci;
+  if (!emux_c64u) {
+    c64u_uci_accendi(1);
+  } else if (!c64u_uci) {
+    c64u_uci_applica(1);
+  }
+  c64u_dos_parti_da(percorso);
+  overlay_avviso("COMMAND INTERFACE ON");
+  printf("[REU] piu' file .reu accanto a '%s': REU accesa, Command Interface accesa\n", percorso);
+}
+
+static void c64u_684_reu_accanto(const char *percorso) {
+  char reu[MAX_STR_VAL_LEN + 128];
+  struct stat info;
+  size_t l;
+  long byte;
+
+  uci_768_via();
+  if (percorso == NULL || emux_machine_class != BMC64_MACHINE_CLASS_C64 || emux_max_machine() || (emux_c64u && (!c64u_449_qui() || c64u_firmware))) {
+    return;
+  }
+  l = strlen(percorso);
+  if (l < 5 || l >= sizeof(reu) || strcasecmp(percorso + l - 4, ".prg") != 0) {
+    return;
+  }
+  memcpy(reu, percorso, l - 4);
+  strcpy(reu + l - 4, ".reu");
+  if (stat(reu, &info) != 0 && !c64u_690_coppia(percorso, reu, sizeof(reu))) {
+    uci_768_serie(percorso);
+    return;
+  }
+  byte = reu_carica(reu);
+  if (byte < 0) {
+    overlay_avviso("REU FILE NOT LOADED");
+    return;
+  }
+  if (emux_reu_dimentica_file != NULL) {
+    emux_reu_dimentica_file();
+  }
+  printf("[C64U] il .reu accanto al programma: '%s', %ld byte\n", reu, byte);
+}
+
+#include "menu_c64u_voci.inc"
+
+
+static void c64_uci_cambiato(struct menu_item *item) {
+  c64_uci = item->value ? 1 : 0;
+  if (!c64_uci) {
+    uci_768_via();
+  }
+}
+
+static void c64_uci_voci(struct menu_item *root) {
+  struct menu_item *f, *dopo;
+
+  c64_uci_voce = NULL;
+  if (emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64 || emux_max_machine() || menu_lettore_sid_attivo() || c64u_uci_accendi == NULL || c64u_dos_parti_da == NULL ||
+      (f = c64u_324_cartella(root, "Ram Expansion Unit (REU)")) == NULL) {
+    return;
+  }
+  dopo = c64u_324_cartella(f, "Ram Image (optional)");
+  c64_uci_voce = ui_menu_add_multiple_choice(MENU_C64_UCI, f, "Command Interface");
+  c64_uci_voce->num_choices = 2;
+  strcpy(c64_uci_voce->choices[0], "Off");
+  strcpy(c64_uci_voce->choices[1], "Auto");
+  c64_uci_voce->choice_ints[1] = 1;
+  c64_uci_voce->value = c64_uci;
+  c64_uci_voce->on_value_changed = c64_uci_cambiato;
+  if (dopo != NULL && c64u_324_stacca(f, c64_uci_voce)) {
+    c64u_324_metti(f, c64_uci_voce, dopo);
+  }
+}
+
+
+static void c64_uci_avvio(void) {
+  static const char *const dove[4] = {"SD:", "USB:", "USB2:", "USB3:"};
+  int n;
+
+  if (c64_uci_voce == NULL) {
+    return;
+  }
+  c64_uci_voce->value = c64_uci;
+  if (&c64u_uci_u2 != NULL) {
+    c64u_uci_u2 = 1;
+  }
+  for (n = 0; n < 4 && c64u_dos_volume_metti != NULL; n++) {
+    c64u_dos_volume_metti(n, dove[n]);
+  }
+}
+
+
+static int c64u_reu_dal_navigatore(struct menu_item *item) {
+  struct menu_item *root, *b;
+  int dir_index;
+  size_t l;
+
+  if (item == NULL || item->type != BUTTON || item->sub_id != MENU_SUB_PICK_FILE || !c64u_449_qui() || c64u_firmware || item->id == MENU_REU_ATTACH_IMAGE_FILE ||
+      item->id == MENU_REU_SAVE_IMAGE_AS_FILE) {
+    return 0;
+  }
+  l = strlen(item->str_value);
+  if (l < 5 || strcasecmp(item->str_value + l - 4, ".reu") != 0) {
+    return 0;
+  }
+  dir_index = menu_file_item_to_dir_index(item);
+  if (dir_index < 0) {
+    return 0;
+  }
+  snprintf(c64u_reu_file, sizeof(c64u_reu_file), "%s", fullpath((DirType)dir_index, item->str_value));
+  root = ui_push_menu(20, 2);
+  if (root == NULL) {
+    return 1;
+  }
+  b = ui_menu_add_button(MENU_C64U_REU_LOAD, root, "Load into REU");
+  b->on_value_changed = c64u_reu_azione;
+  b = ui_menu_add_button(MENU_C64U_PRELOAD_QUESTO, root, "Preload on Startup");
+  b->on_value_changed = c64u_596_questo;
+  printf("[C64U] navigatore: '%s', Load into REU\n", c64u_reu_file);
+  return 1;
+}
+
+
+
+extern int bmc_istantanea_schermo __attribute__((weak));
+int bmc_c128_schermo_scelto(void);
+static void menu_value_changed(struct menu_item *item);
+
+int bmc_c128_schermo_scelto(void) {
+  return active_display_item != NULL ? active_display_item->value : 0;
+}
+
+static void istantanea_schermo_del_c128(void) {
+  int v;
+  if (&bmc_istantanea_schermo == NULL || active_display_item == NULL) {
+    return;
+  }
+  v = bmc_istantanea_schermo;
+  bmc_istantanea_schermo = -1;
+  if ((v == MENU_ACTIVE_DISPLAY_VICII || v == MENU_ACTIVE_DISPLAY_VDC) && v != active_display_item->value &&
+      (active_display_item->value == MENU_ACTIVE_DISPLAY_VICII || active_display_item->value == MENU_ACTIVE_DISPLAY_VDC)) {
+    active_display_item->value = v;
+    menu_value_changed(active_display_item);
+  }
+}
+
+
+
+
+
+#define ISTANTANEA_ACCANTO "bmc64-ng.sn~"
+int bmc_istantanea_non_ci_sta = 0;
+int bmc_istantanea_altro = 0;
+int bmc_istantanea_macchina = 0;
+extern int _link(const char *da, const char *a);
+
+extern int zipsd_di(const char *p);
+extern int zipsd_volume_locale(const char *p);
+
+
+
+static int copia_nella_voce(const char *da, const char *a) {
+  FILE *f = fopen(da, "rb"), *g = f != NULL ? fopen(a, "wb") : NULL;
+  char *pezzo = malloc(32768);
+  size_t n;
+  int bene = f != NULL && g != NULL && pezzo != NULL;
+
+  while (bene && (n = fread(pezzo, 1, 32768, f)) > 0) {
+    bene = fwrite(pezzo, 1, n, g) == n;
+  }
+  if (f != NULL) {
+    fclose(f);
+  }
+  if (g != NULL && fclose(g) != 0) {
+    bene = 0;
+  }
+  free(pezzo);
+  return bene ? 0 : -1;
+}
+
+static int salva_istantanea(const char *percorso) {
+  static char vero[1024], accanto[1024];
+  const char *barra = strrchr(percorso, '/');
+  size_t cartella = barra != NULL ? (size_t)(barra - percorso) + 1 : 0;
+  struct stat st;
+  int r;
+
+  snprintf(vero, sizeof(vero), "%s", percorso);
+  if (stat(vero, &st) != 0 || cartella + sizeof(ISTANTANEA_ACCANTO) > sizeof(accanto)) {
+    return emux_save_state(vero);
+  }
+  if (zipsd_volume_locale(vero) && zipsd_di(vero) == 1) {
+    r = emux_save_state("/" ISTANTANEA_ACCANTO);
+    if (r >= 0 && copia_nella_voce("/" ISTANTANEA_ACCANTO, vero) != 0) {
+      r = -1;
+    }
+    remove("/" ISTANTANEA_ACCANTO);
+    return r;
+  }
+  memcpy(accanto, vero, cartella);
+  strcpy(accanto + cartella, ISTANTANEA_ACCANTO);
+  r = emux_save_state(accanto);
+  if (r >= 0) {
+    if (_link(accanto, vero) == 0) {
+      return r;
+    }
+    remove(vero);
+    if (_link(accanto, vero) == 0) {
+      return r;
+    }
+  }
+  remove(accanto);
+  if (r >= 0 || bmc_istantanea_non_ci_sta) {
+    r = emux_save_state(vero);
+  }
+  return r;
+}
+
+
+
+static void carica_istantanea(const char *percorso) {
+  static char p[MAX_STR_VAL_LEN];
+
+  snprintf(p, sizeof(p), "%s", percorso);
+  ui_info("Loading...");
+  sid_lista_ferma();
+  bmc_istantanea_altro = 0;
+  bmc_istantanea_macchina = 0;
+  if (emux_load_state(p) < 0) {
+    ui_pop_menu();
+    if (bmc_istantanea_altro && !emux_max_machine()) {
+      ui_error(bmc_istantanea_altro > 2 ? "This snapshot was saved in %s: reset the machine, then load it again." : "This snapshot was saved in %s: press ALT + H, then load it again.",
+               bmc_istantanea_altro & 1 ? "PAL" : "NTSC");
+    } else {
+
+      ui_error(emux_max_machine() && (bmc_istantanea_macchina || bmc_istantanea_altro) ? "Not a MAX Machine snapshot:\nC64, or saved by an older version" : "Load snapshot failed");
+    }
+  } else {
+    istantanea_schermo_del_c128();
+    ui_pop_all_and_toggle();
+  }
+  sid_aggiorna_righe();
+}
+
+
+static int avvia_istantanea(const char *percorso) {
+  if (!estensione_e(percorso, snap_filt_ext[0] + 1)) {
+    return 0;
+  }
+  carica_istantanea(percorso);
+  return 1;
+}
+
 static void select_file(struct menu_item *item) {
+  if (item->id == MENU_FM_FILE) {
+    fm_azioni(item);
+    return;
+  }
+
+  if (c64u_449_dal_navigatore(item)) {
+    return;
+  }
+
+  if (c64u_reu_dal_navigatore(item)) {
+    return;
+  }
 
   if (show_text_file_if_supported(item)) {
     return;
@@ -11859,21 +14654,26 @@ static void select_file(struct menu_item *item) {
   }
   switch (item->id) {
 
-     case MENU_REU_ATTACH_IMAGE_FILE:
-       if (emux_handle_reu_image_change(
-               fullpath(DIR_REU, item->str_value)) == 0) {
-         ui_pop_all_and_toggle();
+     case MENU_REU_ATTACH_IMAGE_FILE: {
+       const long byte = reu_carica(fullpath(DIR_REU, item->str_value));
 
-         overlay_avviso("REU IMAGE LOADED");
+       if (byte >= 0) {
+         reu_resoconto(byte, reu_letto_e_via);
        } else {
          ui_error("Failed to attach REU image");
        }
        return;
+     }
      case MENU_REU_SAVE_IMAGE_AS_FILE: {
        char *path;
        int esito;
        if (item->type == TEXTFIELD && strlen(item->str_value) == 0) {
          ui_error("Empty filename");
+         return;
+       }
+
+
+       if (item->type == TEXTFIELD && !menu_nome_nuovo(item->str_value, ".reu")) {
          return;
        }
        path = fullpath(DIR_REU, item->str_value);
@@ -11902,16 +14702,19 @@ static void select_file(struct menu_item *item) {
        last_iec_dir[unit-8][0] = '\0';
        accoda(last_iec_dir[unit-8], sizeof(last_iec_dir[unit-8]),
               fullpath(DIR_IEC, ""));
+       if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU) {
+
+
+         for (int k = 0; k < 4; k++) {
+           if (k != unit - 8) {
+             strcpy(last_iec_dir[k], last_iec_dir[unit - 8]);
+           }
+         }
+       }
        ui_pop_menu();
        return;
      case MENU_LOAD_SNAP_FILE:
-       ui_info("Loading...");
-       if (emux_load_state(fullpath(DIR_SNAPS, item->str_value)) < 0) {
-         ui_pop_menu();
-         ui_error("Load snapshot failed");
-       } else {
-         ui_pop_all_and_toggle();
-       }
+       carica_istantanea(fullpath(DIR_SNAPS, item->str_value));
        return;
      case MENU_DEFAULT_DISK_FILE:
 
@@ -11969,7 +14772,7 @@ static void select_file(struct menu_item *item) {
          ui_pop_menu();
          ui_pop_menu();
          if (esito < 0) {
-           ui_error("ROM not loaded - kept the old one");
+           ui_error(esito == -2 ? "Copy the ROM to the SD card first" : "ROM not loaded - kept the old one");
          }
        }
        return;
@@ -11996,12 +14799,16 @@ static void select_file(struct menu_item *item) {
      case MENU_C128_INTFUNC_FILE:
      case MENU_DTV_FLASH_FILE:
        {
+         const int id_rom = item->id;
+         char nome_rom[MAX_STR_VAL_LEN];
+         snprintf(nome_rom, sizeof(nome_rom), "%s", item->str_value);
          int esito = emux_handle_rom_change(item, fullpath);
          ui_pop_all_and_toggle();
          if (esito < 0) {
-           ui_error("ROM not loaded - kept the old one");
-         } else if (item->id == MENU_SCPU_ROM_FILE ||
-                    (item->id == MENU_KERNAL_FILE &&
+           ui_error(esito == -3 ? "The DTV flash image has its own ROMs" :
+                    esito == -2 ? "Copy the ROM to the SD card first" : "ROM not loaded - kept the old one");
+         } else if (id_rom == MENU_SCPU_ROM_FILE ||
+                    (id_rom == MENU_KERNAL_FILE &&
                      emux_machine_class == BMC64_MACHINE_CLASS_SCPU64)) {
 
 
@@ -12009,7 +14816,7 @@ static void select_file(struct menu_item *item) {
 
 
 
-           printf("[SCPU] ROM della SuperCPU nuova (%s): reset duro\n", item->str_value);
+           printf("[SCPU] ROM della SuperCPU nuova (%s): reset duro\n", nome_rom);
            menu_machine_reset(0 /* hard */, 0 /* pop */);
          }
        }
@@ -12041,9 +14848,13 @@ static void select_file(struct menu_item *item) {
 
          modello_secondo_immagine(item->str_value, 8);
          dove = fullpath(DIR_PRGS, item->str_value);
+         lettore_sid_via_per_l_avvio();
          ui_info("Loading...");
          porta_dal_nome(dove);
          memoria_dal_nome(dove);
+         c64u_449_avvio(dove);
+         c64u_684_reu_accanto(dove);
+         dove = fullpath(DIR_PRGS, item->str_value);
          if (emux_load_prg_file(dove) < 0) {
            ui_pop_menu();
            ui_error("Failed to load:\n%s", dove);
@@ -12112,34 +14923,21 @@ static void select_file(struct menu_item *item) {
         ui_error("Too long");
         return;
       }
-      char *dot = strchr(fname, '.');
-      if (dot == NULL) {
+      char *dot = strrchr(fname, '.');
+      if (dot == NULL || strcasecmp(dot, snap_filt_ext[0]) != 0) {
         if (strlen(fname) + 4 <= MAX_FN_NAME) {
           strcat(fname, snap_filt_ext[0]);
         } else {
           ui_error("Too long");
           return;
         }
-      } else {
-        char l1 = tolower(dot[1]);
-        char l2 = tolower(dot[2]);
-        char l3 = tolower(dot[3]);
-        if (l1 != snap_filt_ext[0][1] ||
-            l2 != snap_filt_ext[0][2] ||
-            l3 != snap_filt_ext[0][3] || dot[4] != '\0') {
-          if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU) {
-             ui_error("Need .P4S extension");
-          } else {
-             ui_error("Need .VSF extension");
-          }
-          return;
-        }
       }
     }
     ui_info("Saving...");
-    if (emux_save_state(fullpath(DIR_SNAPS, fname)) < 0) {
+    if (salva_istantanea(fullpath(DIR_SNAPS, fname)) < 0) {
       ui_pop_menu();
-      ui_error("Save snapshot failed");
+      ui_error(bmc_istantanea_non_ci_sta ? "Not saved: no free space"
+                                         : "Save snapshot failed");
     } else {
 
 
@@ -12256,6 +15054,8 @@ static int menu_file_item_to_dir_index(struct menu_item *item) {
 
   case MENU_SID_FILE:
     return DIR_SIDS;
+  case MENU_FM_FILE:
+    return DIR_FILES;
   case MENU_AUTOSTART_FILE:
   case MENU_LOADPRG_FILE:
     return DIR_PRGS;
@@ -12273,15 +15073,16 @@ static int menu_file_item_to_dir_index(struct menu_item *item) {
 
 
 
-static struct menu_item *relist_files_after_dir_change(struct menu_item *item) {
+
+static struct menu_item *relist_files_after_dir_change(const int id) {
   struct menu_item *root = NULL;
 
-  switch (item->id) {
+  switch (id) {
   case MENU_LOAD_SNAP_FILE:
-    root = show_files(DIR_SNAPS, FILTER_SNAP, item->id, 1);
+    root = show_files(DIR_SNAPS, FILTER_SNAP, id, 1);
     break;
   case MENU_SAVE_SNAP_FILE:
-    root = show_files(DIR_SNAPS, FILTER_SNAP, item->id, 1);
+    root = show_files(DIR_SNAPS, FILTER_SNAP, id, 1);
     break;
   case MENU_DEFAULT_DISK_FILE:
   case MENU_DISK_FILE:
@@ -12304,26 +15105,21 @@ static struct menu_item *relist_files_after_dir_change(struct menu_item *item) {
   case MENU_CREATE_P64_FILE:
   case MENU_CREATE_X64_FILE:
   case MENU_CREATE_DHD_FILE:
-    root = show_files(DIR_DISKS,
-           item->id >= MENU_IDE64_IMAGE_1_FILE &&
-               item->id <= MENU_IDE64_IMAGE_4_FILE
-             ? FILTER_NONE
-             : FILTER_DISK,
-           item->id, 1);
+    root = show_files(DIR_DISKS, lista_filtro, id, 1);
     break;
   case MENU_TAPE_FILE:
   case MENU_CREATE_TAP_FILE:
-    root = show_files(DIR_TAPES, FILTER_TAPE, item->id, 1);
+    root = show_files(DIR_TAPES, FILTER_TAPE, id, 1);
     break;
   case MENU_C64_CART_FILE:
-    root = show_files(DIR_CARTS, FILTER_CART, item->id, 1);
+    root = show_files(DIR_CARTS, FILTER_CART, id, 1);
     break;
   case MENU_REU_ATTACH_IMAGE_FILE:
 
-    root = show_files(DIR_REU, FILTER_REU, item->id, 1);
+    root = show_files(DIR_REU, FILTER_REU, id, 1);
     break;
   case MENU_REU_SAVE_IMAGE_AS_FILE:
-    root = show_files(DIR_REU, FILTER_NONE, item->id, 1);
+    root = show_files(DIR_REU, FILTER_NONE, id, 1);
     break;
   case MENU_C64_CART_8K_FILE:
   case MENU_C64_CART_16K_FILE:
@@ -12348,7 +15144,7 @@ static struct menu_item *relist_files_after_dir_change(struct menu_item *item) {
   case MENU_PLUS4_CART_C1_HI_FILE:
   case MENU_PLUS4_CART_C2_LO_FILE:
   case MENU_PLUS4_CART_C2_HI_FILE:
-    root = show_files(DIR_CARTS, FILTER_NONE, item->id, 1);
+    root = show_files(DIR_CARTS, lista_filtro, id, 1);
     break;
   case MENU_SCPU_ROM_FILE:
   case MENU_KERNAL_FILE:
@@ -12373,22 +15169,25 @@ static struct menu_item *relist_files_after_dir_change(struct menu_item *item) {
   case MENU_DRIVE_ROM_FILE_3040:
   case MENU_DRIVE_ROM_FILE_4040:
   case MENU_DRIVE_ROM_FILE_1001:
-    root = show_files(DIR_ROMS, FILTER_NONE, item->id, 1);
+    root = show_files(DIR_ROMS, FILTER_NONE, id, 1);
     break;
   case MENU_AUTOSTART_FILE:
-    root = show_files(DIR_PRGS, filtro_autostart(), item->id, 1);
+    root = show_files(DIR_PRGS, filtro_autostart(), id, 1);
     break;
   case MENU_LOADPRG_FILE:
-    root = show_files(DIR_PRGS, FILTER_PRGS, item->id, 1);
+    root = show_files(DIR_PRGS, FILTER_PRGS, id, 1);
     break;
   case MENU_IEC_DIR:
-    root = show_files(DIR_IEC, FILTER_DIRS, item->id, 1);
+    root = show_files(DIR_IEC, FILTER_DIRS, id, 1);
     break;
   case MENU_C64U_VOL_DIR:
-    root = show_files(DIR_C64U, FILTER_DIRS, item->id, 1);
+    root = show_files(DIR_C64U, FILTER_DIRS, id, 1);
     break;
   case MENU_SID_FILE:
-    root = show_files(DIR_SIDS, FILTER_SID, item->id, 1);
+    root = show_files(DIR_SIDS, FILTER_SID, id, 1);
+    break;
+  case MENU_FM_FILE:
+    root = show_files(DIR_FILES, FILTER_NONE, id, 1);
     break;
   default:
     break;
@@ -12410,12 +15209,15 @@ static struct menu_item *relist_files_after_dir_change(struct menu_item *item) {
 static void rilista_stessa_finestra(struct menu_item *item, int quanti_pop) {
   int era_osd = ui_osd_attivo();
   struct menu_item *nuovo;
+  const int id = item->id;
   int i;
 
   for (i = 0; i < quanti_pop; i++) {
     ui_pop_menu();
   }
-  nuovo = relist_files_after_dir_change(item);
+  fop_rilista = 1;
+  nuovo = relist_files_after_dir_change(id);
+  fop_rilista = 0;
   if (era_osd && nuovo != NULL) {
     nuovo->on_popped_off = glob_osd_popped;
     ui_enable_osd();
@@ -12544,7 +15346,7 @@ static void csdb_cerca_applica(void) {
   ui_pop_menu();
   printf("[CSDB] ricerca '%s': %d '%s' %s\n", parola, r, cartella, csdb_errore());
   if (r != 0) {
-    ui_error("CSDB: %s", csdb_errore());
+    sito_errore("CSDB: %s", csdb_errore());
     return;
   }
   ui_pop_menu();
@@ -12730,7 +15532,7 @@ static int csdb_entra_in(struct menu_item *item, int dir_index) {
     r = csdb_prepara(p);
     ui_pop_menu();
     if (r != 0) {
-      ui_error("CSDB: %s", csdb_errore());
+      sito_errore("CSDB: %s", csdb_errore());
       return 1;
     }
   }
@@ -12867,7 +15669,7 @@ static void altra_cerca_applica(void) {
   ui_pop_menu();
   printf("[CERCA] %s '%s': %d '%s' %s\n", a->sito, parola, r, cartella, a->errore());
   if (r != 0) {
-    ui_error("%s: %s", a->sito, a->errore());
+    sito_errore("%s: %s", a->sito, a->errore());
     return;
   }
   ui_pop_menu();
@@ -12933,7 +15735,30 @@ static int archivi_entra_in(struct menu_item *item, int dir_index) {
   r = archivi_prepara(p);
   ui_pop_menu();
   if (r != 0) {
-    ui_error("%s: %s", archivi_nome(s), archivi_errore());
+    sito_errore("%s: %s", archivi_nome(s), archivi_errore());
+    return 1;
+  }
+  return 0;
+}
+
+
+static int modland_entra_in(struct menu_item *item, int dir_index) {
+  char p[600];
+  int r;
+
+  if (strcmp(current_volume_name, "MOD:") != 0) {
+    return 0;
+  }
+  snprintf(p, sizeof(p), "MOD:%s%s%s", current_dir_names[dir_index], finisce_con_slash(current_dir_names[dir_index]) ? "" : "/",
+           item->str_value);
+  if (!modland_serve_rete(p)) {
+    return 0;
+  }
+  ui_info("Modland: loading...");
+  r = modland_prepara(p);
+  ui_pop_menu();
+  if (r != 0) {
+    sito_errore("Modland: %s", modland_errore());
     return 1;
   }
   return 0;
@@ -12943,6 +15768,12 @@ static void enter_dir(struct menu_item *item) {
   int dir_index = menu_file_item_to_dir_index(item);
   if (dir_index < 0)
     return;
+
+  if (strlen(current_dir_names[dir_index]) + (finisce_con_slash(current_dir_names[dir_index]) ? 0 : 1) + strlen(item->str_value) >=
+      sizeof(current_dir_names[dir_index])) {
+    ui_error("Path too long");
+    return;
+  }
   if (csdb_entra_in(item, dir_index)) {
     return;
   }
@@ -12950,6 +15781,9 @@ static void enter_dir(struct menu_item *item) {
     return;
   }
   if (archivi_entra_in(item, dir_index)) {
+    return;
+  }
+  if (modland_entra_in(item, dir_index)) {
     return;
   }
 
@@ -12975,11 +15809,17 @@ static void menu_autostart_numero(DirType dir_type, char *nome,
                                   unsigned int numero) {
   char *dove;
 
+  if (max_non_va(fullpath(dir_type, nome))) {
+    return;
+  }
   modello_secondo_immagine(nome, 8);
   dove = fullpath(dir_type, nome);
+  lettore_sid_via_per_l_avvio();
   ui_info("Starting...");
   porta_dal_nome(dove);
-  memoria_dal_nome(dove);
+  memoria_dal_nome_n(dove, numero);
+  c64u_449_avvio(dove);
+  dove = fullpath(dir_type, nome);
   if (emux_autostart_file_n(dove, numero) < 0) {
     ui_pop_menu();
     ui_error("Failed to autostart:\n%s", dove);
@@ -13026,7 +15866,7 @@ static void riga_contenuti_immagine(int tipo, unsigned int numero,
 }
 
 static void show_image_contents(DirType dir_type, const char *name) {
-  char percorso[256];
+  char percorso[sizeof(full_path_str)];
   char titolo[300];
   struct menu_item *root;
   struct contenuti_immagine c;
@@ -13173,6 +16013,9 @@ static void show_xum_directory(void) {
 
 
 
+
+
+
 static int files_left_right_listener(struct menu_item* parent,
                                      struct menu_item* current, int right) {
   if (parent->sub_id == MENU_SUB_IMAGE_CONTENTS ||
@@ -13201,6 +16044,9 @@ static int files_left_right_listener(struct menu_item* parent,
 
   if (current->sub_id == MENU_SUB_PICK_FILE &&
       current->str_value[0] != '\0') {
+    if (show_text_file_if_supported(current)) {
+      return 1;
+    }
     show_image_contents((DirType)parent->value, current->str_value);
     return 1;
   }
@@ -13260,15 +16106,15 @@ static void fop_rifai_la_lista(const char *vai_a) {
 
 
 
-static void fop_errore(int codice) {
-  char testo[256];
+static void fop_errore_di(const char *nome, int codice) {
+  char testo[MAX_STR_VAL_LEN + 256];
   char *riga;
   char *dopo;
   int righe = 1;
   struct menu_item *root;
   struct menu_item *voce;
 
-  snprintf(testo, sizeof(testo), "%s", bmc_fop_errore(codice));
+  snprintf(testo, sizeof(testo), "%s%s%s", nome != NULL ? nome : "", nome != NULL ? "\n" : "", bmc_fop_errore(codice));
   for (riga = testo; (riga = strchr(riga, '\n')) != NULL; riga++) {
     righe++;
   }
@@ -13290,6 +16136,136 @@ static void fop_errore(int codice) {
     if (voce != NULL) {
       voce->disabled = 1;
     }
+  }
+  ui_menu_add_divider(root);
+  ui_menu_add_button(MENU_FILE_RENAME_CANCEL, root, "OK");
+  ui_select_first_interactive_item();
+}
+
+static void fop_errore(int codice) {
+  fop_errore_di(NULL, codice);
+}
+
+
+
+
+extern int bmc_fop_proprieta(const char *percorso, unsigned long long *dim, int *cartella, unsigned *creata, unsigned *modificata, int *in_rete);
+
+static void proprieta_riga(struct menu_item *root, const char *testo) {
+  struct menu_item *voce = ui_menu_add_button(MENU_ID_DO_NOTHING, root, testo);
+
+  if (voce != NULL) {
+    voce->disabled = 1;
+  }
+}
+
+
+static void proprieta_migliaia(unsigned long long n, char *out, size_t max) {
+  char cifre[24];
+  size_t l, i, o = 0;
+
+  snprintf(cifre, sizeof(cifre), "%llu", n);
+  l = strlen(cifre);
+  for (i = 0; i < l && o + 2 < max; i++) {
+    if (i != 0 && (l - i) % 3 == 0) {
+      out[o++] = ',';
+    }
+    out[o++] = cifre[i];
+  }
+  out[o] = '\0';
+}
+
+static void proprieta_giorno(const char *che, unsigned d, char *out, size_t max) {
+  static const char *const mesi[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+  const unsigned mese = d >> 21 & 15;
+
+  snprintf(out, max, "%s: %u %s %u, %02u:%02u", che, d >> 16 & 31, mesi[mese >= 1 && mese <= 12 ? mese - 1 : 0], 1980 + (d >> 25), d >> 11 & 31, d >> 5 & 63);
+}
+
+
+static void proprieta_misura(const char *che, unsigned long long dim, char *out, size_t max) {
+  char conto[32];
+
+  proprieta_migliaia(dim, conto, sizeof(conto));
+  if (dim < 1024) {
+    snprintf(out, max, "%s: %s bytes", che, conto);
+  } else if (dim < 1024 * 1024) {
+    snprintf(out, max, "%s: %.1f KB (%s bytes)", che, (double)dim / 1024.0, conto);
+  } else if (dim < 1000000000ull) {
+    snprintf(out, max, "%s: %.1f MB (%s bytes)", che, (double)dim / 1048576.0, conto);
+  } else if (dim < 1024ull * 1024 * 1024) {
+    snprintf(out, max, "%s: %.1f MB (%s)", che, (double)dim / 1048576.0, conto);
+  } else {
+    snprintf(out, max, "%s: %.1f GB (%s)", che, (double)dim / 1073741824.0, conto);
+  }
+}
+
+static void fop_proprieta_apri(const char *percorso) {
+  char righe[4][40];
+  char nome[MAX_STR_VAL_LEN];
+  const char *p = strrchr(percorso, '/');
+  unsigned long long dim = 0;
+  unsigned creata = 0, modificata = 0;
+  int cartella = 0, in_rete = 0, n = 0, pezzi = 0, quale, r;
+  size_t da, l, k;
+  struct menu_item *root;
+
+  snprintf(nome, sizeof(nome), "%s", p != NULL ? p + 1 : percorso);
+  r = bmc_fop_proprieta(percorso, &dim, &cartella, &creata, &modificata, &in_rete);
+  if (r != 0) {
+    fop_errore(r);
+    return;
+  }
+  if (in_rete) {
+    snprintf(righe[n++], sizeof(righe[0]), "On the Internet: size and date are");
+    snprintf(righe[n++], sizeof(righe[0]), "known only after a copy.");
+  } else {
+    if (!cartella) {
+      proprieta_misura("Size", dim, righe[n++], sizeof(righe[0]));
+    }
+    if (creata != 0) {
+      proprieta_giorno("Created", creata, righe[n++], sizeof(righe[0]));
+    }
+    if (modificata != 0) {
+      proprieta_giorno("Modified", modificata, righe[n++], sizeof(righe[0]));
+    }
+    if (n == 0) {
+      snprintf(righe[n++], sizeof(righe[0]), "No date recorded.");
+    }
+  }
+
+  for (quale = 0; quale < 2; quale++) {
+    root = NULL;
+    if (quale == 1) {
+      root = ui_push_menu(36, pezzi + n + 7);
+      if (root == NULL) {
+        return;
+      }
+      proprieta_riga(root, cartella ? "Folder properties" : "File properties");
+      ui_menu_add_divider(root);
+    }
+    pezzi = 0;
+    for (da = 0; nome[da] != '\0' && pezzi < 8; da += l) {
+      char riga[40];
+
+      l = strlen(nome + da);
+      if (l > 34) {
+        for (l = 34; l > 1 && ((unsigned char)nome[da + l] & 0xC0) == 0x80; l--) {
+        }
+      }
+      if (root != NULL) {
+        for (k = 0; k < l; k++) {
+          riga[k] = nome[da + k];
+        }
+        riga[l] = '\0';
+        proprieta_riga(root, riga);
+      }
+      pezzi++;
+    }
+  }
+  ui_menu_add_divider(root);
+  for (quale = 0; quale < n; quale++) {
+    proprieta_riga(root, righe[quale]);
   }
   ui_menu_add_divider(root);
   ui_menu_add_button(MENU_FILE_RENAME_CANCEL, root, "OK");
@@ -13357,12 +16333,19 @@ static void fop_rinomina_applica(void) {
     return;
   }
   ui_pop_menu();
+  fop_segno_rinomina(fop_nome, a);
   fop_rifai_la_lista(a);
 }
+
+
+static int fop_dei_segnati = 0;
+static void fop_cancella_i_segnati(void);
+static void fop_cancella_una(void);
 
 static void fop_mostra_cancella(void) {
   char testo[MAX_STR_VAL_LEN + 80];
 
+  fop_dei_segnati = 0;
   if (fop_cartella) {
     snprintf(testo, sizeof(testo),
              "Delete the folder \"%s\" and everything inside it?", fop_nome);
@@ -13377,21 +16360,756 @@ static void fop_mostra_cancella(void) {
 
 
 static void fop_cancella_applica(void) {
-  unsigned tolti = 0;
-  int r;
+  if (fop_dei_segnati) {
+    fop_cancella_i_segnati();
+  } else {
+    fop_cancella_una();
+  }
+}
 
-  if (fop_cartella) {
-    ui_info("Deleting...");
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+extern int bmc_fop_verifica_copia(const char *percorso);
+extern int bmc_fop_incolla(const char *sorgente, const char *cartella, int taglia);
+extern int bmc_fop_incolla_avanti(int scelta);
+extern void bmc_fop_incolla_fine(void);
+extern void bmc_fop_incolla_sempre(int salta, int riscrivi);
+extern const char *bmc_fop_incolla_quale(void);
+extern void bmc_fop_incolla_conto(unsigned *fatti, unsigned *saltate);
+int bmc_fop_avanti(const char *percorso, unsigned long long fatti, unsigned long long tutti);
+#define FOP_ESISTE 2
+#define FOP_VOLUME 6
+#define FOP_ERRORE 7
+#define FOP_NEGATO 9
+#define FOP_PIENA 13
+#define FOP_FERMATA 14
+#define FOP_STESSO 16
+#define FOP_TROPPI 18
+#define FOP_MUTO 21
+
+extern int bmc_fop_incolla_nome_libero(char *nome, size_t max);
+extern int bmc_fop_incolla_nome(const char *nome);
+
+
+struct fop_nomi {
+  char *testo;
+  unsigned lunga;
+  unsigned posto;
+  int n;
+};
+static struct fop_nomi fop_segni;
+static char fop_segni_dove[MAX_STR_VAL_LEN * 3];
+static struct fop_nomi fop_appunti;
+static char fop_appunti_dove[MAX_STR_VAL_LEN * 3];
+static int fop_appunti_taglia = 0;
+
+static void fop_nomi_svuota(struct fop_nomi *l) {
+  free(l->testo);
+  memset(l, 0, sizeof(*l));
+}
+
+
+static int fop_nomi_aggiungi(struct fop_nomi *l, const char *nome, int cartella) {
+  const unsigned k = strlen(nome);
+  const unsigned serve = l->lunga + k + 3;
+
+  if (k > 255) {
+    return -1;
   }
-  r = bmc_fop_cancella(fop_percorso, &tolti);
-  if (fop_cartella) {
-    ui_pop_menu();
+  if (serve > l->posto) {
+    const unsigned posto = serve + serve / 2 + 1024;
+    char *t = realloc(l->testo, posto);
+    if (t == NULL) {
+      return -1;
+    }
+    l->testo = t;
+    l->posto = posto;
   }
-  printf("[FOP] cancella '%s': %d (%u voci tolte)\n", fop_percorso, r, tolti);
-  fop_rifai_la_lista(r == 0 ? fop_vicino : fop_nome);
+  l->testo[l->lunga] = (char)k;
+  l->testo[l->lunga + 1] = cartella ? 'c' : 'f';
+  memcpy(l->testo + l->lunga + 2, nome, k + 1);
+  l->lunga = serve;
+  l->n++;
+  return 0;
+}
+
+
+static unsigned fop_nomi_viva(const struct fop_nomi *l, unsigned p) {
+  while (p < l->lunga && l->testo[p + 1] == 0) {
+    p += (unsigned char)l->testo[p] + 3;
+  }
+  return p;
+}
+
+static unsigned fop_nomi_dopo(const struct fop_nomi *l, unsigned p) {
+  return fop_nomi_viva(l, p + (unsigned char)l->testo[p] + 3);
+}
+
+
+static unsigned fop_nomi_cerca(const struct fop_nomi *l, const char *nome) {
+  const unsigned k = strlen(nome);
+  unsigned p;
+
+  for (p = fop_nomi_viva(l, 0); p < l->lunga; p = fop_nomi_dopo(l, p)) {
+    if ((unsigned char)l->testo[p] == k && memcmp(l->testo + p + 2, nome, k) == 0) {
+      break;
+    }
+  }
+  return p;
+}
+
+static void fop_nomi_togli(struct fop_nomi *l, unsigned p) {
+  if (p < l->lunga && l->testo[p + 1] != 0) {
+    l->testo[p + 1] = 0;
+    l->n--;
+  }
+}
+
+
+static void fop_segni_lista(const char *cartella) {
+  if (fop_segni.n != 0 && (!fop_rilista || strcmp(cartella, fop_segni_dove) != 0)) {
+    fop_nomi_svuota(&fop_segni);
+  }
+}
+
+
+static void fop_segno_riga(struct menu_item *riga) {
+  if (fop_segni.n != 0 && fop_nomi_cerca(&fop_segni, riga->str_value) < fop_segni.lunga) {
+    riga->symbol = UI_SIMBOLO_SPUNTA;
+  }
+}
+
+
+static void fop_segno_rinomina(const char *vecchio, const char *nuovo) {
+  const unsigned p = fop_nomi_cerca(&fop_segni, vecchio);
+
+  if (fop_segni.n != 0 && p < fop_segni.lunga) {
+    const int cartella = fop_segni.testo[p + 1] == 'c';
+    fop_nomi_togli(&fop_segni, p);
+    fop_nomi_aggiungi(&fop_segni, nuovo, cartella);
+  }
+}
+
+static int fop_riga_cartella(const struct menu_item *p) {
+  return p->sub_id == MENU_SUB_ENTER_DIR && strcmp(p->displayed_value, "(dir)") == 0;
+}
+
+static void fop_segni_via(struct menu_item *lista) {
+  struct menu_item *p;
+
+  fop_nomi_svuota(&fop_segni);
+  for (p = lista->first_child; p != NULL; p = p->next) {
+    if (p->symbol == UI_SIMBOLO_SPUNTA) {
+      p->symbol = 0;
+    }
+  }
+}
+
+static int fop_segna(struct menu_item *riga) {
+  if (fop_nomi_aggiungi(&fop_segni, riga->str_value, fop_riga_cartella(riga)) != 0) {
+    return -1;
+  }
+  riga->symbol = UI_SIMBOLO_SPUNTA;
+  return 0;
+}
+
+
+static int fop_tasto_segni(struct menu_item *parent, struct menu_item *current, long key) {
+  char conto[32];
+  struct menu_item *p;
+  int dir_index;
+  int r = 0;
+
+  if (current == NULL || (!ui_keyboard_ctrl_active() && !fm_dal_riquadro) ||
+      (key != KEYCODE_Space && key != KEYCODE_a && key != KEYCODE_n)) {
+    return 0;
+  }
+  dir_index = menu_file_item_to_dir_index(current);
+  if (dir_index < 0) {
+    return 0;
+  }
+  if (key == KEYCODE_n) {
+    if (fop_segni.n != 0) {
+      overlay_avviso("SELECTION CLEARED");
+    }
+    fop_segni_via(parent);
+    return 1;
+  }
+  if (fop_segni.n == 0) {
+    fop_nomi_svuota(&fop_segni);
+    snprintf(fop_segni_dove, sizeof(fop_segni_dove), "%s", fullpath((DirType)dir_index, ""));
+  }
+  if (key == KEYCODE_a) {
+    for (p = parent->first_child; p != NULL && r == 0; p = p->next) {
+      if (fop_riga_vera(p) && p->symbol != UI_SIMBOLO_SPUNTA) {
+        r = fop_segna(p);
+      }
+    }
+  } else if (!fop_riga_vera(current)) {
+    return 1;
+  } else if (current->symbol == UI_SIMBOLO_SPUNTA) {
+    fop_nomi_togli(&fop_segni, fop_nomi_cerca(&fop_segni, current->str_value));
+    current->symbol = 0;
+  } else {
+    r = fop_segna(current);
+  }
+  snprintf(conto, sizeof(conto), "%d SELECTED", fop_segni.n);
+  printf("[FOP] segnate %d in '%s'\n", fop_segni.n, fop_segni_dove);
+  overlay_avviso(r != 0 ? "OUT OF MEMORY" : conto);
+  return 1;
+}
+
+
+
+static struct {
+  int gira;
+  int incolla;
+  int una;
+  unsigned p;
+  int tutte;
+  int viste;
+  int fatte;
+  unsigned saltate;
+  int salta_sempre;
+  int riscrivi_sempre;
+  int risposto;
+  int nomi_sempre;
+  char nuovo[MAX_STR_VAL_LEN];
+  char dove[MAX_STR_VAL_LEN * 3];
+  char prima[MAX_STR_VAL_LEN];
+  char testo[40];
+} fop_lavoro;
+static struct fop_nomi fop_una;
+
+static struct fop_nomi *fop_lavoro_nomi(void) {
+  return fop_lavoro.incolla ? &fop_appunti : fop_lavoro.una ? &fop_una : &fop_segni;
+}
+
+
+int bmc_fop_avanti(const char *percorso, unsigned long long fatti, unsigned long long tutti) {
+  const char *nome = strrchr(percorso, '/');
+
+  if (!fop_lavoro.gira) {
+    return 0;
+  }
+  ui_lavoro_mostra(fop_lavoro.testo, nome != NULL ? nome + 1 : percorso, fatti, tutti);
+  return ui_ferma_chiesto();
+}
+
+
+static void fop_lavoro_fine(int fermato) {
+  const char *verbo = !fop_lavoro.incolla ? "DELETED" : fop_appunti_taglia ? "MOVED" : "PASTED";
+  char testo[60];
+
+  bmc_fop_incolla_fine();
+  if (fop_lavoro_nomi()->n == 0) {
+    fop_nomi_svuota(fop_lavoro_nomi());
+  }
+  printf("[FOP] fine%s: %d %s, %u saltate\n", fermato ? " (fermato)" : "", fop_lavoro.fatte, verbo, fop_lavoro.saltate);
+  fop_rifai_la_lista(fop_lavoro.incolla ? fop_lavoro.prima : fop_lavoro.una && fop_lavoro.fatte == 0 ? fop_nome : fop_vicino);
+  if (fermato) {
+    snprintf(testo, sizeof(testo), "STOPPED: %d %s", fop_lavoro.fatte, verbo);
+  } else if (fop_lavoro.saltate != 0) {
+    snprintf(testo, sizeof(testo), "%d %s, %u SKIPPED", fop_lavoro.fatte, verbo, fop_lavoro.saltate);
+  } else if (fop_lavoro.tutte > 1) {
+    snprintf(testo, sizeof(testo), "%d %s", fop_lavoro.fatte, verbo);
+  } else if (fop_lavoro.incolla) {
+    snprintf(testo, sizeof(testo), "%s", verbo);
+  } else {
+    return;
+  }
+  testo[31] = '\0';
+  overlay_avviso(testo);
+}
+
+static void fop_lavoro_avanti(int scelta);
+
+
+static void fop_risposta(struct menu_item *item) {
+  const int v = item->value;
+
+  fop_lavoro.risposto = 1;
+  ui_pop_menu();
+  if (v == 0) {
+    fop_lavoro_fine(1);
+    return;
+  }
+  fop_lavoro.salta_sempre |= v == 11;
+  fop_lavoro.riscrivi_sempre |= v == 12;
+  bmc_fop_incolla_sempre(fop_lavoro.salta_sempre, fop_lavoro.riscrivi_sempre);
+  fop_lavoro_avanti(v % 10);
+}
+
+
+static void fop_riquadro_tolto(struct menu_item *vecchia, struct menu_item *nuova) {
+  (void)vecchia;
+  (void)nuova;
+  if (!fop_lavoro.risposto) {
+    fop_lavoro_fine(1);
+  }
+}
+
+static void fop_chiedi(const char *quale, int r) {
+  static const char *const voci[] = {"Skip", "Skip All", "Rewrite", "Rewrite All", "Stop"};
+  static const char *const senza[] = {"Skip", "Skip All", "Stop"};
+  static const int valori[] = {1, 11, 2, 12, 0}, valori_senza[] = {1, 11, 0};
+  char testo[MAX_STR_VAL_LEN + 200];
+  struct menu_item *root;
+  char *a;
+
+  snprintf(testo, sizeof(testo), "\"%s\" %s", quale, r == FOP_ESISTE ? "is already there." : bmc_fop_errore(r));
+  for (a = testo; *a != '\0'; a++) {
+    if (*a == '\n') {
+      *a = ' ';
+    }
+  }
+  if (r == FOP_ESISTE) {
+    root = ui_scelte_wrapped("Already there", testo, voci, valori, 5, fop_risposta);
+  } else {
+    root = ui_scelte_wrapped(!fop_lavoro.incolla ? "Not deleted" : fop_appunti_taglia ? "Not moved" : "Not copied", testo, senza, valori_senza, 3, fop_risposta);
+  }
+  fop_lavoro.risposto = 0;
+  if (root != NULL) {
+    root->on_popped_off = fop_riquadro_tolto;
+  }
+}
+
+
+
+
+extern void ui_menu_fit_height(int max_rows);
+static struct menu_item *fop_copia_campo;
+
+static void fop_copia_fai(int tutte) {
+  char nome[MAX_STR_VAL_LEN];
+  char *a = nome;
+  int n, r;
+
+  if (fop_copia_campo == NULL) {
+    return;
+  }
+  snprintf(nome, sizeof(nome), "%s", fop_copia_campo->str_value);
+  while (*a == ' ') {
+    a++;
+  }
+  for (n = (int)strlen(a); n > 0 && a[n - 1] == ' '; n--) {
+    a[n - 1] = '\0';
+  }
+  r = bmc_fop_incolla_nome(a);
+  printf("[FOP] una copia col nome '%s': %d\n", a, r);
   if (r != 0) {
     fop_errore(r);
+    return;
   }
+  snprintf(fop_lavoro.nuovo, sizeof(fop_lavoro.nuovo), "%s", a);
+  fop_lavoro.nomi_sempre = tutte;
+  fop_lavoro.risposto = 1;
+  ui_pop_menu();
+  fop_lavoro_avanti(3);
+}
+
+
+static void fop_copia_invio(struct menu_item *item) {
+  (void)item;
+  if (ui_value_changed_by_return()) {
+    fop_copia_fai(0);
+  }
+}
+
+
+static void fop_copia_scelta(struct menu_item *item) {
+  const int v = item->value;
+
+  if (v == 3 || v == 13) {
+    fop_copia_fai(v == 13);
+    return;
+  }
+  fop_lavoro.risposto = v == 1;
+  ui_pop_menu();
+  if (v == 1) {
+    fop_lavoro_avanti(1);
+  }
+}
+
+
+static void fop_copia_chiuso(struct menu_item *vecchia, struct menu_item *nuova) {
+  (void)vecchia;
+  (void)nuova;
+  fop_copia_campo = NULL;
+  if (fop_lavoro.risposto) {
+    return;
+  }
+  if (fop_lavoro.tutte == 1) {
+    bmc_fop_incolla_fine();
+  } else {
+    fop_lavoro_fine(1);
+  }
+}
+
+static void fop_copia_pulsante(struct menu_item *root, const char *testo, int v) {
+  struct menu_item *b = ui_menu_add_button(MENU_ID_DO_NOTHING, root, testo);
+
+  if (b != NULL) {
+    b->value = v;
+    b->on_value_changed = fop_copia_scelta;
+  }
+}
+
+static void fop_chiedi_copia(const char *quale) {
+  char testo[MAX_STR_VAL_LEN + 80];
+  char libero[MAX_STR_VAL_LEN];
+  struct menu_item *root;
+
+  if (bmc_fop_incolla_nome_libero(libero, sizeof(libero)) != 0) {
+    snprintf(libero, sizeof(libero), "%s", quale);
+  }
+  snprintf(testo, sizeof(testo), "\"%s\" is already in this folder. Make a copy of it?", quale);
+  root = ui_scelte_wrapped("Make a copy", testo, NULL, NULL, 0, NULL);
+  if (root == NULL) {
+    fop_lavoro_fine(1);
+    return;
+  }
+  fop_lavoro.risposto = 0;
+  root->on_popped_off = fop_copia_chiuso;
+  fop_copia_campo = ui_menu_add_text_field_limit(MENU_ID_DO_NOTHING, root, "Name", libero, MAX_STR_VAL_LEN - 1);
+  if (fop_copia_campo != NULL) {
+    fop_copia_campo->textfield_gap = 3;
+    fop_copia_campo->on_value_changed = fop_copia_invio;
+  }
+  fop_copia_pulsante(root, "Make a copy", 3);
+  if (fop_lavoro.tutte > 1) {
+    fop_copia_pulsante(root, "Make all the copies", 13);
+    fop_copia_pulsante(root, "Skip", 1);
+  }
+  fop_copia_pulsante(root, fop_lavoro.tutte > 1 ? "Stop" : "Cancel", 0);
+  ui_menu_fit_height(20);
+  ui_select_first_interactive_item();
+}
+
+
+static void fop_lavoro_avanti(int scelta) {
+  const int incolla = fop_lavoro.incolla;
+  const int sposta = incolla && fop_appunti_taglia;
+  struct fop_nomi *l = fop_lavoro_nomi();
+  const char *da = incolla ? fop_appunti_dove : fop_segni_dove;
+  const char *verbo = !incolla ? "Deleting" : sposta ? "Moving" : "Copying";
+  char percorso[MAX_STR_VAL_LEN * 4];
+  char nome[MAX_STR_VAL_LEN];
+  int fermato = 0;
+
+  fop_lavoro.gira = 1;
+  while ((fop_lavoro.p = fop_nomi_viva(l, fop_lavoro.p)) < l->lunga) {
+    const unsigned p = fop_lavoro.p;
+    unsigned fatti = 0;
+    unsigned saltate = 0;
+    int r;
+
+    snprintf(nome, sizeof(nome), "%s", l->testo + p + 2);
+    if (fop_lavoro.tutte > 1) {
+      snprintf(fop_lavoro.testo, sizeof(fop_lavoro.testo), "%s %d of %d", verbo, fop_lavoro.viste + 1, fop_lavoro.tutte);
+    } else {
+      snprintf(fop_lavoro.testo, sizeof(fop_lavoro.testo), "%s...", verbo);
+    }
+    ui_lavoro_mostra(fop_lavoro.testo, nome, 0, 0);
+    snprintf(percorso, sizeof(percorso), "%s%s", da, nome);
+    if (incolla) {
+      r = scelta == 0 ? bmc_fop_incolla(percorso, fop_lavoro.dove, sposta) : bmc_fop_incolla_avanti(scelta);
+      bmc_fop_incolla_conto(&fatti, &saltate);
+      if (r != 0 && r != FOP_FERMATA && r != FOP_ERRORE && r != FOP_PIENA && r != FOP_TROPPI && r != FOP_MUTO && fop_lavoro.salta_sempre) {
+        r = bmc_fop_incolla_avanti(1);
+        bmc_fop_incolla_conto(&fatti, &saltate);
+      }
+      printf("[FOP] incolla '%s' in '%s'%s: %d (%u voci, %u saltate)\n", percorso, fop_lavoro.dove, sposta ? " (taglia)" : "", r, fatti, saltate);
+    } else if (scelta != 0) {
+      r = 0;
+      saltate = 1;
+    } else {
+      r = bmc_fop_cancella(percorso, &fatti);
+      printf("[FOP] cancella '%s': %d (%u voci tolte)\n", percorso, r, fatti);
+      if (r != 0 && r != FOP_FERMATA && r != FOP_ERRORE && r != FOP_MUTO && fop_lavoro.salta_sempre) {
+        r = 0;
+        saltate = 1;
+      }
+    }
+    if (r == FOP_FERMATA) {
+      fermato = 1;
+      break;
+    }
+    if (r == FOP_STESSO && incolla && !sposta) {
+      if (fop_lavoro.nomi_sempre && bmc_fop_incolla_nome_libero(fop_lavoro.nuovo, sizeof(fop_lavoro.nuovo)) == 0 &&
+          bmc_fop_incolla_nome(fop_lavoro.nuovo) == 0) {
+        scelta = 3;
+        continue;
+      }
+      fop_lavoro.gira = 0;
+      ui_lavoro_chiudi();
+      fop_chiedi_copia(nome);
+      return;
+    }
+    if (r != 0) {
+      fop_lavoro.gira = 0;
+      ui_lavoro_chiudi();
+      if (fop_lavoro.tutte == 1 && r != FOP_ESISTE && (!incolla || strchr(bmc_fop_incolla_quale(), '/') == NULL)) {
+
+        bmc_fop_incolla_fine();
+        fop_rifai_la_lista(incolla ? "" : fop_nome);
+        fop_errore(r);
+        return;
+      }
+      fop_chiedi(incolla ? bmc_fop_incolla_quale() : nome, r);
+      return;
+    }
+    scelta = 0;
+    fop_lavoro.viste++;
+    fop_lavoro.saltate += saltate;
+    if (saltate == 0 || (incolla && fatti != 0)) {
+      fop_lavoro.fatte++;
+      if (fop_lavoro.prima[0] == '\0') {
+        snprintf(fop_lavoro.prima, sizeof(fop_lavoro.prima), "%s", fop_lavoro.nuovo[0] != '\0' ? fop_lavoro.nuovo : nome);
+      }
+    }
+    fop_lavoro.nuovo[0] = '\0';
+    fop_lavoro.p = fop_nomi_dopo(l, p);
+    if (saltate == 0 && (!incolla || sposta)) {
+      fop_nomi_togli(l, p);
+    }
+  }
+  fop_lavoro.gira = 0;
+  ui_lavoro_chiudi();
+  fop_lavoro_fine(fermato);
+}
+
+
+static void fop_cancella_i_segnati(void) {
+  memset(&fop_lavoro, 0, sizeof(fop_lavoro));
+  fop_lavoro.tutte = fop_segni.n;
+  fop_lavoro_avanti(0);
+}
+
+
+static void fop_cancella_una(void) {
+  const char *u = strrchr(fop_percorso, '/');
+
+  memset(&fop_lavoro, 0, sizeof(fop_lavoro));
+  fop_lavoro.una = 1;
+  fop_lavoro.tutte = 1;
+  fop_nomi_svuota(&fop_una);
+  snprintf(fop_segni_dove, sizeof(fop_segni_dove), "%.*s", u != NULL ? (int)(u - fop_percorso) + 1 : 0, fop_percorso);
+  if (fop_nomi_aggiungi(&fop_una, fop_nome, fop_cartella) != 0) {
+    overlay_avviso("OUT OF MEMORY");
+    return;
+  }
+  fop_lavoro_avanti(0);
+}
+
+
+static int fop_chiedi_i_segnati(struct menu_item *parent, struct menu_item *current, int shift_f) {
+  char testo[MAX_STR_VAL_LEN * 4];
+  struct menu_item *p;
+  unsigned k;
+  int cartelle = 0;
+  int r;
+
+  if (current == NULL || menu_file_item_to_dir_index(current) < 0) {
+    return 0;
+  }
+  if (shift_f) {
+    ui_tasto_f_mangiato = 1;
+  }
+  fop_menu_id = current->id;
+  k = fop_nomi_viva(&fop_segni, 0);
+  snprintf(testo, sizeof(testo), "%s%s", fop_segni_dove, fop_segni.testo + k + 2);
+  r = bmc_fop_verifica(testo, 1);
+  if (r != 0 && (fop_segni.n == 1 || r == FOP_VOLUME || r == FOP_NEGATO)) {
+    fop_errore(r);
+    return 1;
+  }
+
+  fop_vicino[0] = '\0';
+  for (p = current; p != NULL; p = p->next) {
+    if (fop_riga_vera(p) && p->symbol != UI_SIMBOLO_SPUNTA) {
+      snprintf(fop_vicino, sizeof(fop_vicino), "%s", p->str_value);
+      break;
+    }
+  }
+  if (fop_vicino[0] == '\0') {
+    for (p = parent->first_child; p != NULL && p != current; p = p->next) {
+      if (fop_riga_vera(p) && p->symbol != UI_SIMBOLO_SPUNTA) {
+        snprintf(fop_vicino, sizeof(fop_vicino), "%s", p->str_value);
+      }
+    }
+  }
+  for (k = fop_nomi_viva(&fop_segni, 0); k < fop_segni.lunga; k = fop_nomi_dopo(&fop_segni, k)) {
+    cartelle += fop_segni.testo[k + 1] == 'c';
+  }
+  if (fop_segni.n == 1) {
+    k = fop_nomi_viva(&fop_segni, 0);
+    snprintf(testo, sizeof(testo), cartelle ? "Delete the folder \"%s\" and everything inside it?" : "Delete \"%s\"?", fop_segni.testo + k + 2);
+  } else if (cartelle != 0) {
+    snprintf(testo, sizeof(testo), "Delete the %d selected items, with everything inside the folders?", fop_segni.n);
+  } else {
+    snprintf(testo, sizeof(testo), "Delete the %d selected files?", fop_segni.n);
+  }
+  fop_dei_segnati = 1;
+  ui_confirm_wrapped_labels_cancel_default("Delete", testo, 0, MENU_CONFIRM_FILE_DELETE, "Delete", "Cancel");
+  return 1;
+}
+
+
+static int fop_tasto_appunti(struct menu_item *parent, struct menu_item *current, long key) {
+  char percorso[MAX_STR_VAL_LEN * 4];
+  char avviso[40];
+  struct fop_nomi una;
+  const struct fop_nomi *l = &fop_segni;
+  int dir_index;
+  int r;
+
+  if (current == NULL) {
+    return 0;
+  }
+  dir_index = menu_file_item_to_dir_index(current);
+  if (dir_index < 0) {
+    return 0;
+  }
+  if (key == KEYCODE_c || key == KEYCODE_x) {
+    memset(&una, 0, sizeof(una));
+    if (fop_segni.n == 0) {
+      if (!fop_riga_vera(current)) {
+        return 1;
+      }
+      if (fop_nomi_aggiungi(&una, current->str_value, fop_riga_cartella(current)) != 0) {
+        overlay_avviso("OUT OF MEMORY");
+        return 1;
+      }
+      l = &una;
+    }
+    fop_nomi_svuota(&fop_appunti);
+    snprintf(fop_appunti_dove, sizeof(fop_appunti_dove), "%s", fullpath((DirType)dir_index, ""));
+
+    snprintf(percorso, sizeof(percorso), "%s%s", fop_appunti_dove, l->testo + fop_nomi_viva(l, 0) + 2);
+    r = key == KEYCODE_c ? bmc_fop_verifica_copia(percorso) : bmc_fop_verifica(percorso, 1);
+    if (r != 0 && (l->n == 1 || r == FOP_VOLUME || r == FOP_NEGATO)) {
+      printf("[FOP] appunti '%s': %d\n", percorso, r);
+      fop_nomi_svuota(&una);
+      fop_errore(r);
+      return 1;
+    }
+    fop_appunti = *l;
+    if (l == &fop_segni) {
+      memset(&fop_segni, 0, sizeof(fop_segni));
+      fop_segni_via(parent);
+    }
+    fop_appunti_taglia = key == KEYCODE_x;
+    printf("[FOP] %s: '%s' (%d voci)\n", fop_appunti_taglia ? "taglia" : "copia", percorso, fop_appunti.n);
+    if (fop_appunti.n == 1) {
+      overlay_avviso(fop_appunti_taglia ? "CUT: CTRL+V MOVES IT" : "COPIED: CTRL+V PASTES IT");
+    } else {
+      snprintf(avviso, 32, fop_appunti_taglia ? "%d CUT: CTRL+V MOVES THEM" : "%d COPIED: CTRL+V PASTES THEM", fop_appunti.n);
+      overlay_avviso(avviso);
+    }
+    return 1;
+  }
+
+  if (fop_appunti.n == 0) {
+    overlay_avviso("NOTHING TO PASTE (CTRL+C FIRST)");
+    return 1;
+  }
+  memset(&fop_lavoro, 0, sizeof(fop_lavoro));
+  fop_lavoro.incolla = 1;
+  fop_lavoro.tutte = fop_appunti.n;
+  snprintf(fop_lavoro.dove, sizeof(fop_lavoro.dove), "%s", fullpath((DirType)dir_index, ""));
+  fop_menu_id = current->id;
+  bmc_fop_incolla_sempre(0, 0);
+  fop_lavoro_avanti(0);
+  return 1;
+}
+
+
+
+
+extern int bmc_fop_somma(const char *cartella, int (*preso)(const char *nome), unsigned long long *somma, int *in_rete);
+
+static int proprieta_presa(const char *nome) {
+  const unsigned p = fop_nomi_cerca(&fop_segni, nome);
+
+  return p < fop_segni.lunga && fop_segni.testo[p + 1] == 'f';
+}
+
+static void fop_proprieta_segnati(void) {
+  char righe[4][40];
+  char titolo[40];
+  unsigned long long somma = 0;
+  int cartelle = 0, in_rete = 0, n = 0, i, file;
+  struct menu_item *root;
+  unsigned k = fop_nomi_viva(&fop_segni, 0);
+
+  if (fop_segni.n == 1) {
+    char percorso[MAX_STR_VAL_LEN * 4];
+
+    snprintf(percorso, sizeof(percorso), "%s%s", fop_segni_dove, fop_segni.testo + k + 2);
+    fop_proprieta_apri(percorso);
+    return;
+  }
+  for (; k < fop_segni.lunga; k = fop_nomi_dopo(&fop_segni, k)) {
+    cartelle += fop_segni.testo[k + 1] == 'c';
+  }
+  file = fop_segni.n - cartelle;
+  if (file > 0) {
+    const int r = bmc_fop_somma(fop_segni_dove, proprieta_presa, &somma, &in_rete);
+
+    if (r != 0) {
+      fop_errore(r);
+      return;
+    }
+  }
+  if (cartelle == 0) {
+    snprintf(righe[n++], sizeof(righe[0]), "%d files", file);
+  } else if (file == 0) {
+    snprintf(righe[n++], sizeof(righe[0]), "%d folders", cartelle);
+  } else {
+    snprintf(righe[n++], sizeof(righe[0]), "%d %s, %d %s", file, file == 1 ? "file" : "files", cartelle, cartelle == 1 ? "folder" : "folders");
+  }
+  if (in_rete) {
+    snprintf(righe[n++], sizeof(righe[0]), "On the Internet: the size is known");
+    snprintf(righe[n++], sizeof(righe[0]), "only after a copy.");
+  } else {
+    if (file > 0) {
+      proprieta_misura("Total", somma, righe[n++], sizeof(righe[0]));
+    }
+    if (cartelle > 0) {
+      snprintf(righe[n++], sizeof(righe[0]), "(files inside folders not counted)");
+    }
+  }
+  root = ui_push_menu(36, n + 7);
+  if (root == NULL) {
+    return;
+  }
+  snprintf(titolo, sizeof(titolo), "%d selected items", fop_segni.n);
+  proprieta_riga(root, titolo);
+  ui_menu_add_divider(root);
+  for (i = 0; i < n; i++) {
+    proprieta_riga(root, righe[i]);
+  }
+  ui_menu_add_divider(root);
+  ui_menu_add_button(MENU_FILE_RENAME_CANCEL, root, "OK");
+  ui_select_first_interactive_item();
+  printf("[FOP] proprieta' di %d segnate in '%s': file %d, cartelle %d, %llu byte\n", fop_segni.n, fop_segni_dove, file, cartelle, somma);
 }
 
 static int files_key_listener(struct menu_item* parent,
@@ -13402,6 +17120,37 @@ static int files_key_listener(struct menu_item* parent,
   int r;
   struct menu_item *p;
 
+
+  if (key == KEYCODE_p && ui_keyboard_ctrl_active()) {
+    if (fop_segni.n != 0) {
+      fop_proprieta_segnati();
+    } else if (current != NULL && fop_riga_vera(current) && (dir_index = menu_file_item_to_dir_index(current)) >= 0) {
+      fop_proprieta_apri(fullpath((DirType)dir_index, current->str_value));
+    }
+    return 1;
+  }
+
+
+  if ((key == KEYCODE_c || key == KEYCODE_x || key == KEYCODE_v) && ui_keyboard_ctrl_active()) {
+    return fop_tasto_appunti(parent, current, key);
+  }
+
+  if (fop_tasto_segni(parent, current, key)) {
+    return 1;
+  }
+
+  if (current != NULL && current->id == MENU_FM_FILE && fop_riga_vera(current) &&
+      (key == KEYCODE_F6 || (key == KEYCODE_F5 && ui_keyboard_shift_active()))) {
+    if (key == KEYCODE_F5) {
+      ui_tasto_f_mangiato = 1;
+    }
+    fm_azioni(current);
+    return 1;
+  }
+  if (fop_segni.n != 0 &&
+      (key == KEYCODE_F8 || key == KEYCODE_Delete || (ui_keyboard_shift_active() && key == KEYCODE_F7))) {
+    return fop_chiedi_i_segnati(parent, current, key == KEYCODE_F7);
+  }
   if (current == NULL || !fop_riga_vera(current)) {
     return 0;
   }
@@ -13424,7 +17173,8 @@ static int files_key_listener(struct menu_item* parent,
         strcpy(current->displayed_value, " ");
         overlay_avviso("REMOVED FROM PLAY LIST");
       } else {
-        overlay_avviso(r == -1 ? "PLAY LIST FULL (500)" : "CANNOT WRITE PLAY LIST");
+        overlay_avviso(r == -3 ? "PLAYLIST.TXT TOO LONG: NOT SAVED"
+                               : r == -1 ? "PLAY LIST FULL (500)" : "CANNOT WRITE PLAY LIST");
       }
       return 1;
     }
@@ -13436,7 +17186,8 @@ static int files_key_listener(struct menu_item* parent,
       strcpy(current->displayed_value, " ");
       overlay_avviso("REMOVED FROM FAVOURITES");
     } else {
-      overlay_avviso(r == -1 ? "FAVOURITES FULL (200)" : "CANNOT WRITE FAVOURITES");
+      overlay_avviso(r == -3 ? "FAVOURITES.TXT TOO LONG: NOT SAVED"
+                             : r == -1 ? "FAVOURITES FULL (200)" : "CANNOT WRITE FAVOURITES");
     }
     return 1;
   }
@@ -13492,6 +17243,206 @@ static int files_key_listener(struct menu_item* parent,
   }
   fop_mostra_cancella();
   return 1;
+}
+
+
+
+extern int bmc_fop_cartella_nuova(const char *percorso);
+enum { FM_VEDI, FM_COPIA, FM_TAGLIA, FM_INCOLLA, FM_RINOMINA, FM_CANCELLA, FM_SEGNA, FM_PROPRIETA, FM_NIENTE };
+static struct menu_item *fm_voce;
+static struct menu_item *fm_campo;
+
+static void fm_righe(struct menu_item *lista) {
+  char riga[40];
+
+  ui_menu_add_button(MENU_FM_NUOVA, lista, "New folder...");
+  if (fop_appunti.n != 0) {
+    snprintf(riga, sizeof(riga), "Paste here (%d %s)", fop_appunti.n, fop_appunti_taglia ? "cut" : "copied");
+    ui_menu_add_button(MENU_FM_INCOLLA, lista, riga);
+  }
+  ui_menu_add_divider(lista);
+}
+
+static void fm_bottone(struct menu_item *root, int azione, const char *nome) {
+  struct menu_item *voce = ui_menu_add_button(MENU_FM_AZIONE, root, nome);
+
+  if (voce != NULL) {
+    voce->value = azione;
+  }
+}
+
+static void fm_azioni(struct menu_item *voce) {
+  const int cartella = voce->sub_id == MENU_SUB_ENTER_DIR;
+  const int segnati = fop_segni.n;
+  char riga[40];
+  struct menu_item *root = ui_push_menu(36, 12 + (fop_appunti.n != 0) - (segnati != 0) + (!cartella && segnati == 0));
+  struct menu_item *testa;
+
+  if (root == NULL) {
+    return;
+  }
+  fm_voce = voce;
+  if (segnati != 0) {
+    snprintf(riga, sizeof(riga), "%d SELECTED", segnati);
+  } else {
+    snprintf(riga, sizeof(riga), "%.34s", voce->str_value);
+  }
+  testa = ui_menu_add_button(MENU_ID_DO_NOTHING, root, riga);
+  if (testa != NULL) {
+    testa->disabled = 1;
+  }
+  ui_menu_add_divider(root);
+  if (!cartella && segnati == 0) {
+    fm_bottone(root, FM_VEDI, "View");
+  }
+  fm_bottone(root, FM_COPIA, "Copy");
+  fm_bottone(root, FM_TAGLIA, "Cut");
+  if (fop_appunti.n != 0) {
+    fm_bottone(root, FM_INCOLLA, "Paste here");
+  }
+  if (segnati == 0) {
+    fm_bottone(root, FM_RINOMINA, "Rename...");
+  }
+  fm_bottone(root, FM_CANCELLA, "Delete...");
+  fm_bottone(root, FM_SEGNA, voce->symbol == UI_SIMBOLO_SPUNTA ? "Unmark" : "Mark");
+  fm_bottone(root, FM_PROPRIETA, "Properties");
+  ui_menu_add_divider(root);
+  fm_bottone(root, FM_NIENTE, "Cancel");
+  ui_select_first_interactive_item();
+}
+
+static void fm_azione(int azione) {
+  struct menu_item *voce = fm_voce;
+  struct menu_item *lista;
+
+  ui_pop_menu();
+  fm_voce = NULL;
+  lista = ui_menu_in_cima();
+  if (voce == NULL || lista == NULL || lista->value != DIR_FILES) {
+    return;
+  }
+  printf("[FM] azione %d su '%s'\n", azione, voce->str_value);
+  switch (azione) {
+  case FM_VEDI:
+    files_left_right_listener(lista, voce, 1);
+    break;
+  case FM_COPIA:
+    fop_tasto_appunti(lista, voce, KEYCODE_c);
+    break;
+  case FM_TAGLIA:
+    fop_tasto_appunti(lista, voce, KEYCODE_x);
+    break;
+  case FM_INCOLLA:
+    fop_tasto_appunti(lista, voce, KEYCODE_v);
+    break;
+  case FM_RINOMINA:
+    files_key_listener(lista, voce, KEYCODE_F2);
+    break;
+  case FM_CANCELLA:
+    files_key_listener(lista, voce, KEYCODE_F8);
+    break;
+  case FM_SEGNA:
+    fm_dal_riquadro = 1;
+    fop_tasto_segni(lista, voce, KEYCODE_Space);
+    fm_dal_riquadro = 0;
+    break;
+  case FM_PROPRIETA:
+    if (fop_segni.n != 0) {
+      fop_proprieta_segnati();
+    } else if (menu_file_item_to_dir_index(voce) >= 0) {
+      fop_proprieta_apri(fullpath((DirType)menu_file_item_to_dir_index(voce), voce->str_value));
+    }
+    break;
+  default:
+    break;
+  }
+}
+
+static void fm_nuova_chiuso(struct menu_item *vecchia, struct menu_item *nuova) {
+  (void)vecchia;
+  (void)nuova;
+  fm_campo = NULL;
+}
+
+static void fm_nuova_apri(void) {
+  struct menu_item *root = ui_push_menu(36, 7);
+  struct menu_item *riga;
+
+  if (root == NULL) {
+    return;
+  }
+  root->on_popped_off = fm_nuova_chiuso;
+  riga = ui_menu_add_button(MENU_ID_DO_NOTHING, root, "New folder");
+  if (riga != NULL) {
+    riga->disabled = 1;
+  }
+  ui_menu_add_divider(root);
+  fm_campo = ui_menu_add_text_field_limit(MENU_FM_CREA, root, "Name", "", MAX_STR_VAL_LEN - 1);
+  if (fm_campo != NULL) {
+    fm_campo->textfield_gap = 3;
+  }
+  ui_menu_add_button(MENU_FM_CREA, root, "Create");
+  ui_menu_add_button(MENU_FILE_RENAME_CANCEL, root, "Cancel");
+  ui_select_first_interactive_item();
+}
+
+static void fm_nuova_applica(void) {
+  char percorso[MAX_STR_VAL_LEN * 4];
+  char nome[MAX_STR_VAL_LEN];
+  char *a = nome;
+  int r;
+
+  if (fm_campo == NULL) {
+    return;
+  }
+  snprintf(nome, sizeof(nome), "%s", fm_campo->str_value);
+  while (*a == ' ') {
+    a++;
+  }
+  for (r = (int)strlen(a); r > 0 && a[r - 1] == ' '; r--) {
+    a[r - 1] = '\0';
+  }
+  snprintf(percorso, sizeof(percorso), "%s%s", fullpath(DIR_FILES, ""), a);
+  r = bmc_fop_cartella_nuova(percorso);
+  printf("[FM] cartella nuova '%s': %d\n", percorso, r);
+  if (r != 0) {
+    fop_errore(r);
+    return;
+  }
+  ui_pop_menu();
+  fop_menu_id = MENU_FM_FILE;
+  fop_rifai_la_lista(a);
+  overlay_avviso("FOLDER CREATED");
+}
+
+
+static int fm_evento(struct menu_item *item) {
+  struct menu_item finta;
+
+  switch (item->id) {
+  case MENU_FILE_MANAGER:
+    show_files(DIR_FILES, FILTER_NONE, MENU_FM_FILE, 0);
+    overlay_avviso("ENTER OR F6: COPY, RENAME...");
+    return 1;
+  case MENU_FM_NUOVA:
+    fm_nuova_apri();
+    return 1;
+  case MENU_FM_INCOLLA:
+    memset(&finta, 0, sizeof(finta));
+    finta.id = MENU_FM_FILE;
+    fop_tasto_appunti(ui_menu_in_cima(), &finta, KEYCODE_v);
+    return 1;
+  case MENU_FM_AZIONE:
+    fm_azione(item->value);
+    return 1;
+  case MENU_FM_CREA:
+    if (item->type != TEXTFIELD || ui_value_changed_by_return()) {
+      fm_nuova_applica();
+    }
+    return 1;
+  default:
+    return 0;
+  }
 }
 
 
@@ -13896,7 +17847,25 @@ static void sid_macchina_apre_elenco(void) {
 
 
 
+
+
+static void max_elenco_cartucce(void) {
+  static int quadri = 0;
+
+  if (quadri < 0 || !emux_max_machine() || ui_enabled || ++quadri < 100) {
+    return;
+  }
+  quadri = -1;
+  if (max_rifiutata) {
+    overlay_avviso("NOT FOR MAX MACHINE / ULTIMAX");
+  }
+  if (cartridge_get_id != NULL && cartridge_get_id(0) == -1) {
+    emu_quick_func_interrupt(BTN_ASSIGN_ATTACH_CART_2);
+  }
+}
+
 void menu_sid_macchina_tick(void) {
+  max_elenco_cartucce();
   if (sid_macchina && !sid_macchina_chiesto && !ui_enabled &&
       emux_sid_quanti_brani() <= 0) {
     sid_macchina_chiesto = 1;
@@ -14000,6 +17969,11 @@ static void menu_machine_reset(int type, int pop) {
 
   emux_real_drive_molla();
   emux_reset(type);
+  if (bmc_velocita_sid_riparte != NULL) {
+    bmc_velocita_sid_riparte();
+  }
+  vkbd_tasti_alzati();
+  emu_sid_in_pausa = 0;
   if (pop) {
      ui_pop_all_and_toggle();
   }
@@ -14911,6 +18885,8 @@ static void crt_save_preset(int overwrite) {
 
 
 
+static void menu_value_changed(struct menu_item *item);
+
 
 
 
@@ -14922,6 +18898,26 @@ static void crt_save_preset(int overwrite) {
 static void tasto_scanline(int passo) {
   char riga[24];
   int intensita;
+
+
+
+  if (pi3_scanline_item != NULL) {
+    int scelta = pi3_scanline_item->value + passo / 10;
+    if (scelta < 0) {
+      scelta = 0;
+    } else if (scelta > 10) {
+      scelta = 10;
+    }
+    pi3_scanline_item->value = scelta;
+    menu_value_changed(pi3_scanline_item);
+    if (scelta == 0) {
+      overlay_avviso("SCANLINES OFF");
+    } else {
+      snprintf(riga, sizeof(riga), "SCANLINES %d%%", scelta * 10);
+      overlay_avviso(riga);
+    }
+    return;
+  }
 
   if (!allow_shader() || !crt_shader_display_mode_supported() ||
       s_shader_fermo_nel_lettore) {
@@ -14970,6 +18966,107 @@ static void tasto_scanline(int passo) {
   snprintf(riga, sizeof(riga), "SCANLINES %d%%",
            100 - s_scanline_gap_brightness_item->value);
   overlay_avviso(riga);
+}
+
+
+
+
+#define MENU_NUOVO_FILE 25943
+static char nuovo_file_nome[MAX_STR_VAL_LEN];
+static char nuovo_file_percorso[MAX_STR_VAL_LEN + 64];
+
+static void nuovo_file_scelto(struct menu_item *item) {
+  int dove = item->value;
+  int r;
+
+  ui_pop_menu();
+  if (dove == 0) {
+    return;
+  }
+  ui_info("Attaching...");
+  if (dove == 1) {
+    r = emux_attach_tape_image(nuovo_file_percorso);
+  } else {
+    r = attacca_dal_menu(dove, 0, nuovo_file_nome, nuovo_file_percorso);
+  }
+  if (r < 0) {
+    ui_pop_menu();
+    ui_error(dove == 1 ? "Failed to attach tape image" : "Failed to attach disk image");
+  } else {
+    ui_pop_all_and_toggle();
+  }
+}
+
+
+void menu_file_nuovo(int nastro, const char *nome, const char *percorso) {
+  struct menu_item *root;
+  struct menu_item *voce;
+  char testo[MAX_MENU_STR];
+  int unita;
+
+
+  snprintf(nuovo_file_nome, sizeof(nuovo_file_nome), "%s", nome);
+  snprintf(nuovo_file_percorso, sizeof(nuovo_file_percorso), "%s", percorso);
+  printf("[MENU] nuovo %s: %s\n", nastro ? "nastro" : "dischetto", nuovo_file_percorso);
+  ui_pop_menu();
+  ui_pop_menu();
+  root = ui_push_menu(22, nastro ? 5 : 8);
+  if (root == NULL) {
+    ui_info(nastro ? "Tape Created" : "Disk Created");
+    return;
+  }
+  voce = ui_menu_add_button(MENU_ID_DO_NOTHING, root, nastro ? "Tape Created" : "Disk Created");
+  if (voce != NULL) {
+    voce->disabled = 1;
+  }
+  ui_menu_add_divider(root);
+  for (unita = nastro ? 1 : 8; unita <= (nastro ? 1 : 11); unita++) {
+    if (nastro) {
+      snprintf(testo, sizeof(testo), "Attach");
+    } else {
+      snprintf(testo, sizeof(testo), "Attach to Drive %d", unita);
+    }
+    voce = ui_menu_add_button(MENU_NUOVO_FILE, root, testo);
+    if (voce != NULL) {
+      voce->value = unita;
+      voce->on_value_changed = nuovo_file_scelto;
+    }
+  }
+  ui_menu_add_divider(root);
+  voce = ui_menu_add_button(MENU_NUOVO_FILE, root, "Not now");
+  if (voce != NULL) {
+    voce->value = 0;
+    voce->on_value_changed = nuovo_file_scelto;
+  }
+  ui_select_first_interactive_item();
+}
+
+
+
+int menu_nome_nuovo(char *nome, const char *estensione) {
+  const char *punto = strrchr(nome, '.');
+
+  if (nome[0] == '\0' || (punto == nome && strcasecmp(punto, estensione) == 0)) {
+    ui_error("Empty filename");
+    return 0;
+  }
+  if (strlen(nome) > MAX_FN_NAME) {
+    ui_error("Too long");
+    return 0;
+  }
+  if (punto != NULL && strcasecmp(punto, estensione) == 0) {
+    return 1;
+  }
+  if (test_disk_name(nome) || test_tape_name(nome)) {
+    ui_error("Wrong extension");
+    return 0;
+  }
+  if (strlen(nome) + strlen(estensione) > MAX_FN_NAME) {
+    ui_error("Too long");
+    return 0;
+  }
+  strcat(nome, estensione);
+  return 1;
 }
 
 // Interpret what menu item changed and make the change to vice
@@ -15309,7 +19406,7 @@ static void doppio_hdmi_riavvia(int salva) {
   if (esito != 0) {
     printf("[VID] due HDMI: la scheda non si scrive (%d)\n", esito);
     active_display_item->value = MENU_ACTIVE_DISPLAY_VICII;
-    overlay_avviso("DUAL HDMI: CANNOT WRITE THE CARD");
+    overlay_avviso("DUAL HDMI: CARD NOT WRITABLE");
     return;
   }
   printf("[VID] due HDMI: doppio_hdmi=2 in cmdline.txt, riavvio\n");
@@ -15419,7 +19516,7 @@ static void tasto_muto(void) {
     return;
   }
   menu_tasti_volume++;
-  if (!muto && volume_item->value > 0) {
+  if (volume_item->value > 0) {
     menu_volume_ricorda(volume_item->value);
     volume_item->value = 0;
     muto = 1;
@@ -15503,6 +19600,10 @@ static void tasto_reu_misura(void) {
     overlay_avviso("NO REU ON THIS MACHINE");
     return;
   }
+  if (item->disabled) {
+    overlay_avviso("SET BY C64U FIRMWARE");
+    return;
+  }
   item->value = (item->value == 2) ? 7 : 2;
   if (item->on_value_changed) {
     item->on_value_changed(item);
@@ -15572,6 +19673,10 @@ static void tasto_reu(void) {
     overlay_avviso("NO REU ON THIS MACHINE");
     return;
   }
+  if (item->disabled) {
+    overlay_avviso("SET BY C64U FIRMWARE");
+    return;
+  }
   item->value = !item->value;
 
 
@@ -15634,34 +19739,42 @@ static void tasto_reu(void) {
 
 
 
-static const char *const tasti_disposizione[4] = {
+static const char *const tasti_disposizione[5] = {
     "Keys for: US keyboard", "Keys for: Italian keyboard",
-    "Keys for: British keyboard", "Keys for: German keyboard"};
-static const char *const tasti_canc[4] = {
+    "Keys for: British keyboard", "Keys for: German keyboard",
+    "Keys for: Spanish keyboard"};
+static const char *const tasti_canc[5] = {
     "Del          tape counter to 000", "Canc         tape counter to 000",
-    "Del          tape counter to 000", "Entf         tape counter to 000"};
-static const char *const tasti_barra[4] = {
+    "Del          tape counter to 000", "Entf         tape counter to 000",
+    "Supr         tape counter to 000"};
+static const char *const tasti_barra[5] = {
     "Backslash    16:9 <-> 4:3", "< >          16:9 <-> 4:3",
-    "Backslash    16:9 <-> 4:3", "< >          16:9 <-> 4:3"};
-static const char *const tasti_barra_shift[4] = {
+    "Backslash    16:9 <-> 4:3", "< >          16:9 <-> 4:3",
+    "< >          16:9 <-> 4:3"};
+static const char *const tasti_barra_shift[5] = {
     "SHIFT Bksl   same, second screen", "SHIFT < >    same, second screen",
-    "SHIFT Bksl   same, second screen", "SHIFT < >    same, second screen"};
+    "SHIFT Bksl   same, second screen", "SHIFT < >    same, second screen",
+    "SHIFT < >    same, second screen"};
 
 
 
 
-static const char *const tasti_barra_lettore[4] = {
+static const char *const tasti_barra_lettore[5] = {
     "\\      16:9 <-> 4:3", "\\ or < >  16:9 <-> 4:3",
-    "\\      16:9 <-> 4:3", "< >    16:9 <-> 4:3"};
-static const char *const tasti_stamp[4] = {
+    "\\      16:9 <-> 4:3", "< >    16:9 <-> 4:3",
+    "\\ or < >  16:9 <-> 4:3"};
+static const char *const tasti_stamp[5] = {
     "PrtScn       VIC-II <-> VDC", "Stamp        VIC-II <-> VDC",
-    "PrtScn       VIC-II <-> VDC", "Druck        VIC-II <-> VDC"};
-static const char *const tasti_stamp_shift[4] = {
+    "PrtScn       VIC-II <-> VDC", "Druck        VIC-II <-> VDC",
+    "Impr Pant    VIC-II <-> VDC"};
+static const char *const tasti_stamp_shift[5] = {
     "SHIFT PrtScn 40/80 column key", "SHIFT Stamp  40/80 column key",
-    "SHIFT PrtScn 40/80 column key", "SHIFT Druck  40/80 column key"};
-static const char *const tasti_restore[4] = {
+    "SHIFT PrtScn 40/80 column key", "SHIFT Druck  40/80 column key",
+    "SHIFT Impr Pant 40/80 column key"};
+static const char *const tasti_restore[5] = {
     "Without ALT, PrtScn is RESTORE.", "Without ALT, Stamp is RESTORE.",
-    "Without ALT, PrtScn is RESTORE.", "Without ALT, Druck is RESTORE."};
+    "Without ALT, PrtScn is RESTORE.", "Without ALT, Druck is RESTORE.",
+    "Without ALT, Impr Pant is RESTORE."};
 
 
 
@@ -15669,9 +19782,12 @@ static const char *const tasti_restore[4] = {
 static const char *const tasti_spegni[2] = {
     "ALT+SHIFT+ESC twice: shut down", "Hold Power, or ALT+SHIFT+ESC x2"};
 
+
+
+
 static int disposizione_della_pagina(void) {
   int d = ui_get_keyboard_layout();
-  return (d >= 0 && d < 4) ? d : 0;
+  return (d >= 0 && d < 5) ? d : 0;
 }
 
 
@@ -15756,6 +19872,94 @@ void menu_pagina_tasti_rapidi(void) {
 
 
 
+#define MENU_TASTI_PAGINA_3 25946
+void menu_pagina_tasti_file(void);
+void menu_pagina_tasti_file(void) {
+  static const char *const cancella[5] = {
+      "F8 or Del    delete", "F8 or Canc   delete", "F8 or Del    delete", "F8 or Entf   delete", "F8 or Supr   delete"};
+  struct menu_item *pagina = ui_push_menu(-1, -1);
+
+  ui_menu_add_button(MENU_TASTI_PAGINA_1, pagina, "< PREVIOUS PAGE");
+  ui_menu_add_divider(pagina);
+  ui_menu_add_button(MENU_TEXT, pagina, "In the lists of files:");
+  ui_menu_add_button(MENU_TEXT, pagina, "");
+  ui_menu_add_button(MENU_TEXT, pagina, "Letters      search by name");
+  ui_menu_add_button(MENU_TEXT, pagina, "ENTER        choose the file");
+  ui_menu_add_button(MENU_TEXT, pagina, "->  <-       open a folder, go back");
+  ui_menu_add_button(MENU_TEXT, pagina, "");
+  ui_menu_add_button(MENU_TEXT, pagina, "CTRL + C     copy");
+  ui_menu_add_button(MENU_TEXT, pagina, "CTRL + X     cut");
+  ui_menu_add_button(MENU_TEXT, pagina, "CTRL + V     paste in this folder");
+  ui_menu_add_button(MENU_TEXT, pagina, "CTRL + SPACE mark / unmark the file");
+  ui_menu_add_button(MENU_TEXT, pagina, "CTRL + A     mark all the files");
+  ui_menu_add_button(MENU_TEXT, pagina, "CTRL + N     unmark all");
+  ui_menu_add_button(MENU_TEXT, pagina, "F2           rename");
+  ui_menu_add_button(MENU_TEXT, pagina, cancella[disposizione_della_pagina()]);
+  ui_menu_add_button(MENU_TEXT, pagina, "F4           favourite or play list");
+  ui_menu_add_button(MENU_TEXT, pagina, "File Manager: ENTER or F6 for all");
+  ui_menu_add_button(MENU_TEXT, pagina, "On the C64 keyboard: C= for CTRL,");
+  ui_menu_add_button(MENU_TEXT, pagina, "SHIFT + F1, F3, F7 for F2, F4, F8.");
+  ui_menu_add_divider(pagina);
+  ui_menu_add_button(MENU_TASTI_PAGINA_3, pagina, "NEXT PAGE >");
+}
+
+
+
+
+#define MENU_TASTI_LETTORE_FINE 26061
+
+static struct menu_item *pagina_tasti_lettore(void) {
+  static const char *const barra[5] = {
+      "\\        16:9 <-> 4:3", "\\ or < > 16:9 <-> 4:3", "\\        16:9 <-> 4:3", "< >      16:9 <-> 4:3", "\\ or < > 16:9 <-> 4:3"};
+  static const char *const lettore[] = {
+      "<- ->    previous, next file",      "Z  X     previous, next tune",      ",  .     10 seconds back, forward",
+      "Up Down  volume",                   "P  M     pause, mute",              "J  K     speed -10%, +10%",
+      "B        reverb: OFF MIN MID MAX",  "R        a random file",            "S        the list of the files",
+      "E",                                 "H        50 / 60 Hz",               "C        stereo / mono",
+      "V  T  N  bars, time, title",        "I        names of the instruments", "1-9 0    SID 1 to 10 on / off",
+      "L        1-9 0: on/off, side, voice", "CTRL C=  and a number: its side", "SHIFT    and a number: the voice",
+      "F1-F10   side of SID 1 to 10: L C R", "\\", "Q"};
+  static const char *const radio[] = {
+      "<- ->    previous, next station",   "Up Down  volume",                   "P  M     pause, mute",
+      "R        a random station",         "S  L     the list of the stations", "ALT + C  the city of the weather",
+      "V  N     bars, title",              "\\",                              "",
+      "With the MP3 stations:",            "1  2     left, right channel on/off", "",
+      "With the SID stations:",            "1-9 0 - + voice 1 to 12 on / off",  "ALT+1-0  SID 1 to 10 on / off",
+      "E        SID engine",               "B        reverb: OFF MIN MID MAX",  "T        time of the tune",
+      "I        names of the instruments"};
+  const int e_radio = radio_sid_attiva();
+  const char *const *righe = e_radio ? radio : lettore;
+  const int n = e_radio ? (int)(sizeof(radio) / sizeof(radio[0])) : (int)(sizeof(lettore) / sizeof(lettore[0]));
+  struct menu_item *pagina = ui_push_menu(-1, -1);
+  int i;
+
+  if (pagina == NULL) {
+    return NULL;
+  }
+  ui_menu_add_button(MENU_TEXT, pagina, e_radio ? "RADIO: ALL THE KEYS" : "SID PLAYER: ALL THE KEYS");
+  ui_menu_add_divider(pagina);
+  for (i = 0; i < n; i++) {
+    const char *r = righe[i];
+
+    if (r[0] == '\\') {
+      if (is_composite()) {
+        continue;
+      }
+      r = barra[disposizione_della_pagina()];
+    } else if (!e_radio && strcmp(r, "E") == 0) {
+      r = emux_c64u ? "E  F     SID engine, filter" : "E        SID engine";
+    } else if (!e_radio && strcmp(r, "Q") == 0) {
+      r = menu_lettore_sid_attivo() ? "Q  Q     stop, back to the list" : "Q  Q     stop and leave the player";
+    }
+    ui_menu_add_button(MENU_TEXT, pagina, r);
+  }
+  ui_menu_add_divider(pagina);
+  ui_focus_item(ui_menu_add_button(MENU_TASTI_LETTORE_FINE, pagina, "A or ESC: back to the music"));
+  return pagina;
+}
+
+
+
 
 void menu_pagina_tasti_rapidi_2(void) {
   struct menu_item *pagina = ui_push_menu(-1, -1);
@@ -15805,6 +20009,11 @@ void menu_pagina_tasti_rapidi_2(void) {
     ui_menu_add_button(MENU_TEXT, pagina, "never one.");
     ui_menu_add_button(MENU_TEXT, pagina, "");
     ui_menu_add_button(MENU_TEXT, pagina, "Same 1-4 with SHIFT: drive 9.");
+  } else if (emux_machine_class == BMC64_MACHINE_CLASS_PET) {
+    ui_menu_add_button(MENU_TEXT, pagina, "1 none, with SHIFT: drive 9");
+    ui_menu_add_button(MENU_TEXT, pagina, "");
+    ui_menu_add_button(MENU_TEXT, pagina, "The drives of the PET are in:");
+    ui_menu_add_button(MENU_TEXT, pagina, "Drives > Drive 8 > Change Model");
   } else if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4) {
     ui_menu_add_button(MENU_TEXT, pagina, "1 none    2 1541    3 1541-II");
     ui_menu_add_button(MENU_TEXT, pagina, "4 1551    5 1571    6 1581");
@@ -15827,36 +20036,35 @@ void menu_pagina_tasti_rapidi_2(void) {
 
   if (emux_machine_class == BMC64_MACHINE_CLASS_C64) {
     ui_menu_add_divider(pagina);
-    ui_menu_add_button(MENU_TEXT, pagina, "SID player, without ALT:");
-    ui_menu_add_button(MENU_TEXT, pagina, "1-9    voice on/off, 1-3 = SID 1");
-    ui_menu_add_button(MENU_TEXT, pagina, "       4-6 = SID 2, 7-9 = SID 3");
+    ui_menu_add_button(MENU_TEXT, pagina, "SID player, no ALT (A: this list)");
+
+    ui_menu_add_button(MENU_TEXT, pagina, "1-9 0  SID 1 to 10 on/off");
+    ui_menu_add_button(MENU_TEXT, pagina, "L      1-9 0: side, voice, on/off");
+    ui_menu_add_button(MENU_TEXT, pagina, "CTRL C= + 1-9 0 side, SHIFT voice");
 
 
 
-    ui_menu_add_button(MENU_TEXT, pagina, "0 - +  voice on/off, SID 4");
-    ui_menu_add_button(MENU_TEXT, pagina, "V T N R  VU, time, info, random");
+    ui_menu_add_button(MENU_TEXT, pagina, "V T N R I VU,time,info,random,names");
 
 
-    ui_menu_add_button(MENU_TEXT, pagina, ", . P M  tune -/+, pause, mute");
-    ui_menu_add_button(MENU_TEXT, pagina, "<- ->  10 seconds back / forward");
-    ui_menu_add_button(MENU_TEXT, pagina, "F1-F4  side of SID 1-4: L C R");
 
 
-    ui_menu_add_button(MENU_TEXT, pagina, "S      reSID <-> reSIDfp");
+    ui_menu_add_button(MENU_TEXT, pagina, ", . P M  -10 s, +10 s, pause, mute");
+    ui_menu_add_button(MENU_TEXT, pagina, "<- ->  file -/+   Z X  tune -/+");
+    ui_menu_add_button(MENU_TEXT, pagina, "F1-F10 side of SID 1 to 10: L C R");
+
+
+    ui_menu_add_button(MENU_TEXT, pagina, emux_c64u ? "E F H  SID engine, filter, 50/60 Hz" : "E  H   SID engine, 50/60 Hz");
+    ui_menu_add_button(MENU_TEXT, pagina, "J K B  -10%, +10% speed, reverb");
+    ui_menu_add_button(MENU_TEXT, pagina, "S C Q  list, stereo/mono, exit (QQ)");
     if (!is_composite()) {
       ui_menu_add_button(MENU_TEXT, pagina,
                          tasti_barra_lettore[disposizione_della_pagina()]);
     }
-    ui_menu_add_button(MENU_TEXT, pagina, "ALT 1 2 3 4  whole SID on/off");
 
     ui_menu_add_button(MENU_TEXT, pagina, "Up Down, ALT + -  volume");
 
 
-
-
-
-    ui_menu_add_button(MENU_TEXT, pagina, "8-SID tunes: F1-F8 side of SID 1-8");
-    ui_menu_add_button(MENU_TEXT, pagina, "ALT 1-8 whole SID, no voice keys");
   }
 
 
@@ -16074,6 +20282,9 @@ static void keymap_editor_logical_target_name(size_t target_index,
   else if (strcmp(raw, "Shift+F3") == 0) logical = "F4";
   else if (strcmp(raw, "Shift+F5") == 0) logical = "F6";
   else if (strcmp(raw, "Shift+F7") == 0) logical = "F8";
+  else if (strcmp(raw, "Shift+F9") == 0) logical = "F10";
+  else if (strcmp(raw, "Shift+F11") == 0) logical = "F12";
+  else if (strcmp(raw, "Shift+F13") == 0) logical = "F14";
   else if (strcmp(raw, "Shift+Cursor Right") == 0) logical = "Cursor Left";
   else if (strcmp(raw, "Shift+Cursor Down") == 0) logical = "Cursor Up";
   snprintf(buffer, buffer_size, "%s", logical != NULL ? logical : raw);
@@ -16120,6 +20331,12 @@ static void keymap_editor_refresh_target(size_t target_index) {
 static int keymap_editor_usb_host_flags(long keycode,
                                         unsigned char modifiers) {
   int flags = 0;
+
+
+  if (keycode != KEYCODE_LeftShift && keycode != KEYCODE_RightShift && keycode != KEYCODE_LeftControl && keycode != KEYCODE_RightControl &&
+      keycode != KEYCODE_RightAlt && (modifiers & ((1U << 0) | (1U << 1) | (1U << 4) | (1U << 5) | (1U << 6)))) {
+    return -1;
+  }
   if (modifiers & ((1U << 2) | (1U << 3) | (1U << 7))) {
     return -1;
   }
@@ -16229,8 +20446,8 @@ static void keymap_editor_refresh_capture(void) {
   flags = keymap_editor_usb_host_flags(keycode, modifiers);
   if (flags < 0) {
     keymap_editor_refresh_target((size_t)target);
-    ui_error_wrapped("Left Alt and Super cannot be used as chord modifiers. "
-                     "They can still be assigned as individual keys.");
+    ui_error_wrapped("Press one key at a time: combinations cannot be mapped. "
+                     "Shift, Ctrl and Alt can be assigned as individual keys.");
     return;
   }
   conflict = keymap_editor_find_conflict(&keymap_editor_model,
@@ -16484,10 +20701,124 @@ void menu_before_render(void) {
 
 
 
+static int meteo_citta_cambiata;
+
+
+
+#define MENU_PRINTER_ON 25947
+#define MENU_PRINTER_MODEL 25948
+#define MENU_PRINTER_FILE 25949
+#define MENU_PRINTER_PAGE 25950
+extern const char *emux_stampante_modello(int quale) __attribute__((weak));
+extern int emux_stampante_quale(const char *drv) __attribute__((weak));
+extern void emux_stampante_stato(int *accesa, int *modello, char *file, size_t quanto) __attribute__((weak));
+extern int emux_stampante_imposta(int accesa, int modello, const char *file, char *manca, size_t quanto) __attribute__((weak));
+extern int emux_stampante_foglio(char *file, size_t quanto) __attribute__((weak));
+extern int emux_stampante_sulla_scheda(int subito) __attribute__((weak));
+static struct menu_item *stampante_voce[3];
+
+static void stampante_mostra(void) {
+  int accesa, modello;
+  if (stampante_voce[0] == NULL) {
+    return;
+  }
+  emux_stampante_stato(&accesa, &modello, stampante_voce[2]->str_value, sizeof(stampante_voce[2]->str_value));
+  stampante_voce[0]->value = accesa != 0;
+  stampante_voce[1]->value = modello;
+  stampante_voce[2]->str_value[stampante_voce[2]->max_length] = '\0';
+  stampante_voce[2]->value = strlen(stampante_voce[2]->str_value);
+}
+
+static void stampante_voci(struct menu_item *root) {
+  struct menu_item *f;
+  int i;
+  if (emux_stampante_modello == NULL || emux_stampante_modello(0) == NULL) {
+    return;
+  }
+  f = ui_menu_add_folder(root, "Printer");
+  stampante_voce[0] = ui_menu_add_toggle(MENU_PRINTER_ON, f, "Printer (device 4)", 0);
+  stampante_voce[1] = ui_menu_add_multiple_choice(MENU_PRINTER_MODEL, f, "Model");
+  for (i = 0; i < MAX_CHOICES && emux_stampante_modello(i) != NULL; i++) {
+    snprintf(stampante_voce[1]->choices[i], sizeof(stampante_voce[1]->choices[i]), "%s", emux_stampante_modello(i));
+  }
+  stampante_voce[1]->num_choices = i;
+  stampante_voce[2] = ui_menu_add_text_field_limit(MENU_PRINTER_FILE, f, "File name", "print", 60);
+  stampante_voce[2]->textfield_right_aligned = 1;
+  ui_menu_add_button(MENU_PRINTER_PAGE, f, "Finish the page");
+  ui_menu_add_divider(f);
+  ui_menu_add_button(MENU_TEXT, f, "The prints go to /prints");
+  stampante_mostra();
+}
+
+static void stampante_cambiata(struct menu_item *item) {
+  char manca[64], file[MAX_STR_VAL_LEN];
+  int r;
+  if (item->id == MENU_PRINTER_PAGE) {
+    r = emux_stampante_foglio(file, sizeof(file));
+    if (r == 0) {
+      ui_info("The page is still blank.");
+    } else if (r < 0) {
+      ui_error("The page was not saved: is the card full?");
+    } else {
+      ui_info(r == 1 ? "Page saved: %s" : "The text is in %s", file);
+    }
+    return;
+  }
+  r = emux_stampante_imposta(stampante_voce[0]->value, stampante_voce[1]->value, stampante_voce[2]->str_value, manca, sizeof(manca));
+  if (r == -2) {
+    ui_error("This printer needs its characters: copy the PRINTER folder of VICE to the SD card. Missing: /PRINTER/%s", manca);
+  } else if (r == -1) {
+    ui_error("This file name cannot be used.");
+  } else if (r < 0) {
+    ui_error("The printer cannot be changed.");
+  }
+  stampante_mostra();
+}
+
+
+
+static void stampante_da_cfg(int accesa, int uscita) {
+  static const char *const drv[] = {"raw", "ascii", "mps803", "mps803"};
+  char manca[64];
+  if (stampante_voce[0] == NULL || (accesa < 0 && uscita < 0)) {
+    return;
+  }
+  stampante_mostra();
+  if (uscita >= 0 && uscita < 4) {
+    stampante_voce[1]->value = emux_stampante_quale(drv[uscita]);
+  }
+  if (accesa >= 0) {
+    stampante_voce[0]->value = accesa != 0;
+  }
+  emux_stampante_imposta(stampante_voce[0]->value, stampante_voce[1]->value, stampante_voce[2]->str_value, manca, sizeof(manca));
+  stampante_mostra();
+}
+
+static void stampante_per_cfg(int *accesa, int *uscita) {
+  char file[MAX_STR_VAL_LEN];
+  int modello;
+  if (stampante_voce[0] == NULL) {
+    return;
+  }
+  emux_stampante_stato(accesa, &modello, file, sizeof(file));
+  *uscita = modello == emux_stampante_quale("raw") ? 0 : modello == emux_stampante_quale("ascii") ? 1 : 2;
+}
+
+
+extern void emux_colori_di_fabbrica(int display_num, int *brightness, int *contrast, int *gamma, int *tint, int *saturation) __attribute__((weak));
+static void colori_di_fabbrica(int n) {
+  if (&emux_colori_di_fabbrica != NULL) {
+    emux_colori_di_fabbrica(n, &brightness_item[n]->value, &contrast_item[n]->value, &gamma_item[n]->value, &tint_item[n]->value, &saturation_item[n]->value);
+  }
+}
+
 static void menu_value_changed(struct menu_item *item) {
   struct machine_entry* head;
   int status = 0;
   int p;
+
+
+  const int sub_della_voce = item->sub_id;
 
   if (csdb_cerca_evento(item)) {
     return;
@@ -16498,6 +20829,9 @@ static void menu_value_changed(struct menu_item *item) {
   }
 
   if (altra_cerca_evento(item)) {
+    return;
+  }
+  if (fm_evento(item)) {
     return;
   }
 
@@ -16586,12 +20920,15 @@ static void menu_value_changed(struct menu_item *item) {
     menu_attesa_subito();
     if (save_settings()) {
       ui_error("Problem saving");
+    } else if (wifi_password_scartata()) {
+      ui_error("WiFi not saved: password 8-63");
     } else {
       ui_info("Settings saved");
     }
     return;
   case MENU_COLOR_PALETTE_0:
     ui_canvas_reveal_temp(FB_LAYER_VIC);
+    c64u_uci_tav_dimentica();
     c64u_vpl_applicata = 0;
     if (c64u_vpl_item != NULL && c64u_vpl_file[0] != '\0') {
 
@@ -16829,6 +21166,10 @@ static void menu_value_changed(struct menu_item *item) {
 
     if (quanti < 10) {
       ui_menu_add_button(MENU_TEXT, pagina, "No adapter answered.");
+    } else if (v[0] == 9) {
+
+      ui_menu_add_button(MENU_TEXT, pagina, "The drive is busy: a load or an");
+      ui_menu_add_button(MENU_TEXT, pagina, "open file. Try again later.");
     } else if (v[0] == 5) {
       ui_menu_add_button(MENU_TEXT, pagina, "No adapter plugged in, or the");
       ui_menu_add_button(MENU_TEXT, pagina, "unit is not set to Real drive.");
@@ -17001,6 +21342,12 @@ static void menu_value_changed(struct menu_item *item) {
     return;
   case MENU_SID_TUNE_LENGTH:
     return;
+  case MENU_PRINTER_ON:
+  case MENU_PRINTER_MODEL:
+  case MENU_PRINTER_FILE:
+  case MENU_PRINTER_PAGE:
+    stampante_cambiata(item);
+    return;
   case MENU_SID_PRELOAD:
     sid_precarica_vicini();
     return;
@@ -17072,6 +21419,9 @@ static void menu_value_changed(struct menu_item *item) {
   case MENU_IECDEVICE_9:
   case MENU_IECDEVICE_10:
   case MENU_IECDEVICE_11:
+    if (item->value) {
+      emux_leave_real_drive(unit);
+    }
     emux_set_int_1(Setting_IECDeviceN, item->value, unit);
 
 
@@ -17339,7 +21689,7 @@ static void menu_value_changed(struct menu_item *item) {
     }
     return;
   case MENU_DETACH_DISK_8:
-    ui_info("Deatching...");
+    ui_info("Detaching...");
     emux_detach_disk(8);
     attached_disk_name[0][0] = '\0';
     ui_pop_all_and_toggle();
@@ -17425,7 +21775,13 @@ static void menu_value_changed(struct menu_item *item) {
     return;
   }
   case MENU_TASTI_PAGINA_2:
+    menu_pagina_tasti_file();
+    return;
+  case MENU_TASTI_PAGINA_3:
     menu_pagina_tasti_rapidi_2();
+    return;
+  case MENU_TASTI_LETTORE_FINE:
+    ui_pop_all_and_toggle();
     return;
   case MENU_TASTI_PAGINA_1:
 
@@ -17501,6 +21857,8 @@ static void menu_value_changed(struct menu_item *item) {
   case MENU_RADIO_CITTA:
 
 
+
+    meteo_citta_cambiata = strcmp(radio_citta, item->str_value) != 0;
     snprintf(radio_citta, sizeof(radio_citta), "%s", item->str_value);
 
     if (item != radio_citta_item && radio_citta_item != NULL) {
@@ -17509,7 +21867,7 @@ static void menu_value_changed(struct menu_item *item) {
     if (item != meteo_citta_item && meteo_citta_item != NULL) {
       ntp_copia_testo(meteo_citta_item, radio_citta);
     }
-    if (ui_value_changed_by_return()) {
+    if (ui_value_changed_by_return() || meteo_citta_cambiata) {
       radio_sid_metti_citta(radio_citta);
       if (save_settings()) {
         ui_error("Problem saving");
@@ -17600,10 +21958,16 @@ static void menu_value_changed(struct menu_item *item) {
   case MENU_WIFI_PSK:
     strncpy(wifi_psk, item->str_value, sizeof(wifi_psk) - 1);
     wifi_psk[sizeof(wifi_psk) - 1] = '\0';
+    snprintf(wifi_psk_rete, sizeof(wifi_psk_rete), "%s", wifi_ssid_item->str_value);
     return;
   case MENU_WIFI_CONNECT_NOW:
     strncpy(wifi_psk, wifi_psk_item->str_value, sizeof(wifi_psk) - 1);
     wifi_psk[sizeof(wifi_psk) - 1] = '\0';
+    snprintf(wifi_psk_rete, sizeof(wifi_psk_rete), "%s", wifi_ssid_item->str_value);
+    if (wifi_security_item->value == 0 && !wifi_psk_valida(wifi_psk)) {
+      ui_error("WiFi password: 8-63 characters");
+      return;
+    }
     if (save_wifi_settings() != 0) {
       ui_error("Cannot save WiFi settings");
     } else {
@@ -17718,6 +22082,7 @@ static void menu_value_changed(struct menu_item *item) {
       &tint_item[0]->value,
       &saturation_item[0]->value
     );
+    colori_di_fabbrica(0);
     emux_set_color_brightness(0, brightness_item[0]->value);
     emux_set_color_contrast(0, contrast_item[0]->value);
     emux_set_color_gamma(0, gamma_item[0]->value);
@@ -17758,6 +22123,7 @@ static void menu_value_changed(struct menu_item *item) {
       &tint_item[1]->value,
       &saturation_item[1]->value
     );
+    colori_di_fabbrica(1);
     emux_set_color_brightness(1, brightness_item[1]->value);
     emux_set_color_contrast(1, contrast_item[1]->value);
     emux_set_color_gamma(1, gamma_item[1]->value);
@@ -17773,6 +22139,12 @@ static void menu_value_changed(struct menu_item *item) {
   case MENU_JOYSTICK_PORT_3:
   case MENU_JOYSTICK_PORT_4:
     p = item->id - MENU_JOYSTICK_PORT_1 + 1;
+    if (p <= 2) {
+      joyport_da_parte[p - 1] = -1;
+      if (joyport_da_parte[2 - p] >= 0 && is_vice_mouse_type(joyport_da_parte[2 - p]) && is_vice_mouse_type(item->choice_ints[item->value])) {
+        joyport_da_parte[2 - p] = -1;
+      }
+    }
     set_joy_item_to_value(p, item->choice_ints[item->value]);
     set_need_mouse();
     return;
@@ -17858,6 +22230,9 @@ static void menu_value_changed(struct menu_item *item) {
 
 
     emux_use_emulated_drive(unit);
+    if (emux_tde_scelta != NULL) {
+      emux_tde_scelta(unit);
+    }
     emux_set_int_1(Setting_DriveNType, item->value, unit);
     emux_refresh_drive_items(unit);
     ui_pop_all_and_toggle();
@@ -18097,6 +22472,9 @@ static void menu_value_changed(struct menu_item *item) {
     } else if (item->id == MENU_V_STRETCH_0 || item->id == MENU_V_BORDER_0) {
        use_v_integer_stretch[0] = 0;
        use_scaling_params_item[0]->value = 0;
+       if (item->id == MENU_V_BORDER_0 && emux_c64u && !is_composite()) {
+          c64u_righe_a_mano = 1;
+       }
     }
     ui_canvas_reveal_temp(FB_LAYER_VIC);
     do_video_settings(FB_LAYER_VIC);
@@ -18474,7 +22852,7 @@ static void menu_value_changed(struct menu_item *item) {
 
 
       if (confirmation_value > 0 && overclock_current() < 0) {
-        ui_error("CPU below Stock: no SDRAM +10%");
+        ui_error("CPU below Stock: no SDRAM +10%%");
       } else if (sdramclock_apply(confirmation_value, circle_get_model()) != 0) {
         ui_error("Cannot write config.txt");
       } else {
@@ -18682,7 +23060,11 @@ static void menu_value_changed(struct menu_item *item) {
     break;
   case MENU_USE_SCALING_PARAMS_0:
     if (item->value) {
+       c64u_righe_a_mano = 0;
        if (do_use_int_scaling(FB_LAYER_VIC, 0 /* not silent */)) {
+          if (!is_composite()) {
+             schermo_sd_come_composito();
+          }
           ui_canvas_reveal_temp(FB_LAYER_VIC);
           do_video_settings(FB_LAYER_VIC);
        } else {
@@ -18717,23 +23099,25 @@ static void menu_value_changed(struct menu_item *item) {
   }
 
   // Only items that were for file selection/nav should have these set...
-  if (item->sub_id == MENU_SUB_PICK_FILE || item->sub_id == MENU_SUB_PICK_DIR) {
+  if (sub_della_voce == MENU_SUB_PICK_FILE || sub_della_voce == MENU_SUB_PICK_DIR) {
     ricerca_ricorda_scelto(item);
     select_file(item);
     return;
-  } else if (item->sub_id == MENU_SUB_SEARCH) {
+  } else if (sub_della_voce == MENU_SUB_SEARCH) {
     ricerca_applica(item);
     return;
-  } else if (item->sub_id == MENU_SUB_UP_DIR) {
+  } else if (sub_della_voce == MENU_SUB_UP_DIR) {
     up_dir(item);
     return;
-  } else if (item->sub_id == MENU_SUB_ENTER_DIR) {
+  } else if (sub_della_voce == MENU_SUB_ENTER_DIR) {
     enter_dir(item);
     return;
-  } else if (item->sub_id == MENU_SUB_SELECT_VOLUME) {
+  } else if (sub_della_voce == MENU_SUB_SELECT_VOLUME) {
     filesystem_change_volume(item);
     return;
-  } else if (item->sub_id == MENU_SUB_CHANGE_VOLUME) {
+  } else if (sub_della_voce == MENU_SUB_CHANGE_VOLUME) {
+
+
 
 
 
@@ -18743,14 +23127,7 @@ static void menu_value_changed(struct menu_item *item) {
       }
       return;
     }
-    if (strcmp(current_volume_name, "E8B:") == 0) {
-      e8b_torna_alla_scheda();
-      strcpy(current_volume_name, default_volume_name);
-      if (item->value == MENU_VOLUME_NAS && !nas_entra_nel_volume()) {
-        rilista_stessa_finestra(item, 2);
-        return;
-      }
-    }
+
 
 
     if (item->value == MENU_VOLUME_HVSC) {
@@ -18759,14 +23136,7 @@ static void menu_value_changed(struct menu_item *item) {
       }
       return;
     }
-    if (strcmp(current_volume_name, "HVSC:") == 0) {
-      hvsc_torna_alla_scheda();
-      strcpy(current_volume_name, default_volume_name);
-      if (item->value == MENU_VOLUME_NAS && !nas_entra_nel_volume()) {
-        rilista_stessa_finestra(item, 2);
-        return;
-      }
-    }
+
 
 
 
@@ -18776,14 +23146,7 @@ static void menu_value_changed(struct menu_item *item) {
       }
       return;
     }
-    if (archivi_di(current_volume_name)) {
-      archivi_torna_alla_scheda();
-      strcpy(current_volume_name, default_volume_name);
-      if (item->value == MENU_VOLUME_NAS && !nas_entra_nel_volume()) {
-        rilista_stessa_finestra(item, 2);
-        return;
-      }
-    }
+
 
 
     if (item->value == MENU_VOLUME_MOD) {
@@ -18792,14 +23155,7 @@ static void menu_value_changed(struct menu_item *item) {
       }
       return;
     }
-    if (strcmp(current_volume_name, "MOD:") == 0) {
-      modland_torna_alla_scheda();
-      strcpy(current_volume_name, default_volume_name);
-      if (item->value == MENU_VOLUME_NAS && !nas_entra_nel_volume()) {
-        rilista_stessa_finestra(item, 2);
-        return;
-      }
-    }
+
 
 
     if (item->value == MENU_VOLUME_P4W) {
@@ -18808,28 +23164,14 @@ static void menu_value_changed(struct menu_item *item) {
       }
       return;
     }
-    if (strcmp(current_volume_name, "P4W:") == 0) {
-      p4w_torna_alla_scheda();
-      strcpy(current_volume_name, default_volume_name);
-      if (item->value == MENU_VOLUME_NAS && !nas_entra_nel_volume()) {
-        rilista_stessa_finestra(item, 2);
-        return;
-      }
-    }
+
 
 
     if (item->value == MENU_VOLUME_CSDB) {
       csdb_dal_bottone(item);
       return;
     }
-    if (strcmp(current_volume_name, "CSDB:") == 0) {
-      csdb_torna_alla_scheda();
-      strcpy(current_volume_name, default_volume_name);
-      if (item->value == MENU_VOLUME_NAS && !nas_entra_nel_volume()) {
-        rilista_stessa_finestra(item, 2);
-        return;
-      }
-    }
+
 
 
 
@@ -18952,7 +23294,7 @@ static void set_hotkey_choices(struct menu_item *item) {
   item->choice_ints[HOTKEY_CHOICE_SID_PLAYER] = BTN_ASSIGN_SID_2;
   item->choice_ints[HOTKEY_CHOICE_FAV_MACHINES] = BTN_ASSIGN_FAV_MACCHINE;
 
-  if (emux_machine_class == BMC64_MACHINE_CLASS_VIC20) {
+  if (emu_get_num_joysticks() < 2) {
      item->choice_disabled[HOTKEY_CHOICE_SWAP_PORTS] = 1;
   }
 
@@ -18977,6 +23319,7 @@ static void set_hotkey_choices(struct menu_item *item) {
   if (emux_machine_class == BMC64_MACHINE_CLASS_SCPU64 ||
       emux_machine_class == BMC64_MACHINE_CLASS_C64DTV) {
      item->choice_disabled[HOTKEY_CHOICE_ATTACH_TAPE] = 1;
+     item->choice_disabled[HOTKEY_CHOICE_TAPE_MENU] = 1;
   }
   if (emux_machine_class == BMC64_MACHINE_CLASS_PET ||
       emux_machine_class == BMC64_MACHINE_CLASS_C64DTV) {
@@ -18984,10 +23327,13 @@ static void set_hotkey_choices(struct menu_item *item) {
   }
   if (emux_mega65) {
      item->choice_disabled[HOTKEY_CHOICE_ATTACH_TAPE] = 1;
+     item->choice_disabled[HOTKEY_CHOICE_TAPE_MENU] = 1;
 
 
      item->choice_disabled[HOTKEY_CHOICE_ATTACH_DISK_8] = 1;
      item->choice_disabled[HOTKEY_CHOICE_ATTACH_DISK_9] = 1;
+     item->choice_disabled[HOTKEY_CHOICE_ATTACH_DISK_10] = 1;
+     item->choice_disabled[HOTKEY_CHOICE_ATTACH_DISK_11] = 1;
   }
   if (emux_machine_class == BMC64_MACHINE_CLASS_VIC20 ||
       emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU) {
@@ -19022,7 +23368,9 @@ static void set_hotkey_choices(struct menu_item *item) {
 
 
 
-enum { SW_VIC20, SW_C64, SW_DTV, SW_SCPU64, SW_C128, SW_PLUS4, SW_PET, SW_M65, SW_C64U, SW_SID, SW_RADIO, SW_CARTELLE };
+
+
+enum { SW_VIC20, SW_MAX, SW_C64, SW_DTV, SW_SCPU64, SW_C128, SW_PLUS4, SW_PET, SW_M65, SW_C64U, SW_SID, SW_RADIO, SW_CARTELLE };
 
 
 
@@ -19066,6 +23414,9 @@ static int switch_cartella(const struct machine_entry *e) {
       if (e->variante == 3) {
         return SW_RADIO;
       }
+      if (e->variante == 4) {
+        return SW_MAX;
+      }
       return e->variante == 2 ? SW_SID : SW_C64;
     case BMC64_MACHINE_CLASS_SCPU64:
 
@@ -19108,6 +23459,7 @@ static int switch_motore(const struct machine_entry *e) {
 }
 
 
+
 static int switch_rango(const struct machine_entry *e) {
   if (e->video_out == BMC64_VIDEO_OUT_COMPOSITE) {
     return 3;
@@ -19124,7 +23476,7 @@ static int switch_rango(const struct machine_entry *e) {
   if (strstr(e->desc, "VGA") != NULL) {
     return 2;
   }
-  return 4;
+  return e->vero ? 3 : 4;
 }
 
 
@@ -19151,10 +23503,19 @@ static const char *switch_risoluzione(const struct machine_entry *e) {
 
 
 
+
+
+
 static void switch_nome_voce(const struct machine_entry *e, int intero, char *nome, size_t n) {
   const char *r = switch_risoluzione(e);
   const int rango = switch_rango(e);
-  if (!intero && rango == 0) {
+  const int composita = e->video_out == BMC64_VIDEO_OUT_COMPOSITE;
+  if (e->vero && rango == 3 && (composita || !intero)) {
+    snprintf(nome, n, "%s %s", strstr(r, "576") != NULL ? "576p" : "480p", composita ? "Composite" : "HDMI");
+  } else if (e->vero && rango == 2 && intero) {
+    const char *hz = strrchr(r, '@');
+    snprintf(nome, n, "VGA%s", hz != NULL ? hz : "");
+  } else if (!intero && rango == 0) {
     snprintf(nome, n, "1080p");
   } else if (!intero && rango == 1) {
     snprintf(nome, n, "720p");
@@ -19164,33 +23525,91 @@ static void switch_nome_voce(const struct machine_entry *e, int intero, char *no
     snprintf(nome, n, "576p Composite");
   } else if (!intero && rango == 3 && strstr(r, "480") != NULL) {
     snprintf(nome, n, "480p Composite");
-  } else if (rango == 3) {
+  } else if (composita) {
     snprintf(nome, n, "Composite %s", r);
   } else {
     snprintf(nome, n, "%s", r);
   }
 }
 
+
+
+
+
+
+
+enum { SW_PAL_VERA, SW_PAL_50, SW_NTSC_VERA, SW_NTSC_60, SW_GRUPPI };
+
+static int switch_gruppo(const struct machine_entry *e) {
+  return (e->video_standard == BMC64_VIDEO_STANDARD_NTSC ? SW_NTSC_VERA : SW_PAL_VERA) + (e->custom ? 0 : 1);
+}
+
+
+static void switch_hz(const struct machine_entry *e, char *hz, size_t n) {
+  const char *p = strrchr(e->desc, '@');
+  size_t i = 0;
+  if (p != NULL) {
+    for (p++; i + 1 < n && ((*p >= '0' && *p <= '9') || *p == '.'); p++) {
+      hz[i++] = *p;
+    }
+  }
+  hz[i] = '\0';
+}
+
+
+static void switch_nome_gruppo(int gruppo, int sola, const char *hz, char *nome, size_t n) {
+  const char *standard = gruppo >= SW_NTSC_VERA ? "NTSC" : "PAL";
+  if (gruppo == SW_PAL_50 || gruppo == SW_NTSC_60) {
+    snprintf(nome, n, "%s %s Hz%s", standard, gruppo == SW_PAL_50 ? "50" : "60", sola ? "" : " (Safety frequency)");
+  } else {
+    snprintf(nome, n, "%s %s%s(Real frequency)", standard, hz, hz[0] != '\0' ? " Hz " : "");
+  }
+}
+
+
+
+
+
+static int switch_voce_elenco(const struct machine_entry *e, const struct machine_entry *head) {
+  const int composita = e->video_out == BMC64_VIDEO_OUT_COMPOSITE;
+  const char *r = switch_risoluzione(e);
+  const struct machine_entry *p;
+  if (!switch_voce_visibile(e)) {
+    return 0;
+  }
+  if (e->vero || (!composita && !(e->custom && (strncmp(r, "768x545@", 8) == 0 || strncmp(r, "768x525@", 8) == 0)))) {
+    return 1;
+  }
+  for (p = head; p != NULL; p = p->next) {
+    if (p->vero && p->class == e->class && p->variante == e->variante && p->video_standard == e->video_standard &&
+        (!composita || p->video_out == BMC64_VIDEO_OUT_COMPOSITE) && switch_voce_visibile(p)) {
+      return 0;
+    }
+  }
+  return 1;
+}
+
 static void switch_riempi(struct menu_item* holder, int col_timer) {
 
 
-  static const char *const nomi[SW_CARTELLE] = {"VIC20", "C64", "C64DTV", "SCPU64", "C128", "Plus/4", "PET", "MEGA65",
+  static const char *const nomi[SW_CARTELLE] = {"VIC20", "MAX Machine", "C64", "C64DTV", "SCPU64", "C128", "Plus/4", "PET", "MEGA65",
                                                 "C64 Ultimate",
                                                 "SID Player",
                                                 "Radio SID"};
   static const char *const nomi_motore[SW_CARTELLE][2] = {
-      {"", ""}, {"Standard", "Cycle Exact"},
+      {"", ""}, {"", ""}, {"Standard", "Cycle Exact"},
       {"", ""},
       {"", ""}, {"", ""}, {"VICE", "Plus4Emu"}, {"", ""}, {"", ""},
       {"", ""},
       {"", ""},
       {"", ""}};
   struct menu_item *cartella[SW_CARTELLE];
-  struct menu_item *dove_std[SW_CARTELLE][2][2];
+  struct menu_item *dove_gruppo[SW_CARTELLE][2][SW_GRUPPI];
   int voci[SW_CARTELLE];
   int motori[SW_CARTELLE];
-  int standard[SW_CARTELLE][2];
-  int ranghi[SW_CARTELLE][2][2][5];
+  int gruppi[SW_CARTELLE][2];
+  char hz[SW_CARTELLE][2][SW_GRUPPI][12];
+  int ranghi[SW_CARTELLE][2][SW_GRUPPI][5];
   struct machine_entry* head;
   struct machine_entry* ptr;
   struct menu_item* item;
@@ -19198,31 +23617,36 @@ static void switch_riempi(struct menu_item* holder, int col_timer) {
   int f, m, s, r;
 
   memset(cartella, 0, sizeof(cartella));
-  memset(dove_std, 0, sizeof(dove_std));
+  memset(dove_gruppo, 0, sizeof(dove_gruppo));
   memset(voci, 0, sizeof(voci));
   memset(motori, 0, sizeof(motori));
-  memset(standard, 0, sizeof(standard));
+  memset(gruppi, 0, sizeof(gruppi));
+  memset(hz, 0, sizeof(hz));
   memset(ranghi, 0, sizeof(ranghi));
 
   load_machines(&head);
 
 
   for (ptr = head; ptr != NULL; ptr = ptr->next) {
-    if (!switch_voce_visibile(ptr) || (f = switch_cartella(ptr)) < 0) {
+    if (!switch_voce_elenco(ptr, head) || (f = switch_cartella(ptr)) < 0) {
       continue;
     }
     m = switch_motore(ptr);
-    s = ptr->video_standard == BMC64_VIDEO_STANDARD_NTSC ? 1 : 0;
+    s = switch_gruppo(ptr);
     voci[f]++;
     motori[f] |= 1 << m;
-    standard[f][m] |= 1 << s;
+    gruppi[f][m] |= 1 << s;
     ranghi[f][m][s][switch_rango(ptr)]++;
+    if (ptr->vero || hz[f][m][s][0] == '\0') {
+      switch_hz(ptr, hz[f][m][s], sizeof(hz[f][m][s]));
+    }
   }
 
   printf("[SWI] %scartelle VIC20 %d, C64 %d, C64DTV %d, SCPU64 %d, C128 %d, Plus/4 %d, PET %d, SID Player %d, Radio SID %d "
          "(a 0 non si mostra)\n",
          circle_get_model() == 3 ? "Pi 3: " : "", voci[SW_VIC20], voci[SW_C64], voci[SW_DTV], voci[SW_SCPU64], voci[SW_C128],
          voci[SW_PLUS4], voci[SW_PET], voci[SW_SID], voci[SW_RADIO]);
+  printf("[SWI] cartella MAX Machine %d (a 0 non si mostra)\n", voci[SW_MAX]);
   printf("[SWI] cartella MEGA65 %d (a 0 non si mostra)\n", voci[SW_M65]);
   printf("[SWI] cartella C64 Ultimate %d (a 0 non si mostra)\n", voci[SW_C64U]);
 
@@ -19240,13 +23664,17 @@ static void switch_riempi(struct menu_item* holder, int col_timer) {
       if (motori[f] == 3) {
         dove = ui_menu_add_folder(cartella[f], nomi_motore[f][m]);
       }
-      if (standard[f][m] == 3) {
+      for (s = 0; s < SW_GRUPPI; s++) {
+        if (!(gruppi[f][m] & (1 << s))) {
+          continue;
+        }
+        if (gruppi[f][m] == (1 << s)) {
+          dove_gruppo[f][m][s] = dove;
+          continue;
+        }
 
-        dove_std[f][m][0] = ui_menu_add_folder(dove, "PAL 50 Hz");
-        dove_std[f][m][1] = ui_menu_add_folder(dove, "NTSC 60 Hz");
-      } else {
-        dove_std[f][m][0] = dove;
-        dove_std[f][m][1] = dove;
+        switch_nome_gruppo(s, !(gruppi[f][m] & (1 << (s ^ 1))), hz[f][m][s], nome, sizeof(nome));
+        dove_gruppo[f][m][s] = ui_menu_add_folder(dove, nome);
       }
     }
   }
@@ -19254,16 +23682,16 @@ static void switch_riempi(struct menu_item* holder, int col_timer) {
 
   for (r = 0; r < 5; r++) {
     for (ptr = head; ptr != NULL; ptr = ptr->next) {
-      if (!switch_voce_visibile(ptr) || (f = switch_cartella(ptr)) < 0 || switch_rango(ptr) != r) {
+      if (!switch_voce_elenco(ptr, head) || (f = switch_cartella(ptr)) < 0 || switch_rango(ptr) != r) {
         continue;
       }
       m = switch_motore(ptr);
-      s = ptr->video_standard == BMC64_VIDEO_STANDARD_NTSC ? 1 : 0;
-      if (dove_std[f][m][s] == NULL) {
+      s = switch_gruppo(ptr);
+      if (dove_gruppo[f][m][s] == NULL) {
         continue;
       }
       switch_nome_voce(ptr, ranghi[f][m][s][r] > 1, nome, sizeof(nome));
-      item = ui_menu_add_button(MENU_SWITCH_MACHINE, dove_std[f][m][s], nome);
+      item = ui_menu_add_button(MENU_SWITCH_MACHINE, dove_gruppo[f][m][s], nome);
       if (item) {
         item->value = ptr->id;
       }
@@ -19300,7 +23728,12 @@ static void switch_riempi(struct menu_item* holder, int col_timer) {
 
 
 #define FAVM_FILE "/favmachines.txt"
-#define FAVM_MAX 16
+
+
+
+#define FAVM_MAX 64
+#define FAVM_SCRITTO2(x) #x
+#define FAVM_SCRITTO(x) FAVM_SCRITTO2(x)
 #define FAVM_NOME 33
 #define FAVM_CHIAVE 96
 
@@ -19316,10 +23749,31 @@ static void favm_chiave_di(const struct machine_entry *e, char *k, size_t n) {
 
 
 
+static int favm_e_la_voce(const struct machine_entry *e, const char *chiave) {
+  char k[FAVM_CHIAVE];
+  struct machine_entry altra;
+  const char *uscita;
+  favm_chiave_di(e, k, sizeof(k));
+  if (strcmp(k, chiave) == 0) {
+    return 1;
+  }
+  uscita = strchr(e->desc, ' ');
+  if (!e->vero || switch_rango(e) != 3 || uscita == NULL || strchr(uscita + 1, ' ') == NULL) {
+    return 0;
+  }
+  altra = *e;
+  snprintf(altra.desc, sizeof(altra.desc), "%.*s %s%s", (int)(uscita - e->desc), e->desc,
+           e->video_out == BMC64_VIDEO_OUT_COMPOSITE ? "HDMI" : "Composite", strchr(uscita + 1, ' '));
+  favm_chiave_di(&altra, k, sizeof(k));
+  return strcmp(k, chiave) == 0;
+}
+
+
+
 static void favm_nome_di(const struct machine_entry *e, char *nome, size_t n) {
 
 
-  static const char *const cartelle[SW_CARTELLE] = {"VIC20", "C64", "C64DTV", "SCPU64", "C128", "Plus/4", "PET", "MEGA65",
+  static const char *const cartelle[SW_CARTELLE] = {"VIC20", "MAX Machine", "C64", "C64DTV", "SCPU64", "C128", "Plus/4", "PET", "MEGA65",
                                                    "C64 Ultimate",
                                                    "SID Player",
                                                    "Radio SID"};
@@ -19332,7 +23786,7 @@ static void favm_nome_di(const struct machine_entry *e, char *nome, size_t n) {
     motore = " Plus4Emu";
   }
   switch_nome_voce(e, 1, voce, sizeof(voce));
-  snprintf(nome, n, "%s%s %s %s", f >= 0 ? cartelle[f] : "?", motore,
+  snprintf(nome, n, "%s%s %s %s", f >= 0 ? cartelle[f] : e->class == BMC64_MACHINE_CLASS_SCPU64 ? "SuperCPU 64" : "?", motore,
            e->video_standard == BMC64_VIDEO_STANDARD_NTSC ? "NTSC" : "PAL", voce);
 }
 
@@ -19368,8 +23822,7 @@ static int favm_scrivi(void) {
   for (i = 0; i < favm_n; i++) {
     fprintf(fp, "%s\t%s\n", favm_nomi[i], favm_chiavi[i]);
   }
-  fclose(fp);
-  return 0;
+  return fclose(fp) == 0 ? 0 : -1;
 }
 
 
@@ -19381,7 +23834,7 @@ static int favm_aggiungi_voce(const struct machine_entry *e) {
   }
   favm_chiave_di(e, k, sizeof(k));
   for (i = 0; i < favm_n; i++) {
-    if (strcmp(favm_chiavi[i], k) == 0) {
+    if (favm_e_la_voce(e, favm_chiavi[i])) {
       return 1;
     }
   }
@@ -19420,7 +23873,7 @@ static int favm_aggiungi_id_r(int id) {
 static void favm_avviso(int r) {
   overlay_avviso(r == 0    ? "ADDED TO FAVOURITE MACHINES"
                  : r == 1  ? "ALREADY IN FAVOURITE MACHINES"
-                 : r == -1 ? "FAVOURITE MACHINES FULL (16)"
+                 : r == -1 ? "FAVOURITE MACHINES FULL (" FAVM_SCRITTO(FAVM_MAX) ")"
                  : r == -2 ? "CANNOT WRITE FAVOURITE MACHINES"
                            : "MACHINE NOT IN THE SWITCH LIST");
 }
@@ -19511,7 +23964,7 @@ static void favm_mostra_switch(void) {
   for (f = 0; f < SW_CARTELLE; f++) {
     for (p = head; p != NULL; p = p->next) {
       struct menu_item *b;
-      if (!switch_voce_visibile(p) || switch_cartella(p) != f) {
+      if (!switch_voce_elenco(p, head) || switch_cartella(p) != f) {
         continue;
       }
       favm_nome_di(p, nome, sizeof(nome));
@@ -19566,15 +24019,16 @@ static void favm_mostra_azioni(int i) {
 static void favm_cambia(void) {
   struct machine_entry *head = NULL;
   struct machine_entry *p;
-  char k[FAVM_CHIAVE];
   int id = -1;
   if (favm_n < 0 || favm_scelta < 0 || favm_scelta >= favm_n) {
     return;
   }
   load_machines(&head);
   for (p = head; p != NULL; p = p->next) {
-    favm_chiave_di(p, k, sizeof(k));
-    if (switch_voce_visibile(p) && strcmp(k, favm_chiavi[favm_scelta]) == 0) {
+
+
+    if (switch_voce_visibile(p) && favm_e_la_voce(p, favm_chiavi[favm_scelta]) &&
+        (p->class == BMC64_MACHINE_CLASS_SCPU64 || switch_cartella(p) >= 0)) {
       id = p->id;
       break;
     }
@@ -19836,13 +24290,16 @@ struct menu_item* add_joyport_options(struct menu_item* parent, int port) {
   strcpy(child->choices[15], "USB Spinner (Paddle)");
   child->choice_ints[15] = JOYDEV_SPINNER;
 
-  if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU || port > 2) {
+
+
+  if ((emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU && !emux_mega65) ||
+      emux_machine_class == BMC64_MACHINE_CLASS_C64DTV || port > 2) {
      child->choice_disabled[9] = 1;
      child->choice_disabled[14] = 1;
   }
   if ((emux_machine_class != BMC64_MACHINE_CLASS_C64 &&
        emux_machine_class != BMC64_MACHINE_CLASS_C128 &&
-       emux_machine_class != BMC64_MACHINE_CLASS_VIC20) || port > 2) {
+       emux_machine_class != BMC64_MACHINE_CLASS_VIC20 && !emux_mega65) || port > 2) {
      child->choice_disabled[15] = 1;
   }
   return child;
@@ -20322,6 +24779,8 @@ int menu_vidtrial_left(void) {
 
 
 
+
+
 #define MENU_STANDARD_AL_VOLO 25901
 extern int emux_standard_al_volo(void) __attribute__((weak));
 extern int emux_cambia_standard(int ntsc, int hz_quadro, int cambia_schermo) __attribute__((weak));
@@ -20331,15 +24790,24 @@ extern int circle_machine_timing_avvio(void) __attribute__((weak));
 extern int switch_standard_gemello(int ntsc);
 extern int switch_standard_scrivi(int id, int prova);
 
+
+extern int emux_standard_su_questo_modello(void) __attribute__((weak));
+
+static int standard_qui(void) {
+  return emux_standard_su_questo_modello == NULL || emux_standard_su_questo_modello();
+}
+
 static struct menu_item *standard_item = NULL;
 static int std_stato = 0;
 static int std_ntsc_prima = 0;
 static int std_schermo = 0;
+static int std_vero = 0;
 static int std_id_gemello = -1;
+static int std_dal_lettore = 0;
 static int vidtrial_dal_vivo = 0;
 
 static int standard_ntsc_ora(void) {
-  return is_ntsc() ? 1 : 0;
+  return geo_std();
 }
 
 static int std_timing_ntsc(int t) {
@@ -20348,20 +24816,35 @@ static int std_timing_ntsc(int t) {
 }
 
 
-static int standard_arma_dentro(int ntsc, int schermo) {
+
+
+
+static int std_tempi_veri(void) {
+  const int t = circle_machine_timing_avvio != NULL ? circle_machine_timing_avvio() : circle_get_machine_timing();
+  return t == MACHINE_TIMING_PAL_CUSTOM_HDMI || t == MACHINE_TIMING_NTSC_CUSTOM_HDMI || t == MACHINE_TIMING_PAL_CUSTOM_DPI ||
+         t == MACHINE_TIMING_NTSC_CUSTOM_DPI;
+}
+
+
+static int standard_hz_quadro(int ntsc, int schermo) {
   int avvio = 1;
   int hz = circle_hz_schermo != NULL ? circle_hz_schermo(&avvio) : 0;
-  if (emux_cambia_standard == NULL) {
-    return -1;
-  }
   if (schermo) {
-    hz = ntsc ? 60 : 50;
+    hz = std_vero ? -2 : (ntsc ? 60 : 50);
     avvio = !avvio;
   }
   if (avvio && circle_machine_timing_avvio != NULL && ntsc == std_timing_ntsc(circle_machine_timing_avvio())) {
     hz = -1;
   }
-  return emux_cambia_standard(ntsc, hz, schermo);
+  return hz;
+}
+
+
+static int standard_arma_dentro(int ntsc, int schermo) {
+  if (emux_cambia_standard == NULL) {
+    return -1;
+  }
+  return emux_cambia_standard(ntsc, standard_hz_quadro(ntsc, schermo), schermo);
 }
 
 
@@ -20389,9 +24872,33 @@ static void std_traccia(const char *chi, const char *verso, const char *esito) {
 
 
 static int standard_arma(int ntsc, int schermo, const char *chi) {
-  const int e = standard_arma_dentro(ntsc, schermo);
+  int e;
+  geo_composito_ricorda();
+  e = standard_arma_dentro(ntsc, schermo);
   std_traccia(chi, ntsc ? "NTSC" : "PAL", e == 0 ? "armato" : "rifiutato");
   return e;
+}
+
+
+
+
+
+int menu_standard_da_sola(int ntsc, int *hz);
+int menu_standard_da_sola(int ntsc, int *hz) {
+  int g;
+  if (std_stato != 0 || vidtrial_armed || vidtrial_tenuta || ntsc == standard_ntsc_ora()) {
+    return -1;
+  }
+  g = circle_hz_gemello != NULL ? circle_hz_gemello(ntsc ? 60 : 50) : 1;
+  if (g != 0 && g != 3) {
+    return 0;
+  }
+  std_vero = g == 3 && std_tempi_veri();
+  geo_composito_ricorda();
+  switch_standard_gemello(ntsc);
+  *hz = standard_hz_quadro(ntsc, 1);
+  std_traccia("dalla macchina", ntsc ? "NTSC" : "PAL", "");
+  return 1;
 }
 
 
@@ -20403,15 +24910,23 @@ void menu_standard_nel_menu(int aperto) {
 }
 
 
+static void standard_avviso(const char *testo) {
+  overlay_avviso(testo);
+  if (ui_lettore_sid_a_schermo()) {
+    ui_lettore_sid_avviso_lungo(testo);
+  }
+}
+
+
 static void standard_scrivi_file(int prova) {
   int esito;
   if (std_id_gemello < 0) {
-    overlay_avviso("SYSTEM MODE UNTIL RESTART");
+    standard_avviso("SYSTEM MODE UNTIL RESTART");
     printf("[403] lo Switch non ha la voce del modo nuovo: lo standard resta fino al riavvio\n");
     return;
   }
   esito = switch_standard_scrivi(std_id_gemello, prova);
-  overlay_avviso(esito == 0 ? "SYSTEM MODE SAVED" : "SYSTEM MODE NOT SAVED");
+  standard_avviso(esito == 0 ? "SYSTEM MODE SAVED" : "SYSTEM MODE NOT SAVED");
   printf("[403] i file dello Switch della voce %d%s: esito %d\n", std_id_gemello, prova ? ", con la prova" : "", esito);
 }
 
@@ -20423,7 +24938,7 @@ static int standard_chiedi(int ntsc, int dal_menu) {
     if (dal_menu) {
       ui_error("System Mode: a change is in progress");
     } else {
-      overlay_avviso("SYSTEM MODE: CHANGE IN PROGRESS");
+      standard_avviso("SYSTEM MODE: CHANGE IN PROGRESS");
     }
     return -1;
   }
@@ -20432,19 +24947,20 @@ static int standard_chiedi(int ntsc, int dal_menu) {
   }
   g = circle_hz_gemello != NULL ? circle_hz_gemello(ntsc ? 60 : 50) : 1;
   std_ntsc_prima = standard_ntsc_ora();
-  std_schermo = g == 0;
+  std_schermo = g == 0 || g == 3;
+  std_vero = g == 3 && std_tempi_veri();
   std_id_gemello = switch_standard_gemello(ntsc);
   if (standard_arma(ntsc, std_schermo, dal_menu ? "dalla voce" : "da ALT+H") != 0) {
     if (dal_menu) {
       ui_error("System Mode cannot change now");
     } else {
-      overlay_avviso("SYSTEM MODE CANNOT CHANGE NOW");
+      standard_avviso("SYSTEM MODE CANNOT CHANGE NOW");
     }
     return -1;
   }
   std_stato = 1;
   printf("[403] System Mode %s: schermo %s, voce dello Switch %d%s\n", ntsc ? "NTSC" : "PAL",
-         std_schermo ? "col gemello" : (g == 2 ? "gia' a quegli Hz" : "che resta"), std_id_gemello, dal_menu ? "" : " (ALT+H)");
+         std_schermo ? (std_vero ? "col gemello vero" : "col gemello") : (g == 2 ? "gia' a quegli Hz" : "che resta"), std_id_gemello, dal_menu ? "" : " (ALT+H)");
   return 1;
 }
 
@@ -20473,6 +24989,7 @@ static void standard_voce(struct menu_item *parent) {
   standard_item->choice_ints[1] = 1;
   standard_item->value = standard_ntsc_ora();
   standard_item->on_value_changed = standard_cambiato;
+  standard_item->disabled = !standard_qui();
 }
 
 
@@ -20482,17 +24999,22 @@ static int standard_c_e(void) {
 
 
 
-
-
-
-
-
-static void tasto_standard(void) {
-  int ntsc;
-  if (standard_item == NULL || emux_standard_al_volo == NULL || !emux_standard_al_volo()) {
-    overlay_avviso("NO SYSTEM MODE ON THIS MACHINE");
-    return;
+void menu_standard_modello_cambiato(void);
+void menu_standard_modello_cambiato(void) {
+  if (standard_item != NULL) {
+    standard_item->disabled = !standard_qui();
+    standard_item->value = standard_ntsc_ora();
   }
+}
+
+
+
+
+
+
+
+
+static void standard_chiudi_tenuta(void) {
   if (vidtrial_tenuta) {
     vidtrial_tenuta = 0;
     if (vidtrial_dal_vivo) {
@@ -20504,11 +25026,139 @@ static void tasto_standard(void) {
       passo_nota("prova del modo video: un tasto l'ha tenuta, i file di prima cancellati");
     }
   }
+}
+
+
+
+
+static int c64u_449_standard(int ntsc) {
+  int g;
+  if (standard_item == NULL || emux_standard_al_volo == NULL || !emux_standard_al_volo() || !standard_qui()) {
+    return -1;
+  }
+  standard_chiudi_tenuta();
+  if (std_stato != 0 || vidtrial_armed) {
+    return -1;
+  }
+  if (ntsc == standard_ntsc_ora()) {
+    return 0;
+  }
+  g = circle_hz_gemello != NULL ? circle_hz_gemello(ntsc ? 60 : 50) : 1;
+  std_ntsc_prima = standard_ntsc_ora();
+  std_schermo = g == 0 || g == 3;
+  std_vero = g == 3 && std_tempi_veri();
+  if (std_schermo) {
+    switch_standard_gemello(ntsc);
+  }
+  if (standard_arma(ntsc, std_schermo, "da un .cfg") != 0) {
+    return -1;
+  }
+  std_stato = 5;
+  standard_item->value = ntsc;
+  return 1;
+}
+
+
+static int c64u_519_ntsc(void) {
+  return std_stato == 5 || std_stato == 4 ? C64U_CFG_NON_SI_SA : standard_ntsc_ora();
+}
+
+
+
+
+
+
+
+static int std_prossimo = -1;
+static int std_id_prima = -1;
+static int std_prima_ntsc = 0;
+
+static void tasto_standard_lettore(int ntsc) {
+  char avviso[32];
+  int torna;
+  const int g = circle_hz_gemello != NULL ? circle_hz_gemello(ntsc ? 60 : 50) : 1;
+
+  if (emu_sid_in_pausa) {
+    standard_avviso("TUNE PAUSED");
+    return;
+  }
+  if (g == 0 || g == 2 || g == 3) {
+    const int era = std_dal_lettore;
+
+    std_dal_lettore = 1;
+    if (standard_chiedi(ntsc, 0) > 0) {
+      standard_item->value = ntsc;
+      standard_avviso(ntsc ? "SYSTEM MODE: NTSC 60 HZ" : "SYSTEM MODE: PAL 50 HZ");
+    } else {
+      std_dal_lettore = era;
+    }
+    return;
+  }
+  if (std_prossimo >= 0) {
+    ntsc = !std_prossimo;
+  } else {
+    std_id_prima = switch_voce_attuale();
+    std_prima_ntsc = geo_std_schermo();
+    ntsc = !std_prima_ntsc;
+  }
+
+  torna = std_id_prima >= 0 && ntsc == std_prima_ntsc;
+  std_id_gemello = torna ? std_id_prima : switch_standard_gemello(ntsc);
+  if (std_id_gemello < 0) {
+    snprintf(avviso, sizeof(avviso), "NO %d HZ ON THIS SCREEN", ntsc ? 60 : 50);
+  } else if (switch_standard_scrivi(std_id_gemello, !torna) != 0) {
+    snprintf(avviso, sizeof(avviso), "SYSTEM MODE NOT SAVED");
+  } else {
+    if (torna) {
+      vidtrial_accept();
+    }
+    std_prossimo = ntsc;
+    snprintf(avviso, sizeof(avviso), "%s AT THE NEXT START", ntsc ? "60 HZ" : "50 HZ");
+  }
+  standard_avviso(avviso);
+}
+
+static void tasto_standard(void) {
+  int ntsc;
+  if (standard_item == NULL || emux_standard_al_volo == NULL || !emux_standard_al_volo() || !standard_qui()) {
+    standard_avviso("NO SYSTEM MODE ON THIS MACHINE");
+    return;
+  }
+  standard_chiudi_tenuta();
   ntsc = standard_ntsc_ora() ? 0 : 1;
+  if (ui_lettore_sid_a_schermo()) {
+    tasto_standard_lettore(ntsc);
+    return;
+  }
   if (standard_chiedi(ntsc, 0) > 0) {
     standard_item->value = ntsc;
-    overlay_avviso(ntsc ? "SYSTEM MODE: NTSC 60 HZ" : "SYSTEM MODE: PAL 50 HZ");
+    standard_avviso(ntsc ? "SYSTEM MODE: NTSC 60 HZ" : "SYSTEM MODE: PAL 50 HZ");
   }
+}
+
+
+
+
+
+
+
+extern void set_canvas_borders(int index, int *w, int *h) __attribute__((weak));
+
+static void standard_bordi_vdc(void) {
+  struct CanvasState *c = &canvas_state[VDC_INDEX];
+  int w = 0, h = 0;
+  if (emux_machine_class != BMC64_MACHINE_CLASS_C128 || set_canvas_borders == NULL) {
+    return;
+  }
+  set_canvas_borders(VDC_INDEX, &w, &h);
+  h *= c->raster_skip;
+  if (w == c->max_border_w && h == c->max_border_h) {
+    return;
+  }
+  printf("[507] le 80 colonne nello standard nuovo: bordi della tela %d,%d (prima %d,%d)\n", w, h, c->max_border_w, c->max_border_h);
+  c->max_border_w = w;
+  c->max_border_h = h;
+  do_video_settings(FB_LAYER_VDC);
 }
 
 
@@ -20516,21 +25166,31 @@ static void tasto_standard(void) {
 
 void menu_standard_fatto(int hz, int esito) {
   printf("[403] fatto: schermo %d Hz, esito %d, stato %d\n", hz, esito, std_stato);
+  standard_bordi_vdc();
   if (esito == -2) {
     std_stato = 0;
     riavvia();
     return;
   }
+  if (std_stato == 0 && hz < 0) {
+    geo_composito_ricorda();
+  }
+  geo_composito_dal_vivo();
   if (std_stato == 3) {
 
     std_stato = (esito != 0 && standard_arma(std_ntsc_prima, 0, "riaggancio dopo il ritorno") == 0) ? 4 : 0;
   } else if (std_stato == 4) {
     std_stato = 0;
+  } else if (std_stato == 5) {
+
+    std_stato = ((esito == -1 || (esito == 1 && std_schermo)) && standard_arma(standard_ntsc_ora(), 0, "un .cfg: lo schermo resta") == 0) ? 4 : 0;
   } else if (std_stato == 1) {
     if (esito == -1 || (esito == 1 && std_schermo)) {
 
-      overlay_avviso("THIS SCREEN CANNOT CHANGE");
+      standard_avviso("THIS SCREEN CANNOT CHANGE");
       std_stato = standard_arma(std_ntsc_prima, 0, "lo schermo non ha preso il gemello") == 0 ? 4 : 0;
+    } else if (std_dal_lettore) {
+      std_stato = 0;
     } else if (esito == 0 && vidtrial_timer_on()) {
 
       std_stato = 2;
@@ -20542,6 +25202,7 @@ void menu_standard_fatto(int hz, int esito) {
       std_stato = 0;
       standard_scrivi_file(esito != 0);
     }
+    std_dal_lettore = 0;
   }
   if (standard_item != NULL) {
     standard_item->value = standard_ntsc_ora();
@@ -20552,6 +25213,9 @@ void menu_standard_fatto(int hz, int esito) {
 
 
 void menu_vidtrial_tick(void) {
+  c64u_519_riguarda(0);
+  c64u_595_quadro();
+  c64u_596_quadro();
   if (vidtrial_tenuta) {
 
     vidtrial_tenuta = 0;
@@ -20626,6 +25290,8 @@ static int poweroff_e_riavvio = 0;
 
 
 
+static int poweroff_dal_rapido = 0;
+
 void menu_poweroff_key(void) {
   poweroff_key_pending = 1;
   if (!poweroff_armed) {
@@ -20661,6 +25327,7 @@ int menu_poweroff_is_reboot(void) {
 
 
 static void domanda_dal_tasto_rapido(int riavvio) {
+  poweroff_dal_rapido = 1;
   if (poweroff_armed && poweroff_e_riavvio != riavvio) {
     poweroff_e_riavvio = riavvio;
     poweroff_deadline = circle_get_ticks() +
@@ -20697,23 +25364,32 @@ int menu_poweroff_annulla(void) {
 
 
 
+
+
 static void lettore_domanda(void) {
   static char scritta[40];
   char testo[40];
   const int left = menu_poweroff_left();
+  const int prova = left < 0 ? menu_vidtrial_left() : -1;
 
-  if (left < 0 || ui_enabled || !ui_lettore_sid_a_schermo()) {
+  if ((left < 0 && prova < 0) || ui_enabled || !ui_lettore_sid_a_schermo()) {
     if (scritta[0] != 0) {
       scritta[0] = 0;
       ui_lettore_sid_domanda(NULL);
     }
     return;
   }
-  snprintf(testo, sizeof(testo), "%s? AGAIN=YES ESC=NO %2ds",
-           poweroff_e_riavvio ? "REBOOT" : "POWER OFF", left);
+  if (left >= 0) {
+    snprintf(testo, sizeof(testo), "%s? AGAIN=YES ESC=NO %2ds",
+             poweroff_e_riavvio ? "REBOOT" : "POWER OFF", left);
+  } else {
+    snprintf(testo, sizeof(testo), "VIDEO OK? PRESS A KEY  %2ds", prova);
+  }
   if (strcmp(testo, scritta) != 0) {
     if (scritta[0] == 0) {
-      passo_nota(poweroff_e_riavvio
+      passo_nota(left < 0
+                     ? "lettore di SID: la prova del modo video nella sua riga in basso"
+                 : poweroff_e_riavvio
                      ? "lettore di SID: la domanda del riavvio nella sua riga in basso"
                      : "lettore di SID: la domanda dello spegnimento nella sua riga in basso");
     }
@@ -20745,6 +25421,9 @@ void menu_poweroff_tick(void) {
     }
     return;
   }
+  if (!poweroff_key_pending) {
+    poweroff_dal_rapido = 0;
+  }
   if (poweroff_key_pending) {
     poweroff_key_pending = 0;
     if (ui_enabled) {
@@ -20753,6 +25432,15 @@ void menu_poweroff_tick(void) {
 
 
 
+
+
+      if (!poweroff_dal_rapido) {
+        if (ui_cima_conferma(MENU_REBOOT_PI)) {
+          poweroff_e_riavvio = 1;
+        } else if (ui_cima_conferma(MENU_POWEROFF)) {
+          poweroff_e_riavvio = 0;
+        }
+      }
       const int domanda_id = poweroff_e_riavvio ? MENU_REBOOT_PI
                                                 : MENU_POWEROFF;
       if (ui_cima_conferma(domanda_id)) {
@@ -21994,6 +26682,55 @@ void menu_banco_player2(int porta) {
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 void menu_banco_aspetto(int largo) {
   metti_aspetto(VIC_INDEX, largo);
 }
@@ -22115,6 +26852,11 @@ static void prg_loading_allinea(void) {
 }
 
 static void aggiungi_prg_loading(struct menu_item *root) {
+
+
+  if (emux_c64u) {
+    emux_set_int(Setting_AutostartPrgMode, BMX_AUTOSTART_PRG_RAM);
+  }
   prg_loading_item =
       ui_menu_add_multiple_choice(MENU_AUTOSTART_PRG_MODE, root, "PRG loading");
   prg_loading_item->num_choices = 2;
@@ -22324,7 +27066,7 @@ static void apply_cartridge_only(void) {
   if (prg_loading_item)    prg_loading_item->disabled = cart_only;
   if (cart_only_loadprg)   cart_only_loadprg->disabled = cart_only;
   if (cart_only_drives)    cart_only_drives->disabled = cart_only;
-  if (cart_only_tape)      cart_only_tape->disabled = cart_only;
+  if (cart_only_tape)      cart_only_tape->disabled = cart_only && !emux_max_machine();
 }
 
 void menu_set_cartridge_only(int on) {
@@ -22419,9 +27161,29 @@ static char riga_macchina_resto[24];
 static char riga_macchina_modello[24];
 
 
+
+static int riga_macchina_timing_ora(void) {
+  static const int coppie[5][2] = {{MACHINE_TIMING_PAL_HDMI, MACHINE_TIMING_NTSC_HDMI},
+                                   {MACHINE_TIMING_PAL_COMPOSITE, MACHINE_TIMING_NTSC_COMPOSITE},
+                                   {MACHINE_TIMING_PAL_CUSTOM_HDMI, MACHINE_TIMING_NTSC_CUSTOM_HDMI},
+                                   {MACHINE_TIMING_PAL_DPI, MACHINE_TIMING_NTSC_DPI},
+                                   {MACHINE_TIMING_PAL_CUSTOM_DPI, MACHINE_TIMING_NTSC_CUSTOM_DPI}};
+  const int t = circle_get_machine_timing();
+  const int ntsc = geo_std();
+  int i;
+  for (i = 0; i < 5; i++) {
+    if (t == coppie[i][ntsc ? 0 : 1]) {
+      return coppie[i][ntsc ? 1 : 0];
+    }
+  }
+  return t;
+}
+
+
 static void riga_macchina_tempi(char *riga, int decimali) {
   char scratch[16];
-  switch (circle_get_machine_timing()) {
+  const int timing = riga_macchina_timing_ora();
+  switch (timing) {
   case MACHINE_TIMING_NTSC_HDMI:
     strcat(riga, "NTSC 60Hz HDMI");
     break;
@@ -22435,12 +27197,12 @@ static void riga_macchina_tempi(char *riga, int decimali) {
     snprintf (scratch, sizeof(scratch), "%.*f", decimali, emux_calculate_fps());
     strcat (riga, scratch);
     strcat(riga, "Hz ");
-    switch (circle_get_machine_timing()) {
+    switch (timing) {
       case MACHINE_TIMING_NTSC_COMPOSITE:
         strcat(riga, "Composite");
         break;
       case MACHINE_TIMING_NTSC_CUSTOM_HDMI:
-        strcat(riga, "Custom HDMI");
+        strcat(riga, is_composite() ? "Composite" : "HDMI");
         break;
       case MACHINE_TIMING_NTSC_CUSTOM_DPI:
         strcat(riga, "Custom DPI");
@@ -22462,12 +27224,12 @@ static void riga_macchina_tempi(char *riga, int decimali) {
     snprintf (scratch, sizeof(scratch), "%.*f", decimali, emux_calculate_fps());
     strcat (riga, scratch);
     strcat(riga, "Hz ");
-    switch (circle_get_machine_timing()) {
+    switch (timing) {
       case MACHINE_TIMING_PAL_COMPOSITE:
         strcat(riga, "Composite");
         break;
       case MACHINE_TIMING_PAL_CUSTOM_HDMI:
-        strcat(riga, "Custom HDMI");
+        strcat(riga, is_composite() ? "Composite" : "HDMI");
         break;
       case MACHINE_TIMING_PAL_CUSTOM_DPI:
         strcat(riga, "Custom DPI");
@@ -22525,6 +27287,12 @@ static void riga_macchina_motore(const char *macchina) {
     snprintf(riga_macchina_parola, sizeof(riga_macchina_parola), "MEGA65");
     snprintf(riga_macchina_resto, sizeof(riga_macchina_resto), "Xemu ");
   }
+  if (emux_max_machine()) {
+    snprintf(riga_macchina_testa, sizeof(riga_macchina_testa), "MAX Machine ");
+    snprintf(riga_macchina_corta, sizeof(riga_macchina_corta), "MAX ");
+    snprintf(riga_macchina_parola, sizeof(riga_macchina_parola), "MAX");
+    snprintf(riga_macchina_resto, sizeof(riga_macchina_resto), "Machine ");
+  }
   if (emux_c64u && emux_machine_class == BMC64_MACHINE_CLASS_C64) {
     snprintf(riga_macchina_testa, sizeof(riga_macchina_testa), "C64 Ultimate ");
     snprintf(riga_macchina_corta, sizeof(riga_macchina_corta), "C64U ");
@@ -22575,6 +27343,12 @@ static int riga_macchina_altezza_schermo(void) {
   return dh > 0 ? dh : 0;
 }
 
+
+int menu_schermo_altezza(void);
+int menu_schermo_altezza(void) {
+  return riga_macchina_altezza_schermo();
+}
+
 static void aggiorna_riga_macchina(void) {
   char riga[64];
   char testa_modello[48];
@@ -22592,11 +27366,11 @@ static void aggiorna_riga_macchina(void) {
 
 
   if (altezza == riga_macchina_altezza && strcmp(modello, riga_macchina_modello) == 0 &&
-      circle_get_machine_timing() == riga_macchina_timing) {
+      riga_macchina_timing_ora() == riga_macchina_timing) {
     return;
   }
   riga_macchina_altezza = altezza;
-  riga_macchina_timing = circle_get_machine_timing();
+  riga_macchina_timing = riga_macchina_timing_ora();
   snprintf(riga_macchina_modello, sizeof(riga_macchina_modello), "%s", modello);
 
   testa_modello[0] = '\0';
@@ -22609,6 +27383,27 @@ static void aggiorna_riga_macchina(void) {
 
 
 
+
+
+
+  if (riga_macchina_timing != MACHINE_TIMING_PAL_HDMI && riga_macchina_timing != MACHINE_TIMING_NTSC_HDMI) {
+    int giro;
+    for (giro = 0; giro < 4 && !fatta; giro++) {
+      for (forma = 0; forma < 3 && !fatta; forma++) {
+        const char *testa = forma == 0 ? testa_modello : (forma == 1 ? riga_macchina_testa : riga_macchina_corta);
+        if (testa[0] == '\0') {
+          continue;
+        }
+        snprintf(riga, sizeof(riga), "%s", testa);
+        riga_macchina_tempi(riga, (giro & 1) ? 2 : 3);
+        l = strlen(riga);
+        if (altezza > 0 && giro < 2) {
+          snprintf(riga + l, sizeof(riga) - l, " %dp", altezza);
+        }
+        fatta = strlen(riga) <= MAX_MENU_STR - 1;
+      }
+    }
+  }
   for (forma = 0; forma < 3 && !fatta; forma++) {
     const char *testa = forma == 0 ? testa_modello : (forma == 1 ? riga_macchina_testa : riga_macchina_corta);
     if (testa[0] == '\0') {
@@ -22727,6 +27522,10 @@ void build_menu(struct menu_item *root) {
         memmove(s + 10, s + 11, strlen(s + 11) + 1);
         memcpy(s, "Radio SID ", 10);
       }
+    }
+    if (emux_max_machine()) {
+      strcpy(machine_info_txt, "MAX Machine ");
+      strcpy(machine_sub_dir, "/MAX");
     }
     break;
   case BMC64_MACHINE_CLASS_SCPU64:
@@ -23061,6 +27860,7 @@ void build_menu(struct menu_item *root) {
       MENU_NAS_PATH, parent, "NAS Path", "", 127);
     nas_path_item->textfield_right_aligned = 1;
     ui_menu_add_button(MENU_NAS_TEST, parent, "Test NAS Connection");
+    ui_menu_add_button(MENU_FILE_MANAGER, root, "File Manager...");
     ui_menu_add_divider(root);
   }
 
@@ -23069,7 +27869,7 @@ void build_menu(struct menu_item *root) {
 
 
 
-     ui_menu_add_button(MENU_AUTOSTART, root, "Autostart Prg/Disk...");
+     ui_menu_add_button(MENU_AUTOSTART, root, emux_mega65 ? "Autostart Prg/Disk..." : "Autostart Prg/Disk/Crt...");
      ui_menu_add_button(MENU_FAVOURITES, root, "Favourites...");
      ui_menu_add_button(MENU_LOADPRG, root, "Load .PRG File...");
      break;
@@ -23253,7 +28053,8 @@ void build_menu(struct menu_item *root) {
       voce_disco1[2][0] = ui_menu_add_button(MENU_ATTACH_DISK_10_1, parent, "Attach Disk 10:1...");
       voce_disco1[2][1] = ui_menu_add_button(MENU_DETACH_DISK_10_1, parent, "Detach Disk 10:1");
     }
-    if (emux_machine_class != BMC64_MACHINE_CLASS_PET) {
+
+    if (emux_machine_class != BMC64_MACHINE_CLASS_PET && emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU) {
      emux_get_int_1(Setting_IECDeviceN, &tmp, 10);
      voce_iec[2] = ui_menu_add_toggle(MENU_IECDEVICE_10, parent,
                                      "IEC FileSystem", tmp);
@@ -23271,7 +28072,7 @@ void build_menu(struct menu_item *root) {
       voce_disco1[3][0] = ui_menu_add_button(MENU_ATTACH_DISK_11_1, parent, "Attach Disk 11:1...");
       voce_disco1[3][1] = ui_menu_add_button(MENU_DETACH_DISK_11_1, parent, "Detach Disk 11:1");
     }
-    if (emux_machine_class != BMC64_MACHINE_CLASS_PET) {
+    if (emux_machine_class != BMC64_MACHINE_CLASS_PET && emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU) {
      emux_get_int_1(Setting_IECDeviceN, &tmp, 11);
      voce_iec[3] = ui_menu_add_toggle(MENU_IECDEVICE_11, parent,
                                      "IEC FileSystem", tmp);
@@ -23324,7 +28125,13 @@ void build_menu(struct menu_item *root) {
     ui_menu_add_button(MENU_DRIVE_CHANGE_ROM, drive_parent, "Change ROM...");
   }
 
-  if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU) {
+  if (emux_machine_class == BMC64_MACHINE_CLASS_PLUS4EMU) {
+    if (!emux_mega65) {
+      parent = ui_menu_add_folder(drive_parent, "Create empty Disk");
+      ui_menu_add_button(MENU_CREATE_D64, parent, "D64...");
+      ui_menu_add_button(MENU_CREATE_D81, parent, "D81...");
+    }
+  } else {
     parent = ui_menu_add_folder(drive_parent, "Create empty Disk");
       ui_menu_add_button(MENU_CREATE_D64, parent, "D64...");
       ui_menu_add_button(MENU_CREATE_D67, parent, "D67...");
@@ -23347,9 +28154,13 @@ void build_menu(struct menu_item *root) {
   c64u_sid_voci(lettore_fuori(root));
   c64u_uci_voci(lettore_fuori(root));
   c64u_audio_voci(lettore_fuori(root));
+  c64u_net_voci(lettore_fuori(root));
+  c64u_596_voci(lettore_fuori(root));
+  c64_uci_voci(lettore_fuori(root));
 
 
-  if (emux_machine_class != BMC64_MACHINE_CLASS_C64DTV) {
+
+  if (emux_machine_class != BMC64_MACHINE_CLASS_C64DTV && emux_machine_class != BMC64_MACHINE_CLASS_SCPU64) {
   parent = ui_menu_add_folder(lettore_fuori(root), "Tape");
   cart_only_tape = parent;
 
@@ -23375,6 +28186,7 @@ void build_menu(struct menu_item *root) {
   if (emux_mega65) {
     m65_togli(lettore_fuori(root), "Tape");
   }
+  stampante_voci(lettore_fuori(root));
 
 
 
@@ -23402,6 +28214,14 @@ void build_menu(struct menu_item *root) {
       sid_preload_item = ui_menu_add_toggle(MENU_SID_PRELOAD, parent, "Preload next/prev file", 1);
 
       sid_preload_tutta_item = ui_menu_add_toggle(MENU_SID_PRELOAD_TUTTA, parent, "Preload whole folder", 1);
+    }
+    {
+      int i;
+
+      for (i = 0; i < SID_MOSTRA; i++) {
+        sid_mostra_item[i] = ui_menu_add_toggle(MENU_SID_MOSTRA + i, parent, (char *)sid_mostra_voci[i].voce, sid_mostra_voci[i].prima);
+        sid_mostra_item[i]->on_value_changed = sid_mostra_cambiata;
+      }
     }
     ui_menu_add_divider(parent);
     sid_titolo_item = ui_menu_add_button(MENU_TEXT, parent, "");
@@ -24123,7 +28943,7 @@ void build_menu(struct menu_item *root) {
 
   emux_add_keyboard_options(parent);
 
-  if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU) {
+  if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU || emux_mega65) {
     ui_menu_add_button(MENU_KEYBOARD_EDITOR, parent, "Mapping Editor...");
   }
 
@@ -24161,34 +28981,28 @@ void build_menu(struct menu_item *root) {
 
 
 
-  if (machine_supports_mouse_type()) {
+
+  if (emux_mega65 || machine_supports_mouse_type()) {
+
+
+    static const struct { const char *nome; int tipo; } mouse[] = {
+      {"1351", BMX_MOUSE_TYPE_1351}, {"NEOS", BMX_MOUSE_TYPE_NEOS}, {"Amiga", BMX_MOUSE_TYPE_AMIGA},
+      {"Amiga to 1351", M65_MOUSE_TYPE_AMIGA_1351},
+      {"Atari CX-22", BMX_MOUSE_TYPE_CX22}, {"Atari ST", BMX_MOUSE_TYPE_ST}, {"SmartMouse", BMX_MOUSE_TYPE_SMART},
+      {"Micromys", BMX_MOUSE_TYPE_MICROMYS}, {"1350 (Joystick)", BMX_MOUSE_TYPE_DIGITAL}};
     int k;
     parent = ui_menu_add_folder(root, "Mouse");
     child = ui_menu_add_multiple_choice(MENU_MOUSE_TYPE, parent, "Type");
-    child->num_choices = BMX_MOUSE_TYPE_NUM;
-    strcpy(child->choices[0], "1351");
-    child->choice_ints[0] = BMX_MOUSE_TYPE_1351;
-    strcpy(child->choices[1], "NEOS");
-    child->choice_ints[1] = BMX_MOUSE_TYPE_NEOS;
-    strcpy(child->choices[2], "Amiga");
-    child->choice_ints[2] = BMX_MOUSE_TYPE_AMIGA;
-    strcpy(child->choices[3], "Atari CX-22");
-    child->choice_ints[3] = BMX_MOUSE_TYPE_CX22;
-    strcpy(child->choices[4], "Atari ST");
-    child->choice_ints[4] = BMX_MOUSE_TYPE_ST;
-    strcpy(child->choices[5], "SmartMouse");
-    child->choice_ints[5] = BMX_MOUSE_TYPE_SMART;
-    strcpy(child->choices[6], "Micromys");
-    child->choice_ints[6] = BMX_MOUSE_TYPE_MICROMYS;
-
-
-    strcpy(child->choices[7], "1350 (Joystick)");
-    child->choice_ints[7] = BMX_MOUSE_TYPE_DIGITAL;
+    child->num_choices = 0;
+    for (k = 0; k < (int)(sizeof mouse / sizeof mouse[0]); ++k) {
+      if (mouse[k].tipo == (emux_mega65 ? BMX_MOUSE_TYPE_SMART : M65_MOUSE_TYPE_AMIGA_1351)) {
+        continue;
+      }
+      strcpy(child->choices[child->num_choices], mouse[k].nome);
+      child->choice_ints[child->num_choices++] = mouse[k].tipo;
+    }
     tmp = BMX_MOUSE_TYPE_DEFAULT;
     emux_get_int(Setting_MouseType, &tmp);
-    if (tmp < 0 || tmp >= BMX_MOUSE_TYPE_NUM) {
-      tmp = BMX_MOUSE_TYPE_DEFAULT;
-    }
     child->value = 0;
     for (k = 0; k < child->num_choices; ++k) {
       if (child->choice_ints[k] == tmp) {
@@ -24222,7 +29036,7 @@ void build_menu(struct menu_item *root) {
   spinner_sens_item = NULL;
   if (emux_machine_class == BMC64_MACHINE_CLASS_C64 ||
       emux_machine_class == BMC64_MACHINE_CLASS_C128 ||
-      emux_machine_class == BMC64_MACHINE_CLASS_VIC20) {
+      emux_machine_class == BMC64_MACHINE_CLASS_VIC20 || emux_mega65) {
     static const int percento[8] = {25, 50, 75, 100, 150, 200, 300, 400};
     int p;
     spinner_sens_item = ui_menu_add_multiple_choice(
@@ -24353,7 +29167,8 @@ void build_menu(struct menu_item *root) {
 
 
 
-  if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU || emux_mega65) {
+  const int rumori_nel_mixer = emux_c64u && emux_machine_class == BMC64_MACHINE_CLASS_C64;
+  if ((emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU || emux_mega65) && !rumori_nel_mixer) {
     drive_sounds_item = ui_menu_add_toggle(MENU_DRIVE_SOUND_EMULATION, parent,
                                          "Drive sound emulation", 0);
 
@@ -24363,7 +29178,9 @@ void build_menu(struct menu_item *root) {
         ui_menu_add_range(MENU_DRIVE_SOUND_EMULATION_VOLUME, parent,
                         "Drive sound emulation volume", 0, 4000, 250, 1000);
   }
-  if (emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU) {
+  if (!rumori_nel_mixer && emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU &&
+      emux_machine_class != BMC64_MACHINE_CLASS_SCPU64 &&
+      emux_machine_class != BMC64_MACHINE_CLASS_C64DTV) {
 
 
 
@@ -24388,7 +29205,7 @@ void build_menu(struct menu_item *root) {
 
   statusbar_info_item =
       ui_menu_add_toggle(MENU_OVERLAY_INFO, parent,
-          "Status Bar 2nd Line: temp/MHz/speed", 1);
+          "Status Bar Line 2: temp/MHz/speed", 1);
 
   vkbd_transparency_item =
       ui_menu_add_range(MENU_VKBD_TRANSPARENCY, parent, "Keyboard Transparency %",
@@ -24500,23 +29317,41 @@ void build_menu(struct menu_item *root) {
   ui_dopo_i_tasti = ricerca_dopo_i_tasti;
 
   int settings_loaded = load_settings();
+  c64u_rete_dal_c64();
   prg_loading_allinea();
   voci_disco1_aggiorna_tutte();
   nas_carica();
   apply_startup_crt_preset(settings_loaded);
   remember_crt_parameters();
 
+
+
+  {
+     int tv_righe = 0;
+     if (schermo_da_tv(FB_LAYER_VIC, &tv_righe)) {
+        switch_standard_gemello(tv_righe == 480);
+     }
+     geo_uso_controlla(VIC_INDEX, defaultHStretch, defaultVStretch);
+     if (emux_machine_class == BMC64_MACHINE_CLASS_C128) {
+        geo_uso_controlla(VDC_INDEX, DEFAULT_VDC_H_STRETCH, DEFAULT_VDC_V_STRETCH);
+     }
+  }
   if (is_composite()) {
+     geo_comp_controlla();
      geo_composito_all_avvio();
   } else if (use_scaling_params_item[0]->value) {
      if (!do_use_int_scaling(FB_LAYER_VIC, 1 /* silent */)) {
-        use_scaling_params_item[VIC_INDEX]->value = 0;
+        scala_non_applicata(FB_LAYER_VIC, VIC_INDEX);
+     } else {
+        schermo_sd_come_composito();
      }
+  } else {
+     c64u_righe_vere();
   }
   if (emux_machine_class == BMC64_MACHINE_CLASS_C128 &&
          use_scaling_params_item[1]->value) {
      if (!do_use_int_scaling(FB_LAYER_VDC, 1 /* silent */)) {
-        use_scaling_params_item[VDC_INDEX]->value = 0;
+        scala_non_applicata(FB_LAYER_VDC, VDC_INDEX);
      }
   }
 
@@ -24553,6 +29388,8 @@ void build_menu(struct menu_item *root) {
   if (c64u_vol_voce[0] != NULL) {
     c64u_vol_applica_tutti();
   }
+  c64_uci_avvio();
+  c64u_net_applica();
   c64u_sid_applica();
   if (emux_machine_class == BMC64_MACHINE_CLASS_C128 &&
       palette_item[1] != NULL) {
@@ -24574,7 +29411,7 @@ void build_menu(struct menu_item *root) {
   // what most people want.
   if (emux_machine_class == BMC64_MACHINE_CLASS_C128 &&
       c40_80_column_item->value == 0 &&
-      active_display_item->value != MENU_ACTIVE_DISPLAY_DUE_HDMI) {
+      active_display_item->value == MENU_ACTIVE_DISPLAY_VICII) {
     active_display_item->value = MENU_ACTIVE_DISPLAY_VDC;
     vdc_enabled = 1;
     vic_enabled = 0;
@@ -24585,7 +29422,7 @@ void build_menu(struct menu_item *root) {
   }
   refresh_crt_shader_runtime();
   overlay_init(statusbar_padding_item->value,
-               c40_80_column_item->value,
+               c40_80_column_item ? c40_80_column_item->value : 1,
                vkbd_transparency_item->value);
   overlay_set_info_line(statusbar_info_item->value);
 
@@ -24629,6 +29466,7 @@ void build_menu(struct menu_item *root) {
 
 
   apply_cartridge_only();
+  max_menu(root);
 
   emux_set_joy_pot_x(0, pot_x_high_value);
   emux_set_joy_pot_x(1, pot_x_high_value);
@@ -24794,7 +29632,7 @@ static struct menu_item *c64u_324_padre(struct menu_item *cartella, struct menu_
 }
 
 void menu_c64u_come_sul_c64u(struct menu_item *radice) {
-  struct menu_item *c[6], *turbo, *vc, *fw, *p, *dopo;
+  struct menu_item *c[8], *turbo, *vc, *fw, *p, *dopo;
   int i;
 
   if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64 || radice == NULL) {
@@ -24809,6 +29647,7 @@ void menu_c64u_come_sul_c64u(struct menu_item *radice) {
   dopo = NULL;
   for (p = radice->first_child; p != NULL; p = p->next) {
     if (p->type == FOLDER && (p == turbo || strcmp(p->name, "SID Addressing") == 0 || strcmp(p->name, "Audio Mixer") == 0 ||
+                              strcmp(p->name, "UltiSID Configuration") == 0 || strcmp(p->name, "SID Player Behavior") == 0 ||
                               strcmp(p->name, "C64 and Cartridge Settings") == 0)) {
       dopo = p->next;
     }
@@ -24862,13 +29701,16 @@ void menu_c64u_come_sul_c64u(struct menu_item *radice) {
   c[2] = c64u_324_cartella(radice, "C64 and Cartridge Settings");
   c[3] = turbo;
   c[4] = c64u_324_cartella(radice, "SID Addressing");
-  c[5] = fw;
-  for (i = 0; i < 6; i++) {
+
+  c[5] = c64u_324_cartella(radice, "UltiSID Configuration");
+  c[6] = c64u_324_cartella(radice, "SID Player Behavior");
+  c[7] = fw;
+  for (i = 0; i < 8; i++) {
     if (c[i] != NULL) {
       c64u_324_stacca(radice, c[i]);
     }
   }
-  for (i = 0; i < 6; i++) {
+  for (i = 0; i < 8; i++) {
     if (c[i] != NULL) {
       c64u_324_metti(radice, c[i], dopo);
     }
@@ -24886,10 +29728,14 @@ void menu_c64u_come_sul_c64u(struct menu_item *radice) {
 #define C64U_400_NOME "C64 Ultimate Settings"
 
 
-#define C64U_400_QUANTE 10
-static const char *const c64u_400_cartelle[C64U_400_QUANTE] = {"Video Configuration", "Audio Mixer", "ROMs", "REU",
+#define C64U_400_QUANTE 12
+#define C64U_400_TUTTE (C64U_400_QUANTE + 1)
+static const char *const c64u_400_cartelle[C64U_400_TUTTE] = {"SID Player Behavior",
+                                                               "Video Configuration", "Audio Mixer", "ROMs", "REU",
                                                                "Memory Configuration", "C64 and Cartridge Settings",
                                                                "Volumes", "Turbo Settings", "SID Addressing",
+                                                               "UltiSID Configuration",
+                                                               "Network Services",
                                                                "C64U Firmware (Experimental)"};
 
 
@@ -24906,7 +29752,7 @@ static struct menu_item *c64u_400_trova(const char *nome) {
 }
 
 void menu_c64u_una_cartella(void) {
-  struct menu_item *c[C64U_400_QUANTE + 2], *u, *p, *dove = NULL;
+  struct menu_item *c[C64U_400_TUTTE + 3], *u, *p, *dove = NULL;
   int i, n = 0;
 
   if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64 || sid_macchina || menu_radice == NULL ||
@@ -24915,9 +29761,9 @@ void menu_c64u_una_cartella(void) {
   }
 
 
-  for (p = menu_radice->first_child; p != NULL && n < C64U_400_QUANTE + 2; p = p->next) {
-    int del_c64u = p == c64u_uci_voce || p == c64u_audio_voce;
-    for (i = 0; !del_c64u && p->type == FOLDER && i < C64U_400_QUANTE; i++) {
+  for (p = menu_radice->first_child; p != NULL && n < C64U_400_TUTTE + 3; p = p->next) {
+    int del_c64u = p == c64u_uci_voce || p == c64u_uci_nome_voce || p == c64u_audio_voce;
+    for (i = 0; !del_c64u && p->type == FOLDER && i < C64U_400_TUTTE; i++) {
       if (strcmp(p->name, c64u_400_cartelle[i]) == 0) {
         del_c64u = 1;
       }
@@ -24942,7 +29788,7 @@ void menu_c64u_una_cartella(void) {
 
 
   for (i = 0; i < n; i++) {
-    if (c[i] == c64u_uci_voce || c[i] == c64u_audio_voce) {
+    if (c[i] == c64u_uci_voce || c[i] == c64u_uci_nome_voce || c[i] == c64u_audio_voce) {
       continue;
     }
     c64u_324_stacca(menu_radice, c[i]);
@@ -24950,6 +29796,12 @@ void menu_c64u_una_cartella(void) {
   }
   for (i = 0; i < n; i++) {
     if (c[i] == c64u_uci_voce) {
+      c64u_324_stacca(menu_radice, c[i]);
+      c64u_324_metti(u, c[i], NULL);
+    }
+  }
+  for (i = 0; i < n; i++) {
+    if (c[i] == c64u_uci_nome_voce) {
       c64u_324_stacca(menu_radice, c[i]);
       c64u_324_metti(u, c[i], NULL);
     }
@@ -24967,6 +29819,13 @@ void menu_c64u_una_cartella(void) {
     }
     printf("[C64U] menu: %s con %d cartelle (%s ... %s)\n", C64U_400_NOME, n,
            u->first_child != NULL ? u->first_child->name : "-", ultima != NULL ? ultima->name : "-");
+  }
+  if (c64u_net_voce[0] != NULL) {
+    ui_menu_add_divider(u);
+    p = ui_menu_add_button(MENU_C64U_RESET_FLASH, u, "Reset from Flash");
+    if (p != NULL) {
+      p->on_value_changed = c64u_678_dal_flash;
+    }
   }
 }
 
@@ -25258,8 +30117,15 @@ extern int menu_vel_lento;
 
 
 extern void raspi_carico_diag(void) __attribute__((weak));
+extern void raspi_menu_chiuso(void) __attribute__((weak));
 
 void menu_about_to_activate() {
+  if (emux_stampante_sulla_scheda != NULL) {
+    emux_stampante_sulla_scheda(1);
+    stampante_mostra();
+  }
+  uscita_avvisata = 0;
+  c64u_519_menu_aperto();
   screenshot_refresh_sizes();
 
 
@@ -25305,6 +30171,7 @@ void menu_about_to_activate() {
   if (raspi_carico_diag != NULL) {
     raspi_carico_diag();
   }
+  ui_lettore_sid_menu(1);
   emux_menu_about_to_activate();
   menu_modem_aggiorna();
   emux_get_int(Setting_WarpMode, &warp_item->value);
@@ -25324,6 +30191,10 @@ void menu_about_to_deactivate() {
   if (clock_scalabile()) {
     circle_cpu_slow(0);
   }
+  if (raspi_menu_chiuso != NULL) {
+    raspi_menu_chiuso();
+  }
+  ui_lettore_sid_menu(0);
 }
 
 
@@ -25343,8 +30214,29 @@ void menu_about_to_deactivate() {
 
 static int attesa_stato = 0;
 static int attesa_passi = 0;
-static struct menu_item *attesa_voce = NULL;
+
+
+
+#define ATTESA_POSTI 6
+static struct {
+  int turno;
+  struct menu_item *vero;
+  struct menu_item copia;
+} attesa_posto[ATTESA_POSTI];
+static int attesa_turno = 0;
+int menu_attesa_riquadro = 0;
 static int attesa_ora = 0;
+
+int menu_attesa_aspetta(void) {
+  int i;
+
+  for (i = 0; i < ATTESA_POSTI; i++) {
+    if (attesa_posto[i].turno != 0) {
+      return attesa_posto[i].copia.id;
+    }
+  }
+  return 0;
+}
 static char attesa_testo[32];
 
 static void attesa_avviso(const char *testo) {
@@ -25360,13 +30252,31 @@ static void menu_attesa_brano(int passo) {
 }
 
 int menu_attesa_rimanda(struct menu_item *item) {
+  int i, k = -1;
+
   if (attesa_ora) {
     return 0;
   }
-  attesa_voce = item;
+  for (i = 0; i < ATTESA_POSTI; i++) {
+    if (attesa_posto[i].turno != 0 && attesa_posto[i].copia.id == item->id && attesa_posto[i].copia.sub_id == item->sub_id) {
+      k = i;
+      break;
+    }
+    if (attesa_posto[i].turno == 0 && k < 0) {
+      k = i;
+    }
+  }
+  if (k < 0) {
+    return 0;
+  }
+  attesa_posto[k].copia = *item;
+  attesa_posto[k].vero = menu_attesa_riquadro ? NULL : item;
+  attesa_posto[k].turno = ++attesa_turno;
   attesa_avviso("SID: WAIT UP TO 20S");
   return 1;
 }
+
+extern void emux_sid_voci_allinea(void) __attribute__((weak));
 
 static void attesa_fai(void) {
   if (attesa_passi != 0) {
@@ -25375,12 +30285,22 @@ static void attesa_fai(void) {
     emux_sid_brano(p);
     sid_aggiorna_righe();
   }
-  if (attesa_voce != NULL) {
-    struct menu_item *v = attesa_voce;
-    attesa_voce = NULL;
+  while (menu_attesa_aspetta()) {
+    int i, k = -1, riquadro;
+
+    for (i = 0; i < ATTESA_POSTI; i++) {
+      if (attesa_posto[i].turno != 0 && (k < 0 || attesa_posto[i].turno < attesa_posto[k].turno)) {
+        k = i;
+      }
+    }
+    riquadro = attesa_posto[k].vero == NULL;
+    attesa_posto[k].turno = 0;
     attesa_ora = 1;
-    emux_handle_menu_change(v);
+    emux_handle_menu_change(riquadro ? &attesa_posto[k].copia : attesa_posto[k].vero);
     attesa_ora = 0;
+    if (riquadro && emux_sid_voci_allinea != NULL) {
+      emux_sid_voci_allinea();
+    }
   }
 }
 
@@ -25408,7 +30328,7 @@ void menu_attesa_quadro(void) {
 }
 
 static void menu_attesa_subito(void) {
-  if (attesa_voce != NULL || attesa_passi != 0) {
+  if (menu_attesa_aspetta() || attesa_passi != 0) {
 
 
 
@@ -25440,6 +30360,9 @@ static int tasto_sid_c_e(void) {
   return 1;
 }
 
+extern int ui_lettore_sid_pausa_attesa_via(void);
+extern int ui_lettore_sid_salto_in_pausa(void);
+
 static void tasto_sid_brano(int passo) {
   char avviso[32];
 
@@ -25447,6 +30370,7 @@ static void tasto_sid_brano(int passo) {
     return;
   }
   emu_sid_in_pausa = 0;
+  ui_lettore_sid_pausa_attesa_via();
   menu_attesa_brano(passo);
   snprintf(avviso, sizeof(avviso), "TUNE %d/%d: WAIT UP TO 15S", emux_sid_quale_brano(),
            emux_sid_quanti_brani());
@@ -25460,6 +30384,9 @@ static void tasto_sid_brano(int passo) {
 
 
 
+extern int ui_lettore_sid_salta_in_pausa(int secondi);
+extern int ui_lettore_sid_pausa_attesa_via(void);
+
 
 static void tasto_sid_avviso(const char *testo);
 
@@ -25468,13 +30395,21 @@ static void tasto_sid_salto(int secondi) {
     return;
   }
   if (emu_sid_in_pausa) {
-    tasto_sid_avviso("TUNE PAUSED");
-    return;
-  }
-  if (ui_lettore_sid_salta(secondi) < 0) {
+    emu_sid_in_pausa = 0;
+    if (ui_lettore_sid_salta_in_pausa(secondi) < 0) {
+      emu_sid_in_pausa = 1;
+      return;
+    }
+  } else if (ui_lettore_sid_salta(secondi) < 0) {
     return;
   }
   tasto_sid_avviso(secondi > 0 ? "+10 SEC" : "-10 SEC");
+}
+
+
+void menu_sid_pausa_di_nuovo(void) {
+  emu_sid_in_pausa = 1;
+  emux_trap_main_loop(emu_sid_pausa_trap, NULL);
 }
 
 
@@ -25500,6 +30435,7 @@ static void tasto_sid_file(int passo) {
     return;
   }
   emu_sid_in_pausa = 0;
+  ui_lettore_sid_pausa_attesa_via();
   if (lista_ora >= 0) {
     lista_vai(lista_ora + passo, avviso);
   } else {
@@ -25516,6 +30452,7 @@ static void tasto_sid_caso(void) {
     return;
   }
   emu_sid_in_pausa = 0;
+  ui_lettore_sid_pausa_attesa_via();
   if (lista_ora >= 0) {
     if (lista_n < 0) {
       lista_leggi();
@@ -25542,7 +30479,7 @@ void menu_sid_lista_quadro(int secondi) {
     }
     return;
   }
-  if (lista_ora < 0 || secondi < 0 || ui_enabled || emu_sid_in_pausa || attesa_stato != 0) {
+  if (lista_ora < 0 || secondi < 0 || ui_enabled || emu_sid_in_pausa || ui_lettore_sid_salto_in_pausa() || attesa_stato != 0) {
     return;
   }
   d = sid_durata_ora();
@@ -26228,6 +31165,15 @@ int menu_sid_durata_ora(void) {
 
 
 
+
+
+
+
+
+
+
+
+
 static void tasto_sid_pausa(void) {
   if (!tasto_sid_c_e()) {
     return;
@@ -26238,10 +31184,71 @@ static void tasto_sid_pausa(void) {
     overlay_avviso("TUNE PLAYING");
     return;
   }
+  if (ui_lettore_sid_pausa_attesa_via()) {
+    overlay_avviso("TUNE PLAYING");
+    return;
+  }
   emu_sid_in_pausa = 1;
   overlay_avviso("TUNE PAUSED");
   emux_trap_main_loop(emu_sid_pausa_trap, NULL);
 }
+
+
+static int tasti_lettore_ripresa = 0;
+
+static void tasti_lettore_chiusa(struct menu_item *vecchia, struct menu_item *nuova) {
+  const int r = tasti_lettore_ripresa;
+
+  (void)vecchia;
+  (void)nuova;
+  tasti_lettore_ripresa = 0;
+  if (r == 1) {
+    if (radio_sid_in_pausa()) {
+      radio_sid_pausa();
+    }
+  } else if (r == 2 && emux_sid_quanti_brani() > 0) {
+    emu_sid_in_pausa = 1;
+    emux_trap_main_loop(emu_sid_pausa_trap, NULL);
+  }
+}
+
+static int tasti_lettore_tasto(struct menu_item *pagina, struct menu_item *voce, long key) {
+  (void)pagina;
+  (void)voce;
+  if (key != KEYCODE_a) {
+    return 0;
+  }
+  ui_pop_all_and_toggle();
+  return 1;
+}
+
+static void tasto_apre_i_tasti(void) {
+  const int in_pausa = emu_sid_in_pausa;
+  struct menu_item *pagina;
+
+  if (ui_enabled) {
+    ui_dismiss_osd_if_active();
+    return;
+  }
+  if (!ui_lettore_sid_a_schermo()) {
+    return;
+  }
+  ui_lettore_sid_a_premuta();
+  tasti_lettore_ripresa = in_pausa ? 2 : 0;
+  if (radio_sid_mp3() && !radio_sid_in_pausa()) {
+    radio_sid_pausa();
+    tasti_lettore_ripresa = 1;
+  }
+  ui_pop_all_and_toggle();
+  pagina = pagina_tasti_lettore();
+  if (pagina != NULL) {
+    pagina->on_popped_off = tasti_lettore_chiusa;
+    pagina->key_listener_func = tasti_lettore_tasto;
+  }
+  ui_esc_chiude_tutto = 1;
+}
+
+static void menu_quick_func_dentro(int button_assignment);
 
 
 
@@ -26255,6 +31262,67 @@ static void tasto_sid_avviso(const char *testo) {
   ui_lettore_sid_avviso(testo);
 }
 
+
+
+
+
+static int sid_numeri = 0;
+static unsigned long sid_uscita_da = 0;
+
+static void tasto_sid_voce(int i);
+static void tasto_sid_muta(int s);
+static void tasto_sid_lato(int s);
+
+int menu_sid_numeri(void) {
+  return sid_numeri;
+}
+
+void menu_sid_numeri_da_capo(void) {
+  sid_numeri = 0;
+  sid_uscita_da = 0;
+}
+
+static void tasto_sid_numeri(void) {
+  static const char *const nomi[3] = { "1-0: SID ON/OFF", "1-0: SIDE L C R", "1-0 - +: VOICE ON/OFF" };
+
+  if (!tasto_sid_c_e()) {
+    return;
+  }
+  sid_numeri = (sid_numeri + 1) % (ui_lettore_sid_quanti() > 4 ? 2 : 3);
+  tasto_sid_avviso(nomi[sid_numeri]);
+}
+
+static void tasto_sid_numero(int n) {
+  if (sid_numeri == 2 && ui_lettore_sid_quanti() > 4) {
+    sid_numeri = 0;
+  }
+  if (sid_numeri == 2) {
+    tasto_sid_voce(n);
+  } else if (n < 10) {
+    if (sid_numeri == 1) {
+      tasto_sid_lato(n);
+    } else {
+      tasto_sid_muta(n);
+    }
+  }
+}
+
+
+static void tasto_sid_esci(void) {
+  const unsigned long ora = circle_get_ticks();
+
+  if (!tasto_sid_c_e()) {
+    return;
+  }
+  if (sid_uscita_da != 0 && ora - sid_uscita_da < 3000000ul) {
+    sid_uscita_da = 0;
+    menu_quick_func_dentro(BTN_ASSIGN_SID_FERMA);
+    return;
+  }
+  sid_uscita_da = ora != 0 ? ora : 1;
+  tasto_sid_avviso("Q AGAIN TO EXIT");
+}
+
 static void tasto_sid_voce(int i) {
   char avviso[24];
   int mute;
@@ -26265,8 +31333,10 @@ static void tasto_sid_voce(int i) {
 
 
 
+
   if (ui_lettore_sid_quanti() > 4) {
-    tasto_sid_avviso("ALT+1-8: SID ON/OFF");
+    snprintf(avviso, sizeof(avviso), "%s1-%d: SID ON/OFF", radio_sid_attiva() ? "ALT+" : "", ui_lettore_sid_quanti() % 10);
+    tasto_sid_avviso(avviso);
     return;
   }
   if (i / 3 >= ui_lettore_sid_quanti()) {
@@ -26323,7 +31393,7 @@ static void tasto_sid_lato(int s) {
   }
   lato = emux_sid_lato_cambia(s);
   if (lato < 0 || lato > 2) {
-    tasto_sid_avviso("CHANNELS: MONO");
+    tasto_sid_avviso(c64u_sid_nel_lettore == 2 ? "SIDES: SEE AUDIO MIXER" : "CHANNELS: MONO");
     return;
   }
   snprintf(avviso, sizeof(avviso), "SID %d %s", s + 1, nomi[lato]);
@@ -26360,16 +31430,92 @@ static void tasto_sid_motore(void) {
   ui_lettore_sid_motore(nome);
 }
 
-static void tasto_sid_mostra(int cosa) {
-  static const char *nomi[3] = { "VU METERS", "TIME", "TUNE INFO" };
+
+
+static void tasto_sid_filtro(void) {
   char avviso[24];
 
   if (!tasto_sid_c_e()) {
     return;
   }
-  snprintf(avviso, sizeof(avviso), "%s %s", nomi[cosa],
-           ui_lettore_sid_mostra(cosa) ? "ON" : "OFF");
+  if (c64u_sid_lettore_us(-1) != 1) {
+    ui_lettore_sid_motore("FILTER: ULTISID ONLY");
+    return;
+  }
+  c64u_lettore_curva = ((c64u_lettore_curva >= 0 ? c64u_lettore_curva : c64u_us[0][0]) + 1) % 7;
+  c64u_sid_applica();
+  snprintf(avviso, sizeof(avviso), "FILTER: %s", c64u_us_curve[c64u_lettore_curva]);
+  overlay_avviso(avviso);
+  ui_lettore_sid_motore(avviso);
+}
+
+static void tasto_sid_mostra(int cosa) {
+  static const char *nomi[3] = { "VU METERS", "TIME", "TUNE INFO" };
+  char avviso[24];
+  int si;
+
+
+
+  if (!radio_sid_attiva() && !tasto_sid_c_e()) {
+    return;
+  }
+  si = ui_lettore_sid_mostra(cosa);
+  if (sid_mostra_item[cosa] != NULL) {
+    sid_mostra_item[cosa]->value = si;
+  }
+  snprintf(avviso, sizeof(avviso), "%s %s", cosa == 2 && radio_sid_attiva() ? "STATION INFO" : nomi[cosa], si ? "ON" : "OFF");
   tasto_sid_avviso(avviso);
+}
+
+
+static void tasto_sid_strumenti(void) {
+  if (radio_sid_attiva() && radio_sid_mp3()) {
+    tasto_sid_avviso("SID STATIONS ONLY");
+    return;
+  }
+  if (tasto_sid_c_e()) {
+    const int si = ui_lettore_sid_strumenti();
+
+    if (sid_mostra_item[3] != NULL) {
+      sid_mostra_item[3]->value = si;
+    }
+    tasto_sid_avviso(si ? "INSTRUMENT NAMES" : "SID MODELS");
+  }
+}
+
+
+static void tasto_sid_canali(void) {
+  if (tasto_sid_c_e() && emux_canali_cambia != NULL && emux_canali_cambia() >= 0) {
+    ui_lettore_sid_da_rifare();
+  }
+}
+
+
+
+
+static void tasto_sid_velocita(int di) {
+  char avviso[32];
+  int p;
+
+  if (!tasto_sid_c_e() || bmc_velocita_sid_voluta == NULL || bmc_velocita_sid_imposta == NULL) {
+    return;
+  }
+  p = bmc_velocita_sid_voluta() + di;
+  p = p < 50 ? 50 : p > 200 ? 200 : p;
+  bmc_velocita_sid_imposta(p);
+  snprintf(avviso, sizeof(avviso), "SPEED %d%%", p);
+  tasto_sid_avviso(avviso);
+  ui_lettore_sid_da_rifare();
+}
+
+
+static void tasto_sid_riverbero(void) {
+  static const char *const nomi[] = {"REVERB OFF", "REVERB MIN", "REVERB MID", "REVERB MAX"};
+
+  if (emux_riverbero_metti != NULL && emux_riverbero_metti((bmc_riverbero_livello + 1) & 3) >= 0) {
+    tasto_sid_avviso(nomi[bmc_riverbero_livello & 3]);
+    ui_lettore_sid_da_rifare();
+  }
 }
 
 
@@ -26412,7 +31558,10 @@ static const char *nome_del_tasto_rapido(int b) {
     case BTN_ASSIGN_SID_FILE_PREV:    return "file del SID di prima";
     case BTN_ASSIGN_SID_FILE_NEXT:    return "file del SID dopo";
     case BTN_ASSIGN_SID_CASO:         return "un file del SID o una stazione a caso";
+    case BTN_ASSIGN_SID_TASTI:        return "la pagina coi tasti del lettore";
+    case BTN_ASSIGN_SID_FILTRO:       return "la curva del filtro dell'UltiSID";
     case BTN_ASSIGN_SYSTEM_MODE:      return "System Mode 50/60 Hz";
+    case BTN_ASSIGN_JOYPORT_VIA:      return "le due joyport su None e di nuovo com'erano";
     case BTN_ASSIGN_SID_PAUSA:        return "brano del SID in pausa";
     case BTN_ASSIGN_SID_INDIETRO:     return "brano del SID 10 secondi indietro";
     case BTN_ASSIGN_SID_AVANTI:       return "brano del SID 10 secondi avanti";
@@ -26443,7 +31592,11 @@ static const char *nome_del_tasto_rapido(int b) {
 
 
 static void radio_finestra_stazioni(void) {
-  struct menu_item *root = ui_push_menu(30, 14);
+
+
+
+
+  struct menu_item *root = ui_push_menu(30, -1);
   const int n = radio_sid_quante_tutte();
   int i;
 
@@ -26466,7 +31619,7 @@ static void radio_finestra_stazioni(void) {
 }
 
 static void radio_finestra_citta(void) {
-  struct menu_item *root = ui_push_menu(30, 14);
+  struct menu_item *root = ui_push_menu(30, -1);
   const int n = radio_sid_capitali();
   int i, qui = -1;
 
@@ -26572,6 +31725,13 @@ static int radio_tasto(int b) {
     }
     printf("[RADIO] tasto S: il motore della radio %d\n", radio_motore);
     return 1;
+  case BTN_ASSIGN_SID_RIVERBERO:
+    if (radio_sid_mp3()) {
+      tasto_sid_avviso("REVERB: SID STATIONS ONLY");
+    } else {
+      tasto_sid_riverbero();
+    }
+    return 1;
   case BTN_ASSIGN_SID_NEXT:
   case BTN_ASSIGN_SID_PREV:
   case BTN_ASSIGN_SID_AVANTI:
@@ -26586,7 +31746,17 @@ static int radio_tasto(int b) {
 }
 
 // These are called on the main loop
-static void menu_quick_func_dentro(int button_assignment);
+
+
+
+
+
+
+static int tasto_senza_diario(int b) {
+  return b == BTN_ASSIGN_VOLUME_SU || b == BTN_ASSIGN_VOLUME_GIU || b == BTN_ASSIGN_MUTO || b == BTN_ASSIGN_SID_PREV || b == BTN_ASSIGN_SID_NEXT ||
+         b == BTN_ASSIGN_SID_PAUSA || (b >= BTN_ASSIGN_SID_VOCE_1 && b <= BTN_ASSIGN_SID_LATO_8) ||
+         (b >= BTN_ASSIGN_SID_MUTA_9 && b <= BTN_ASSIGN_SID_NUMERO_12);
+}
 
 
 
@@ -26605,8 +31775,7 @@ void menu_quick_func(int button_assignment) {
 
 
 
-  if (button_assignment == BTN_ASSIGN_VOLUME_SU ||
-      button_assignment == BTN_ASSIGN_VOLUME_GIU) {
+  if (tasto_senza_diario(button_assignment)) {
     menu_quick_func_dentro(button_assignment);
     return;
   }
@@ -26675,17 +31844,26 @@ static void menu_quick_func_dentro(int button_assignment) {
     break;
   case BTN_ASSIGN_WARP:
     emux_get_int(Setting_WarpMode, &value);
+
+
+    if (!value && ui_lettore_sid_a_schermo()) {
+      tasto_sid_avviso("NOT IN SID PLAYER");
+      break;
+    }
     toggle_warp(1 - value);
     break;
   case BTN_ASSIGN_SWAP_PORTS:
 
 
 
-    if (emux_machine_class == BMC64_MACHINE_CLASS_VIC20) {
-      overlay_avviso("ONE JOYSTICK PORT ONLY");
+    if (emu_get_num_joysticks() < 2) {
+      overlay_avviso(emu_get_num_joysticks() == 0 ? "NO JOYSTICK PORTS" : "ONE JOYSTICK PORT ONLY");
       break;
     }
     menu_swap_joysticks();
+    break;
+  case BTN_ASSIGN_JOYPORT_VIA:
+    tasto_joyport_via();
     break;
   case BTN_ASSIGN_VKBD_TOGGLE:
     if (vkbd_showing) {
@@ -26734,10 +31912,18 @@ static void menu_quick_func_dentro(int button_assignment) {
 
 
   case BTN_ASSIGN_ATTACH_DISK_10_2:
+    if (emux_mega65) {
+      overlay_avviso("NO DRIVE 10/11 ON MEGA65");
+      break;
+    }
     unit = 10;
     tasto_apre_i_file(DIR_DISKS, FILTER_DISK, MENU_DISK_FILE);
     break;
   case BTN_ASSIGN_ATTACH_DISK_11_2:
+    if (emux_mega65) {
+      overlay_avviso("NO DRIVE 10/11 ON MEGA65");
+      break;
+    }
     unit = 11;
     tasto_apre_i_file(DIR_DISKS, FILTER_DISK, MENU_DISK_FILE);
     break;
@@ -26823,6 +32009,11 @@ static void menu_quick_func_dentro(int button_assignment) {
       break;
     }
 
+    if (emux_machine_class == BMC64_MACHINE_CLASS_PET) {
+      overlay_avviso("NOT A DRIVE OF THE PET");
+      break;
+    }
+
 
 
 
@@ -26862,6 +32053,10 @@ static void menu_quick_func_dentro(int button_assignment) {
 
 
     if (plus4emu_due_modelli(9, 7)) {
+      break;
+    }
+    if (emux_machine_class == BMC64_MACHINE_CLASS_PET) {
+      overlay_avviso("NOT A DRIVE OF THE PET");
       break;
     }
 
@@ -26953,6 +32148,9 @@ static void menu_quick_func_dentro(int button_assignment) {
   case BTN_ASSIGN_SID_CASO:
     tasto_sid_caso();
     break;
+  case BTN_ASSIGN_SID_TASTI:
+    tasto_apre_i_tasti();
+    break;
   case BTN_ASSIGN_SYSTEM_MODE:
     tasto_standard();
     break;
@@ -26997,6 +32195,14 @@ static void menu_quick_func_dentro(int button_assignment) {
   case BTN_ASSIGN_SID_LATO_8:
     tasto_sid_lato(4 + button_assignment - BTN_ASSIGN_SID_LATO_5);
     break;
+  case BTN_ASSIGN_SID_LATO_9:
+  case BTN_ASSIGN_SID_LATO_10:
+    tasto_sid_lato(8 + button_assignment - BTN_ASSIGN_SID_LATO_9);
+    break;
+  case BTN_ASSIGN_SID_MUTA_9:
+  case BTN_ASSIGN_SID_MUTA_10:
+    tasto_sid_muta(8 + button_assignment - BTN_ASSIGN_SID_MUTA_9);
+    break;
   case BTN_ASSIGN_SID_MUTA_5:
   case BTN_ASSIGN_SID_MUTA_6:
   case BTN_ASSIGN_SID_MUTA_7:
@@ -27016,13 +32222,56 @@ static void menu_quick_func_dentro(int button_assignment) {
   case BTN_ASSIGN_SID_INFO:
     tasto_sid_mostra(2);
     break;
+  case BTN_ASSIGN_SID_STRUMENTI:
+    tasto_sid_strumenti();
+    break;
+  case BTN_ASSIGN_SID_NUMERI:
+    tasto_sid_numeri();
+    break;
+  case BTN_ASSIGN_SID_NUMERO_1:
+  case BTN_ASSIGN_SID_NUMERO_1 + 1:
+  case BTN_ASSIGN_SID_NUMERO_1 + 2:
+  case BTN_ASSIGN_SID_NUMERO_1 + 3:
+  case BTN_ASSIGN_SID_NUMERO_1 + 4:
+  case BTN_ASSIGN_SID_NUMERO_1 + 5:
+  case BTN_ASSIGN_SID_NUMERO_1 + 6:
+  case BTN_ASSIGN_SID_NUMERO_1 + 7:
+  case BTN_ASSIGN_SID_NUMERO_1 + 8:
+  case BTN_ASSIGN_SID_NUMERO_1 + 9:
+  case BTN_ASSIGN_SID_NUMERO_1 + 10:
+  case BTN_ASSIGN_SID_NUMERO_12:
+    tasto_sid_numero(button_assignment - BTN_ASSIGN_SID_NUMERO_1);
+    break;
+  case BTN_ASSIGN_SID_ESCI:
+    tasto_sid_esci();
+    break;
+  case BTN_ASSIGN_SID_RIVERBERO:
+    if (tasto_sid_c_e()) {
+      tasto_sid_riverbero();
+    }
+    break;
+  case BTN_ASSIGN_SID_PIANO:
+    tasto_sid_velocita(-10);
+    break;
+  case BTN_ASSIGN_SID_SVELTO:
+    tasto_sid_velocita(10);
+    break;
+  case BTN_ASSIGN_SID_CANALI:
+    tasto_sid_canali();
+    break;
   case BTN_ASSIGN_SID_MOTORE:
     tasto_sid_motore();
+    break;
+  case BTN_ASSIGN_SID_FILTRO:
+    tasto_sid_filtro();
     break;
   case BTN_ASSIGN_SID_FERMA:
 
     if (emux_machine_class != BMC64_MACHINE_CLASS_C64) {
       overlay_avviso("NO SID PLAYER ON THIS MACHINE");
+      break;
+    }
+    if (emux_sid_quanti_brani() <= 0) {
       break;
     }
     emu_sid_in_pausa = 0;
@@ -27092,6 +32341,9 @@ static void menu_quick_func_dentro(int button_assignment) {
   case BTN_ASSIGN_ACTIVE_DISPLAY:
 
 
+    if (active_display_item == NULL) {
+      break;
+    }
     do {
        active_display_item->value++;
        if (active_display_item->value > MENU_ACTIVE_DISPLAY_DUE_HDMI) {
@@ -27101,6 +32353,9 @@ static void menu_quick_func_dentro(int button_assignment) {
     menu_value_changed(active_display_item);
     break;
   case BTN_ASSIGN_PIP_LOCATION:
+    if (pip_location_item == NULL) {
+      break;
+    }
     pip_location_item->value++;
     if (pip_location_item->value > 3) {
        pip_location_item->value = 0;
@@ -27108,10 +32363,16 @@ static void menu_quick_func_dentro(int button_assignment) {
     menu_value_changed(pip_location_item);
     break;
   case BTN_ASSIGN_PIP_SWAP:
+    if (pip_swapped_item == NULL) {
+      break;
+    }
     pip_swapped_item->value = 1 - pip_swapped_item->value;
     menu_value_changed(pip_swapped_item);
     break;
   case BTN_ASSIGN_40_80_COLUMN:
+    if (c40_80_column_item == NULL) {
+      break;
+    }
     c40_80_column_item->value = 1 - c40_80_column_item->value;
     menu_value_changed(c40_80_column_item);
     break;
@@ -27323,13 +32584,28 @@ void emux_frame_buffer_changed(int layer) {
   if (canvas_index == VIC_INDEX && is_composite()) {
      if (geo_comp[geo_std()].presente != 0x3F &&
          h_border_item[VIC_INDEX] != NULL) {
-        do_use_int_scaling(layer, 1 /* silent */);
+
+
+
+
+
+        if (do_use_int_scaling(layer, 1 /* silent */)) {
+           use_h_integer_stretch[VIC_INDEX] = 0;
+           use_v_integer_stretch[VIC_INDEX] = 0;
+        }
+        if (geo_in_passo()) {
+           geo_dalle_voci(&geo_messa[geo_std()]);
+        }
      }
   } else if (use_scaling_params_item[canvas_index] != NULL &&
       use_scaling_params_item[canvas_index]->value) {
      if (!do_use_int_scaling(layer, 1 /* silent */)) {
-        use_scaling_params_item[canvas_index]->value = 0;
+        scala_non_applicata(layer, canvas_index);
+     } else if (canvas_index == VIC_INDEX) {
+        schermo_sd_come_composito();
      }
+  } else if (canvas_index == VIC_INDEX) {
+     c64u_righe_vere();
   }
   do_video_settings(layer);
 }
@@ -27401,7 +32677,48 @@ static void preferiti_fuori_dal_lettore(struct menu_item *root, struct menu_item
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 extern unsigned int *raspi_get_palette(int display, int index) __attribute__((weak));
+extern int c64u_colori_segna(const uint8_t *prima, const uint8_t *dopo) __attribute__((weak));
+extern void c64u_colori_via(void) __attribute__((weak));
 static unsigned int c64u_uci_tav_prima[48];
 static int c64u_uci_tav_indice = -1;
 
@@ -27425,10 +32742,14 @@ static void c64u_uci_tav_dimentica(void) {
 
 static int c64u_tavolozza_uci_fai(int cosa, int indice, uint8_t *rgb) {
   unsigned int *p;
+  uint8_t prima[48], dopo[48];
   int i;
 
   if (!emux_c64u || emux_machine_class != BMC64_MACHINE_CLASS_C64 || c64u_vpl_palette == NULL || raspi_get_palette == NULL) {
     return 0;
+  }
+  if ((cosa == 2 || cosa == 4) && c64u_colori_via != NULL) {
+    c64u_colori_via();
   }
   if (cosa == 4) {
 
@@ -27481,6 +32802,9 @@ static int c64u_tavolozza_uci_fai(int cosa, int indice, uint8_t *rgb) {
       c64u_vpl_palette[i] = p != NULL ? p[i] : c64u_vpl_palette[i];
     }
   }
+  for (i = 0; i < 48; i++) {
+    prima[i] = (uint8_t)c64u_vpl_palette[i];
+  }
   if (cosa == 0) {
     for (i = 0; i < 48; i++) {
       c64u_vpl_palette[i] = rgb[i];
@@ -27491,6 +32815,16 @@ static int c64u_tavolozza_uci_fai(int cosa, int indice, uint8_t *rgb) {
     }
     for (i = 0; i < 3; i++) {
       c64u_vpl_palette[indice * 3 + i] = rgb[i];
+    }
+  }
+
+
+  if (c64u_colori_segna != NULL) {
+    for (i = 0; i < 48; i++) {
+      dopo[i] = (uint8_t)c64u_vpl_palette[i];
+    }
+    if (c64u_colori_segna(prima, dopo)) {
+      return 1;
     }
   }
   emux_change_palette(0, 18);
@@ -27523,7 +32857,7 @@ int c64u_tavolozza_uci(int cosa, int indice, uint8_t *rgb) {
   }
   c64u_uci_tav_quanti[cosa]++;
   tutti = c64u_uci_tav_quanti[0] + c64u_uci_tav_quanti[1] + c64u_uci_tav_quanti[2] + c64u_uci_tav_quanti[3];
-  if (tutti <= 6 || tutti % 250 == 0) {
+  if (tutti <= 6 || (tutti < 10000 ? tutti % 1000 == 0 : tutti % 100000 == 0)) {
     printf("boot: c64u uci tavolozza: comando %u (cosa %d) in %lu us; in %lu ms tutti %u, uno %u, di prima %u, lette %u; il "
            "piu' lungo %lu us\r\n", tutti, cosa, durata, (da - c64u_uci_tav_dal_us) / 1000UL, c64u_uci_tav_quanti[0],
            c64u_uci_tav_quanti[1], c64u_uci_tav_quanti[2], c64u_uci_tav_quanti[3], c64u_uci_tav_max_us);

@@ -802,6 +802,8 @@ int e8b_pronto(void) {
 #define E8B_RISULTATI "Results - "
 #define E8B_CERCATE 8
 #define E8B_TROVATI 300
+#define QUANTE_CONSOLE ((int)(sizeof(console_cartella) / sizeof(console_cartella[0])))
+static int per_console[sizeof(console_cartella) / sizeof(console_cartella[0])];
 #define E8B_TROVATO_NOME (E8B_NOME - 13)
 
 struct e8b_trovato {
@@ -901,7 +903,10 @@ int e8b_cerca(const char *termine, char *cartella, int max) {
     snprintf(cartella, (size_t)max, "%s", r->cartella);
     return 0;
   }
-  v = calloc(E8B_TROVATI, sizeof(*v));
+
+
+  memset(per_console, 0, sizeof(per_console));
+  v = calloc(E8B_TROVATI * QUANTE_CONSOLE, sizeof(*v));
   if (v == NULL) {
     sbaglio("Out of memory");
     return -1;
@@ -916,9 +921,10 @@ int e8b_cerca(const char *termine, char *cartella, int max) {
     if (k == n) {
       char lungo[3 * E8B_NOME];
       size_t l;
-      if (n == E8B_TROVATI) {
+      if (per_console[collane[giochi[i].collana].console] >= E8B_TROVATI) {
         continue;
       }
+      per_console[collane[giochi[i].collana].console]++;
       v[n].collana = giochi[i].collana;
       v[n].numero = giochi[i].numero;
       snprintf(lungo, sizeof(lungo), "%s %03u %s - %s", collane[giochi[i].collana].nome, (unsigned)giochi[i].numero,

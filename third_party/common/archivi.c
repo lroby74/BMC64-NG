@@ -75,9 +75,19 @@ int circle_https_get(const char *host, const char *percorso, char *dati, unsigne
 
 
 
+
+
+
+
+
+
 extern void circle_sleep(long);
+extern uint64_t circle_get_ticks64(void);
 static void aspetta_un_poco(void) {
   circle_sleep(3000000);
+}
+static uint64_t adesso_us(void) {
+  return circle_get_ticks64();
 }
 
 
@@ -92,6 +102,7 @@ static void aspetta_un_poco(void) {
 #define AR_TROVATI 200
 #define AR_RISULTATI "Results - "
 #define AR_TENUTI 6
+#define AR_VUOTA_US 10000000u
 #define AR_PAGINE 40
 #define AR_PRIMA (2u * 1024u * 1024u)
 
@@ -109,6 +120,7 @@ struct ar_elenco {
   struct ar_voce *v;
   int n, max;
   unsigned eta;
+  uint64_t scade;
 };
 
 static struct ar_elenco elenchi[AR_ELENCHI];
@@ -119,9 +131,11 @@ struct ar_ricerca {
   int sito, macchina;
   char nome[AR_NOME];
   struct ar_elenco el;
+  int a_meta;
 };
 static struct ar_ricerca ricerche[AR_RICERCHE];
 static int n_ricerche;
+static int ricerca_dal_menu;
 static int senza_rete;
 
 struct ar_tenuto {
@@ -151,6 +165,7 @@ static char arc_d[2][128];
 static char arc_dir[256];
 
 static char errore[256];
+static char rimando[256];
 static char zim_macchina[16] = "c64";
 static tinfl_decompressor ar_infl;
 
@@ -550,6 +565,13 @@ static struct ar_elenco *elenco_tenuto(int sito, const char *chiave) {
 
   for (i = 0; i < AR_ELENCHI; i++) {
     if (elenchi[i].chiave[0] != '\0' && elenchi[i].sito == sito && strcmp(elenchi[i].chiave, chiave) == 0) {
+
+
+      if (elenchi[i].scade != 0 && adesso_us() >= elenchi[i].scade) {
+        free(elenchi[i].v);
+        memset(&elenchi[i], 0, sizeof(elenchi[i]));
+        return NULL;
+      }
       elenchi[i].eta = ++orologio;
       return &elenchi[i];
     }
@@ -663,6 +685,22 @@ static int trasporto(const char *host, const char *url, char *buf, unsigned *len
 
 
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
   return sicuro ? circle_https_get(host, url, buf, len) : circle_http_get(host, url, buf, len);
 
 }
@@ -701,6 +739,7 @@ static int http_get(const char *host, const char *url, char **dati, unsigned *n)
 
   *dati = NULL;
   *n = 0;
+  rimando[0] = '\0';
   for (giro = 0; giro < 2; giro++) {
     unsigned len = max;
     char *b = malloc((size_t)max + 1);
@@ -725,6 +764,10 @@ static int http_get(const char *host, const char *url, char **dati, unsigned *n)
       *dati = b;
       *n = len;
       return 200;
+    }
+    if (st >= 300 && st < 400 && len < max) {
+      b[len] = '\0';
+      snprintf(rimando, sizeof(rimando), "%s", b);
     }
     free(b);
     if (st != 553 || max >= ARCHIVI_MASSIMO) {
@@ -883,6 +926,19 @@ static int scarica(int sito, const char *host, const char *url, const char *chia
   *dati = b;
   *n = l;
   return 0;
+}
+
+
+static void butta(int sito, const char *chiave) {
+  int i;
+
+  for (i = 0; i < AR_TENUTI; i++) {
+    if (tenuti[i].dati != NULL && tenuti[i].sito == sito && strcmp(tenuti[i].url, chiave) == 0) {
+      free(tenuti[i].dati);
+      tenuti[i].dati = NULL;
+      tenuti[i].n = 0;
+    }
+  }
 }
 
 
@@ -1164,6 +1220,37 @@ static const char *js_salta(const char *p, const char *f) {
   return NULL;
 }
 
+
+static const char *js_campo(const char *p, const char *f, const char *voluta) {
+  p = js_spazi(p, f);
+  if (p >= f || *p != '{') {
+    return NULL;
+  }
+  p++;
+  for (;;) {
+    char chiave[32];
+    p = js_spazi(p, f);
+    if (p >= f || *p != '"' || (p = js_stringa(p, f, chiave, sizeof(chiave))) == NULL) {
+      return NULL;
+    }
+    p = js_spazi(p, f);
+    if (p >= f || *p != ':') {
+      return NULL;
+    }
+    p = js_spazi(p + 1, f);
+    if (strcmp(chiave, voluta) == 0) {
+      return p < f ? p : NULL;
+    }
+    if ((p = js_salta(p, f)) == NULL) {
+      return NULL;
+    }
+    p = js_spazi(p, f);
+    if (p < f && *p == ',') {
+      p++;
+    }
+  }
+}
+
 static int lettera_di(const char *nome) {
   unsigned char c = (unsigned char)nome[0];
   return isalpha(c) ? toupper(c) : '0';
@@ -1300,7 +1387,11 @@ static int arc_leggi(const char *j, unsigned n) {
     } else if (strcmp(chiave, "files") == 0 && p < f && *p == '[') {
       p = js_spazi(p + 1, f);
       while (p != NULL && p < f && *p != ']') {
+        const char *qui = p;
         p = arc_un_file(p, f);
+        if (p == qui) {
+          p = NULL;
+        }
         if (p == NULL) {
           break;
         }
@@ -1357,12 +1448,12 @@ static int arc_carica(void) {
       sbaglio("Out of memory");
       return -ENOMEM;
     }
-    sbaglio("Archive.org: damaged list of the collection");
+    sbaglio("Damaged list of the collection");
     return -EIO;
   }
   if (arc_n == 0 || arc_server[0][0] == '\0' || arc_dir[0] != '/') {
     arc_libera();
-    sbaglio("Archive.org: the collection is not there any more");
+    sbaglio("The collection is not there any more");
     return -ENOENT;
   }
   qsort(arc_tutti, (size_t)arc_n, sizeof(struct arc_file), confronta_arc);
@@ -1836,14 +1927,15 @@ static int sc_carica(void) {
     sc_tutti[sc_n].m = (unsigned char)m;
     sc_n++;
   }
+  const int a_meta = p < fine_t;
   free(t);
-  if (p < fine_t) {
+  if (a_meta) {
     sc_libera();
     sbaglio("Out of memory");
     return -ENOMEM;
   }
   if (sc_n == 0) {
-    sbaglio("scene.org: no Commodore files in the list");
+    sbaglio("No Commodore files in the list");
     return -EIO;
   }
   qsort(sc_tutti, (size_t)sc_n, sizeof(struct sc_file), confronta_sc);
@@ -2085,6 +2177,8 @@ static int po_voce(struct ar_elenco *e, const struct po_riga *r, unsigned numero
 }
 
 
+static int a_meta = 0;
+
 static int po_lista(const char *chiave, struct ar_elenco *e) {
   int m = chiave[2] - '0', x;
   unsigned pag = (unsigned)strtoul(chiave + 4, NULL, 10), k = 0;
@@ -2108,6 +2202,7 @@ static int po_lista(const char *chiave, struct ar_elenco *e) {
              tipo != NULL ? tipo : "", chiave[3] == 'l' ? "release" : "thumbup", pag + k);
     st = pagina(ARCHIVI_POUET, POUET_SITO, url, &html, &n);
     if (st != 0) {
+      a_meta = 1;
       return e->n > 0 ? 0 : st;
     }
     p = html;
@@ -2191,6 +2286,7 @@ static void po_csdb(struct ar_elenco *e, unsigned id) {
 
   snprintf(url, sizeof(url), "/webservice/?type=release&id=%u&depth=1.5", id);
   if (pagina(ARCHIVI_POUET, "csdb.dk", url, &x, &n) != 0) {
+    a_meta = 1;
     return;
   }
   p = x;
@@ -2317,7 +2413,7 @@ static int po_prod(unsigned id, struct ar_elenco *e) {
   }
   free(j);
   if (!in_prod) {
-    sbaglio("Pouet: production %u not understood", id);
+    sbaglio("Production %u not understood", id);
     return -EIO;
   }
   for (i = 0; i < nl; i++) {
@@ -2357,6 +2453,67 @@ static int po_elenco(const char *chiave, struct ar_elenco *e) {
   return -ENOENT;
 }
 
+
+
+static int po_dalla_scheda(unsigned id, int m, int cat, struct ar_elenco *e) {
+  struct po_riga r;
+  const char *prod, *v, *f;
+  char url[64], b[AR_NOME], *j;
+  unsigned n;
+  int st;
+
+  snprintf(url, sizeof(url), "/v1/prod/?id=%u", id);
+  st = pagina(ARCHIVI_POUET, POUET_API, url, &j, &n);
+  if (st != 0) {
+    return st;
+  }
+  f = j + n;
+  memset(&r, 0, sizeof(r));
+  r.id = id;
+  if ((prod = js_campo(j, f, "prod")) != NULL) {
+    if ((v = js_campo(prod, f, "name")) != NULL && js_stringa(v, f, b, sizeof(b)) != NULL) {
+      utf8_nome((const unsigned char *)b, strlen(b), r.nome, sizeof(r.nome));
+    }
+    if ((v = js_campo(prod, f, "groups")) != NULL && *v == '[' && (v = js_campo(v + 1, f, "name")) != NULL &&
+        js_stringa(v, f, b, sizeof(b)) != NULL) {
+      utf8_nome((const unsigned char *)b, strlen(b), r.gruppo, sizeof(r.gruppo));
+    }
+    if ((v = js_campo(prod, f, "types")) != NULL && *v == '[') {
+      for (v = js_spazi(v + 1, f); v < f && *v == '"' && (v = js_stringa(v, f, b, sizeof(b))) != NULL;) {
+        r.categorie |= 1u << po_categoria(b);
+        v = js_spazi(v, f);
+        v = v < f && *v == ',' ? js_spazi(v + 1, f) : v;
+      }
+    }
+    if ((v = js_campo(prod, f, "platforms")) != NULL && *v == '{') {
+      for (v = js_spazi(v + 1, f); v < f && *v == '"' && (v = js_stringa(v, f, b, sizeof(b))) != NULL;) {
+        const char *nome;
+        int k;
+        v = js_spazi(v, f);
+        if (v >= f || *v != ':') {
+          break;
+        }
+        v = js_spazi(v + 1, f);
+        if ((nome = js_campo(v, f, "name")) != NULL && js_stringa(nome, f, b, sizeof(b)) != NULL) {
+          for (k = 0; k < MAC_N; k++) {
+            r.macchine |= strcmp(b, po_piattaforme[k]) == 0 ? 1u << k : 0u;
+          }
+        }
+        if ((v = js_salta(v, f)) == NULL) {
+          break;
+        }
+        v = js_spazi(v, f);
+        v = v < f && *v == ',' ? js_spazi(v + 1, f) : v;
+      }
+    }
+  }
+  free(j);
+  if (r.nome[0] != '\0' && (r.macchine & (1u << m)) && (cat == 0 || (r.categorie & (1u << cat)))) {
+    return po_voce(e, &r, 0);
+  }
+  return 0;
+}
+
 static int po_cerca(int m, const char *termine, int cat, struct ar_elenco *e) {
   char parola[200], url[AR_URL];
   unsigned pag;
@@ -2375,6 +2532,11 @@ static int po_cerca(int m, const char *termine, int cat, struct ar_elenco *e) {
     snprintf(url, sizeof(url), "/search.php?what=%s&type=prod&page=%u", parola, pag);
     st = pagina(ARCHIVI_POUET, POUET_SITO, url, &html, &n);
     if (st != 0) {
+      const char *scheda = strstr(rimando, "prod.php?which=");
+      if (scheda != NULL) {
+        errore[0] = '\0';
+        return po_dalla_scheda((unsigned)strtoul(scheda + 15, NULL, 10), m, cat, e);
+      }
       return st;
     }
     p = html;
@@ -2423,6 +2585,7 @@ static int po_ultime(int m, int cat, struct ar_elenco *e) {
     snprintf(url + k, sizeof(url) - k, "&order=release&page=%u", pag);
     st = pagina(ARCHIVI_POUET, POUET_SITO, url, &html, &n);
     if (st != 0) {
+      a_meta = 1;
       return e->n > 0 ? 0 : st;
     }
     p = html;
@@ -2463,6 +2626,15 @@ static int zim_cerca(int m, const char *termine, struct ar_elenco *e) {
   if (r != 0) {
     return r;
   }
+
+
+  for (p = t, fine_t = t + n; p < fine_t && ((unsigned char)*p <= ' ' || (unsigned char)*p >= 0x80); p++) {
+  }
+  if (p < fine_t && *p == '<') {
+    butta(ARCHIVI_ZIM, ZIM_RADICE "ALLFILES");
+    sbaglio("Damaged file from %s: %s", nomi_siti[ARCHIVI_ZIM], "ALLFILES");
+    return -EIO;
+  }
   snprintf(segno, sizeof(segno), "/%s/", dir);
   for (p = t, fine_t = t + n; p < fine_t && e->n < AR_TROVATI;) {
     const char *fine = memchr(p, '\n', (size_t)(fine_t - p)), *riga = p, *base;
@@ -2502,7 +2674,8 @@ static int zim_cerca(int m, const char *termine, struct ar_elenco *e) {
     if (!tutte_le_parole(base, termine) || !apribile(base, strlen(base), &tipo)) {
       continue;
     }
-    if (url_sistema(percorso, voce, sizeof(voce)) != 0 ||
+
+    if (url_codifica(percorso, voce, sizeof(voce), 1) != 0 ||
         (size_t)snprintf(url, sizeof(url), "%s%s", ZIM_RADICE, voce) >= sizeof(url)) {
       continue;
     }
@@ -2650,6 +2823,7 @@ static int elenco_di(int sito, const char *chiave, struct ar_elenco **out) {
     return -ENOENT;
   }
   strcpy(nuovo.chiave, chiave);
+  a_meta = 0;
   if (sito == ARCHIVI_ZIM) {
     r = zim_elenco(chiave, &nuovo);
   } else if (sito == ARCHIVI_ARC) {
@@ -2668,6 +2842,7 @@ static int elenco_di(int sito, const char *chiave, struct ar_elenco **out) {
   e = posto_libero();
   *e = nuovo;
   e->eta = ++orologio;
+  e->scade = e->n == 0 || a_meta ? adesso_us() + AR_VUOTA_US : 0;
   printf("[ARCHIVI] %s, la cartella %s: %d voci\n", nomi_siti[sito], chiave, e->n);
   *out = e;
   return 0;
@@ -2721,12 +2896,13 @@ static int cerca_in_cat(int sito, int m, const char *termine, int cat, struct ar
     snprintf(nome, sizeof(nome), "%s%s", AR_RISULTATI, cerco);
   }
   pulisci(nome, AR_NOME - 12);
-  if ((*out = ricerca_di(sito, m, nome)) != NULL) {
+  if ((*out = ricerca_di(sito, m, nome)) != NULL && (!(*out)->a_meta || !ricerca_dal_menu || senza_rete)) {
     return 0;
   }
   if (senza_rete) {
     return -EAGAIN;
   }
+  a_meta = 0;
   memset(&el, 0, sizeof(el));
   el.sito = sito;
   if (sito == ARCHIVI_ZIM) {
@@ -2760,6 +2936,16 @@ static int cerca_in_cat(int sito, int m, const char *termine, int cat, struct ar
   if (sito != ARCHIVI_POUET && el.n > 1) {
     qsort(el.v, (size_t)el.n, sizeof(struct ar_voce), confronta_voci);
   }
+  if ((*out = ricerca_di(sito, m, nome)) != NULL) {
+    if (a_meta && el.n < (*out)->el.n) {
+      free(el.v);
+      return 0;
+    }
+    free((*out)->el.v);
+    (*out)->el = el;
+    (*out)->a_meta = a_meta;
+    return 0;
+  }
   if (n_ricerche == AR_RICERCHE) {
     free(ricerche[0].el.v);
     memmove(&ricerche[0], &ricerche[1], (AR_RICERCHE - 1) * sizeof(ricerche[0]));
@@ -2770,6 +2956,7 @@ static int cerca_in_cat(int sito, int m, const char *termine, int cat, struct ar
   (*out)->macchina = m;
   snprintf((*out)->nome, sizeof((*out)->nome), "%s", nome);
   (*out)->el = el;
+  (*out)->a_meta = a_meta;
   printf("[ARCHIVI] %s, cercato '%s' (%s): %d voci\n", nomi_siti[sito], cerco, mac_cartella(m), el.n);
   return 0;
 }
@@ -2917,20 +3104,26 @@ static int zip_cerca(const unsigned char *z, unsigned n, const char *nome, struc
   struct ar_zvoce v;
   unsigned p, voci, fine, k;
   size_t l = strlen(nome);
+  int c_e = 0;
 
   if (zip_inizio(z, n, &p, &voci, &fine) < 0) {
     return -EIO;
   }
   for (k = 0; k < voci; k++) {
     if (zip_voce(z, fine, &p, &v) < 0) {
-      return -EIO;
+      return c_e ? 0 : -EIO;
     }
     if (v.nl == l && strncasecmp(v.nome, nome, l) == 0) {
-      *trovata = v;
-      return 0;
+      if (!c_e || memcmp(v.nome, nome, l) == 0) {
+        *trovata = v;
+        c_e = 1;
+        if (memcmp(v.nome, nome, l) == 0) {
+          break;
+        }
+      }
     }
   }
-  return -ENOENT;
+  return c_e ? 0 : -ENOENT;
 }
 
 static struct ar_cartella *cartella_nuova(int max) {
@@ -3455,7 +3648,9 @@ int archivi_cerca(const char *dove, const char *termine, char *cartella, int max
     return -1;
   }
   m = d.radice ? mac_accesa() : d.macchina;
+  ricerca_dal_menu = 1;
   r = cerca_in(d.sito, m, termine, &s);
+  ricerca_dal_menu = 0;
   if (r < 0) {
     if (errore[0] == '\0') {
       sbaglio(r == -ENOMEM ? "Out of memory" : "%s does not answer", nomi_siti[d.sito]);
@@ -3501,7 +3696,9 @@ int archivi_cerca_cat(const char *dove, const char *termine, int cat, char *cart
       return 0;
     }
   }
+  ricerca_dal_menu = 1;
   r = cerca_in_cat(d.sito, m, t, cat, &s);
+  ricerca_dal_menu = 0;
   if (r < 0) {
     if (errore[0] == '\0') {
       sbaglio(r == -ENOMEM ? "Out of memory" : "%s does not answer", nomi_siti[d.sito]);

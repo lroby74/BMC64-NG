@@ -266,6 +266,7 @@
     <ClInclude Include="..\..\tests\include\test\certs.h" />
     <ClInclude Include="..\..\tests\include\test\psa_test_wrappers.h" />
     <ClInclude Include="..\..\tests\include\test\ssl_helpers.h" />
+    <ClInclude Include="..\..\tests\include\test\ssl_helpers_internal.h" />
     <ClInclude Include="..\..\tests\include\test\test_certs.h" />
     <ClInclude Include="..\..\tests\include\test\test_keys.h" />
     <ClInclude Include="..\..\framework\tests\include\test\drivers\aead.h" />
@@ -461,6 +462,12 @@
     <ClCompile Include="..\..\library\x509write.c" />
     <ClCompile Include="..\..\library\x509write_crt.c" />
     <ClCompile Include="..\..\library\x509write_csr.c" />
+    <ClCompile Include="..\..\3rdparty\everest\library\everest.c" />
+    <ClCompile Include="..\..\3rdparty\everest\library\Hacl_Curve25519_joined.c" />
+    <ClCompile Include="..\..\3rdparty\everest\library\x25519.c" />
+    <ClCompile Include="..\..\3rdparty\everest\library\kremlib\FStar_UInt128_extracted.c" />
+    <ClCompile Include="..\..\3rdparty\everest\library\kremlib\FStar_UInt64_FStar_UInt32_FStar_UInt16_FStar_UInt8.c" />
+    <ClCompile Include="..\..\3rdparty\everest\library\legacy\Hacl_Curve25519.c" />
     <ClCompile Include="..\..\framework\tests\src\asn1_helpers.c" />
     <ClCompile Include="..\..\framework\tests\src\bignum_codepath_check.c" />
     <ClCompile Include="..\..\framework\tests\src\bignum_helpers.c" />
@@ -475,8 +482,6 @@
     <ClCompile Include="..\..\framework\tests\src\random.c" />
     <ClCompile Include="..\..\framework\tests\src\test_memory.c" />
     <ClCompile Include="..\..\framework\tests\src\threading_helpers.c" />
-    <ClCompile Include="..\..\tests\src\certs.c" />
-    <ClCompile Include="..\..\tests\src\psa_test_wrappers.c" />
     <ClCompile Include="..\..\framework\tests\src\drivers\hash.c" />
     <ClCompile Include="..\..\framework\tests\src\drivers\platform_builtin_keys.c" />
     <ClCompile Include="..\..\framework\tests\src\drivers\test_driver_aead.c" />
@@ -488,12 +493,11 @@
     <ClCompile Include="..\..\framework\tests\src\drivers\test_driver_pake.c" />
     <ClCompile Include="..\..\framework\tests\src\drivers\test_driver_signature.c" />
     <ClCompile Include="..\..\framework\tests\src\drivers\xof.c" />
-    <ClCompile Include="..\..\3rdparty\everest\library\everest.c" />
-    <ClCompile Include="..\..\3rdparty\everest\library\Hacl_Curve25519_joined.c" />
-    <ClCompile Include="..\..\3rdparty\everest\library\x25519.c" />
-    <ClCompile Include="..\..\3rdparty\everest\library\kremlib\FStar_UInt128_extracted.c" />
-    <ClCompile Include="..\..\3rdparty\everest\library\kremlib\FStar_UInt64_FStar_UInt32_FStar_UInt16_FStar_UInt8.c" />
-    <ClCompile Include="..\..\3rdparty\everest\library\legacy\Hacl_Curve25519.c" />
+    <ClCompile Include="..\..\tests\src\certs.c" />
+    <ClCompile Include="..\..\tests\src\psa_test_wrappers.c" />
+    <ClCompile Include="..\..\tests\src\test_helpers\ssl_context_reset_verifier.c" />
+    <ClCompile Include="..\..\tests\src\test_helpers\ssl_helpers.c" />
+    <ClCompile Include="..\..\tests\src\test_helpers\ssl_hrr_reset_verifier.c" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

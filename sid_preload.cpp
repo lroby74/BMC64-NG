@@ -21,6 +21,7 @@
 #include <circle/sched/scheduler.h>
 #include <circle/sched/task.h>
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -30,6 +31,7 @@ extern "C" {
 unsigned long bmc_tempo_us(void);
 int bmc_rete_leggi_tutto(const char *percorso, char **dati, unsigned *dim);
 int bmc_e_di_rete(const char *percorso);
+int bmc_nas_firma(const char *percorso, unsigned long long *dim, unsigned long long *data) __attribute__((weak));
 int sid_vicini_cartella(const char *percorso, char *prima, char *dopo, int max);
 char **sid_cartella_tutti(const char *percorso, int *n, int *qui);
 void sid_cartella_libera(char **v, int n);
@@ -63,6 +65,9 @@ struct PrePosto {
   int ordine;
   int buttare;
   unsigned long uso;
+
+  int firma_vista;
+  unsigned long long nas_dim, nas_data;
 };
 
 static PrePosto pre_posti[PRE_POSTI];
@@ -143,6 +148,17 @@ static int finisce_sid(const char *p) {
 
 static int da_prendere(const char *p) {
   return p != nullptr && p[0] != '\0' && strlen(p) < PRE_PERCORSO && finisce_sid(p) && bmc_e_di_rete(p);
+}
+
+
+
+static int firma_di(const char *p, unsigned long long *dim, unsigned long long *data) {
+  *dim = 0;
+  *data = 0;
+  if (bmc_nas_firma == nullptr || strncasecmp(p, "NAS:", 4) != 0) {
+    return 1;
+  }
+  return bmc_nas_firma(p, dim, data);
 }
 
 static int trova(const char *p) {
@@ -351,9 +367,12 @@ static void leggi(int i) {
   const unsigned long q0 = video_frame_count;
   const int ordine = p.ordine;
 
+  unsigned long long nas_dim = 0, nas_data = 0;
+
   snprintf(percorso, sizeof(percorso), "%s", p.percorso);
   p.stato = PRE_IN_VOLO;
   sid_preload_rete_entra();
+  const int firma = firma_di(percorso, &nas_dim, &nas_data);
   int r = bmc_rete_leggi_tutto(percorso, &dati, &n);
   sid_preload_rete_esci();
   const unsigned long ms = (bmc_tempo_us() - t0) / 1000UL;
@@ -368,6 +387,9 @@ static void leggi(int i) {
   if (r == 0 && dati != nullptr && n <= PRE_MASSIMO) {
     p.dati = dati;
     p.n = n;
+    p.firma_vista = firma == 0;
+    p.nas_dim = nas_dim;
+    p.nas_data = nas_data;
     p.stato = PRE_PRONTO;
     p.uso = ++pre_orologio;
     pre_byte += n;
@@ -606,6 +628,24 @@ extern "C" int sid_preload_prendi(const char *percorso, char **dati, unsigned *d
       printf("[PRELOAD] aspettato '%s', ma non c'e'\n", percorso);
     }
     return 0;
+  }
+
+
+
+  {
+    unsigned long long d = 0, t = 0;
+    const int r = firma_di(percorso, &d, &t);
+    if (r != 1) {
+      i = trova(percorso);
+      if (i < 0 || pre_posti[i].stato != PRE_PRONTO) {
+        return 0;
+      }
+      if (r == -ENOENT || (r == 0 && pre_posti[i].firma_vista && (d != pre_posti[i].nas_dim || t != pre_posti[i].nas_data))) {
+        printf("[PRELOAD] '%s' sul NAS e' cambiato: via la copia\n", percorso);
+        libera(pre_posti[i]);
+        return 0;
+      }
+    }
   }
   char *c = (char *)malloc((size_t)pre_posti[i].n + 1);
   if (c == nullptr) {

@@ -41,6 +41,23 @@ static void wifi_access_point_selected(struct menu_item *item) {
 
 
 
+static void wifi_name_typed(struct menu_item *item) {
+  (void)item;
+  ui_pop_menu();
+  ui_open_text_field(wifi_ssid_item);
+}
+
+static void aggiungi_nome_a_mano(struct menu_item *root) {
+  struct menu_item *item = ui_menu_add_button(MENU_WIFI_SSID, root,
+                                              "Type the network name...");
+  if (item != NULL) {
+    item->on_value_changed = wifi_name_typed;
+  }
+}
+
+
+
+
 static void aggiungi_a_righe(struct menu_item *root, const char *testo) {
   char riga[MAX_MENU_STR];
   size_t resto = strlen(testo);
@@ -92,6 +109,8 @@ void show_wifi_access_points(struct menu_item *ssid_item,
   }
   if (wifi_access_point_count <= 0) {
     ui_menu_add_button(MENU_ID_DO_NOTHING, root, "No WiFi networks found")->disabled = 1;
+    ui_menu_add_divider(root);
+    aggiungi_nome_a_mano(root);
     return;
   }
 
@@ -110,4 +129,6 @@ void show_wifi_access_points(struct menu_item *ssid_item,
         MENU_WIFI_SSID, root, row, index, "", "");
     item->on_value_changed = wifi_access_point_selected;
   }
+  ui_menu_add_divider(root);
+  aggiungi_nome_a_mano(root);
 }

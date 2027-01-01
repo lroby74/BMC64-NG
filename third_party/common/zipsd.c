@@ -294,6 +294,46 @@ static void libera_voci(struct zs_arch *a) {
   a->nvoci = 0;
 }
 
+
+
+static int nomi_doppi(struct zs_arch *a) {
+  int i, j, k;
+
+  for (i = 1; i < a->nvoci; i++) {
+    const char *n = a->voci[i].nome, *barra, *punto;
+    size_t taglio;
+    char *nuovo;
+
+    if (a->voci[i].cartella || n[0] == '\0') {
+      continue;
+    }
+    for (j = 0; j < i && (a->voci[j].cartella || strcasecmp(a->voci[j].nome, n) != 0); j++) {
+    }
+    if (j == i) {
+      continue;
+    }
+    barra = strrchr(n, '/');
+    barra = barra != NULL ? barra + 1 : n;
+    punto = strrchr(barra, '.');
+    taglio = punto != NULL && punto != barra ? (size_t)(punto - n) : strlen(n);
+    nuovo = malloc(strlen(n) + 16);
+    if (nuovo == NULL) {
+      return -ENOMEM;
+    }
+    for (k = 2;; k++) {
+      sprintf(nuovo, "%.*s (%d)%s", (int)taglio, n, k, n + taglio);
+      for (j = 0; j < a->nvoci && strcasecmp(a->voci[j].nome, nuovo) != 0; j++) {
+      }
+      if (j == a->nvoci) {
+        break;
+      }
+    }
+    free(a->voci[i].nome);
+    a->voci[i].nome = nuovo;
+  }
+  return 0;
+}
+
 static void libera_arch(struct zs_arch *a) {
   libera_voci(a);
   if (a->db_ok) {
@@ -389,7 +429,7 @@ static int zip_carica(struct zs_arch *a) {
     a->nvoci++;
     p += 46 + nl + el + cl;
   }
-  return 0;
+  return nomi_doppi(a);
 }
 
 
@@ -527,11 +567,19 @@ static SRes sz_apri(const unsigned char *dati, unsigned n, CSzArEx *db, ZsFlusso
 }
 
 static char *nome_utf16(const CSzArEx *db, UInt32 i, int *cartella) {
-  size_t l = SzArEx_GetFileNameUtf16(db, i, NULL);
+  size_t l;
   UInt16 *w;
   char *s, *n;
   size_t k;
 
+
+  if (db->FileNameOffsets == NULL) {
+    char senza[24];
+    snprintf(senza, sizeof(senza), "file%u", (unsigned)i + 1);
+    *cartella = 0;
+    return strdup(senza);
+  }
+  l = SzArEx_GetFileNameUtf16(db, i, NULL);
   w = malloc((l + 1) * sizeof(UInt16));
   s = malloc(l + 1);
   if (w == NULL || s == NULL) {
@@ -578,7 +626,7 @@ static int sz_carica(struct zs_arch *a) {
     v->indice = i;
     a->nvoci++;
   }
-  return 0;
+  return nomi_doppi(a);
 }
 
 static int sz_leggi(struct zs_arch *a, const struct zs_voce *v, char **dati, unsigned *dim) {
@@ -758,6 +806,36 @@ int zipsd_stat(const char *p, unsigned long long *dim, int *cartella) {
   return 0;
 }
 
+
+
+int zipsd_data(const char *p, unsigned *fat, long long *utc) {
+  char cont[ZS_PERCORSO];
+  const char *dentro;
+  struct zs_arch *a;
+  int r, k;
+
+  *fat = 0;
+  *utc = 0;
+  if (dividi(p, cont, sizeof(cont), &dentro) == 0 || *dentro == '\0') {
+    return -ENOENT;
+  }
+  a = archivio(cont, &r);
+  if (a == NULL || (k = trova(a, dentro)) < 0) {
+    return -ENOENT;
+  }
+  if (a->db_ok) {
+    const UInt32 i = a->voci[k].indice;
+
+    if (SzBitWithVals_Check(&a->db.MTime, i)) {
+      const unsigned long long t = (unsigned long long)a->db.MTime.Vals[i].High << 32 | a->db.MTime.Vals[i].Low;
+      *utc = (long long)(t / 10000000ull) - 11644473600ll;
+    }
+  } else {
+    *fat = leggi32(a->dati + a->voci[k].cd + 12);
+  }
+  return 0;
+}
+
 static int confronta_nomi(const void *x, const void *y) {
   int r = strcasecmp((const char *)x, (const char *)y);
   return r != 0 ? r : strcmp((const char *)x, (const char *)y);
@@ -821,6 +899,10 @@ void *zipsd_apri_cartella(const char *p) {
     cart = resto[lp] == '/' || a->voci[i].cartella;
     memcpy(c->nomi[c->n], resto, lp);
     c->nomi[c->n][lp] = '\0';
+    {
+      const unsigned long long dim = cart ? 0 : a->voci[i].dim;
+      memcpy(&c->nomi[c->n][ZS_NOME - 1 - sizeof(dim)], &dim, sizeof(dim));
+    }
     for (j = 0; j < c->n && !gia; j++) {
       gia = strcasecmp(c->nomi[j], c->nomi[c->n]) == 0;
       if (gia && cart) {
@@ -858,6 +940,17 @@ int zipsd_leggi_cartella(void *cp, char *nome, int max, int *cartella) {
   *cartella = c->cart[c->i];
   c->i++;
   return 1;
+}
+
+
+unsigned long long zipsd_misura_voce(void *cp) {
+  const struct zs_cartella *c = cp;
+  unsigned long long dim = 0;
+
+  if (c != NULL && c->i > 0) {
+    memcpy(&dim, &c->nomi[c->i - 1][ZS_NOME - 1 - sizeof(dim)], sizeof(dim));
+  }
+  return dim;
 }
 
 void zipsd_riavvolgi_cartella(void *cp) {
@@ -1053,6 +1146,29 @@ static unsigned char *deflate_di(const char *dati, unsigned dim, uint32_t *csize
   return out;
 }
 
+
+
+
+static unsigned extra_di(struct zs_buf *b, const unsigned char *p, unsigned n) {
+  unsigned fatti = 0;
+
+  while (n >= 4) {
+    unsigned lungo = 4 + leggi16(p + 2);
+    if (lungo > n) {
+      break;
+    }
+    if (leggi16(p) != 0x0001) {
+      if (b != NULL) {
+        b_metti(b, p, lungo);
+      }
+      fatti += lungo;
+    }
+    p += lungo;
+    n -= lungo;
+  }
+  return fatti;
+}
+
 static int zip_rifai(struct zs_arch *a, int k, const char *dati, unsigned dim, struct zs_buf *b) {
   uint32_t *nuovo_loff;
   unsigned char *compresso;
@@ -1092,6 +1208,14 @@ static int zip_rifai(struct zs_arch *a, int k, const char *dati, unsigned dim, s
         serve = 20;
       }
     }
+
+
+    const unsigned char *lx = z + v->loff + 30 + leggi16(z + v->loff + 26);
+    unsigned lxn = (int)i == k ? 0 : leggi16(z + v->loff + 28);
+    const int descrittore = (int)i != k && (v->bandiere & 0x0009u) == 0x0009u;
+    if (descrittore) {
+      bandiere |= 0x0008u;
+    }
     b_32(b, 0x04034b50u);
     b_16(b, serve);
     b_16(b, bandiere);
@@ -1102,12 +1226,19 @@ static int zip_rifai(struct zs_arch *a, int k, const char *dati, unsigned dim, s
     b_32(b, (int)i == k ? csize : v->csize);
     b_32(b, (int)i == k ? dim : v->usize);
     b_16(b, nl);
-    b_16(b, 0);
+    b_16(b, extra_di(NULL, lx, lxn));
     b_metti(b, c + 46, nl);
+    extra_di(b, lx, lxn);
     if ((int)i == k) {
       b_metti(b, compresso != NULL ? (const void *)compresso : (const void *)dati, csize);
     } else {
       b_metti(b, z + inizio, v->csize);
+      if (descrittore) {
+        b_32(b, 0x08074b50u);
+        b_32(b, v->crc);
+        b_32(b, v->csize);
+        b_32(b, v->usize);
+      }
     }
   }
   free(compresso);
@@ -1125,6 +1256,8 @@ static int zip_rifai(struct zs_arch *a, int k, const char *dati, unsigned dim, s
       if (serve < 20) {
         serve = 20;
       }
+    } else if ((v->bandiere & 0x0009u) == 0x0009u) {
+      bandiere |= 0x0008u;
     }
     b_32(b, 0x02014b50u);
     b_16(b, leggi16(c + 4));
@@ -1137,13 +1270,16 @@ static int zip_rifai(struct zs_arch *a, int k, const char *dati, unsigned dim, s
     b_32(b, (int)i == k ? csize : v->csize);
     b_32(b, (int)i == k ? dim : v->usize);
     b_16(b, nl);
-    b_16(b, 0);
+    b_16(b, (int)i == k ? 0 : extra_di(NULL, c + 46 + nl, el));
     b_16(b, cl);
     b_16(b, 0);
     b_16(b, leggi16(c + 36));
     b_32(b, leggi32(c + 38));
     b_32(b, nuovo_loff[i]);
     b_metti(b, c + 46, nl);
+    if ((int)i != k) {
+      extra_di(b, c + 46 + nl, el);
+    }
     b_metti(b, c + 46 + nl + el, cl);
   }
   free(nuovo_loff);
@@ -1431,7 +1567,9 @@ static int sz_rifai(struct zs_arch *a, int k, const char *dati, unsigned dim, st
       b_bit(&h, def, nvuoti);
     }
   }
-  {
+
+
+  if (db->FileNameOffsets != NULL) {
 
     size_t tot = 1;
     for (i = 0; i < nf; i++) {

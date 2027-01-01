@@ -32,21 +32,24 @@
 #include "ui.h"
 
 struct menu_item *sorted_merge(struct menu_item *a, struct menu_item *b) {
+
+
+
+
   struct menu_item *result = NULL;
+  struct menu_item **tail = &result;
 
-  if (a == NULL)
-    return (b);
-  else if (b == NULL)
-    return (a);
-
-  int cmp = strcasecmp(a->name, b->name);
-  if (cmp <= 0) {
-    result = a;
-    result->next = sorted_merge(a->next, b);
-  } else {
-    result = b;
-    result->next = sorted_merge(a, b->next);
+  while (a != NULL && b != NULL) {
+    if (strcasecmp(a->name, b->name) <= 0) {
+      *tail = a;
+      a = a->next;
+    } else {
+      *tail = b;
+      b = b->next;
+    }
+    tail = &(*tail)->next;
   }
+  *tail = (a != NULL) ? a : b;
   return result;
 }
 

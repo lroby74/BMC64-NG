@@ -135,6 +135,8 @@ static unsigned MaxInputReportBytes (const u8 *pDesc, unsigned nLength)
 
 static const char FromUSBMouse[] = "umouse";
 
+#define MAX_REPORT_SIZE		1024
+
 CUSBMouseDevice::CUSBMouseDevice (CUSBFunction *pFunction)
 :	CUSBHIDDevice (pFunction),
 	m_pMouseDevice (0),
@@ -155,6 +157,7 @@ boolean CUSBMouseDevice::Configure (void)
 {
 	TUSBHIDDescriptor *pHIDDesc = (TUSBHIDDescriptor *) GetDescriptor (DESCRIPTOR_HID);
 	if (   pHIDDesc == 0
+	    || pHIDDesc->bLength < sizeof *pHIDDesc
 	    || pHIDDesc->wReportDescriptorLength == 0)
 	{
 		ConfigurationError (FromUSBMouse);
@@ -307,7 +310,7 @@ void CUSBMouseDevice::ReportHandler (const u8 *pReport, unsigned nReportSize)
 			nButtons |= ucHIDButtons & ~0x1Fu;
 
 			m_pMouseDevice->ReportHandler (nButtons, xMove, yMove, wheelMove);
-			bmc_mouse_rotella += wheelMove;
+			bmc_mouse_rotella = (int) ((unsigned) bmc_mouse_rotella + (unsigned) wheelMove);
 		}
 	}
 	else if (pReport != 0)
@@ -393,6 +396,13 @@ void CUSBMouseDevice::DecodeReport (void)
 		item = *pHIDReportDescriptor++;
 		usReportDescriptorLength--;
 
+
+		static const u8 ArgSize[4] = {0, 1, 2, 4};
+		if (usReportDescriptorLength < ArgSize[item & 0x03])
+		{
+			break;
+		}
+
 		switch(item & 0x03)
 		{
 		case 0:
@@ -414,6 +424,14 @@ void CUSBMouseDevice::DecodeReport (void)
 			arg = arg | (*pHIDReportDescriptor++ << 24);
 			usReportDescriptorLength -= 4;
 			break;
+		}
+
+
+		if (   (item & 0xFC) == HID_REPORT_SIZE
+		    || (item & 0xFC) == HID_REPORT_COUNT
+		    || (item & 0xFC) == HID_REPORT_ID)
+		{
+			arg &= (item & 0x03) == 1 ? 0xFF : (item & 0x03) == 2 ? 0xFFFF : 0x7FFFFFFF;
 		}
 
 		switch(item & 0xFC)
@@ -538,6 +556,14 @@ void CUSBMouseDevice::DecodeReport (void)
 			count = arg;
 			break;
 		case HID_INPUT:
+
+			if ((u64) offset + (u64) count * size > MAX_REPORT_SIZE * 8)
+			{
+				memset (&m_MouseReport, 0, sizeof m_MouseReport);
+
+				return;
+			}
+
 			if ((arg & 0x03) == 0x02)
 			{
 				u32 bitOffset = offset;
@@ -555,6 +581,14 @@ void CUSBMouseDevice::DecodeReport (void)
 					if (item == MouseItemButtons)
 					{
 						bitSize = count;
+					}
+					if (bitSize > 32)
+					{
+						bitSize = 32;
+					}
+					if (bitOffset + bitSize > offset + count * size)
+					{
+						bitSize = 0;
 					}
 					m_MouseReport.items[item].bitSize = bitSize;
 					m_MouseReport.items[item].bitOffset = bitOffset;

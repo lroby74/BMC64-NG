@@ -57,6 +57,62 @@ bool g_composite_arreso = false;
 
 
 
+struct BmcCompositoStandard {
+  uint32_t pv_horizontal_a;
+  uint32_t pv_horizontal_b;
+  uint32_t pv_vertical_a;
+  uint32_t pv_vertical_b;
+  uint32_t vec_config0;
+  uint32_t vec_config1;
+  uint32_t vec_config2;
+  uint32_t vec_wse_control;
+  uint32_t righe;
+};
+const BmcCompositoStandard kBmcCompositoPal = {0x003c0040U, 0x001402d0U, 0x00130003U, 0x00020120U,
+                                               0x00000001U, 0x00001c00U, 0x00008060U, 0xcc0016f2U, 288U};
+const BmcCompositoStandard kBmcCompositoNtsc = {0x003c0040U, 0x000e02d0U, 0x00100003U, 0x000300f0U,
+                                                0x00000040U, 0x00001c00U, 0x00008060U, 0xcc001632U, 240U};
+const uint32_t kBmcVecWseControl = 0x0c4U;
+const uint32_t kBmcVecConfig0 = 0x104U;
+const uint32_t kBmcVecConfig1 = 0x188U;
+const uint32_t kBmcVecConfig2 = 0x18cU;
+int g_composite_standard_avvio = -1;
+int g_composite_standard_ora = -1;
+uint32_t g_composite_standard_rimesso = 0U;
+uint32_t g_composite_pv_control = 0U;
+uint32_t g_composite_pv_vcontrol = 0U;
+
+
+
+bool g_composite_intero = false;
+const uint32_t kBmcVecWseReset = 0x0c0U;
+const uint32_t kBmcVecSchph = 0x108U;
+const uint32_t kBmcVecSoftReset = 0x10cU;
+const uint32_t kBmcVecCfg = 0x208U;
+const uint32_t kBmcVecCfgAcceso = 1U << 3U;
+const uint32_t kBmcVecDacMisc = 0x214U;
+
+
+const uint32_t kBmcVecLinux[] = {kBmcVecSchph, 0x144U, 0x148U, kBmcVecConfig2, 0x1a0U, 0x210U, 0x204U, kBmcVecConfig1, 0x180U, 0x184U};
+
+const uint32_t kBmcVecAltri[] = {0x0c8U, 0x0ccU, 0x0d0U, 0x190U};
+const uint32_t kBmcVecLinuxQuanti = sizeof kBmcVecLinux / sizeof kBmcVecLinux[0];
+const uint32_t kBmcVecAltriQuanti = sizeof kBmcVecAltri / sizeof kBmcVecAltri[0];
+uint32_t g_composite_vec_linux[kBmcVecLinuxQuanti] = {};
+uint32_t g_composite_vec_altri[kBmcVecAltriQuanti] = {};
+uint32_t g_composite_vec_cfg = 0U;
+uint32_t g_composite_vec_dac_misc = 0U;
+
+
+const uint32_t kBmcEolnCanale1 = 9U;
+const uint32_t kBmcEolnMask = 0x1ffU;
+
+
+
+
+
+
+
 
 
 struct HdmiPortRegisters {
@@ -111,7 +167,7 @@ const uint32_t kHvsBackgroundGamma = 1U << 29U;
 const uint32_t kHvs5DlistStart = 0x4000U;
 // Keep ARM-owned lists well separated from the captured firmware lists and
 // leave headroom at both ends of HVS5 dlist SRAM.
-const uint32_t kTakeoverDlistSlots[2] = {3072U, 3136U};
+const uint32_t kTakeoverDlistSlots[2] = {3072U, 3168U};
 const uint32_t kDlistSwitchTimeoutUs = 50000U;
 const uint32_t kDlistWriteAttempts = 3U;
 const uint32_t kDlistReadAttempts = 3U;
@@ -346,7 +402,7 @@ uint32_t g_p2_lista = 0U;
 uint32_t g_p2_riprese = 0U;
 uint32_t g_p2_presentazioni = 0U;
 bool g_p2_dopo_detto = false;
-const uint32_t kP2Slots[2] = {3200U, 3264U};
+const uint32_t kP2Slots[2] = {3264U, 3360U};
 const uint32_t kP2PrimoPiano = 4U;
 const uint32_t kHvsBackgroundFill = 1U << 24U;
 
@@ -521,6 +577,38 @@ void BmcAviVic(uint32_t *ram, uint32_t vic) {
     printf("boot: pi4kms avi vic %u -> %u (pacchetto alla parola %u)\r\n", static_cast<unsigned>(vecchio),
            static_cast<unsigned>(vic), static_cast<unsigned>(i));
     return;
+  }
+}
+
+
+
+
+uint32_t BmcVicDellaForma(const Mode &m) {
+  if (m.width == 1280U && m.height == 720U) {
+    return m.h_front_porch == 110U ? 4U : (m.h_front_porch == 440U ? 19U : 0U);
+  }
+  if (m.width == 1920U && m.height == 1080U) {
+    return m.h_front_porch == 88U ? 16U : (m.h_front_porch == 528U ? 31U : 0U);
+  }
+  return 0U;
+}
+
+void BmcPacchettiDelModo(uint32_t *ram, uint32_t vic) {
+  for (uint32_t i = 0U; i + 8U < kHdmiPacketRamWords; i += 9U) {
+    if ((ram[i] & 0xffU) == 0x81U && (ram[i + 1U] >> 8U) == 0x000c03U) {
+      for (uint32_t k = 0U; k < 9U; ++k) {
+        ram[i + k] = 0U;
+      }
+      printf("boot: pi4kms il pacchetto hdmi 1.4 del modo di prima se ne va (parola %u)\r\n", static_cast<unsigned>(i));
+    } else if ((ram[i] & 0x00ff00ffU) == 0x000d0082U) {
+      const uint32_t vecchio = ram[i + 2U] & 0xffU;
+      const uint32_t somma = ram[i + 1U] & 0xffU;
+      if (vecchio != vic) {
+        ram[i + 2U] = (ram[i + 2U] & ~0xffU) | vic;
+        ram[i + 1U] = (ram[i + 1U] & ~0xffU) | ((somma + vecchio - vic) & 0xffU);
+        printf("boot: pi4kms avi vic %u -> %u, un modo di un'altra misura (parola %u)\r\n", static_cast<unsigned>(vecchio), static_cast<unsigned>(vic), static_cast<unsigned>(i));
+      }
+    }
   }
 }
 
@@ -2170,7 +2258,9 @@ bool GetPlannedDisplaySize(uint32_t *width, uint32_t *height) {
     *height = g_probe_info.height;
 
 
-    if (g_requested_composite && g_composite_progressivo &&
+
+    if (g_requested_composite &&
+        (g_composite_progressivo || g_composite_intero) &&
         g_composite_righe != 0U) {
       *height = g_composite_righe;
     }
@@ -2270,6 +2360,9 @@ bool ReconfigureCommittedNativeMode(const Mode &mode) {
   if (vic != 0U) {
     BmcAviVic(g_firmware_packet_ram, vic);
   }
+
+
+  g_takeover_failed = false;
   const bool fatto = ReconfigureCommittedNativeModeDentro(mode);
   ClearFirmwareRecoverySnapshot();
   return fatto;
@@ -2312,6 +2405,203 @@ void CompositeRimettiCanale(int variante) {
   }
   CanaleScrivi(kHvsChannelControl0, g_composite_fw_control);
   CanaleScrivi(kHvsChannelBackground0, g_composite_fw_background);
+}
+
+
+static int CompositeStandardLetto() {
+  const uint32_t ha = ReadRegister(kPixelValve3Base, kPixelValveHorizontalA);
+  const uint32_t hb = ReadRegister(kPixelValve3Base, kPixelValveHorizontalB);
+  const uint32_t va = ReadRegister(kPixelValve3Base, kPixelValveVerticalA);
+  const uint32_t vb = ReadRegister(kPixelValve3Base, kPixelValveVerticalB);
+  const uint32_t c0 = ReadRegister(kVecBase, kBmcVecConfig0);
+  const uint32_t c1 = ReadRegister(kVecBase, kBmcVecConfig1);
+  const uint32_t c2 = ReadRegister(kVecBase, kBmcVecConfig2);
+  for (int s = 0; s < 2; ++s) {
+    const BmcCompositoStandard &r = s == 1 ? kBmcCompositoNtsc : kBmcCompositoPal;
+    if (ha == r.pv_horizontal_a && hb == r.pv_horizontal_b && va == r.pv_vertical_a && vb == r.pv_vertical_b &&
+        c0 == r.vec_config0 && c1 == r.vec_config1 && c2 == r.vec_config2) {
+      return s;
+    }
+  }
+  return -1;
+}
+
+
+
+
+
+int CompositeStandardFissa() {
+  int s = g_requested_composite ? CompositeStandardLetto() : -1;
+  g_composite_standard_rimesso = 0U;
+  g_composite_intero = false;
+  if (s >= 0) {
+    const uint32_t righe = s == 1 ? kBmcCompositoNtsc.righe : kBmcCompositoPal.righe;
+    const uint32_t control = CanaleLeggi(kHvsChannelControl0);
+    const uint32_t background = CanaleLeggi(kHvsChannelBackground0);
+    g_composite_pv_control = ReadRegister(kPixelValve3Base, kPixelValveControl);
+    g_composite_pv_vcontrol = ReadRegister(kPixelValve3Base, kPixelValveVerticalControl);
+    g_composite_vec_cfg = ReadRegister(kVecBase, kBmcVecCfg);
+    g_composite_vec_dac_misc = ReadRegister(kVecBase, kBmcVecDacMisc);
+    for (uint32_t i = 0U; i < kBmcVecLinuxQuanti; ++i) {
+
+      g_composite_vec_linux[i] = ReadRegister(kVecBase, kBmcVecLinux[i]) &
+                                 (kBmcVecLinux[i] == kBmcVecSchph ? 0xffU : 0xffffffffU);
+    }
+    for (uint32_t i = 0U; i < kBmcVecAltriQuanti; ++i) {
+      g_composite_vec_altri[i] = ReadRegister(kVecBase, kBmcVecAltri[i]);
+    }
+    if ((control & kHvs5ChannelEnable) == 0U || (control & kHvs5ChannelDimensionMask) != 2U * righe ||
+        (background & kHvsBackgroundInterlace) == 0U || (g_composite_pv_control & kPixelValveEnable) == 0U ||
+        (g_composite_pv_vcontrol & kPixelValveVideoEnable) == 0U || (g_composite_vec_cfg & kBmcVecCfgAcceso) == 0U) {
+      s = -1;
+    } else if (!g_composite_progressivo) {
+      g_composite_fw_control = control;
+      g_composite_fw_background = background;
+      g_composite_control = control;
+      g_composite_background = background;
+    }
+  }
+  g_composite_standard_avvio = s;
+  g_composite_standard_ora = s;
+  printf("boot: pi4kms composito standard dell'avvio: %s, canale %s\r\n",
+         s == 1 ? "NTSC 240p (si cambia dal vivo)" : s == 0 ? "PAL 288p (si cambia dal vivo)"
+                                                            : "non riconosciuto (niente cambio dal vivo)",
+         g_composite_progressivo ? "progressivo" : "a quadro intero");
+  return s;
+}
+
+
+int CompositeStandardOra() {
+  return g_requested_composite && !g_composite_arreso ? g_composite_standard_ora : -1;
+}
+
+int CompositeStandardAvvio() {
+  return g_composite_standard_avvio;
+}
+
+
+
+
+
+
+void CompositeStandardScrivi(bool ntsc, bool spegni) {
+  const BmcCompositoStandard &r = ntsc ? kBmcCompositoNtsc : kBmcCompositoPal;
+  const BmcCompositoStandard &altro = ntsc ? kBmcCompositoPal : kBmcCompositoNtsc;
+  if (spegni) {
+    write32(kVecBase + kBmcVecCfg, 0U);
+    DataSyncBarrier();
+    write32(kPixelValve3Base + kPixelValveVerticalControl, g_composite_pv_vcontrol & ~kPixelValveVideoEnable);
+    DataSyncBarrier();
+    const uint64_t inizio = CTimer::GetClockTicks64();
+    while ((ReadRegister(kPixelValve3Base, kPixelValveVerticalControl) & kPixelValveVideoEnable) != 0U &&
+           CTimer::GetClockTicks64() - inizio < 1000U) {
+    }
+    CTimer::SimpleusDelay(20000U);
+    write32(kPixelValve3Base + kPixelValveControl, g_composite_pv_control & ~kPixelValveEnable);
+    write32(kPixelValve3Base + kPixelValveControl,
+            (g_composite_pv_control & ~kPixelValveEnable) | kPixelValveFifoClear);
+    DataSyncBarrier();
+    CanaleScrivi(kHvsChannelControl0, 0U);
+    CanaleScrivi(kHvsChannelControl0, kHvs5ChannelReset);
+    CanaleScrivi(kHvsChannelControl0, 0U);
+    write32(kVecBase + kBmcVecWseReset, 1U);
+    write32(kVecBase + kBmcVecSoftReset, 1U);
+    DataSyncBarrier();
+    for (uint32_t i = 0U; i < kBmcVecLinuxQuanti; ++i) {
+      write32(kVecBase + kBmcVecLinux[i], g_composite_vec_linux[i]);
+    }
+    for (uint32_t i = 0U; i < kBmcVecAltriQuanti; ++i) {
+      if (ReadRegister(kVecBase, kBmcVecAltri[i]) != g_composite_vec_altri[i]) {
+        write32(kVecBase + kBmcVecAltri[i], g_composite_vec_altri[i]);
+      }
+    }
+    DataSyncBarrier();
+  }
+  write32(kVecBase + kBmcVecWseControl, r.vec_wse_control);
+  write32(kVecBase + kBmcVecConfig0, r.vec_config0);
+  write32(kPixelValve3Base + kPixelValveHorizontalA, r.pv_horizontal_a);
+  write32(kPixelValve3Base + kPixelValveHorizontalB, r.pv_horizontal_b);
+  write32(kPixelValve3Base + kPixelValveVerticalA, r.pv_vertical_a);
+  write32(kPixelValve3Base + kPixelValveVerticalB, r.pv_vertical_b);
+  DataSyncBarrier();
+  if (!g_composite_progressivo) {
+
+    const uint32_t eoln = ReadRegister(kHvsBase, kHvsOutput4Mux);
+    if (((eoln >> kBmcEolnCanale1) & kBmcEolnMask) == (2U * altro.righe - 32U) / 8U) {
+      write32(kHvsBase + kHvsOutput4Mux, (eoln & ~(kBmcEolnMask << kBmcEolnCanale1)) |
+                                             (((2U * r.righe - 32U) / 8U) << kBmcEolnCanale1));
+      DataSyncBarrier();
+    }
+  }
+  if (spegni) {
+    g_composite_intero = !g_composite_progressivo;
+    g_composite_righe = g_composite_progressivo ? r.righe : 2U * r.righe;
+    g_composite_control = (g_composite_control & ~kHvs5ChannelDimensionMask) | g_composite_righe;
+    g_composite_fw_control = (g_composite_fw_control & ~kHvs5ChannelDimensionMask) | (r.righe * 2U);
+    g_composite_standard_ora = ntsc ? 1 : 0;
+  }
+}
+
+
+
+void CompositeStandardRiaccendi() {
+  CompositeScriviCanale(2, g_composite_control, g_composite_background);
+  write32(kPixelValve3Base + kPixelValveControl,
+          (g_composite_pv_control & ~kPixelValveEnable) | kPixelValveFifoClear);
+  write32(kPixelValve3Base + kPixelValveControl, g_composite_pv_control | kPixelValveEnable);
+  write32(kPixelValve3Base + kPixelValveVerticalControl, g_composite_pv_vcontrol | kPixelValveVideoEnable);
+  write32(kVecBase + kBmcVecDacMisc, g_composite_vec_dac_misc);
+  write32(kVecBase + kBmcVecCfg, g_composite_vec_cfg);
+  DataSyncBarrier();
+}
+
+
+
+bool CompositeStandardGira(uint32_t *quadro_us) {
+  *quadro_us = 0U;
+  const BmcCompositoStandard &r = g_composite_standard_ora == 1 ? kBmcCompositoNtsc : kBmcCompositoPal;
+  const uint32_t lista = kTakeoverDlistSlots[g_submitted_slot];
+  if (!WaitForActiveDlist(lista, true) && !WaitForActiveDlist(lista, true)) {
+    return false;
+  }
+
+  const uint32_t pixel = (r.pv_horizontal_a & 0xffffU) + (r.pv_horizontal_a >> 16U) +
+                         (r.pv_horizontal_b & 0xffffU) + (r.pv_horizontal_b >> 16U);
+  const uint32_t righe = (r.pv_vertical_a & 0xffffU) + (r.pv_vertical_a >> 16U) +
+                         (r.pv_vertical_b & 0xffffU) + (r.pv_vertical_b >> 16U);
+  const uint32_t giusto = pixel * righe * 2U / 27U;
+  uint32_t contatore = (CanaleLeggi(kHvsChannelStatus0) >> 14U) & 0x3fU;
+  uint32_t cambi = 0U;
+  uint64_t primo = 0U;
+  const uint64_t inizio = CTimer::GetClockTicks64();
+  while (cambi < 3U && CTimer::GetClockTicks64() - inizio < 120000U) {
+    const uint32_t c = (CanaleLeggi(kHvsChannelStatus0) >> 14U) & 0x3fU;
+    if (c != contatore) {
+      const uint64_t adesso = CTimer::GetClockTicks64();
+      contatore = c;
+      if (++cambi == 1U) {
+        primo = adesso;
+      } else if (cambi == 3U) {
+        *quadro_us = static_cast<uint32_t>((adesso - primo) / 2U);
+      }
+    }
+  }
+  return *quadro_us >= giusto - giusto * 3U / 100U && *quadro_us <= giusto + giusto * 3U / 100U;
+}
+
+
+static void CompositeStandardSorveglia() {
+  if (g_composite_standard_ora < 0 || g_composite_standard_ora == g_composite_standard_avvio ||
+      CompositeStandardLetto() == g_composite_standard_ora) {
+    return;
+  }
+  if (++g_composite_standard_rimesso <= 8U || (g_composite_standard_rimesso & 1023U) == 0U) {
+    printf("boot: pi4kms composito standard ripreso dal firmware volte=%u vertb=0x%08x config0=0x%08x\r\n",
+           static_cast<unsigned>(g_composite_standard_rimesso),
+           static_cast<unsigned>(ReadRegister(kPixelValve3Base, kPixelValveVerticalB)),
+           static_cast<unsigned>(ReadRegister(kVecBase, kBmcVecConfig0)));
+  }
+  CompositeStandardScrivi(g_composite_standard_ora == 1, false);
 }
 
 
@@ -2373,7 +2663,9 @@ bool SynchronizePreviousPresent(bool wait_for_vblank) {
 
 
 
-  if (g_requested_composite && g_composite_progressivo) {
+
+  if (g_requested_composite &&
+      (g_composite_progressivo || g_composite_intero)) {
     const uint32_t c = CanaleLeggi(kHvsChannelControl0);
     const uint32_t b = CanaleLeggi(kHvsChannelBackground0);
     if (c != g_composite_control || b != g_composite_background) {
@@ -2387,6 +2679,8 @@ bool SynchronizePreviousPresent(bool wait_for_vblank) {
       CanaleScrivi(kHvsChannelControl0, g_composite_control);
       CanaleScrivi(kHvsChannelBackground0, g_composite_background);
     }
+
+    CompositeStandardSorveglia();
   }
 
   const uint32_t previous_slot =
@@ -2611,6 +2905,10 @@ bool PresentPlanes(const Plane *planes, uint32_t plane_count,
     const uint32_t arm_background = g_firmware_channel_background &
         ~(kHvs5BackgroundBackToBack | kHvsBackgroundInterlace |
           kHvsBackgroundGamma);
+    if (native_plan != nullptr && g_firmware_packet_ram_saved &&
+        (native_plan->mode.width != g_probe_info.width || native_plan->mode.height != g_probe_info.height)) {
+      BmcPacchettiDelModo(g_firmware_packet_ram, BmcVicDellaForma(native_plan->mode));
+    }
     bool restarted = RestartDisplayPipeline(
         arm_control, arm_background,
         native_plan != nullptr ? "arm-native-mode" : "arm-firmware-mode",
@@ -2794,8 +3092,14 @@ unsigned ActiveHdmiPort() {
 
 void RequestComposite(bool composite) {
   g_requested_composite = composite;
+  g_composite_standard_avvio = -1;
+  g_composite_standard_ora = -1;
+  g_composite_standard_rimesso = 0U;
   g_composite_reasserts = 0U;
   g_composite_progressivo = false;
+  g_composite_intero = false;
+  g_composite_control = 0U;
+  g_composite_background = 0U;
   g_composite_variante = -1;
   g_composite_righe = 0U;
   g_composite_canale_rimesso = 0U;
@@ -2816,16 +3120,28 @@ bool CompositeArreso() {
 void CompositeLascia() {
   g_takeover_failed = true;
   g_takeover_active = false;
-  if (g_composite_progressivo) {
+
+
+  if (g_composite_standard_avvio >= 0 && g_composite_standard_ora >= 0 &&
+      g_composite_standard_ora != g_composite_standard_avvio) {
+    CompositeStandardScrivi(g_composite_standard_avvio == 1, true);
+    g_composite_control = g_composite_fw_control;
+    g_composite_background = g_composite_fw_background;
+    WritePendingDlist(g_composite_fw_pending);
+    CompositeStandardRiaccendi();
+    printf("boot: pi4kms composito standard dell'avvio rimesso con la resa\r\n");
+  } else if (g_composite_progressivo) {
     CompositeRimettiCanale(g_composite_variante);
     WritePendingDlist(g_composite_fw_pending);
-    g_composite_progressivo = false;
   }
+  g_composite_progressivo = false;
+  g_composite_intero = false;
   printf("boot: pi4kms composito scalatore lasciato al firmware "
          "(riprese %u)\r\n", static_cast<unsigned>(g_composite_reasserts));
 }
 
-void LogCompositeState(const char *phase) {
+
+void LogCompositeState(const char *phase, bool breve) {
   const uint32_t hvs_control = ReadRegister(kHvsBase, kHvsControl);
   printf("boot: pi4kms composito phase=%s hvs control=0x%08x status=0x%08x "
          "identity=0x%08x mux2=0x%08x mux4=0x%08x mux5=0x%08x\r\n",
@@ -2841,6 +3157,9 @@ void LogCompositeState(const char *phase) {
     return;
   }
   for (uint32_t channel = 0U; channel < kHvsChannelCount; ++channel) {
+    if (breve && channel != 1U) {
+      continue;
+    }
     const uint32_t control = ReadRegister(
         kHvsBase, kHvsChannelControl0 + channel * kHvsChannelStride);
     printf("boot: pi4kms composito phase=%s canale %u control=0x%08x "
@@ -2916,6 +3235,9 @@ void LogCompositeState(const char *phase) {
          static_cast<unsigned>(ReadRegister(kVecBase, 0x0c4U)),
          static_cast<unsigned>(ReadRegister(kVecBase, 0x0c8U)),
          static_cast<unsigned>(ReadRegister(kVecBase, 0x0d0U)));
+  if (breve) {
+    return;
+  }
   const uint32_t active = ReadRegister(
       kHvsBase, kHvsActiveDlist0 + 1U * sizeof(uint32_t));
   for (uint32_t base = 0U;

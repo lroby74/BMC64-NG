@@ -68,7 +68,7 @@ REQUIRED_FILES=(
     "kernel7l.img.vic20"
 
     # C64 files
-    "C64/PUT_ROMS_HERE"
+    "C64/PUT_ROMS_HERE.txt"
     "C64/bootstat.txt"
     "C64/rpi_keyrah_v3_pos.vkm"
     "C64/rpi_maxi_pos.vkm"
@@ -78,7 +78,7 @@ REQUIRED_FILES=(
     "C64/rpi_tynemouth_pos.vkm"
 
     # C128 files
-    "C128/PUT_ROMS_HERE"
+    "C128/PUT_ROMS_HERE.txt"
     "C128/bootstat.txt"
     "C128/rpi_maxi_pos.vkm"
     "C128/rpi_pos.vkm"
@@ -86,7 +86,7 @@ REQUIRED_FILES=(
     "C128/rpi_tynemouth_pos.vkm"
 
     # VIC20 files
-    "VIC20/PUT_ROMS_HERE"
+    "VIC20/PUT_ROMS_HERE.txt"
     "VIC20/bootstat.txt"
     "VIC20/rpi_maxi_pos.vkm"
     "VIC20/rpi_pos.vkm"
@@ -94,7 +94,7 @@ REQUIRED_FILES=(
     "VIC20/rpi_tynemouth_pos.vkm"
 
     # Plus/4 files
-    "PLUS4/PUT_ROMS_HERE"
+    "PLUS4/PUT_ROMS_HERE.txt"
     "PLUS4/bootstat.txt"
     "PLUS4/rpi_maxi_pos.vkm"
     "PLUS4/rpi_pos.vkm"
@@ -102,14 +102,14 @@ REQUIRED_FILES=(
     "PLUS4/rpi_tynemouth_pos.vkm"
 
     # Plus/4 emulator files
-    "PLUS4EMU/PUT_ROMS_HERE"
+    "PLUS4EMU/PUT_ROMS_HERE.txt"
     "PLUS4EMU/README.md"
     "PLUS4EMU/rpi_c16_keyrah_pos.vkm"
     "PLUS4EMU/rpi_maxi_pos.vkm"
     "PLUS4EMU/rpi_pos.vkm"
 
     # PET files
-    "PET/PUT_ROMS_HERE"
+    "PET/PUT_ROMS_HERE.txt"
     "PET/rpi_buus_pos.vkm"
     "PET/rpi_buus_sym.vkm"
     "PET/rpi_grus_pos.vkm"

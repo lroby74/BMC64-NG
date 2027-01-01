@@ -76,6 +76,13 @@ CUSBEndpoint::CUSBEndpoint (CUSBDevice *pDevice, const TUSBEndpointDescriptor *p
 	m_ucNumber       = pDesc->bEndpointAddress & 0x0F;
 	m_bDirectionIn   = pDesc->bEndpointAddress & 0x80 ? TRUE : FALSE;
 	m_nMaxPacketSize = pDesc->wMaxPacketSize & 0x7FF;
+	if (m_nMaxPacketSize == 0)
+	{
+		CLogger::Get ()->Write ("uep", LogWarning, "Endpoint 0x%X has no packet size",
+					(unsigned) pDesc->bEndpointAddress);
+
+		m_nMaxPacketSize = 8;
+	}
 
 #if RASPPI <= 3
 	if (   m_Type == EndpointTypeInterrupt
@@ -181,6 +188,16 @@ boolean CUSBEndpoint::IsDirectionIn (void) const
 
 boolean CUSBEndpoint::SetMaxPacketSize (u32 nMaxPacketSize)
 {
+
+	if (   nMaxPacketSize < 8
+	    || nMaxPacketSize > 64)
+	{
+		CLogger::Get ()->Write ("uep", LogWarning, "Invalid max packet size of EP0 (%u)",
+					(unsigned) nMaxPacketSize);
+
+		return FALSE;
+	}
+
 	m_nMaxPacketSize = nMaxPacketSize;
 
 #if RASPPI >= 4

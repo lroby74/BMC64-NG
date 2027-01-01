@@ -18,8 +18,8 @@ Escape         63   8   # Stop         ESC -> Run/Stop
 Dash           46   8   # -            -
 Equals         53  32   # =            =
 Equals         54  16   # [SHIFT] +            +
-Pound          53  32   # =            = -> =
-Pound          54  16   # [SHIFT] +            + -> +
+Pound 8 33 # #
+Pound 53 1 # left arrow ~, as on the US keyboard
 BackSpace       0   8   # Del          Backspace -> DEL
 Control_L      61   8   # C=           Cntrl -> CBM
 q              62   8   # Q            Q -> Q
@@ -49,7 +49,8 @@ SemiColon      50  32   # ;            ;
 SemiColon      45  16   # [SHIFT] :            :
 SingleQuote    24  33   # 7            '
 SingleQuote     7  16   # [SHIFT] @            @
-BackQuote      52   8   # Esc          Freccia sx
+BackQuote 52 32 # Escape `
+BackQuote 53 1 # left arrow ~
 Shift_L        15   8   # Shift        Left Shift -> Left Shift
 CapsLock       15  64   # Shift        Caps Lock -> Shift Lock
 z              12   8   # Z            Z -> Z
@@ -79,5 +80,6 @@ Insert          0   1   # Del          Insert -> INS
 Del             0   8   # Del          Delete -> DEL
 Left           48   8   # Left         Left -> Left
 Right          51   8   # Right        Right -> Right
-NonUSBackSlash  2   8   # £           \           (tasto ISO)
-BackSlash       8   1   # 3            #           (tasto non assegnato)
+NonUSBackSlash 2 8 # pound sign \, as on the US keyboard
+BackSlash 8 33 # #
+BackSlash 53 1 # left arrow ~, as on the US keyboard

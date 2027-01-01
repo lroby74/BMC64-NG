@@ -39,6 +39,7 @@ void radio_sid_cambia(int passo);
 int radio_sid_pausa(void);
 
 int radio_sid_mp3(void);
+int radio_sid_in_pausa(void);
 int radio_sid_quante(void);
 int radio_sid_quale(void);
 const char *radio_sid_nome(void);

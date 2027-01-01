@@ -94,6 +94,12 @@ CUSBConfigurationParser::CUSBConfigurationParser (const void *pBuffer, unsigned 
 				return;
 			}
 			ucExpectedLen = sizeof (TUSBInterfaceDescriptor);
+			if (ucDescLen < ucExpectedLen)
+			{
+				m_pErrorPosition = pCurrentPosition;
+
+				return;
+			}
 			// Audio class 1.0
 			bInAudio10Interface =    pCurrentPosition->Interface.bInterfaceClass == 0x01
 					      && pCurrentPosition->Interface.bInterfaceProtocol != 0x20;
@@ -215,6 +221,15 @@ const TUSBDescriptor *CUSBConfigurationParser::GetCurrentDescriptor (void)
 	assert (m_pCurrentDescriptor != 0);
 
 	return m_pCurrentDescriptor;
+}
+
+
+unsigned CUSBConfigurationParser::GetBytesLeft (const void *pDescriptor) const
+{
+	const u8 *pFrom = (const u8 *) pDescriptor;
+	const u8 *pEnd = (const u8 *) m_pEndPosition;
+
+	return pFrom >= (const u8 *) m_pBuffer && pFrom < pEnd ? pEnd - pFrom : 0;
 }
 
 void CUSBConfigurationParser::Error (const char *pSource) const

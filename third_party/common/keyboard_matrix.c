@@ -38,6 +38,11 @@ static const char *const c128_extra_keys[3][8] = {
   { "Alt", "Keypad 0", "Keypad Period", "Cursor Up", "Cursor Down", "Cursor Left", "Cursor Right", "No Scroll" }
 };
 
+
+static const char *const mega65_extra_keys[8] = {
+  "No Scroll", "Tab", "Alt", "Help", "F9", "F11", "F13", "Escape"
+};
+
 static const char *const vic20_keys[8][8] = {
   { "1", "Left Arrow", "Control", "Run/Stop", "Space", "Commodore", "Q", "2" },
   { "3", "W", "A", "Left Shift", "Z", "S", "E", "4" },
@@ -116,6 +121,9 @@ static const char *matrix_key_name(BmxKeyboardMatrix matrix,
     case BMX_KEYBOARD_MATRIX_C128:
       if (row >= 0 && row < 8) return c64_keys[row][column];
       return row >= 8 && row < 11 ? c128_extra_keys[row - 8][column] : NULL;
+    case BMX_KEYBOARD_MATRIX_MEGA65:
+      if (row >= 0 && row < 8) return c64_keys[row][column];
+      return row == 8 ? mega65_extra_keys[column] : NULL;
     case BMX_KEYBOARD_MATRIX_VIC20:
       return row >= 0 && row < 8 ? vic20_keys[row][column] : NULL;
     case BMX_KEYBOARD_MATRIX_PLUS4:
@@ -172,7 +180,7 @@ static unsigned editor_name_rank(const char *name, int row, int column) {
     "Colon", "Semicolon", "Comma", "Period", "Up Arrow", "Left Arrow",
     "Space", "Return", "Delete", "Home", "Run/Stop",
     "Cursor Up", "Cursor Down", "Cursor Left", "Cursor Right",
-    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F11", "F13",
     "Control", "Commodore", "Left Shift", "Right Shift", "Shift",
     "Restore", "Help", "Escape", "Tab", "Line Feed", "No Scroll",
     "40/80 Column", "Caps (ASCII/DIN)", "Alt", "Repeat", "Reverse"
@@ -229,6 +237,18 @@ static const struct editor_target c64_virtual_targets[] = {
   { 6, 2, VKM_VIRTUAL_SHIFT }
 };
 
+/* quelli del C64, e F10, F12 e F14 */
+static const struct editor_target mega65_virtual_targets[] = {
+  { 0, 0, VKM_VIRTUAL_SHIFT }, { 0, 2, VKM_VIRTUAL_SHIFT },
+  { 0, 3, VKM_VIRTUAL_SHIFT }, { 0, 4, VKM_VIRTUAL_SHIFT },
+  { 0, 5, VKM_VIRTUAL_SHIFT }, { 0, 6, VKM_VIRTUAL_SHIFT },
+  { 0, 7, VKM_VIRTUAL_SHIFT }, { 1, 0, VKM_VIRTUAL_SHIFT },
+  { 3, 0, VKM_VIRTUAL_SHIFT }, { 5, 5, VKM_VIRTUAL_SHIFT },
+  { 5, 6, VKM_VIRTUAL_CBM },   { 5, 7, VKM_VIRTUAL_SHIFT },
+  { 6, 2, VKM_VIRTUAL_SHIFT }, { 8, 4, VKM_VIRTUAL_SHIFT },
+  { 8, 5, VKM_VIRTUAL_SHIFT }, { 8, 6, VKM_VIRTUAL_SHIFT }
+};
+
 static const struct editor_target c128_virtual_targets[] = {
   { 0, 2, VKM_VIRTUAL_SHIFT }, { 0, 3, VKM_VIRTUAL_SHIFT },
   { 0, 4, VKM_VIRTUAL_SHIFT }, { 0, 5, VKM_VIRTUAL_SHIFT },
@@ -281,7 +301,7 @@ static const struct editor_target pet_virtual_targets[] = {
 static size_t editor_append_special_targets(BmxKeyboardMatrix matrix,
                                             struct editor_target *targets,
                                             size_t count) {
-  if (matrix == BMX_KEYBOARD_MATRIX_C64) {
+  if (matrix == BMX_KEYBOARD_MATRIX_C64 || matrix == BMX_KEYBOARD_MATRIX_MEGA65) {
     targets[count++] = (struct editor_target){ -3, 0, 0 };
     targets[count++] = (struct editor_target){ -4, 1, 0 };
   } else if (matrix == BMX_KEYBOARD_MATRIX_C128) {
@@ -305,6 +325,9 @@ static const struct editor_target *editor_virtual_catalog(
     case BMX_KEYBOARD_MATRIX_C128:
       *count = sizeof c128_virtual_targets / sizeof c128_virtual_targets[0];
       return c128_virtual_targets;
+    case BMX_KEYBOARD_MATRIX_MEGA65:
+      *count = sizeof mega65_virtual_targets / sizeof mega65_virtual_targets[0];
+      return mega65_virtual_targets;
     case BMX_KEYBOARD_MATRIX_VIC20:
       *count = sizeof vic20_virtual_targets / sizeof vic20_virtual_targets[0];
       return vic20_virtual_targets;
@@ -410,6 +433,9 @@ int keyboard_matrix_format_emulated_key(BmxKeyboardMatrix matrix,
   }
   buffer[0] = '\0';
   if (row < 0) {
+    if (matrix == BMX_KEYBOARD_MATRIX_MEGA65 && row == -4 && column == 1) {
+      return snprintf(buffer, buffer_size, "Caps Lock") < (int)buffer_size;
+    }
     return special_key_name(row, column, buffer, buffer_size);
   }
   name = matrix_key_name(matrix, row, column);

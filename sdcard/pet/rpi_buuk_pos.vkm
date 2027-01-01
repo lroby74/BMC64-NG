@@ -1,2 +1,4 @@
 # this is a PET business (uk) keyboard mapping (positional)
+# BMC64-NG (15 Dec 2026): VICE 3.10 gives the business PETs (3032B, 4032B, 8032, 8096, 8296, SuperPET) the keyboard
+# type "buuk" and asks for rpi_buuk_*.vkm; the map is the one of Randy's BMC64 (VICE 3.3 called it "buus").
 !INCLUDE rpi_buus_pos.vkm

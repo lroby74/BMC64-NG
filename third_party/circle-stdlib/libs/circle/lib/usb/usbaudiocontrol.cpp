@@ -18,6 +18,7 @@
 // along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //
 #include <circle/usb/usbaudiocontrol.h>
+#include <circle/usb/usbdevice.h>
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
 #include <circle/util.h>
@@ -57,9 +58,24 @@ boolean CUSBAudioControlDevice::Configure (void)
 		return FALSE;
 	}
 
-	if (!m_Topology.Parse (pCtlIfaceDesc))
+	if (!m_Topology.Parse (pCtlIfaceDesc, GetBytesLeft (pCtlIfaceDesc)))
 	{
-		return FALSE;
+
+
+		boolean bStreaming = FALSE;
+		for (unsigned i = 0; i < USBDEV_MAX_FUNCTIONS && !bStreaming; i++)
+		{
+			CUSBFunction *pFunction = GetDevice ()->GetFunction (i);
+			bStreaming =    pFunction
+				     && pFunction->GetNumEndpoints () > 0
+				     && pFunction->GetInterfaceClass ()    == 1
+				     && pFunction->GetInterfaceSubClass () == 2;
+		}
+
+		if (!bStreaming)
+		{
+			return FALSE;
+		}
 	}
 
 	if (!CUSBFunction::Configure ())

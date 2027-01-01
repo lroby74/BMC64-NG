@@ -139,6 +139,8 @@ bool RenderFrame(const InputFramebuffer &source,
                  const OutputFramebuffer &target,
                  const EffectParams &params);
 bool ReadCompletedFrame(OutputReadback *readback);
+
+u64 BmcDisegnoFinitoUs();
 uint32_t LastFrameSequence();
 bool LastFrameChangedEffect();
 bool GetBootTestOutputLayout(BootTestMode mode,

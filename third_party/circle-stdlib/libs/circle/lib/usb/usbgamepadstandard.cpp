@@ -77,6 +77,8 @@
 
 static const char FromUSBPadStd[] = "usbpadstd";
 
+#define MAX_REPORT_SIZE		1024
+
 CUSBGamePadStandardDevice::CUSBGamePadStandardDevice (CUSBFunction *pFunction,
 						      boolean bAutoStartRequest)
 :	CUSBGamePadDevice (pFunction),
@@ -96,6 +98,7 @@ boolean CUSBGamePadStandardDevice::Configure (void)
 {
 	TUSBHIDDescriptor *pHIDDesc = (TUSBHIDDescriptor *) GetDescriptor (DESCRIPTOR_HID);
 	if (   pHIDDesc == 0
+	    || pHIDDesc->bLength < sizeof *pHIDDesc
 	    || pHIDDesc->wReportDescriptorLength == 0)
 	{
 		ConfigurationError (FromUSBPadStd);
@@ -119,7 +122,7 @@ boolean CUSBGamePadStandardDevice::Configure (void)
 	}
 	//debug_hexdump (m_pHIDReportDescriptor, m_usReportDescriptorLength, FromUSBPadStd);
 
-	u8 ReportBuffer[100] = {0};
+	u8 ReportBuffer[MAX_REPORT_SIZE + 8] = {0};
 	DecodeReport (ReportBuffer);
 
 	// ignoring unsupported HID interface
@@ -130,7 +133,11 @@ boolean CUSBGamePadStandardDevice::Configure (void)
 		return FALSE;
 	}
 
-	assert (m_usReportSize != 0);
+	if (m_usReportSize == 0)
+	{
+		return FALSE;
+	}
+
 	if (!CUSBGamePadDevice::Configure ())
 	{
 		CLogger::Get ()->Write (FromUSBPadStd, LogError, "Cannot configure gamepad device");
@@ -182,6 +189,13 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
 		item = *pHIDReportDescriptor++;
 		usReportDescriptorLength--;
 
+
+		static const u8 ArgSize[4] = {0, 1, 2, 4};
+		if (usReportDescriptorLength < ArgSize[item & 0x03])
+		{
+			break;
+		}
+
 		switch(item & 0x03)
 		{
 		case 0:
@@ -203,6 +217,28 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
 			arg = arg | (*pHIDReportDescriptor++ << 24);
 			usReportDescriptorLength -= 4;
 			break;
+		}
+
+
+		if (   (item & 0xFC) == HID_REPORT_SIZE
+		    || (item & 0xFC) == HID_REPORT_COUNT
+		    || (item & 0xFC) == HID_REPORT_ID)
+		{
+			if ((item & 0x03) == 1)
+			{
+				arg &= 0xFF;
+			}
+			else if ((item & 0x03) == 2)
+			{
+				arg &= 0xFFFF;
+			}
+		}
+
+		if (   arg < 0
+		    && (   ((item & 0xFC) == HID_LOGICAL_MAX && lmin >= 0)
+		        || ((item & 0xFC) == HID_PHYSICAL_MAX && pmin >= 0)))
+		{
+			arg &= (item & 0x03) == 1 ? 0xFF : (item & 0x03) == 2 ? 0xFFFF : 0x7FFFFFFF;
 		}
 
 		if ((item & 0xFC) == HID_REPORT_ID)
@@ -280,11 +316,28 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
 			count = arg;
 			break;
 		case HID_INPUT:
-			if ((arg & 0x03) == 0x02)	// INPUT(Data,Var)
+
+
+			if ((u64) offset + (u64) count * size > (m_usReportSize != 0 ? m_usReportSize : MAX_REPORT_SIZE) * 8)
+			{
+				if (m_usReportSize == 0)
+				{
+					m_State.naxes = 0;
+					m_State.nhats = 0;
+					m_State.nbuttons = 0;
+				}
+
+				return;
+			}
+
+			if (   (arg & 0x03) == 0x02	// INPUT(Data,Var)
+			    && (   size <= 32
+			        || state == GamePadButton))
 			{
 				if (state == GamePadAxis)
 				{
-					for (unsigned i = 0; i < count && i < MAX_AXIS; i++)
+
+					for (unsigned i = 0; i < count && naxes < MAX_AXIS; i++)
 					{
 						m_State.axes[naxes].minimum = lmin != UNDEFINED ? lmin : pmin;
 						m_State.axes[naxes].maximum = lmax != UNDEFINED ? lmax : pmax;
@@ -300,7 +353,7 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
 				}
 				else if (state == GamePadHat)
 				{
-					for (unsigned i = 0; i < count && i < MAX_HATS; i++)
+					for (unsigned i = 0; i < count && nhats < MAX_HATS; i++)
 					{
 						int value = BitGetUnsigned(pReportBuffer, offset + i * size, size);
 						m_State.hats[nhats++] = value;
@@ -345,7 +398,10 @@ void CUSBGamePadStandardDevice::DecodeReport (const u8 *pReportBuffer)
 	m_State.nbuttons = nButtonsSoFar;
 	m_State.buttons = nButtonMask;
 
-	m_usReportSize = (offset + 7) / 8;
+	if (m_usReportSize == 0)
+	{
+		m_usReportSize = (offset + 7) / 8;
+	}
 }
 
 u32 CUSBGamePadStandardDevice::BitGetUnsigned (const void *buffer, u32 offset, u32 length)

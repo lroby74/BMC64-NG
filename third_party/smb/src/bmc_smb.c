@@ -18,6 +18,7 @@
 
 #include "ff.h"
 #include "bmc_smb.h"
+#include "bmc_cmac.h"
 
 #define BS_SUCCESS                 0x00000000u
 #define BS_PENDING                 0x00000103u
@@ -111,6 +112,8 @@
 #define FSCTL_PIPE_TRANSCEIVE_CODE     0x0011C017u
 #define FSCTL_PIPE_WAIT_CODE           0x00110018u
 
+#define BS_PEZZO       (1024 * 1024)
+#define BS_COPIA       (4 * 1024 * 1024)
 #define MAX_PATH_BYTES 640
 #define MAX_HANDLES    64
 #define MAX_FILES      24
@@ -135,6 +138,16 @@ struct bs_file {
 	int attr_pending;
 	BYTE attr;
 	int failed;
+
+	int nuovo;
+	int interrotto;
+
+	uint64_t letti;
+	uint64_t scritti;
+	uint64_t us_primo;
+	uint64_t us_ultimo;
+	uint64_t us_scheda;
+	uint64_t us_firma;
 };
 
 struct bs_handle {
@@ -175,6 +188,7 @@ struct bs_tree {
 	struct smb2_context *owner;
 	uint32_t id;
 	int ipc;
+	char vol[16];
 };
 
 struct bs_conn {
@@ -207,7 +221,9 @@ static struct bs_tree g_trees[MAX_TREES];
 static struct bs_conn g_conns[MAX_CONNS];
 static uint32_t g_next_tree = 1;
 static uint16_t g_next_gen = 1;
-static uint32_t g_cluster_bytes;
+
+static char g_geo_vol[4][16];
+static uint32_t g_geo_bytes[4];
 static uint32_t g_serial;
 static uint64_t g_root_time;
 static uint8_t g_ctx_reply[CTX_REPLY_CAP];
@@ -226,6 +242,44 @@ static void bs_log(const char *fmt, ...)
 	vsnprintf(buf, sizeof(buf), fmt, ap);
 	va_end(ap);
 	g_cfg.log(buf);
+}
+
+
+static uint64_t bs_us(void)
+{
+	return g_cfg.clock_us != NULL ? g_cfg.clock_us() : 0;
+}
+
+
+static void misura_accesso(struct bs_file *f, uint64_t da, uint64_t letti, uint64_t scritti)
+{
+	const uint64_t ora = bs_us();
+
+	if (f->us_primo == 0) {
+		f->us_primo = da;
+		f->us_firma = bmc_cmac_us;
+	}
+	f->us_scheda += ora - da;
+	f->us_ultimo = ora;
+	f->letti += letti;
+	f->scritti += scritti;
+}
+
+
+static void misura_racconta(const struct bs_file *f)
+{
+	const uint64_t tutti = f->letti + f->scritti;
+	const uint64_t ms = (f->us_ultimo - f->us_primo) / 1000;
+	uint64_t decimi;
+
+	if (tutti < BS_COPIA || ms == 0) {
+		return;
+	}
+	decimi = tutti * 10 * 1000 / ms / (1024 * 1024);
+	bs_log("copia %s: %llu KB scritti, %llu KB letti in %llu ms, %llu.%llu MB al secondo; nella scheda %llu ms, nella firma %llu ms", f->path,
+	       (unsigned long long) (f->scritti >> 10), (unsigned long long) (f->letti >> 10), (unsigned long long) ms,
+	       (unsigned long long) (decimi / 10), (unsigned long long) (decimi % 10), (unsigned long long) (f->us_scheda / 1000),
+	       (unsigned long long) ((bmc_cmac_us - f->us_firma) / 1000));
 }
 
 static void put16(uint8_t *p, uint16_t v)
@@ -369,7 +423,7 @@ static int bad_name_char(uint32_t cp)
 	return cp < 0x20 || cp == '"' || cp == '*' || cp == ':' || cp == '<' || cp == '>' || cp == '?' || cp == '|';
 }
 
-static uint32_t smb_path_to_fat(const char *name, char *out, size_t room)
+static uint32_t smb_path_to_fat(const char *vol, const char *name, char *out, size_t room)
 {
 	const unsigned char *s = (const unsigned char *) (name ? name : "");
 	char comp[FF_MAX_LFN + 1];
@@ -388,7 +442,7 @@ static uint32_t smb_path_to_fat(const char *name, char *out, size_t room)
 		tmp[len - 7] = 0;
 		s = (const unsigned char *) tmp;
 	}
-	n = (size_t) snprintf(out, room, "%s/", g_volume);
+	n = (size_t) snprintf(out, room, "%s/", vol);
 	for (;;) {
 		while (*s == '\\' || *s == '/') {
 			s++;
@@ -434,15 +488,60 @@ static uint32_t smb_path_to_fat(const char *name, char *out, size_t room)
 	return BS_SUCCESS;
 }
 
+
+
+
+
+
+#define BS_USB_N 3
+static const char *const g_usb_share[BS_USB_N] = {"usb1", "usb2", "usb3"};
+static const char *const g_usb_vol[BS_USB_N] = {"USB:", "USB2:", "USB3:"};
+static const char *const g_usb_remark[BS_USB_N] = {"BMC64-NG USB stick 1", "BMC64-NG USB stick 2", "BMC64-NG USB stick 3"};
+
+
+static size_t vol_len(const char *path)
+{
+	const char *c = strchr(path, ':');
+	return c != NULL ? (size_t) (c - path) + 1 : 0;
+}
+
 static int is_root(const char *path)
 {
-	size_t v = strlen(g_volume);
-	return strncmp(path, g_volume, v) == 0 && path[v] == '/' && path[v + 1] == 0;
+	size_t v = vol_len(path);
+	return v > 0 && path[v] == '/' && path[v + 1] == 0;
 }
 
 static const char *rel_path(const char *path)
 {
-	return path + strlen(g_volume) + 1;
+	return path + vol_len(path) + 1;
+}
+
+
+static int volume_montato(const char *vol)
+{
+	DIR d;
+	char root[20];
+	snprintf(root, sizeof(root), "%s/", vol);
+	if (f_opendir(&d, root) != FR_OK) {
+		return 0;
+	}
+	f_closedir(&d);
+	return 1;
+}
+
+
+static const char *volume_della_condivisione(const char *share)
+{
+	int k;
+	if (strcasecmp(share, g_share) == 0) {
+		return g_volume;
+	}
+	for (k = 0; k < BS_USB_N; k++) {
+		if (strcasecmp(share, g_usb_share[k]) == 0) {
+			return volume_montato(g_usb_vol[k]) ? g_usb_vol[k] : NULL;
+		}
+	}
+	return NULL;
 }
 
 static int path_equal(const char *a, const char *b)
@@ -613,31 +712,40 @@ static uint32_t fr_to_status(FRESULT fr)
 	}
 }
 
-static void volume_geometry(void)
+
+static uint32_t volume_geometry(const char *path)
 {
 	DWORD nclst;
 	FATFS *fs = NULL;
 	char vol[20];
-	if (g_cluster_bytes != 0) {
-		return;
+	size_t v = vol_len(path);
+	int i;
+	for (i = 0; i < 4; i++) {
+		if (g_geo_vol[i][0] != 0 && strlen(g_geo_vol[i]) == v && strncmp(g_geo_vol[i], path, v) == 0) {
+			return g_geo_bytes[i];
+		}
 	}
-	snprintf(vol, sizeof(vol), "%s/", g_volume);
+	for (i = 0; i < 3 && g_geo_vol[i][0] != 0; i++) {
+	}
+	snprintf(g_geo_vol[i], sizeof(g_geo_vol[i]), "%.*s", (int) v, path);
+	snprintf(vol, sizeof(vol), "%.15s/", g_geo_vol[i]);
+	g_geo_bytes[i] = 0;
 	if (f_getfree(vol, &nclst, &fs) == FR_OK && fs != NULL) {
-		g_cluster_bytes = (uint32_t) fs->csize * 512u;
+		g_geo_bytes[i] = (uint32_t) fs->csize * 512u;
 	}
-	if (g_cluster_bytes == 0) {
-		g_cluster_bytes = 32768;
+	if (g_geo_bytes[i] == 0) {
+		g_geo_bytes[i] = 32768;
 	}
+	return g_geo_bytes[i];
 }
 
-static uint64_t alloc_size(FSIZE_t size, int dir)
+static uint64_t alloc_size(const char *path, FSIZE_t size, int dir)
 {
 	uint64_t c;
 	if (dir) {
 		return 0;
 	}
-	volume_geometry();
-	c = g_cluster_bytes;
+	c = volume_geometry(path);
 	return ((uint64_t) size + c - 1) / c * c;
 }
 
@@ -902,15 +1010,23 @@ static uint32_t file_release(struct bs_file *f)
 	if (--f->refs > 0) {
 		return BS_SUCCESS;
 	}
+
+
+	if (f->interrotto && f->nuovo && !f->delete_pending && f->scritti < f->eof) {
+		bs_log("copia interrotta, si cancella %s: arrivati %llu byte su %llu", f->path, (unsigned long long) f->scritti,
+		       (unsigned long long) f->eof);
+		f->delete_pending = 1;
+	}
 	if (!f->delete_pending) {
 		fr = file_materialize(f);
 	}
 	fr2 = f_close(&f->fil);
+	misura_racconta(f);
 	if (fr == FR_OK) {
 		fr = fr2;
 	}
 	if (fr != FR_OK && !f->delete_pending) {
-		status = fr_to_status(fr);
+		status = fr == FR_DENIED ? BS_DISK_FULL : fr_to_status(fr);
 	}
 	if (f->delete_pending) {
 		fr = f_unlink(f->path);
@@ -977,6 +1093,7 @@ static uint32_t file_acquire(const char *path, BYTE mode, int writable, int *out
 	f->used = 1;
 	f->refs = 1;
 	f->writable = writable;
+	f->nuovo = (mode & (FA_CREATE_ALWAYS | FA_CREATE_NEW)) != 0;
 	f->phys = f_size(&f->fil);
 	f->eof = f->phys;
 	*out = i;
@@ -1064,12 +1181,21 @@ static uint32_t handle_close(struct bs_handle *h, int send_cleanup)
 	return status;
 }
 
+
+static void segna_interrotto(const struct bs_handle *h)
+{
+	if (h->file >= 0 && need_write(h->access)) {
+		g_files[h->file].interrotto = 1;
+	}
+}
+
 static void close_owner(struct smb2_context *smb2, int tree_only, uint32_t tree_id)
 {
 	int i;
 	for (i = 0; i < MAX_HANDLES; i++) {
 		struct bs_handle *h = &g_handles[i];
 		if (h->used && h->owner == smb2 && (!tree_only || h->tree_id == tree_id)) {
+			segna_interrotto(h);
 			handle_close(h, 0);
 		}
 	}
@@ -1126,8 +1252,27 @@ static int session_handler(struct smb2_server *srvr, struct smb2_context *smb2)
 
 static int logoff_handler(struct smb2_server *srvr, struct smb2_context *smb2)
 {
+	int i;
 	(void) srvr;
 	close_owner(smb2, 0, 0);
+
+	for (i = 0; i < MAX_TREES; i++) {
+		if (g_trees[i].used && g_trees[i].owner == smb2) {
+			g_trees[i].used = 0;
+		}
+	}
+	return 0;
+}
+
+
+int bmc_smb_sessione_occupata(struct smb2_context *smb2)
+{
+	int i;
+	for (i = 0; i < MAX_HANDLES; i++) {
+		if (g_handles[i].used && g_handles[i].owner == smb2 && g_handles[i].file >= 0) {
+			return 1;
+		}
+	}
 	return 0;
 }
 
@@ -1158,6 +1303,7 @@ static int tree_connect_handler(struct smb2_server *srvr, struct smb2_context *s
                                 struct smb2_tree_connect_request *req, struct smb2_tree_connect_reply *rep)
 {
 	char share[40];
+	const char *vol;
 	int ipc;
 	int i;
 	struct smb2_pdu *pdu;
@@ -1166,7 +1312,8 @@ static int tree_connect_handler(struct smb2_server *srvr, struct smb2_context *s
 		return reply_status(smb2, SMB2_TREE_CONNECT, BS_BAD_NETWORK_NAME);
 	}
 	ipc = strcasecmp(share, "IPC$") == 0;
-	if (!ipc && strcasecmp(share, g_share) != 0) {
+	vol = ipc ? "" : volume_della_condivisione(share);
+	if (vol == NULL) {
 		bs_log("tree: share '%s' refused", share);
 		return reply_status(smb2, SMB2_TREE_CONNECT, BS_BAD_NETWORK_NAME);
 	}
@@ -1187,6 +1334,7 @@ static int tree_connect_handler(struct smb2_server *srvr, struct smb2_context *s
 	g_trees[i].used = 1;
 	g_trees[i].owner = smb2;
 	g_trees[i].ipc = ipc;
+	snprintf(g_trees[i].vol, sizeof(g_trees[i].vol), "%s", vol);
 	g_trees[i].id = g_next_tree++;
 	if (g_next_tree == 0) {
 		g_next_tree = 1;
@@ -1343,10 +1491,7 @@ static int create_fail(struct smb2_context *smb2, struct smb2_create_request *re
 		c->have_last = 0;
 		c->last_status = status;
 	}
-	if (req != NULL && req->name != NULL && req->name[0] != 0) {
-		smb2_free_data(smb2, discard_const(req->name));
-		req->name = NULL;
-	}
+
 	return reply_status(smb2, SMB2_CREATE, status);
 }
 
@@ -1378,7 +1523,6 @@ static struct bs_handle *handle_alloc(struct smb2_context *smb2, uint32_t tree_i
 	snprintf(h->path, sizeof(h->path), "%s", path);
 	return h;
 }
-/* The srvsvc replies follow ZiFi-ESP32-S3-Zero: Copyright (c) 2026 Andrew Lazarev, MIT License (LICENSE-ZiFi-ESP32-S3-Zero.txt). */
 
 
 
@@ -1389,7 +1533,8 @@ static struct bs_handle *handle_alloc(struct smb2_context *smb2, uint32_t tree_i
 
 
 
-/* The answers of the srvsvc pipe follow ZiFi-ESP32-S3-Zero: Copyright (c) 2026 Andrew Lazarev, MIT License (LICENSE-ZiFi-ESP32-S3-Zero.txt). */
+
+
 #define BS_RPC_MAX          2048
 #define BS_PIPE_EMPTY       0xC00000D9u
 #define BS_PIPE_BUSY        0xC00000AEu
@@ -1690,7 +1835,9 @@ static void rpc_share_strings(struct rpc_w *w, uint32_t level, const struct rpc_
 
 static uint32_t rpc_srvsvc(struct bs_handle *h, const uint8_t *in, size_t len)
 {
-	struct rpc_share shares[2];
+	struct rpc_share shares[2 + BS_USB_N];
+	uint32_t ns = 0;
+	int k;
 	uint8_t *o = h->rpc_buf;
 	uint16_t flen;
 	uint16_t ctx;
@@ -1729,12 +1876,22 @@ static uint32_t rpc_srvsvc(struct bs_handle *h, const uint8_t *in, size_t len)
 	if ((in[3] & 0x80) != 0 || (in[3] & 3) != 3) {
 		return rpc_fault(o, call_id, ctx, RPC_FAULT_PROTO);
 	}
-	shares[0].name = g_share;
-	shares[0].type = 0x00000000u;
-	shares[0].remark = "BMC64-NG SD card";
-	shares[1].name = "IPC$";
-	shares[1].type = 0x80000003u;
-	shares[1].remark = "Remote IPC";
+	shares[ns].name = g_share;
+	shares[ns].type = 0x00000000u;
+	shares[ns].remark = "BMC64-NG SD card";
+	ns++;
+	for (k = 0; k < BS_USB_N; k++) {
+		if (volume_montato(g_usb_vol[k])) {
+			shares[ns].name = g_usb_share[k];
+			shares[ns].type = 0x00000000u;
+			shares[ns].remark = g_usb_remark[k];
+			ns++;
+		}
+	}
+	shares[ns].name = "IPC$";
+	shares[ns].type = 0x80000003u;
+	shares[ns].remark = "Remote IPC";
+	ns++;
 	memset(&r, 0, sizeof(r));
 	r.b = in + 24;
 	r.n = (size_t) flen - 24;
@@ -1766,16 +1923,16 @@ static uint32_t rpc_srvsvc(struct bs_handle *h, const uint8_t *in, size_t len)
 		rw_u32(&w, level);
 		rw_u32(&w, level);
 		rw_ptr(&w, 1);
-		rw_u32(&w, 2);
+		rw_u32(&w, ns);
 		rw_ptr(&w, 1);
-		rw_u32(&w, 2);
-		for (i = 0; i < 2; i++) {
+		rw_u32(&w, ns);
+		for (i = 0; i < ns; i++) {
 			rpc_share_struct(&w, level, &shares[i]);
 		}
-		for (i = 0; i < 2; i++) {
+		for (i = 0; i < ns; i++) {
 			rpc_share_strings(&w, level, &shares[i]);
 		}
-		rw_u32(&w, 2);
+		rw_u32(&w, ns);
 		if (resume) {
 			rw_ptr(&w, 1);
 			rw_u32(&w, 0);
@@ -1793,7 +1950,7 @@ static uint32_t rpc_srvsvc(struct bs_handle *h, const uint8_t *in, size_t len)
 		if (r.err || level > 2) {
 			return rpc_fault(o, call_id, ctx, RPC_FAULT_NDR);
 		}
-		for (i = 0; i < 2; i++) {
+		for (i = 0; i < ns; i++) {
 			if (strcasecmp(b, shares[i].name) == 0) {
 				trovata = &shares[i];
 			}
@@ -1817,7 +1974,7 @@ static uint32_t rpc_srvsvc(struct bs_handle *h, const uint8_t *in, size_t len)
 		if (r.err) {
 			return rpc_fault(o, call_id, ctx, RPC_FAULT_NDR);
 		}
-		for (i = 0; i < 2; i++) {
+		for (i = 0; i < ns; i++) {
 			if (strcasecmp(b, shares[i].name) == 0) {
 				trovata = &shares[i];
 			}
@@ -1935,7 +2092,7 @@ static int create_handler(struct smb2_server *srvr, struct smb2_context *smb2, s
 	if (disp > DISP_OVERWRITE_IF) {
 		return create_fail(smb2, req, BS_INVALID_PARAMETER);
 	}
-	status = smb_path_to_fat(req->name, path, sizeof(path));
+	status = smb_path_to_fat(tree->vol[0] ? tree->vol : g_volume, req->name, path, sizeof(path));
 	if (status != BS_SUCCESS) {
 		return create_fail(smb2, req, status);
 	}
@@ -1990,7 +2147,7 @@ static int create_handler(struct smb2_server *srvr, struct smb2_context *smb2, s
 			char *slash;
 			snprintf(parent, sizeof(parent), "%s", path);
 			slash = strrchr(parent, '/');
-			if (slash != NULL && slash > parent + strlen(g_volume)) {
+			if (slash != NULL && slash > parent + vol_len(parent)) {
 				struct bs_info pi;
 				*slash = 0;
 				stat_path(parent, &pi);
@@ -2079,7 +2236,7 @@ static int create_handler(struct smb2_server *srvr, struct smb2_context *smb2, s
 	rep->last_write_time = rep->creation_time;
 	rep->change_time = rep->creation_time;
 	rep->end_of_file = dir ? 0 : info.size;
-	rep->allocation_size = alloc_size(info.size, dir);
+	rep->allocation_size = alloc_size(path, info.size, dir);
 	rep->file_attributes = fat_attr_to_smb(info.attr, dir);
 	fill_contexts(&cr, path, dir, rep->oplock_level == SMB2_OPLOCK_LEVEL_LEASE, rep);
 	if (conn != NULL) {
@@ -2105,7 +2262,7 @@ static void fill_close_attrs(const char *path, int dir, struct smb2_close_reply 
 	rep->last_write_time = rep->creation_time;
 	rep->change_time = rep->creation_time;
 	rep->end_of_file = dir ? 0 : info.size;
-	rep->allocation_size = alloc_size(info.size, dir);
+	rep->allocation_size = alloc_size(path, info.size, dir);
 	rep->file_attributes = fat_attr_to_smb(info.attr, dir);
 }
 
@@ -2225,10 +2382,13 @@ static int read_handler(struct smb2_server *srvr, struct smb2_context *smb2, str
 		from_disk = n;
 	}
 	if (from_disk > 0) {
+		const uint64_t da = bs_us();
+
 		fr = f_lseek(&f->fil, (FSIZE_t) off);
 		if (fr == FR_OK) {
 			fr = f_read(&f->fil, buf, (UINT) from_disk, &br);
 		}
+		misura_accesso(f, da, br, 0);
 		if (fr != FR_OK || br != from_disk) {
 			free(buf);
 			bs_log("read %s off %llu -> fr %d br %u", f->path, (unsigned long long) off, (int) fr, br);
@@ -2252,6 +2412,7 @@ static int write_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 	struct bs_handle *h;
 	struct bs_file *f;
 	uint64_t off;
+	uint64_t da_us;
 	UINT bw = 0;
 	FRESULT fr;
 	(void) srvr;
@@ -2289,6 +2450,7 @@ static int write_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 		return reply_status(smb2, SMB2_WRITE, BS_DISK_FULL);
 	}
 	fr = FR_OK;
+	da_us = bs_us();
 	if (off > f->phys) {
 
 
@@ -2303,7 +2465,13 @@ static int write_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 	if (fr == FR_OK && req->length > 0) {
 		fr = f_write(&f->fil, req->buf, req->length, &bw);
 	}
+	misura_accesso(f, da_us, 0, bw);
 	if (fr != FR_OK || bw != req->length) {
+
+
+		if (fr == FR_DENIED && f->writable) {
+			fr = FR_OK;
+		}
 		f->failed = 1;
 		bs_log("write %s off %llu len %u -> fr %d bw %u", f->path, (unsigned long long) off, req->length, (int) fr, bw);
 		return reply_status(smb2, SMB2_WRITE, fr == FR_OK ? BS_DISK_FULL : fr_to_status(fr));
@@ -2315,7 +2483,11 @@ static int write_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 		f->eof = f->phys;
 	}
 	if (req->flags & SMB2_WRITEFLAG_WRITE_THROUGH) {
-		f_sync(&f->fil);
+		fr = f_sync(&f->fil);
+		if (fr != FR_OK) {
+			f->failed = 1;
+			return reply_status(smb2, SMB2_WRITE, fr_to_status(fr));
+		}
 	}
 	h->position = off + bw;
 	memset(rep, 0, sizeof(*rep));
@@ -2355,15 +2527,6 @@ static int lock_handler(struct smb2_server *srvr, struct smb2_context *smb2, str
 }
 
 
-
-static void ioctl_input_free(struct smb2_context *smb2, struct smb2_ioctl_request *req)
-{
-	if (req->input != NULL) {
-		smb2_free_data(smb2, req->input);
-		req->input = NULL;
-	}
-}
-
 static int ioctl_handler(struct smb2_server *srvr, struct smb2_context *smb2, struct smb2_ioctl_request *req,
                          struct smb2_ioctl_reply *rep)
 {
@@ -2377,7 +2540,6 @@ static int ioctl_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 
 	if (req->flags == SMB2_0_IOCTL_IS_FSCTL && req->ctl_code == FSCTL_PIPE_WAIT_CODE) {
 		bs_log("ioctl %08x -> attesa della pipe finita", req->ctl_code);
-		ioctl_input_free(smb2, req);
 		return 0;
 	}
 	if (req->flags == SMB2_0_IOCTL_IS_FSCTL && req->ctl_code == FSCTL_PIPE_TRANSCEIVE_CODE) {
@@ -2385,18 +2547,15 @@ static int ioctl_handler(struct smb2_server *srvr, struct smb2_context *smb2, st
 		struct smb2_pdu *pdu;
 		uint32_t n;
 		if (h == NULL || !h->pipe) {
-			ioctl_input_free(smb2, req);
 			return reply_status(smb2, SMB2_IOCTL, h == NULL ? stato_senza_handle(smb2, req->file_id) : BS_INVALID_DEVICE_REQUEST);
 		}
 		if (req->input == NULL || req->input_count == 0) {
 			return reply_status(smb2, SMB2_IOCTL, BS_INVALID_PARAMETER);
 		}
 		if (h->rpc_pos < h->rpc_len) {
-			ioctl_input_free(smb2, req);
 			return reply_status(smb2, SMB2_IOCTL, BS_PIPE_BUSY);
 		}
 		n = rpc_srvsvc(h, (const uint8_t *) req->input, req->input_count);
-		ioctl_input_free(smb2, req);
 		if (n == 0) {
 			return reply_status(smb2, SMB2_IOCTL, BS_INVALID_PARAMETER);
 		}
@@ -2498,7 +2657,7 @@ static int dir_fixed_size(uint8_t cls)
 	}
 }
 
-static int encode_dir_entry(uint8_t cls, uint8_t *out, size_t room, const char *fat_name, int dir, BYTE attr,
+static int encode_dir_entry(const char *vpath, uint8_t cls, uint8_t *out, size_t room, const char *fat_name, int dir, BYTE attr,
                             WORD fdate, WORD ftime, FSIZE_t size, uint64_t file_id)
 {
 	int fixed = dir_fixed_size(cls);
@@ -2506,7 +2665,7 @@ static int encode_dir_entry(uint8_t cls, uint8_t *out, size_t room, const char *
 	int nlen = fat_to_utf16(fat_name, name16, sizeof(name16));
 	uint64_t t;
 	uint64_t eof = dir ? 0 : (uint64_t) size;
-	uint64_t al = alloc_size(size, dir);
+	uint64_t al = alloc_size(vpath, size, dir);
 	uint32_t fa = fat_attr_to_smb(attr, dir);
 	if (nlen < 0 || (size_t) (fixed + nlen) > room) {
 		return -1;
@@ -2756,7 +2915,7 @@ static int query_directory_handler(struct smb2_server *srvr, struct smb2_context
 					return reply_status(smb2, SMB2_QUERY_DIRECTORY, BS_NO_SUCH_FILE);
 				}
 				of = open_file_of(child);
-				r = encode_dir_entry(cls, buf, room, g_fno.fname, (g_fno.fattrib & AM_DIR) != 0, g_fno.fattrib,
+				r = encode_dir_entry(h->path, cls, buf, room, g_fno.fname, (g_fno.fattrib & AM_DIR) != 0, g_fno.fattrib,
 				                     g_fno.fdate, g_fno.ftime, of ? of->eof : g_fno.fsize, path_id(child));
 				if (r < 0) {
 					free(buf);
@@ -2827,8 +2986,8 @@ static int query_directory_handler(struct smb2_server *srvr, struct smb2_context
 			h->held_fno = *fno;
 			break;
 		}
-		r = count > 0 ? encode_dir_entry(cls, buf + pos, room - pos, fno->fname, isdir, attr, fd, ft, sz, fid)
-		              : encode_dir_entry(cls, buf, room, fno->fname, isdir, attr, fd, ft, sz, fid);
+		r = count > 0 ? encode_dir_entry(h->path, cls, buf + pos, room - pos, fno->fname, isdir, attr, fd, ft, sz, fid)
+		              : encode_dir_entry(h->path, cls, buf, room, fno->fname, isdir, attr, fd, ft, sz, fid);
 		if (r < 0) {
 			if (count == 0) {
 				free(buf);
@@ -3008,7 +3167,7 @@ static int query_info_handler(struct smb2_server *srvr, struct smb2_context *smb
 		}
 		t = info_time(&info);
 		eof = h->dir ? 0 : (uint64_t) info.size;
-		al = alloc_size(info.size, h->dir);
+		al = alloc_size(h->path, info.size, h->dir);
 		fa = fat_attr_to_smb(info.attr, h->dir);
 		deleting = h->delete_on_close || (h->file >= 0 && g_files[h->file].delete_pending);
 		switch (req->file_info_class) {
@@ -3113,7 +3272,11 @@ static int query_info_handler(struct smb2_server *srvr, struct smb2_context *smb
 		char vol[20];
 		uint64_t total;
 		uint32_t spc;
-		snprintf(vol, sizeof(vol), "%s/", g_volume);
+		if (h != NULL) {
+			snprintf(vol, sizeof(vol), "%.*s/", (int) vol_len(h->path), h->path);
+		} else {
+			snprintf(vol, sizeof(vol), "%s/", g_volume);
+		}
 		if (f_getfree(vol, &nclst, &fs) != FR_OK || fs == NULL) {
 			return reply_status(smb2, SMB2_QUERY_INFO, BS_IO_DEVICE_ERROR);
 		}
@@ -3210,6 +3373,10 @@ static uint32_t do_rename(struct bs_handle *h, const uint8_t *name16, uint32_t n
 {
 	char *utf8;
 	char target[MAX_PATH_BYTES];
+
+
+	char prima[MAX_PATH_BYTES];
+	char parte[MAX_PATH_BYTES] = "";
 	uint32_t status;
 	struct bs_info ti;
 	struct bs_file *f = open_file_of(h->path);
@@ -3231,12 +3398,20 @@ static uint32_t do_rename(struct bs_handle *h, const uint8_t *name16, uint32_t n
 	if (utf8 == NULL) {
 		return BS_OBJECT_NAME_INVALID;
 	}
-	status = smb_path_to_fat(utf8, target, sizeof(target));
+	{
+		char volh[16];
+		snprintf(volh, sizeof(volh), "%.*s", (int) vol_len(h->path), h->path);
+		status = smb_path_to_fat(volh, utf8, target, sizeof(target));
+	}
 	free(utf8);
 	if (status != BS_SUCCESS) {
 		return status;
 	}
 	if (is_root(h->path) || is_root(target)) {
+		return BS_ACCESS_DENIED;
+	}
+	if (h->dir && path_under(target, h->path)) {
+
 		return BS_ACCESS_DENIED;
 	}
 	if (in_use(h->path, h->dir)) {
@@ -3253,21 +3428,47 @@ static uint32_t do_rename(struct bs_handle *h, const uint8_t *name16, uint32_t n
 		if (ti.dir || handles_on_path(target, NULL) > 0 || in_use(target, 0)) {
 			return BS_ACCESS_DENIED;
 		}
-		fr = f_unlink(target);
-		if (fr != FR_OK) {
-			return fr_to_status(fr);
+
+
+		{
+			int k;
+			fr = FR_EXIST;
+			for (k = 0; k < 10 && fr == FR_EXIST; k++) {
+				if (snprintf(parte, sizeof(parte), "%s.bmc%d~", target, k) >= (int) sizeof(parte)) {
+					break;
+				}
+				fr = f_rename(target, parte);
+			}
+			if (fr != FR_OK) {
+				parte[0] = 0;
+				fr = f_unlink(target);
+				if (fr != FR_OK) {
+					return fr_to_status(fr);
+				}
+			}
 		}
 	}
 	if (f != NULL) {
 		fr = f_close(&f->fil);
 		if (fr != FR_OK) {
+			if (parte[0]) {
+				f_rename(parte, target);
+			}
 			return fr_to_status(fr);
 		}
 	}
+	snprintf(prima, sizeof(prima), "%s", h->path);
 	fr = f_rename(h->path, target);
 	bs_log("rename %s -> %s : %d", h->path, target, (int) fr);
+	if (parte[0]) {
+		if (fr == FR_OK) {
+			f_unlink(parte);
+		} else {
+			f_rename(parte, target);
+		}
+	}
 	if (fr == FR_OK) {
-		rebase_paths(h->path, target);
+		rebase_paths(prima, target);
 	}
 	if (f != NULL) {
 		FRESULT fr2 = f_open(&f->fil, f->path, (BYTE) (FA_READ | (f->writable ? FA_WRITE : 0) | FA_OPEN_EXISTING));
@@ -3479,9 +3680,14 @@ static int set_info_handler(struct smb2_server *srvr, struct smb2_context *smb2,
 	return 0;
 }
 
+extern int bmc_smb_casuali(void *buf, size_t len);
+
 void bmc_smb_setup(struct smb2_server *server, const struct bmc_smb_config *config)
 {
+	smb2_set_random_provider(bmc_smb_casuali);
 	g_cfg = *config;
+	bmc_cmac_orologio = g_cfg.clock_us;
+	bmc_cmac_us = 0;
 	snprintf(g_volume, sizeof(g_volume), "%s", config->volume ? config->volume : "SD:");
 	if (g_volume[0] && g_volume[strlen(g_volume) - 1] == '/') {
 		g_volume[strlen(g_volume) - 1] = 0;
@@ -3499,7 +3705,8 @@ void bmc_smb_setup(struct smb2_server *server, const struct bmc_smb_config *conf
 	memset(g_handles, 0, sizeof(g_handles));
 	memset(g_trees, 0, sizeof(g_trees));
 	memset(g_conns, 0, sizeof(g_conns));
-	g_cluster_bytes = 0;
+	memset(g_geo_vol, 0, sizeof(g_geo_vol));
+	memset(g_geo_bytes, 0, sizeof(g_geo_bytes));
 	{
 		DWORD t = get_fattime();
 		g_root_time = fat_to_filetime((WORD) (t >> 16), (WORD) t);
@@ -3534,8 +3741,10 @@ void bmc_smb_setup(struct smb2_server *server, const struct bmc_smb_config *conf
 	server->signing_enabled = 1;
 	server->allow_anonymous = 0;
 	server->max_transact_size = 65536;
-	server->max_read_size = 65536;
-	server->max_write_size = 65536;
+
+
+	server->max_read_size = BS_PEZZO;
+	server->max_write_size = BS_PEZZO;
 }
 
 static void library_error(struct smb2_context *smb2, const char *text)
@@ -3572,6 +3781,7 @@ void bmc_smb_close_all(void)
 	int i;
 	for (i = 0; i < MAX_HANDLES; i++) {
 		if (g_handles[i].used) {
+			segna_interrotto(&g_handles[i]);
 			handle_close(&g_handles[i], 0);
 		}
 	}
@@ -3581,6 +3791,19 @@ void bmc_smb_close_all(void)
 			file_release(&g_files[i]);
 		}
 	}
+}
+
+
+
+int bmc_smb_tiene(const char *path, int cartella)
+{
+	int i;
+	for (i = 0; i < MAX_FILES; i++) {
+		if (g_files[i].used && (path_equal(g_files[i].path, path) || (cartella && path_under(g_files[i].path, path)))) {
+			return 1;
+		}
+	}
+	return 0;
 }
 
 int bmc_smb_open_count(void)

@@ -27,10 +27,13 @@
 #include "emux_api.h"
 
 #include <assert.h>
+#include <stdint.h>
+#include <string.h>
 
 #include "circle.h"
 #include "overlay.h"
 #include "menu.h"
+#include "menu_switch.h"
 #include "menu_timing.h"
 #include "menu_usb.h"
 
@@ -80,6 +83,18 @@ int emux_classe_voci(void) {
   }
   return emux_mega65 ? BMC64_MACHINE_CLASS_MEGA65 : emux_machine_class;
 }
+
+int emux_max_machine(void) {
+  static int v = -1;
+
+  if (v < 0 && emux_machine_class != BMC64_MACHINE_CLASS_UNKNOWN) {
+    v = emux_machine_class == BMC64_MACHINE_CLASS_C64 && !emux_c64u && cmdline_cifra("max_machine") == 1 && cmdline_cifra("lettore_sid") != 1;
+    if (v) {
+      printf("[MAX] la macchina e' la MAX Machine: /settings-max.txt, /vicerc-max, la cartella /MAX\n");
+    }
+  }
+  return v > 0;
+}
 int vic_showing;
 int vdc_showing;
 int vic_enabled = 1;
@@ -90,8 +105,9 @@ struct pending_emu_key_s pending_emu_key;
 
 
 volatile int emu_tasto_riga_shift = 0;
+int emux_mega65_riga_shift = 0;
 int emux_tasti_con_riga_shift(void) {
-  return emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU;
+  return emux_machine_class != BMC64_MACHINE_CLASS_PLUS4EMU || emux_mega65_riga_shift;
 }
 
 // Ring buffer for joy latch events
@@ -584,6 +600,7 @@ void emu_pause_trap(uint16_t addr, void *data) {
 
       menu_web_azioni();
     }
+    menu_c64u_rete();
     hdmi_timing_hook();
     emux_ensure_video();
 
@@ -704,6 +721,31 @@ void emu_sid_pausa_trap(uint16_t addr, void *data) {
   bmc_dove = DOVE_EMULA;
 }
 
+
+
+volatile int emu_c64u_in_pausa = 0;
+
+void emu_c64u_pausa_trap(uint16_t addr, void *data) {
+  (void)addr;
+  (void)data;
+  while (emu_c64u_in_pausa && !ui_enabled) {
+    bmc_giri[1]++;
+    bmc_dove = DOVE_PAUSA_SID;
+
+
+
+    circle_check_gpio();
+    ui_handle_toggle_or_quick_func();
+    menu_poweroff_tick();
+    menu_c64u_rete();
+    overlay_dirty = 0;
+    circle_present_fbl(FB_LAYER_MASK(FB_LAYER_STATUS), 1);
+    circle_yield();
+  }
+  emu_c64u_in_pausa = 0;
+  bmc_dove = DOVE_EMULA;
+}
+
 int is_ntsc() {
   int timing = circle_get_machine_timing();
   return
@@ -762,6 +804,164 @@ int allow_shader() {
 
 
 unsigned long raspi_meter_emu_avg_us = 0;
+
+
+
+
+#define RIV_LINEE 8
+#define RIV_LUNGO 12288
+#define RIV_PRIMA 8192
+#define RIV_DIFF 2048
+
+int bmc_riverbero_livello = 0;
+static const float riv_scelte[4][2] = {{1.8f, 0.0f}, {1.2f, 0.14f}, {1.8f, 0.24f}, {2.6f, 0.38f}};
+static float riv_durata = 1.8f;
+
+static float riv_linea[RIV_LINEE][RIV_LUNGO], riv_prima[2][RIV_PRIMA], riv_diff[2][2][RIV_DIFF];
+static float riv_scuro[RIV_LINEE], riv_giro[RIV_LINEE], riv_basso[2];
+static int riv_lunga[RIV_LINEE], riv_dove[RIV_LINEE], riv_diff_l[2], riv_primi[4], riv_ora, riv_ritardo;
+static unsigned riv_hz = 0;
+static float riv_durata_messa = 0.0f, riv_k_basso;
+
+static void riv_vuota(void) {
+  memset(riv_linea, 0, sizeof(riv_linea));
+  memset(riv_prima, 0, sizeof(riv_prima));
+  memset(riv_diff, 0, sizeof(riv_diff));
+  memset(riv_scuro, 0, sizeof(riv_scuro));
+  riv_basso[0] = riv_basso[1] = 0.0f;
+}
+
+
+static float riv_dieci_alla_meno(float x) {
+  const float y = x * -2.302585f / 64.0f;
+  float z = 1.0f + y * (1.0f + y * (0.5f + y * (0.1666667f + y * 0.0416667f)));
+  int i;
+
+  for (i = 0; i < 6; i++) {
+    z *= z;
+  }
+  return z;
+}
+
+
+static int riv_campioni(int a_44100, unsigned hz, int posto) {
+  const int l = (int)((float)a_44100 * (float)hz / 44100.0f + 0.5f);
+
+  return l > posto ? posto : l < 1 ? 1 : l;
+}
+
+static void riv_prepara(unsigned hz) {
+  static const short linee[RIV_LINEE] = {1187, 1361, 1553, 1733, 1949, 2129, 2371, 2609};
+  static const short primi[4] = {331, 617, 887, 1361};
+  int i;
+
+  for (i = 0; i < RIV_LINEE; i++) {
+    const int l = riv_campioni(linee[i], hz, RIV_LUNGO);
+
+    if (l != riv_lunga[i]) {
+      riv_lunga[i] = l;
+      riv_dove[i] = 0;
+    }
+    riv_giro[i] = riv_dieci_alla_meno(3.0f * (float)l / (riv_durata * (float)hz));
+  }
+  for (i = 0; i < 4; i++) {
+    riv_primi[i] = riv_campioni(primi[i], hz, RIV_PRIMA - 1);
+  }
+  riv_diff_l[0] = riv_campioni(142, hz, RIV_DIFF);
+  riv_diff_l[1] = riv_campioni(379, hz, RIV_DIFF);
+  riv_ritardo = riv_campioni(529, hz, RIV_PRIMA - 1);
+  riv_k_basso = 1.0f - riv_dieci_alla_meno(2.7288f * 160.0f / (float)hz);
+  riv_hz = hz;
+  riv_durata_messa = riv_durata;
+  riv_ora = 0;
+  riv_vuota();
+}
+
+static inline float riv_diffondi(float x, float *linea, int *dove, int lunga, float g) {
+  const float vecchio = linea[*dove], v = x - g * vecchio;
+
+  linea[*dove] = v;
+  if (++*dove >= lunga) {
+    *dove = 0;
+  }
+  return vecchio + g * v;
+}
+
+
+static void riv_suona(int16_t *p, unsigned n, int canali, unsigned hz) {
+  const float forza = riv_scelte[bmc_riverbero_livello & 3][1];
+  static int diff_dove[2][2];
+  unsigned i;
+
+  riv_durata = riv_scelte[bmc_riverbero_livello & 3][0];
+  if (hz != riv_hz || riv_durata != riv_durata_messa) {
+    memset(diff_dove, 0, sizeof(diff_dove));
+    riv_prepara(hz);
+  }
+  for (i = 0; i + (unsigned)canali <= n; i += (unsigned)canali) {
+    float asciutto[2], x[2], v[RIV_LINEE], sala[2], somma = 0.0f, u;
+    int c, k;
+
+    asciutto[0] = (float)p[i];
+    asciutto[1] = canali == 2 ? (float)p[i + 1] : asciutto[0];
+    for (c = 0; c < 2; c++) {
+      riv_basso[c] += riv_k_basso * (asciutto[c] - riv_basso[c]);
+      riv_prima[c][riv_ora] = asciutto[c] - riv_basso[c] + 1e-3f;
+      u = riv_prima[c][(riv_ora - riv_ritardo) & (RIV_PRIMA - 1)];
+      sala[c] = 0.45f * riv_prima[c][(riv_ora - riv_primi[c]) & (RIV_PRIMA - 1)] + 0.33f * riv_prima[1 - c][(riv_ora - riv_primi[c + 2]) & (RIV_PRIMA - 1)];
+      u = riv_diffondi(u, riv_diff[c][0], &diff_dove[c][0], riv_diff_l[0], 0.62f);
+      x[c] = riv_diffondi(u, riv_diff[c][1], &diff_dove[c][1], riv_diff_l[1], 0.55f);
+    }
+    riv_ora = (riv_ora + 1) & (RIV_PRIMA - 1);
+    for (k = 0; k < RIV_LINEE; k++) {
+      riv_scuro[k] += 0.62f * (riv_linea[k][riv_dove[k]] - riv_scuro[k]);
+      v[k] = riv_scuro[k] * riv_giro[k];
+      somma += v[k];
+    }
+    somma *= 2.0f / RIV_LINEE;
+    for (k = 0; k < RIV_LINEE; k++) {
+      riv_linea[k][riv_dove[k]] = v[k] - somma + 0.5f * x[k & 1];
+      if (++riv_dove[k] >= riv_lunga[k]) {
+        riv_dove[k] = 0;
+      }
+    }
+    sala[0] += v[0] - v[2] + v[4] - v[6];
+    sala[1] += v[1] - v[3] + v[5] - v[7];
+    if (canali == 1) {
+      sala[0] = 0.7f * (sala[0] + sala[1]);
+    }
+    for (c = 0; c < canali; c++) {
+      float y = asciutto[c] + forza * sala[c];
+
+      p[i + c] = (int16_t)(y > 32767.0f ? 32767.0f : y < -32768.0f ? -32768.0f : y);
+    }
+  }
+}
+
+
+int bmc_riverbero_qui(void) {
+  return bmc_riverbero_livello > 0 && emux_machine_class == BMC64_MACHINE_CLASS_C64 && emux_sid_quanti_brani() > 0;
+}
+
+
+void bmc_riverbero_suono(int16_t *p, unsigned n, int canali, unsigned hz) {
+  static unsigned long ultimo = 0;
+  static int era = 0;
+  unsigned long ora;
+
+  if (!bmc_riverbero_qui()) {
+    era = 0;
+    return;
+  }
+  ora = circle_get_ticks();
+  if (era == 0 || ora - ultimo > 150000UL) {
+    riv_vuota();
+  }
+  era = 1;
+  ultimo = ora;
+  riv_suona(p, n, canali == 2 ? 2 : 1, hz);
+}
+
 unsigned long raspi_meter_emu_max_us = 0;
 unsigned long raspi_meter_frame_avg_us = 0;
 unsigned raspi_meter_late_pct = 0;

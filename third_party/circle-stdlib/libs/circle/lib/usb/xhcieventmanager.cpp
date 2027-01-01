@@ -113,8 +113,7 @@ TXHCITRB *CXHCIEventManager::HandleEvents (void)
 		break;
 
 	case XHCI_TRB_TYPE_EVENT_PORT_STATUS_CHANGE:
-		assert (   pEventTRB->Status >> XHCI_EVENT_TRB_STATUS_COMPLETION_CODE__SHIFT
-			== XHCI_TRB_COMPLETION_CODE_SUCCESS);
+
 		m_pXHCIDevice->GetRootHub ()->StatusChanged (pEventTRB->Parameter1
 			>> XHCI_PORT_STATUS_EVENT_TRB_PARAMETER1_PORTID__SHIFT);
 		break;
@@ -124,17 +123,20 @@ TXHCITRB *CXHCIEventManager::HandleEvents (void)
 				       >> XHCI_EVENT_TRB_STATUS_COMPLETION_CODE__SHIFT;
 		if (uchCompletionCode == XHCI_TRB_COMPLETION_CODE_EVENT_RING_FULL_ERROR)
 		{
-			CLogger::Get ()->Write (From, LogPanic, "Event ring full");
+
+			CLogger::Get ()->Write (From, LogError, "Event ring full");
+
+			break;
 		}
 #ifndef NDEBUG
 		m_pXHCIDevice->DumpStatus ();
 #endif
-		CLogger::Get ()->Write (From, LogPanic, "HC event (completion %u)",
+		CLogger::Get ()->Write (From, LogError, "HC event (completion %u)",
 					(unsigned) uchCompletionCode);
 		} break;
 
 	default:
-		CLogger::Get ()->Write (From, LogPanic, "Unhandled TRB (type %u)", nTRBType);
+		CLogger::Get ()->Write (From, LogWarning, "Unhandled TRB (type %u)", nTRBType);
 		break;
 	}
 

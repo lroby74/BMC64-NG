@@ -53,6 +53,7 @@ namespace Plus4 {
     int gcrDecodeTrack(int trackNum, int nSectors, int nBytes);
     bool readTrack(int trackNum = -1);
     bool flushTrack(int trackNum = -1);
+    void syncImageFile();
     virtual bool setCurrentTrack(int trackNum);
     D64Image();
     virtual ~D64Image();

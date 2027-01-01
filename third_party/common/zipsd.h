@@ -31,8 +31,10 @@ int zipsd_volume_locale(const char *p);
 int zipsd_nel_nome(const char *p);
 
 int zipsd_stat(const char *p, unsigned long long *dim, int *cartella);
+int zipsd_data(const char *p, unsigned *fat, long long *utc);
 void *zipsd_apri_cartella(const char *p);
 int zipsd_leggi_cartella(void *c, char *nome, int max, int *cartella);
+unsigned long long zipsd_misura_voce(void *c);
 void zipsd_riavvolgi_cartella(void *c);
 void zipsd_chiudi_cartella(void *c);
 

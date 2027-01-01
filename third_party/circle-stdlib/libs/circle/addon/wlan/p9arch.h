@@ -73,6 +73,8 @@ void intrenable (unsigned irq, irqhandler_t *handler, void *context, unsigned, c
 #if RASPPI <= 4
 void dmastart (unsigned chan, unsigned dev, unsigned dir, void *from, void *to, size_t len);
 int dmawait (unsigned chan);
+int dmabusy (unsigned chan);
+void dmacancel (unsigned chan);
 #define DmaChanEmmc	0		// unused
 #define DmaDevEmmc	11
 #define DmaM2D		0

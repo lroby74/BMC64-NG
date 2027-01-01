@@ -1,18 +1,5 @@
 #!/bin/bash
 
-
-
-
-
-
-
-
-
-
-
-
-
-
 set -euo pipefail
 
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
@@ -79,17 +66,20 @@ do
     mkdir -p "$OUT/carts/$machine_dir"
 done
 mkdir -p "$OUT/disks/SCPU"
-mkdir -p "$OUT/DRIVES" "$OUT/prg" "$OUT/tmp"
+mkdir -p "$OUT/DRIVES" "$OUT/prg" "$OUT/tmp" "$OUT/C64U" "$OUT/MEGA65" "$OUT/PRINTER"
+cp "$SRC_DIR/sdcard/printer/PUT_ROMS_HERE.txt" "$OUT/PRINTER/"
+for machine_dir in DRIVES SCPU64 C64U
+do
+    cp "$SRC_DIR/release/common_release_files/$machine_dir/PUT_ROMS_HERE.txt" "$OUT/$machine_dir/"
+done
+echo "MEGA65.ROM: the ROM of the MEGA65 (for example 920423.bin), with this name." > "$OUT/MEGA65/PUT_ROMS_HERE.txt"
 
 echo "== kernels"
-
-
-
 
 # Names as in BUILDING.md: the cycle exact C64 is the default kernel.
 cp "$SRC_DIR/kernel8-rpi4.img.c64sc" "$OUT/kernel8.img"
 cp "$SRC_DIR/kernel8-rpi4.img.c64" "$OUT/kernel8.img.c64-normale"
-for machine in c64dtv c128 vic20 plus4 plus4emu pet
+for machine in c64dtv c128 vic20 plus4 plus4emu pet mega65 c64u
 do
     cp "$SRC_DIR/kernel8-rpi4.img.$machine" "$OUT/kernel8.img.$machine"
 done
@@ -97,8 +87,8 @@ done
 missing=0
 for f in start4.elf fixup4.dat armstub8-rpi4.bin kernel8.img kernel8.img.vic20 \
          kernel8.img.c128 kernel8.img.plus4 kernel8.img.plus4emu kernel8.img.pet \
-         kernel8.img.c64-normale kernel8.img.c64dtv SCPU64/rpi_pos.vkm \
-         cmdline.txt machines.txt C64/PUT_ROMS_HERE C64DTV/PUT_ROMS_HERE.txt
+         kernel8.img.c64-normale kernel8.img.c64dtv kernel8.img.mega65 kernel8.img.c64u SCPU64/rpi_pos.vkm \
+         cmdline.txt machines.txt C64/PUT_ROMS_HERE.txt C64DTV/PUT_ROMS_HERE.txt DRIVES/PUT_ROMS_HERE.txt
 do
     if [ ! -f "$OUT/$f" ]
     then

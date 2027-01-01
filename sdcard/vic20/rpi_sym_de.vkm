@@ -21,9 +21,10 @@ Escape 0 3 8         /*          ESC -> Run/Stop     */
 0             4 7 32  /* 0           */
 0             6 5 16  /* =           */
 Dash          6 3 1   /* ?           */
-Equals        3 0 1   /* '           */
-Pound 5 7 32         /*            = -> =            */
-Pound 5 0 16         /*            + -> +            */
+Equals         3 0 33  /* ' (choice) */
+Equals         0 1 16  /* left arrow `, as on the US keyboard */
+Pound          1 0 33  /* # */
+Pound          3 0 1   /* ' */
 BackSpace 7 0 8      /*    Backspace -> DEL          */
 Control_L     0 5 8192   /*        Cntrl -> CBM          */
 q 0 6 8              /*            Q -> Q            */
@@ -56,7 +57,8 @@ SemiColon     5 5 16  /* :           (scelta) */
 SingleQuote   6 0 32  /* Lira        (era un doppione delle " di SHIFT+2) */
 SingleQuote   0 7 1   /* "           */
 BackQuote     6 6 8   /* ^           (scelta) */
-BackSlash     0 1 8   /* Freccia sx  (scelta) */
+BackSlash      1 0 33  /* # */
+BackSlash      3 0 1   /* ' */
 Shift_L 1 3 2        /*   Left Shift -> Left Shift   */
 CapsLock 1 3 64      /*    Caps Lock -> Shift Lock   */
 y 1 4 8              /*            Z -> Z            */   /* QWERTZ: z e y scambiate */

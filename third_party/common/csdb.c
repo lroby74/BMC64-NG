@@ -84,6 +84,15 @@
 
 
 
+
+
+
+
+
+
+
+
+
 #include "csdb.h"
 #include "macchine.h"
 
@@ -118,7 +127,7 @@ int circle_http_get_ua(const char *host, const char *percorso, const char *ua, c
 
 
 
-#define CSDB_PROGRAMMA "BMC64-NG/1.8"
+#define CSDB_PROGRAMMA "BMC64-NG/2.0"
 #define CSDB_PAGINA "https://github.com/lroby74/BMC64-NG"
 #define CSDB_EMAIL_CHIAVE "csdb_email"
 
@@ -131,6 +140,9 @@ int circle_http_get_ua(const char *host, const char *percorso, const char *ua, c
 #define CSDB_BLOCCO_MAX_S 3600
 #define CSDB_SENZA_EMAIL (-375)
 #define CSDB_FERMO_429 (-429)
+
+#define CSDB_NON_CAPITA (-642)
+#define CSDB_VUOTA_US 10000000u
 
 
 
@@ -283,6 +295,7 @@ struct csdb_tenuto {
   char *dati;
   unsigned n;
   int stato;
+  uint64_t scade;
 };
 static struct csdb_tenuto tenuti[CSDB_TENUTI];
 static unsigned tenuti_prossimo;
@@ -848,6 +861,28 @@ static int metti_i_file(void) {
 
 
 
+
+#define CSDB_SEGUITI 5
+#define CSDB_SEGUITO_ATTESE 3
+#define CSDB_LETTERE 36
+#define CSDB_VISTE_MAX 3200
+
+struct csdb_nodo {
+  char parola[64];
+  int totale, mandate;
+  int viste[CSDB_LETTERE];
+  unsigned char chiesta[CSDB_LETTERE];
+  int ultima;
+};
+
+struct csdb_seguito {
+  struct csdb_nodo nodi[CSDB_SEGUITI + 1];
+  int n;
+  unsigned id[CSDB_VISTE_MAX];
+  int n_id;
+  int nuove;
+};
+
 struct csdb_da_lista {
   int lista;
   int rango;
@@ -857,6 +892,7 @@ struct csdb_da_lista {
   unsigned filtro;
   int sito;
   const char *termine;
+  struct csdb_seguito *seguito;
 };
 
 
@@ -1052,6 +1088,51 @@ static void nome_come_il_sito(const struct csdb_da_lista *dl, const char *pre, c
   }
 }
 
+
+
+static int dopo_la_parola(const char *s, const char *parola) {
+  const size_t n = strlen(parola);
+
+  for (; *s != '\0'; s++) {
+    if (strncasecmp(s, parola, n) == 0) {
+      const char c = s[n];
+      if (c >= 'a' && c <= 'z') {
+        return c - 'a';
+      }
+      if (c >= 'A' && c <= 'Z') {
+        return c - 'A';
+      }
+      return c >= '0' && c <= '9' ? 26 + (c - '0') : -1;
+    }
+  }
+  return -2;
+}
+
+
+
+static int segui_uscita(struct csdb_seguito *s) {
+  struct csdb_nodo *o = &s->nodi[s->n - 1];
+  int c = dopo_la_parola(letta.nome, o->parola), i;
+
+  o->ultima = c >= 0 && strncasecmp(letta.nome, o->parola, strlen(o->parola)) == 0 ? c : -1;
+  if (c == -2) {
+    c = dopo_la_parola(letta.aka, o->parola);
+  }
+  if (c >= 0) {
+    o->viste[c]++;
+  }
+  for (i = 0; i < s->n_id; i++) {
+    if (s->id[i] == letta.id) {
+      return s->n == 1;
+    }
+  }
+  if (s->n_id < CSDB_VISTE_MAX) {
+    s->id[s->n_id++] = letta.id;
+  }
+  s->nuove++;
+  return 1;
+}
+
 static void una_della_lista(void *ctx) {
   struct csdb_da_lista *dl = ctx;
   struct csdb_uscita *u;
@@ -1061,6 +1142,9 @@ static void una_della_lista(void *ctx) {
   const int et = etichetta_tipo(letta.tipo);
   char pre[16];
 
+  if (dl->seguito != NULL && !segui_uscita(dl->seguito)) {
+    return;
+  }
   if (dl->rango >= dl->massimo || !posto_per_un_uscita()) {
     return;
   }
@@ -1110,6 +1194,7 @@ static int lista_da(const char *xml, int i) {
   dl.filtro = 0;
   dl.sito = 0;
   dl.termine = NULL;
+  dl.seguito = NULL;
   xml_uscite(xml, una_della_lista, &dl);
   if (n_uscite == prima) {
     return 0;
@@ -1457,6 +1542,8 @@ static void errore_di(int st, const char *url) {
     sbaglio("%s not found (DNS)", CSDB_SITO);
   } else if (st == -ENOMEM) {
     sbaglio("Out of memory");
+  } else if (st == CSDB_NON_CAPITA) {
+    sbaglio("page not understood:\nmaintenance, or a WiFi login page?");
   } else if (st == 301 || st == 302 || st == 303 || st == 307 || st == 308) {
     sbaglio("CSDb sends this elsewhere\n(HTTP %d, maybe HTTPS)", st);
   } else if (st < 0 || st == 408 || (st >= 550 && st != 553)) {
@@ -1493,6 +1580,12 @@ static int http_get(const char *url, char **dati, unsigned *n, unsigned primo) {
         b = r;
       }
       b[len] = '\0';
+
+
+      if (strncmp(url, "/webservice/", 12) == 0 && strstr(b, "<CSDbData") == NULL) {
+        free(b);
+        return CSDB_NON_CAPITA;
+      }
       *dati = b;
       *n = len;
       return 200;
@@ -1507,6 +1600,16 @@ static int http_get(const char *url, char **dati, unsigned *n, unsigned primo) {
 }
 
 
+static int pagina_web(const char *p, unsigned n) {
+  unsigned i = n >= 3 && memcmp(p, "\xEF\xBB\xBF", 3) == 0 ? 3 : 0;
+
+  while (i < n && (p[i] == ' ' || p[i] == '\t' || p[i] == '\r' || p[i] == '\n')) {
+    i++;
+  }
+  return (n - i >= 14 && strncasecmp(p + i, "<!DOCTYPE html", 14) == 0) || (n - i >= 5 && strncasecmp(p + i, "<html", 5) == 0);
+}
+
+
 static int scarica(const char *url, const char **dati, unsigned *n) {
   struct csdb_tenuto *t = NULL;
   char *b = NULL;
@@ -1514,7 +1617,7 @@ static int scarica(const char *url, const char **dati, unsigned *n) {
   int i, st;
 
   for (i = 0; i < CSDB_TENUTI; i++) {
-    if (tenuti[i].stato != 0 && strcmp(tenuti[i].url, url) == 0) {
+    if (tenuti[i].stato != 0 && strcmp(tenuti[i].url, url) == 0 && (tenuti[i].scade == 0 || adesso_us() < tenuti[i].scade)) {
       t = &tenuti[i];
     }
   }
@@ -1522,6 +1625,12 @@ static int scarica(const char *url, const char **dati, unsigned *n) {
     st = http_get(url, &b, &l, 2u * 1024u * 1024u);
     if (st == 410) {
       st = 404;
+    }
+
+    if (st == 200 && strncmp(url, "/webservice/", 12) != 0 && pagina_web(b, l)) {
+      free(b);
+      b = NULL;
+      st = CSDB_NON_CAPITA;
     }
     if (st != 200 && st != 404) {
       errore_di(st, url);
@@ -1534,6 +1643,7 @@ static int scarica(const char *url, const char **dati, unsigned *n) {
     t->dati = st == 200 ? b : NULL;
     t->n = st == 200 ? l : 0;
     t->stato = st;
+    t->scade = st == 200 ? 0 : adesso_us() + CSDB_VUOTA_US;
   }
   *dati = t->dati;
   *n = t->n;
@@ -1542,12 +1652,20 @@ static int scarica(const char *url, const char **dati, unsigned *n) {
 
 
 
+
+
+static unsigned fonti_mancanti;
+static uint64_t fonti_quando;
+
 int csdb_pronto(void) {
   int i, prese = 0, risposte = 0;
+  const int di_nuovo = n_liste > 0;
 
-  if (n_liste > 0) {
+
+  if (n_liste > 0 && (fonti_mancanti == 0 || n_tutte > n_liste || circle_get_ticks64() - fonti_quando < 60000000u)) {
     return 0;
   }
+  fonti_quando = circle_get_ticks64();
   errore[0] = '\0';
   if (uscite == NULL) {
     uscite = malloc(CSDB_USCITE * sizeof(*uscite));
@@ -1563,18 +1681,27 @@ int csdb_pronto(void) {
     max_uscite = CSDB_USCITE;
     max_file = CSDB_FILE;
   }
-  n_uscite = 0;
-  n_file = 0;
-  n_tutte = 0;
+  if (!di_nuovo) {
+    n_uscite = 0;
+    n_file = 0;
+    n_tutte = 0;
+    fonti_mancanti = (1u << CSDB_LISTE) - 1u;
+  }
   for (i = 0; i < CSDB_LISTE; i++) {
     char *b;
     unsigned n;
-    int st = http_get(fonti[i], &b, &n, 2u * 1024u * 1024u);
-    int k;
+    int st, k;
+    if ((fonti_mancanti & (1u << i)) == 0) {
+      continue;
+    }
+    st = http_get(fonti[i], &b, &n, 2u * 1024u * 1024u);
+    if (st == 200) {
+      fonti_mancanti &= ~(1u << i);
+    }
     if (st != 200) {
       errore_di(st, fonti[i]);
       printf("[CSDB] %s: %s\n", fonti[i], errore);
-      if (st < 0 || st == 403 || st == 429) {
+      if (st < 0 || st == 403 || st == 429 || st == 408 || st == 550) {
         break;
       }
       continue;
@@ -1585,6 +1712,10 @@ int csdb_pronto(void) {
     printf("[CSDB] %s: %u byte, %d uscite%s%s\n", fonti[i], n, k, k > 0 ? ", la lista " : " (non si vede)",
            k > 0 ? liste[n_liste - 1].nome : "");
     prese += k > 0;
+  }
+  if (di_nuovo) {
+    errore[0] = '\0';
+    return 0;
   }
   if (prese == 0) {
     if (risposte > 0 || errore[0] == '\0') {
@@ -1614,6 +1745,9 @@ static void una_sola(void *ctx) {
   u->n = metti_i_file();
 }
 
+static unsigned uscita_404;
+static uint64_t uscita_404_fino;
+
 static int link_della_uscita(int k) {
   struct csdb_uscita *u = &uscite[k];
   char url[96];
@@ -1621,7 +1755,7 @@ static int link_della_uscita(int k) {
   unsigned n;
   int st;
 
-  if (u->n > 0 || u->chiesta) {
+  if (u->n > 0 || u->chiesta || (u->id == uscita_404 && adesso_us() < uscita_404_fino)) {
     return 0;
   }
   snprintf(url, sizeof(url), "/webservice/?type=release&id=%u&depth=1.5", u->id);
@@ -1629,10 +1763,12 @@ static int link_della_uscita(int k) {
   if (st != 200) {
     errore_di(st, url);
     printf("[CSDB] %s: %s\n", url, errore);
-    if (st < 0 || st == 429 || st == 403) {
+    if (st != 404) {
       return -1;
+
     }
-    u->chiesta = 1;
+    uscita_404 = u->id;
+    uscita_404_fino = adesso_us() + CSDB_VUOTA_US;
     return 0;
   }
   u->chiesta = 1;
@@ -1683,6 +1819,141 @@ static void conta_info(const char *xml, int *totale, int *mandate) {
 
 
 
+
+static void url_ricerca(const char *cercato, char *url, size_t max) {
+  const char *p;
+  size_t k = (size_t)snprintf(url, max, "/webservice/?type=search&stype=release&q=");
+
+  for (p = cercato; *p != '\0' && k + 26 < max; p++) {
+    unsigned char c = (unsigned char)*p;
+    if ((c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z') || c == '-' || c == '_' || c == '.' || c == '~') {
+      url[k++] = (char)c;
+    } else {
+      k += (size_t)snprintf(url + k, max - k, "%%%02X", c);
+    }
+  }
+  snprintf(url + k, max - k, "&depth=2&count=%d", CSDB_PIU_MAX);
+}
+
+
+
+
+static struct csdb_seguito *segui_da(const char *cercato) {
+  static struct csdb_seguito s;
+
+  memset(&s, 0, sizeof(s));
+  snprintf(s.nodi[0].parola, sizeof(s.nodi[0].parola), "%s", cercato);
+  s.nodi[0].ultima = -1;
+  s.n = 1;
+  return &s;
+}
+
+
+
+
+
+static int segui_quale(const struct csdb_seguito *s, int *lettera) {
+  int k, c, meglio = CSDB_SEGUITO_ATTESE - 1, nodo = -1;
+
+  for (k = s->n - 1; k >= 0; k--) {
+    const struct csdb_nodo *o = &s->nodi[k];
+    const int mancano = o->totale - o->mandate;
+    if (mancano <= 0 || strlen(o->parola) > 61) {
+      continue;
+    }
+    for (c = 0; c < CSDB_LETTERE; c++) {
+      int attese;
+      if (o->viste[c] == 0 || o->chiesta[c]) {
+        continue;
+      }
+      attese = c == o->ultima ? mancano : o->viste[c] * mancano / o->mandate;
+      if (attese > o->mandate - o->viste[c]) {
+        attese = o->mandate - o->viste[c];
+      }
+      if (attese > meglio) {
+        meglio = attese;
+        nodo = k;
+        *lettera = c;
+      }
+    }
+  }
+  return nodo;
+}
+
+
+static const char *nome_e_basta(const struct csdb_uscita *u) {
+  const char *p = strlen(u->nome) > 4 ? u->nome + 4 : u->nome, *q;
+
+  if (*p == '[' && (q = strstr(p, "] ")) != NULL) {
+    p = q + 2;
+  }
+  return p;
+}
+
+static int prima_per_nome(const void *a, const void *b) {
+  const struct csdb_uscita *x = a, *y = b;
+  const int r = strcasecmp(nome_e_basta(x), nome_e_basta(y));
+
+  return r != 0 ? r : (x->id > y->id) - (x->id < y->id);
+}
+
+
+
+
+static int segui_la_ricerca(struct csdb_da_lista *dl, int totale, int mandate) {
+  struct csdb_seguito *s = dl->seguito;
+  const int coda = n_uscite, rango = dl->rango;
+  int i, in_tutto = mandate;
+
+  s->nodi[0].totale = totale;
+  s->nodi[0].mandate = mandate;
+  if (mandate <= 0 || totale <= mandate || totale > mandate * (CSDB_SEGUITI + 1)) {
+    return mandate;
+  }
+  while (s->n <= CSDB_SEGUITI && in_tutto < totale) {
+    char url[CSDB_URL], *b;
+    unsigned n;
+    int st, c = 0;
+    const int k = segui_quale(s, &c);
+    struct csdb_nodo *o = &s->nodi[s->n];
+
+    if (k < 0) {
+      break;
+    }
+    s->nodi[k].chiesta[c] = 1;
+    memset(o, 0, sizeof(*o));
+    o->ultima = -1;
+    snprintf(o->parola, sizeof(o->parola), "%.61s%c", s->nodi[k].parola, c < 26 ? 'a' + c : '0' + (c - 26));
+    url_ricerca(o->parola, url, sizeof(url));
+    st = http_get(url, &b, &n, 2u * 1024u * 1024u);
+    if (st != 200) {
+      printf("[CSDB] %s: HTTP %d, la ricerca resta con le uscite che ha\n", url, st);
+      break;
+    }
+    s->n++;
+    s->nuove = 0;
+    xml_uscite(b, una_della_lista, dl);
+    conta_info(b, &o->totale, &o->mandate);
+    free(b);
+    in_tutto += s->nuove;
+    printf("[CSDB] ancora '%s': CSDb ne ha %d, ne manda %d, nuove %d (%d di %d)\n", o->parola, o->totale, o->mandate, s->nuove,
+           in_tutto < totale ? in_tutto : totale, totale);
+  }
+  if (n_uscite - coda > 1) {
+    qsort(&uscite[coda], (size_t)(n_uscite - coda), sizeof(uscite[0]), prima_per_nome);
+  }
+  for (i = coda; i < n_uscite; i++) {
+    char t[8];
+    snprintf(t, sizeof(t), "%03d", (rango + 1 + i - coda) % 1000);
+    memcpy(uscite[i].nome, t, 3);
+  }
+  return in_tutto < totale ? in_tutto : totale;
+}
+
+static int dopo_404;
+
+
+
 static int lista_dopo(unsigned char genere, const char *nome, const char *url, struct csdb_da_lista *dl, const char *vuota) {
   struct csdb_lista *l;
   char *b;
@@ -1695,6 +1966,7 @@ static int lista_dopo(unsigned char genere, const char *nome, const char *url, s
     return -ENOMEM;
   }
   st = http_get(url, &b, &n, 2u * 1024u * 1024u);
+  dopo_404 = st == 404;
   if (st != 200) {
     errore_di(st, url);
     printf("[CSDB] %s: %s\n", url, errore);
@@ -1706,6 +1978,9 @@ static int lista_dopo(unsigned char genere, const char *nome, const char *url, s
   conta_info(b, &totale, &mandate);
   free(b);
   printf("[CSDB] %s: %u byte, %d uscite\n", url, n, n_uscite - prima);
+  if (dl->seguito != NULL) {
+    mandate = segui_la_ricerca(dl, totale, mandate);
+  }
   if (n_uscite == prima) {
     sbaglio("%s", vuota);
     return -ENOENT;
@@ -1756,7 +2031,7 @@ static int lista_piu(int L) {
   r = lista_dopo(CSDB_DI_PIU, CSDB_PIU, url, &dl, vuota);
   if (r >= 0) {
     liste[L].piu = r;
-  } else if (r == -ENOENT) {
+  } else if (r == -ENOENT && !dopo_404) {
     liste[L].piu = -2;
   }
   return r;
@@ -1837,6 +2112,7 @@ static unsigned togli_filtri(const char *testo, char *resto, size_t max) {
 
 
 
+
 static char avviso[200];
 
 static void avviso_di(const struct csdb_lista *l) {
@@ -1860,8 +2136,7 @@ int csdb_cerca(const char *termine, char *cartella, int max) {
   char cercato[64];
   unsigned filtro;
   struct csdb_da_lista dl;
-  const char *p;
-  size_t k, j;
+  size_t j;
   int i, r;
 
   if (csdb_pronto() != 0) {
@@ -1917,20 +2192,10 @@ int csdb_cerca(const char *termine, char *cartella, int max) {
     sbaglio("Too many searches:\nrestart to search more");
     return -1;
   }
-  k = (size_t)snprintf(url, sizeof(url), "/webservice/?type=search&stype=release&q=");
-  for (p = cercato; *p != '\0' && k + 26 < sizeof(url); p++) {
-    unsigned char c = (unsigned char)*p;
-    if ((c >= '0' && c <= '9') || ((c | 32) >= 'a' && (c | 32) <= 'z') || c == '-' || c == '_' || c == '.' || c == '~') {
-      url[k++] = (char)c;
-    } else {
-      k += (size_t)snprintf(url + k, sizeof(url) - k, "%%%02X", c);
-    }
-  }
-
-
-  snprintf(url + k, sizeof(url) - k, "&depth=2&count=%d", CSDB_PIU_MAX);
+  url_ricerca(cercato, url, sizeof(url));
   memset(&dl, 0, sizeof(dl));
-  dl.massimo = CSDB_PIU_MAX;
+  dl.massimo = CSDB_GRUPPO_MAX;
+  dl.seguito = segui_da(cercato);
   dl.filtro = filtro;
   dl.sito = 1;
   dl.termine = cercato;
@@ -2328,6 +2593,9 @@ int csdb_serve_rete(const char *percorso) {
   if (r == 0 && d.livello == 2 && uscite[d.uscita].n == 0 && !uscite[d.uscita].chiesta) {
     r = -EAGAIN;
   }
+  if (r == 0 && d.livello >= 3 && tutti_i_file[d.file].zip) {
+    r = -EAGAIN;
+  }
   return r != 0;
 }
 
@@ -2340,6 +2608,14 @@ int csdb_prepara(const char *percorso) {
   r = trova(percorso, &d);
   if (r == 0 && d.livello == 2 && uscite[d.uscita].n == 0 && link_della_uscita(d.uscita) < 0) {
     r = -EIO;
+  }
+  if (r == 0 && d.livello >= 3 && tutti_i_file[d.file].zip) {
+    void *h = csdb_apri_cartella(percorso);
+    if (h == NULL) {
+      r = errno != 0 ? -errno : -EIO;
+    } else {
+      csdb_chiudi_cartella(h);
+    }
   }
   if (r != 0 && errore[0] == '\0') {
     sbaglio(r == -ENOENT ? "Not on CSDb" : "CSDb does not answer");

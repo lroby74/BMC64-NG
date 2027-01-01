@@ -509,6 +509,24 @@ extern volatile unsigned long bmc_scheda_da;
 #define BTN_ASSIGN_SID_LATO_7      1007
 #define BTN_ASSIGN_SID_LATO_8      1008
 
+#define BTN_ASSIGN_SID_MUTA_9      1029
+#define BTN_ASSIGN_SID_MUTA_10     1030
+#define BTN_ASSIGN_SID_LATO_9      1031
+#define BTN_ASSIGN_SID_LATO_10     1032
+
+#define BTN_ASSIGN_SID_STRUMENTI   1033
+
+
+#define BTN_ASSIGN_SID_NUMERI      1034
+#define BTN_ASSIGN_SID_NUMERO_1    1035
+#define BTN_ASSIGN_SID_NUMERO_12   1046
+#define BTN_ASSIGN_SID_ESCI        1047
+#define BTN_ASSIGN_SID_CANALI      1048
+#define BTN_ASSIGN_SID_PIANO       1049
+#define BTN_ASSIGN_SID_SVELTO      1050
+#define BTN_ASSIGN_SID_RIVERBERO   1051
+#define BTN_ASSIGN_SID_TASTI       1052
+
 
 
 #define BTN_ASSIGN_SID_MOTORE      1009
@@ -555,6 +573,8 @@ extern volatile unsigned long bmc_scheda_da;
 #define BTN_ASSIGN_FAV_MACCHINE    1024
 #define BTN_ASSIGN_SID_CASO        1025
 #define BTN_ASSIGN_SYSTEM_MODE     1026
+#define BTN_ASSIGN_SID_FILTRO      1027
+#define BTN_ASSIGN_JOYPORT_VIA     1028
 
 
 

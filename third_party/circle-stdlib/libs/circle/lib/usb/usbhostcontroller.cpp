@@ -99,6 +99,13 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
 					u16 usValue, u16 usIndex,
 					void *pData, u16 usDataSize)
 {
+
+	if (   (ucRequestType & REQUEST_IN)
+	    && usDataSize == 0)
+	{
+		return -1;
+	}
+
 	TSetupData *pSetup = new TSetupData;
 	assert (pSetup != 0);
 
@@ -130,6 +137,11 @@ int CUSBHostController::ControlMessage (CUSBEndpoint *pEndpoint,
 int CUSBHostController::Transfer (CUSBEndpoint *pEndpoint, void *pBuffer, unsigned nBufSize,
 				  unsigned nTimeoutMs)
 {
+	if (nBufSize == 0)
+	{
+		return 0;
+	}
+
 	CUSBRequest URB (pEndpoint, pBuffer, nBufSize);
 
 	if (!SubmitBlockingRequest (&URB, nTimeoutMs))
@@ -233,6 +245,31 @@ void CUSBHostController::PortStatusChanged (CUSBStandardHub *pHub)
 	}
 
 	m_HubList.InsertAfter (pPrevElement, pEvent);		// append to list
+
+	m_SpinLock.Release ();
+}
+
+
+void CUSBHostController::ForgetHub (CUSBStandardHub *pHub)
+{
+	m_SpinLock.Acquire ();
+
+	TPtrListElement *pElement = m_HubList.GetFirst ();
+	while (pElement != 0)
+	{
+		TPtrListElement *pNextElement = m_HubList.GetNext (pElement);
+
+		TPortStatusEvent *pEvent = (TPortStatusEvent *) m_HubList.GetPtr (pElement);
+		if (   !pEvent->bFromRootPort
+		    && pEvent->pHub == pHub)
+		{
+			m_HubList.Remove (pElement);
+
+			delete pEvent;
+		}
+
+		pElement = pNextElement;
+	}
 
 	m_SpinLock.Release ();
 }

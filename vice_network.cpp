@@ -24,6 +24,8 @@
 
 #include <circle/net/in.h>
 #include <circle/net/socket.h>
+#include <circle/sched/scheduler.h>
+#include <circle/timer.h>
 #include <circle/netdevice.h>
 #include <stdlib.h>
 #include <string.h>
@@ -220,8 +222,9 @@ static unsigned int ParseWifiScanResult(
     if (ssid_length > sizeof(bss->ssid)) {
       ssid_length = sizeof(bss->ssid);
     }
+
     if (ssid_length <= bss->length - offsetof(struct wifi_bss_info, ssid) &&
-        ssid_length > 0) {
+        ssid_length > 0 && bss->ssid[0] != 0) {
       unsigned int channel = bss->chanspec & 0xff;
       if (bss->length > offsetof(struct wifi_bss_info, ctl_ch) &&
           bss->ctl_ch != 0) {
@@ -421,22 +424,28 @@ struct ReteDelLettore {
 };
 }
 
+
+
+
+extern "C" int bmc_rete_basta(const void *chi, unsigned ms, unsigned limite) __attribute__((weak));
+
+extern "C" const void *circle_compito(void) {
+  return CScheduler::Get()->GetCurrentTask();
+}
+
+extern "C" int circle_rete_basta(unsigned ms, unsigned limite) {
+  return bmc_rete_basta != nullptr ? bmc_rete_basta(circle_compito(), ms, limite) : ms >= limite;
+}
+
+
+
+
+
+static int http_prendi(const char *host, const char *percorso, const char *chi, char *dati, unsigned *lunghezza);
+
 extern "C" int circle_http_get(const char *host, const char *percorso,
                                char *dati, unsigned *lunghezza) {
-  ReteDelLettore rete_del_lettore;
-  char ip[32];
-
-  if (network_subsystem == nullptr ||
-      !circle_get_network_ip_address(ip, sizeof(ip))) {
-    return -1;
-  }
-  CIPAddress indirizzo;
-  CDNSClient dns(network_subsystem);
-  if (!dns.Resolve(host, &indirizzo)) {
-    return -2;
-  }
-  CHTTPClient client(network_subsystem, indirizzo, 80, host);
-  return (int)client.Get(percorso, (u8 *)dati, lunghezza);
+  return http_prendi(host, percorso, "User-Agent: BMC64-NG CHTTPClient/0.02 (Circle)", dati, lunghezza);
 }
 
 
@@ -481,6 +490,12 @@ static bool csdb_comincia(const char *s, const char *p) {
 
 extern "C" int circle_http_get_ua(const char *host, const char *percorso, const char *ua,
                                   char *dati, unsigned *lunghezza) {
+  CString chi;
+  chi.Format("User-Agent: %s", ua);
+  return http_prendi(host, percorso, chi, dati, lunghezza);
+}
+
+static int http_prendi(const char *host, const char *percorso, const char *chi, char *dati, unsigned *lunghezza) {
   ReteDelLettore rete_del_lettore;
   char ip[32];
 
@@ -497,8 +512,12 @@ extern "C" int circle_http_get_ua(const char *host, const char *percorso, const 
   if (presa.Connect(indirizzo, 80) < 0) {
     return HTTPRequestTimeout;
   }
+
+
+
+  presa.SetOptionReceiveTimeout(100000);
   CString domanda;
-  domanda.Format("GET %s HTTP/1.1\r\nHost: %s\r\nUser-Agent: %s\r\nConnection: close\r\n\r\n", percorso, host, ua);
+  domanda.Format("GET %s HTTP/1.1\r\nHost: %s\r\n%s\r\nConnection: close\r\n\r\n", percorso, host, chi);
   if (presa.Send((const char *)domanda, domanda.GetLength(), 0) < 0) {
     return HTTPConnectionReset;
   }
@@ -506,12 +525,24 @@ extern "C" int circle_http_get_ua(const char *host, const char *percorso, const 
   unsigned stato = 0, righe = 0, n = 0, preso = 0;
   bool a_pezzi = false;
   unsigned long pezzo = 0;
+  long annunciati = -1;
   char buf[FRAME_BUFFER_SIZE];
   char riga[HTTP_MAX_REQUEST_LINE];
   u8 *p = (u8 *)dati;
-  int letti;
+  int letti = 0;
+  const auto ricevi = [&]() -> int {
+    const u64 da = CTimer::GetClockTicks64();
+    int k;
+    while ((k = presa.Receive(buf, sizeof buf, 0)) == -NET_ERROR_WOULD_BLOCK) {
+      if (circle_rete_basta((unsigned)((CTimer::GetClockTicks64() - da) / (CLOCKHZ / 1000)), 20000)) {
+        break;
+      }
+    }
+    return k;
+  };
 
-  while (stato < 5 && (letti = presa.Receive(buf, sizeof buf, 0)) > 0) {
+
+  while (stato < 5 && !(stato == 1 && annunciati >= 0 && preso >= (unsigned long)annunciati) && (letti = ricevi()) > 0) {
     for (int i = 0; i < letti; i++) {
       const char c = buf[i];
       switch (stato) {
@@ -522,6 +553,9 @@ extern "C" int circle_http_get_ua(const char *host, const char *percorso, const 
         if (c == '\n') {
           if (n == 0) {
             stato = a_pezzi ? 2 : 1;
+            if (!a_pezzi && annunciati > (long)*lunghezza) {
+              return HTTPContentBufferTooSmall;
+            }
             break;
           }
           riga[n] = '\0';
@@ -537,6 +571,12 @@ extern "C" int circle_http_get_ua(const char *host, const char *percorso, const 
                 a_pezzi = true;
                 break;
               }
+            }
+          } else if (csdb_comincia(riga, "content-length:")) {
+            char *fine = nullptr;
+            const long quanti = strtol(riga + 15, &fine, 10);
+            if (fine != riga + 15 && quanti >= 0) {
+              annunciati = quanti;
             }
           }
         } else if (n < sizeof riga - 1) {
@@ -589,7 +629,10 @@ extern "C" int circle_http_get_ua(const char *host, const char *percorso, const 
       }
     }
   }
-  if (stato < 5 && stato != 1) {
+  if (letti == -NET_ERROR_WOULD_BLOCK) {
+    return HTTPRequestTimeout;
+  }
+  if (stato < 5 && (stato != 1 || (annunciati >= 0 && preso < (unsigned long)annunciati))) {
     return HTTPConnectionReset;
   }
   *lunghezza = preso;

@@ -546,6 +546,8 @@ long keycode_from_vkm_token(const char *token) {
   TOKEN("KP_Separator", KEYCODE_KP_Decimal);
   TOKEN("Page_Down", KEYCODE_PageDown);
   TOKEN("Clear", KEYCODE_NumLock);
+
+  TOKEN("F13", KEYCODE_F13);
 #undef TOKEN
   return -1;
 }

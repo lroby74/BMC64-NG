@@ -512,9 +512,9 @@ static int leggi_intestazioni_dentro(void) {
   icy_musica = 0;
   icy_resto = -1;
   icy_meta_n = 0;
-  if (!in_pausa) {
-    stato = RADIO_MP3_RIEMPIE;
-  }
+
+
+  stato = RADIO_MP3_RIEMPIE;
   return 0;
 }
 

@@ -34,6 +34,7 @@ public:
 
 	const TUSBDescriptor *GetDescriptor (u8 ucType);	// returns 0 if not found
 	const TUSBDescriptor *GetCurrentDescriptor (void);
+	unsigned GetBytesLeft (const void *pDescriptor) const;
 
 	void Error (const char *pSource) const;
 

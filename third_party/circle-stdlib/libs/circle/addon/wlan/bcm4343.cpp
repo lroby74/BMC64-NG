@@ -378,6 +378,7 @@ extern "C" void ether4330linkdowncleanup (Ether *pEther, const char *pReason);
 extern "C" void ether4330dumptrace (Ether *pEther, const char *pReason);
 extern "C" void ether4330debugauthstart (Ether *pEther, unsigned nAuthGeneration);
 extern "C" int ether4330flowstatus (Ether *pEther, bmx_wlan_flow_status_t *pStatus);
+extern "C" int ether4330resetting (Ether *pEther);
 extern "C" void ether4330rxhandoff (Ether *pEther, uvlong nElapsedUS);
 extern "C" void bmx_l2_flush_8021x_rx (const char *pReason);
 
@@ -387,6 +388,7 @@ static const unsigned WPA_LINK_SETTLE_US = 1000000;
 static const unsigned WLAN_HARD_RESET_COOLDOWN_US = 15000000;
 static const unsigned WLAN_HARD_RESET_ASYNC_DELAY_US = 250000;
 static const unsigned WLAN_EVENT_TASK_BUDGET = 4;
+static const char BcmResetReason[] = "driver-resetting";
 
 static const char *BcmEventName (ether_event_type_t Type)
 {
@@ -1048,6 +1050,21 @@ void CBcm4343Device::ScheduleHardReset (const char *pReason)
 void CBcm4343Device::ProcessScheduledHardReset (void)
 {
 	m_StateSpinLock.Acquire ();
+
+
+	if (   !m_bHardResetScheduled
+	    && !m_bHardResetInProgress
+	    && (ether4330resetting (&s_EtherDevice) || m_bControlBlockedUntilReset)
+	    && (   m_nLastHardResetUS == 0
+	        || CTimer::GetClockTicks () - m_nLastHardResetUS >= WLAN_HARD_RESET_COOLDOWN_US))
+	{
+		m_StateSpinLock.Release ();
+
+		ScheduleHardReset (BcmResetReason);
+
+		return;
+	}
+
 	if (!m_bHardResetScheduled)
 	{
 		m_StateSpinLock.Release ();
@@ -1142,6 +1159,12 @@ boolean CBcm4343Device::HardReset (const char *pReason)
 	m_bHardResetInProgress = FALSE;
 	m_bControlBlockedUntilReset = FALSE;
 	m_StateSpinLock.Release ();
+
+	if (   pReason != 0
+	    && strcmp (pReason, BcmResetReason) == 0)
+	{
+		EnqueueEvent (ether_event_disassoc, 0);
+	}
 
 	BMX_WLAN_RECOVERY_LOG ("hard reset done reason=%s", pReason != 0 ? pReason : "-");
 
@@ -1330,14 +1353,81 @@ void CBcm4343Device::FrameReceived (const void *pBuffer, unsigned nLength, u64 n
 	BcmTraceEAPOLFrame ("bcm rx-enqueue", pBuffer, nLength);
 	BcmLowEAPOLFrame (BMX_EAPOL_STAGE_BCM_RX_ENQUEUE, pBuffer, nLength);
 	BcmLowDHCPFrame (BMX_DHCP_STAGE_BCM_RX_ENQUEUE, pBuffer, nLength);
+
+	if (   nLength == 0
+	    || nLength > FRAME_BUFFER_SIZE)
+	{
+		return;
+	}
 	s_pThis->m_RxQueue.Enqueue (pBuffer, nLength,
 				     reinterpret_cast<void *> (static_cast<uintptr> (nStartUS)));
+}
+
+
+
+static unsigned BcmTrimScanResult (u8 *pResult, unsigned nLength)
+{
+	static const unsigned HeaderSize = 12;
+	static const unsigned BSSInfoSize = 128;
+
+	if (nLength < HeaderSize + BSSInfoSize)
+	{
+		return 0;
+	}
+
+	u8 *pBSS = pResult + HeaderSize;
+	unsigned nCount = pResult[10] | pResult[11] << 8;
+	unsigned nIEOffset = pBSS[0x74] | pBSS[0x75] << 8;
+	unsigned nIELength = pBSS[0x78] | pBSS[0x79] << 8 | pBSS[0x7A] << 16 | (unsigned) pBSS[0x7B] << 24;
+
+	if (   nCount != 1
+	    || nIEOffset < BSSInfoSize
+	    || HeaderSize + nIEOffset > FRAME_BUFFER_SIZE
+	    || nIELength > nLength - HeaderSize - nIEOffset)
+	{
+		return 0;
+	}
+
+	const u8 *pIE = pBSS + nIEOffset;
+	unsigned nMax = FRAME_BUFFER_SIZE - HeaderSize - nIEOffset;
+	if (nMax > nIELength)
+	{
+		nMax = nIELength;
+	}
+
+	unsigned nKeep = 0;
+	while (   nKeep + 2 <= nMax
+	       && nKeep + 2 + pIE[nKeep + 1] <= nMax)
+	{
+		nKeep += 2 + pIE[nKeep + 1];
+	}
+
+	const unsigned nNewLength = HeaderSize + nIEOffset + nKeep;
+	const unsigned nValues[3] = {nNewLength, nIEOffset + nKeep, nKeep};
+	u8 *pPlaces[3] = {pResult, pBSS + 4, pBSS + 0x78};
+	for (unsigned i = 0; i < 3; i++)
+	{
+		for (unsigned nByte = 0; nByte < 4; nByte++)
+		{
+			pPlaces[i][nByte] = (u8) (nValues[i] >> (nByte * 8));
+		}
+	}
+
+	return nNewLength;
 }
 
 void CBcm4343Device::ScanResultReceived (const void *pBuffer, unsigned nLength)
 {
 	assert (s_pThis != 0);
 	BMX_WLAN_LOG ("scan result received len=%u", nLength);
+	if (nLength > FRAME_BUFFER_SIZE)
+	{
+		nLength = BcmTrimScanResult ((u8 *) pBuffer, nLength);
+	}
+	if (nLength == 0)
+	{
+		return;
+	}
 	s_pThis->m_ScanResultQueue.Enqueue (pBuffer, nLength);
 }
 

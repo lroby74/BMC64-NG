@@ -169,7 +169,8 @@ public:
 	CUSBAudioFunctionTopology (void);
 	~CUSBAudioFunctionTopology (void);
 
-	boolean Parse (const TUSBAudioControlInterfaceDescriptor *pDescriptorHeader);
+	boolean Parse (const TUSBAudioControlInterfaceDescriptor *pDescriptorHeader,
+		       unsigned nBytes);
 
 	/// \return Entity for ID
 	CUSBAudioEntity *GetEntity (CUSBAudioEntity::TEntityID ID) const;

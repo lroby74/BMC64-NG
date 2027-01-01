@@ -495,6 +495,17 @@ extern "C" PLUS4EMU_EXPORT void Plus4VM_SetVideoClockFrequency(
   vm->getVM().setVideoFrequency(videoFrequency);
 }
 
+extern "C" PLUS4EMU_EXPORT void Plus4VM_SetVideoStandard(
+    Plus4VM *vm, int standard)
+{
+  vm->getVM().setVideoStandard(standard);
+}
+
+extern "C" PLUS4EMU_EXPORT int Plus4VM_GetVideoStandard(Plus4VM *vm)
+{
+  return int(vm->getVM().getIsNTSCMode());
+}
+
 extern "C" PLUS4EMU_EXPORT void Plus4VM_SetEnableACIAEmulation(
     Plus4VM *vm, int isEnabled)
 {
@@ -820,6 +831,18 @@ extern "C" PLUS4EMU_EXPORT uint32_t Plus4VM_GetFloppyDriveLEDState(Plus4VM *vm)
 extern "C" PLUS4EMU_EXPORT uint64_t Plus4VM_GetDriveHeadPositions(Plus4VM *vm)
 {
   return vm->getVM().getFloppyDriveHeadPositions();
+}
+
+
+extern "C" PLUS4EMU_EXPORT void Plus4VM_FlushFloppyDrives(Plus4VM *vm)
+{
+  vm->getVM().flushFloppyDrives();
+}
+
+
+extern "C" PLUS4EMU_EXPORT void Plus4VM_FlushFloppyDrive(Plus4VM *vm, int n)
+{
+  vm->getVM().flushFloppyDrives(n);
 }
 
 

@@ -37,6 +37,7 @@
 #include "circle.h"
 #include "keycodes.h"
 #include "kbd.h"
+#include "joy.h"
 
 #define ARGB(a,r,g,b) ((uint32_t)((uint8_t)(a)<<24 | (uint8_t)(r)<<16 | (uint8_t)(g)<<8 | (uint8_t)(b)))
 
@@ -80,9 +81,17 @@ static int drive_mounted[DRIVE_NUM];
 
 
 
+
 static unsigned long lampeggio_fino[DRIVE_NUM];
 #define LAMPEGGIO_ACCENSIONE (TICKS_PER_SECOND / 2)
 static int drive_track[DRIVE_NUM];
+
+
+
+
+
+static int drive_numero[DRIVE_SHOWN] = { 8, 9 };
+static int drive_xum[DRIVE_SHOWN];
 
 
 
@@ -201,6 +210,7 @@ int overlay_dirty;
 static void draw_drive_status(int state, int *drive_led_color);
 static void draw_drive_lights(int drive);
 static void draw_drive_track_num(int drive);
+static int draw_drive_xum(int drive);
 static void draw_tape_counter(int counter);
 static void draw_tape_control_status(int control);
 static int qualcosa_sta_lavorando(void);
@@ -433,6 +443,44 @@ static void clear_statusbar() {
   overlay_dirty = 1;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+static void disponi_barra(void) {
+  static char riga[64];
+  const int vic20 = emux_machine_class == BMC64_MACHINE_CLASS_VIC20;
+  int n = 0, i;
+
+  // Positions relative to start of text (before inset)
+  for (i = 0; i < DRIVE_SHOWN; i++) {
+    n += snprintf(riga + n, sizeof(riga) - n, "%d:", drive_numero[i]);
+    drive_x[i] = n * FONT_ADVANCE;
+    track_x[i] = (n + 2) * FONT_ADVANCE;
+    n += snprintf(riga + n, sizeof(riga) - n, "%7s", "");
+  }
+  tape_x = (n + 2) * FONT_ADVANCE;
+  tape_controls_x = (n + 6) * FONT_ADVANCE;
+  tape_motor_x = (n + 9) * FONT_ADVANCE;
+  warp_x = (n + 13) * FONT_ADVANCE;
+
+  joyswap_x = vic20 ? -1 : (n + 17) * FONT_ADVANCE;
+  columns_x = (n + 22) * FONT_ADVANCE;
+  snprintf(riga + n, sizeof(riga) - n, "T:    STP  W:  %s%s", vic20 ? "" : "J:  ",
+           emux_machine_class == BMC64_MACHINE_CLASS_C128 ? " C:  " : "");
+  template = riga;
+
+  // Figure out inset that will center our template.
+  inset_x = OVERLAY_WIDTH / 2 - (strlen(template) * FONT_ADVANCE) / 2;
+}
+
 // Create a new overlay buffer
 uint8_t *overlay_init(int padding, int c40_80_state, int vkbd_transparency) {
   last_c480_80_state = c40_80_state;
@@ -450,28 +498,7 @@ uint8_t *overlay_init(int padding, int c40_80_state, int vkbd_transparency) {
   // Start with complete transparent overlay
   memset(overlay_buf, TRANSPARENT_COLOR, overlay_buf_pitch * OVERLAY_HEIGHT);
 
-  // Figure out inset that will center our template.
-
-
-
-
-
-
-
-
-
-
-
-
-  if (emux_machine_class == BMC64_MACHINE_CLASS_C128) {
-     template = "8:       9:       T:    STP  W:  J:   C:  ";
-  } else if (emux_machine_class == BMC64_MACHINE_CLASS_VIC20) {
-     template = "8:       9:       T:    STP  W:  ";
-  } else {
-     template = "8:       9:       T:    STP  W:  J:  ";
-  }
-
-  inset_x = OVERLAY_WIDTH / 2 - (strlen(template) * FONT_ADVANCE) / 2;
+  disponi_barra();
   inset_y = OVERLAY_HEIGHT - 1 - STATUS_BAR_HEIGHT + 1*SCALE_XY;
 
 
@@ -482,20 +509,6 @@ uint8_t *overlay_init(int padding, int c40_80_state, int vkbd_transparency) {
   if (is_composite()) {
      inset_y += 1;
   }
-
-  // Positions relative to start of text (before inset)
-  drive_x[0] = 2 * FONT_ADVANCE;
-  track_x[0] = 4 * FONT_ADVANCE;
-  drive_x[1] = 11 * FONT_ADVANCE;
-  track_x[1] = 13 * FONT_ADVANCE;
-  tape_x = 20 * FONT_ADVANCE;
-  tape_controls_x = 24 * FONT_ADVANCE;
-  tape_motor_x = 27 * FONT_ADVANCE;
-  warp_x = 31 * FONT_ADVANCE;
-
-  joyswap_x = (emux_machine_class == BMC64_MACHINE_CLASS_VIC20)
-                ? -1 : 35 * FONT_ADVANCE;
-  columns_x = 40 * FONT_ADVANCE;
 
   // Setup colors for this layer
   for (int p = 0; p < NUM_COLORS; p++) {
@@ -578,6 +591,26 @@ void overlay_avviso(const char *testo) {
 
 
 
+extern int bmc_salvo_avviso(char *testo, unsigned misura) __attribute__((weak));
+
+static void overlay_salvo_controlla(void) {
+  char testo[32];
+
+  if (!overlay_buf || lettore_sid_a_schermo || bmc_salvo_avviso == NULL || !bmc_salvo_avviso(testo, sizeof(testo))) {
+    return;
+  }
+  overlay_avviso(testo);
+  avviso_delay = 8 * TICKS_PER_SECOND;
+  statusbar_delay = 8 * TICKS_PER_SECOND;
+  if (!statusbar_enabled) {
+    overlay_statusbar_enable();
+    draw_statusbar_info();
+  }
+}
+
+
+
+
 
 
 
@@ -596,7 +629,8 @@ static void draw_drive_status(int state, int *drive_led_color) {
     if (enabled & 1) {
 
 
-      if (!drive_enabled[i]) {
+
+      if (!drive_enabled[i] && emux_mega65) {
         lampeggio_fino[i] = circle_get_ticks() + LAMPEGGIO_ACCENSIONE;
       }
       drive_enabled[i] = 1;
@@ -758,6 +792,44 @@ static void draw_led_barra(int x, int y, int w, int corpo, int nucleo) {
                    nucleo, 1, overlay_buf, overlay_buf_pitch);
 }
 
+
+
+
+
+
+
+
+
+
+
+
+#define LED_1551_VERDE_Y 0
+#define LED_1551_ROSSA_X (2 * SCALE_XY)
+#define LED_1551_ROSSA_Y ((is_composite() ? 5 : 6) * SCALE_XY)
+#define LED_1551_ROSSA_W (5 * SCALE_XY)
+#define LED_1551_ROSSA_H (2 * SCALE_XY)
+
+static void draw_led_1551_rossa(int x, int y, int corpo, int nucleo) {
+  const int b = LED_BORDO;
+
+  if (b > 0) {
+    ui_draw_rect_buf(x - b, y - b, LED_1551_ROSSA_W + 2 * b,
+                     LED_1551_ROSSA_H + 2 * b, LED_BORDO_COLORE, 1,
+                     overlay_buf, overlay_buf_pitch);
+  }
+  ui_draw_rect_buf(x, y, LED_1551_ROSSA_W, LED_1551_ROSSA_H, corpo, 1,
+                   overlay_buf, overlay_buf_pitch);
+  ui_draw_rect_buf(x + 1, y + 1, LED_1551_ROSSA_W - 2, LED_1551_ROSSA_H - 2,
+                   nucleo, 1, overlay_buf, overlay_buf_pitch);
+}
+
+
+static void pulisci_spie(int drive) {
+  ui_draw_rect_buf(drive_x[drive] + inset_x, inset_y - 1,
+     FONT_ADVANCE * 2, FONT_ADVANCE + 1 + (is_composite() ? 1 : 2), BG_COLOR, 1,
+        overlay_buf, overlay_buf_pitch);
+}
+
 static void draw_led(int x, int y, int corpo, int nucleo) {
   int scarto = (LED_DIAMETRO - LED_NUCLEO) / 2;
 
@@ -807,14 +879,15 @@ static void draw_drive_lights(int drive) {
 
 
 
+
+  if (draw_drive_xum(drive)) {
+    return;
+  }
   if (solo_cartuccia || !drive_enabled[drive]) {
-    ui_draw_rect_buf(drive_x[drive] + inset_x, inset_y,
-       FONT_ADVANCE * 2, FONT_ADVANCE, BG_COLOR, 1,
-          overlay_buf, overlay_buf_pitch);
+    pulisci_spie(drive);
     overlay_dirty = 1;
     return;
   }
-
 
 
 
@@ -873,14 +946,14 @@ static void draw_drive_lights(int drive) {
 
 
 
-  ui_draw_rect_buf(drive_x[drive] + inset_x, inset_y,
-     FONT_ADVANCE, FONT_ADVANCE, BG_COLOR, 1,
-        overlay_buf, overlay_buf_pitch);
-  ui_draw_rect_buf(drive_x[drive] + FONT_ADVANCE + inset_x, inset_y,
-     FONT_ADVANCE, FONT_ADVANCE, BG_COLOR, 1,
-        overlay_buf, overlay_buf_pitch);
+  pulisci_spie(drive);
 
-  if (barra) {
+  if (drive_led_colors[drive] & EMUX_LED_1551) {
+    draw_led(drive_x[drive] + inset_x + LED_MARGINE,
+             inset_y + LED_1551_VERDE_Y, sinistra, sinistra_n);
+    draw_led_1551_rossa(drive_x[drive] + FONT_ADVANCE + inset_x + LED_1551_ROSSA_X,
+                        inset_y + LED_1551_ROSSA_Y, destra, destra_n);
+  } else if (barra) {
     int w = larga ? LED_BARRA_W_LARGA : LED_BARRA_W;
     int mx = (FONT_ADVANCE - w) / 2;
     draw_led_barra(drive_x[drive] + inset_x + mx,
@@ -914,8 +987,28 @@ static void draw_drive_lights(int drive) {
 }
 
 
+
+static int draw_drive_xum(int drive) {
+  if (solo_cartuccia || !drive_xum[drive]) {
+    return 0;
+  }
+  pulisci_spie(drive);
+  ui_draw_rect_buf(drive_x[drive] + inset_x, inset_y,
+     FONT_ADVANCE * 6, FONT_ADVANCE, BG_COLOR, 1,
+        overlay_buf, overlay_buf_pitch);
+  ui_draw_text_buf("XUM", drive_x[drive] + FONT_ADVANCE + inset_x, inset_y,
+                   FG_COLOR, overlay_buf, overlay_buf_pitch, SCALE_XY);
+  overlay_dirty = 1;
+  return 1;
+}
+
+
 static void draw_drive_track_num(int drive) {
   char tmp[8];
+
+  if (draw_drive_xum(drive)) {
+    return;
+  }
 
 
 
@@ -993,6 +1086,31 @@ void emux_display_drive_image(int drive, const char *image) {
     draw_drive_lights(drive);
     draw_drive_track_num(drive);
   }
+}
+
+
+
+void overlay_drive_numero(int posto, int numero) {
+  if (posto < 0 || posto >= DRIVE_SHOWN || numero < 1 || numero > 99 || drive_numero[posto] == numero) return;
+  drive_numero[posto] = numero;
+
+  if (!overlay_buf) return;
+  disponi_barra();
+  statusbar_triggered_by_activity();
+  if (statusbar_enabled) draw_statusbar();
+}
+
+
+void overlay_drive_xum(int posto, int si) {
+  si = si ? 1 : 0;
+  if (posto < 0 || posto >= DRIVE_SHOWN || drive_xum[posto] == si) return;
+  drive_xum[posto] = si;
+
+  if (!overlay_buf) return;
+  statusbar_triggered_by_activity();
+  if (!statusbar_enabled) return;
+  draw_drive_lights(posto);
+  draw_drive_track_num(posto);
 }
 
 static void draw_tape_counter(int counter) {
@@ -1185,6 +1303,7 @@ void overlay_joyswap_changed(int swap) {
 
 // Checks whether a showing overlay due to activity should no longer be showing
 void overlay_check(void) {
+  overlay_salvo_controlla();
 
 
 
@@ -1200,8 +1319,13 @@ void overlay_check(void) {
     }
   }
 
+
+
+
+  const int conto = menu_poweroff_left() >= 0 || menu_vidtrial_left() >= 0;
+
   // Rollover safe way of checking duration
-  if (statusbar_enabled && circle_get_ticks() - statusbar_start >= statusbar_delay
+  if (statusbar_enabled && !conto && circle_get_ticks() - statusbar_start >= statusbar_delay
       && !qualcosa_sta_lavorando()) {
       overlay_statusbar_dismiss();
   }
@@ -1225,7 +1349,6 @@ void overlay_check(void) {
 
   if (statusbar_enabled && (info_line_enabled || avviso_delay != 0)) {
     const unsigned long ora = circle_get_ticks();
-    const int conto = menu_poweroff_left() >= 0 || menu_vidtrial_left() >= 0;
     if (info_da_ridisegnare(ora, info_last_ticks, conto, avviso_start,
                             avviso_delay)) {
       info_last_ticks = ora;
@@ -1247,7 +1370,9 @@ static int qualcosa_sta_lavorando(void) {
       return 1;
     }
   }
-  return tape_motor;
+
+
+  return tape_motor && tape_control != EMUX_TAPE_STOP;
 }
 
 void overlay_statusbar_dismiss(void) {
@@ -1282,6 +1407,7 @@ void overlay_change_vkbd_transparency(int transparency) {
 }
 
 void overlay_40_80_columns_changed(int value) {
+  last_c480_80_state = value;
   if (!overlay_buf)
     return;
 
@@ -1467,12 +1593,31 @@ static void overlay_draw_virtual_keyboard() {
   overlay_dirty = 1;
 }
 
+
+
+static int vkbd_cambio;
+int vkbd_di_chi(int voce) {
+   if (voce - vkbd_cambio >= 0) {
+      return vkbd_enabled != 0;
+   }
+   return vkbd_enabled ? 0 : -1;
+}
+
 void vkbd_enable() {
+   joy_alza_tutto();
+   vkbd_cambio = pending_emu_joy.tail;
    vkbd_enabled = 1;
    overlay_draw_virtual_keyboard();
 }
 
 void vkbd_disable() {
+
+   for (int i = 0; i < JOYDEV_NUM_JOYDEVS; i++) {
+      if (vkbd_press[i]) {
+         vkbd_nav_press(0, i);
+      }
+   }
+   vkbd_cambio = pending_emu_joy.tail;
    vkbd_enabled = 0;
    overlay_clear_virtual_keyboard();
 }
@@ -1501,17 +1646,45 @@ void vkbd_nav_right(void) {
    overlay_draw_virtual_keyboard();
 }
 
+
+
+static int vkbd_premuto[JOYDEV_NUM_JOYDEVS];
+
 void vkbd_nav_press(int pressed, int device) {
    vkbd_key_array vkbd = emux_get_vkbd();
+   const int cursore = vkbd_cursor;
+   if (pressed) {
+      vkbd_premuto[device] = vkbd_cursor;
+   } else {
+      vkbd_cursor = vkbd_premuto[device];
+   }
    if (vkbd[vkbd_cursor].toggle) {
       // Only toggle on the press
       if (pressed) {
+
+
+        int quale = vkbd_cursor, lock = -1, shift = -1;
         vkbd[vkbd_cursor].state = 1 - vkbd[vkbd_cursor].state;
-        emux_kbd_set_latch_keyarr(vkbd[vkbd_cursor].col,
-                             vkbd[vkbd_cursor].row,
-                             vkbd[vkbd_cursor].state);
-        if (vkbd[vkbd_cursor].code == VKBD_LSHIFT) {
-           vkbd_lshift_down = vkbd[vkbd_cursor].state;
+        for (int i = 0; i < emux_get_vkbd_size(); i++) {
+           if (vkbd[i].code == VKBD_SHIFTLOCK) {
+              lock = i;
+           } else if (vkbd[i].code == VKBD_LSHIFT) {
+              shift = i;
+           }
+        }
+        if (quale == lock && shift >= 0) {
+           quale = shift;
+           vkbd[shift].state = vkbd[lock].state;
+        } else if (quale == shift && lock >= 0 && !vkbd[shift].state) {
+           vkbd[lock].state = 0;
+        }
+        if (vkbd[quale].row >= 0 && vkbd[quale].col >= 0) {
+           emux_kbd_set_latch_keyarr(vkbd[quale].col,
+                                vkbd[quale].row,
+                                vkbd[quale].state);
+        }
+        if (vkbd[quale].code == VKBD_LSHIFT) {
+           vkbd_lshift_down = vkbd[quale].state;
         } else if (vkbd[vkbd_cursor].code == VKBD_RSHIFT) {
            vkbd_rshift_down = vkbd[vkbd_cursor].state;
         } else if (vkbd[vkbd_cursor].code == VKBD_COMMODORE) {
@@ -1532,7 +1705,24 @@ void vkbd_nav_press(int pressed, int device) {
       vkbd[vkbd_cursor].state = pressed;
    }
    vkbd_press[device] = pressed;
+   vkbd_cursor = cursore;
    overlay_draw_virtual_keyboard();
+}
+
+
+
+void vkbd_tasti_alzati(void) {
+   vkbd_key_array vkbd = emux_get_vkbd();
+   for (int i = 0; i < emux_get_vkbd_size(); i++) {
+      if (vkbd[i].toggle && vkbd[i].state && vkbd[i].row >= 0 && vkbd[i].col >= 0) {
+         emux_kbd_set_latch_keyarr(vkbd[i].col, vkbd[i].row, 0);
+      }
+      vkbd[i].state = 0;
+   }
+   vkbd_lshift_down = vkbd_rshift_down = vkbd_commodore_down = vkbd_cntrl_down = 0;
+   if (vkbd_enabled) {
+      overlay_draw_virtual_keyboard();
+   }
 }
 
 // Call to keep virtual keyboard state in sync with

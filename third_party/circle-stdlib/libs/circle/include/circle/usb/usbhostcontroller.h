@@ -93,6 +93,7 @@ protected:
 
 private:
 	void PortStatusChanged (CUSBStandardHub *pHub);
+	void ForgetHub (CUSBStandardHub *pHub);
 	friend class CUSBStandardHub;
 
 private:

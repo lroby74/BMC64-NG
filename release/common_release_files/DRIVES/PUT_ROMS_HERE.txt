@@ -1,0 +1,23 @@
+BMC64-NG does not include the Commodore ROMs. Copy them into this folder
+from a legal source, for example the DRIVES folder of the official VICE 3.11
+(data/DRIVES in the source package) or C64 Forever. The names must be exactly
+these, as in VICE 3.11. The simplest way is to copy all the
+files of that folder here, not the folder itself.
+
+Needed for the 1541 and the 1541-II:
+  dos1541-325302-01+901229-05.bin
+  dos1541ii-251968-03.bin
+The other drives:
+  dos1540-325302+3-01.bin   1540
+  dos1570-315090-01.bin     1570
+  dos1571-310654-05.bin     1571
+  dos1571cr-318047-01.bin   1571 of the C128D
+  dos1581-318045-02.bin     1581
+  dos1551-318008-01.bin     1551 (Plus/4)
+  dos2031-901484-03+05.bin, dos2040-901468-06+07.bin,
+  dos3040-901468-11-13.bin, dos4040-901468-14-16.bin,
+  dos1001-901887+8-01.bin   the PET drives
+The CMD drives (they are not in the VICE folder: get the ROMs from a legal
+source and give the files exactly these names):
+  dos2000-cs-33cc6f.bin     CMD FD-2000
+  dos4000-fd-350022.bin     CMD FD-4000

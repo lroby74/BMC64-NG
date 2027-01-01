@@ -68,6 +68,10 @@ int cmdline_cifra(const char *chiave);
 int risoluzione_hdmi_leggi(void);
 int switch_voce_risoluzione(int voglio_1080);
 int switch_voce_attuale(void);
+
+
+struct machine_entry;
+int switch_custom_visibile(const struct machine_entry *e);
 #define KEY_LEN 32
 #define VALUE_LEN 96
 #define DESC_LEN 64
@@ -109,6 +113,10 @@ struct machine_entry {
 
 
    int custom;
+
+
+
+   int vero;
 };
 
 int load_machines(struct machine_entry** head);

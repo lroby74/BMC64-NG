@@ -641,6 +641,10 @@ namespace Plus4Emu {
    if (std::fseek(f, 20L, SEEK_SET) < 0)
       throw Exception("invalid tape file header");
 
+
+
+    inputSignal = (usingOldTapFormat ? -1 : 1);
+
     // Calculate index
     int indexSeconds = 0;
     while (!endOfTape) {

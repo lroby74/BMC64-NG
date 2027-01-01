@@ -153,6 +153,10 @@ static u8 s_disco_dati[2][DISCHETTO_SETTORI * SECTOR_SIZE]
 static LBA_t s_disco_primo[2];
 static UINT s_disco_quanti[2];
 
+
+static LBA_t s_disco_rotto_da[2];
+static UINT s_disco_rotto[2];
+
 static inline int floppy_posto (BYTE pdrv)
 {
 	return pdrv == 5 ? 0 : 1;
@@ -163,6 +167,7 @@ static void floppy_cache_butta (BYTE pdrv)
 	if (bmc64_drive_e_floppy (pdrv))
 	{
 		s_disco_quanti[floppy_posto (pdrv)] = 0;
+		s_disco_rotto[floppy_posto (pdrv)] = 0;
 	}
 }
 
@@ -202,6 +207,12 @@ DSTATUS disk_status (
 		{
 			if (!circle_usb_presta ())
 			{
+				return STA_NOINIT;
+			}
+
+			if (s_pVolume[pdrv] == 0)
+			{
+				circle_usb_restituisci ();
 				return STA_NOINIT;
 			}
 			int nStato = floppy_stato (pdrv);
@@ -319,6 +330,21 @@ static DRESULT floppy_leggi (BYTE pdrv, CDevice *pDevice, BYTE *buff,
 		return RES_OK;
 	}
 
+	s_disco_quanti[v] = 0;
+
+	if (!circle_usb_presta ())
+	{
+		return RES_NOTRDY;
+	}
+
+
+	if (s_pVolume[pdrv] != pDevice)
+	{
+		circle_usb_restituisci ();
+
+		return RES_NOTRDY;
+	}
+
 
 
 
@@ -338,16 +364,10 @@ static DRESULT floppy_leggi (BYTE pdrv, CDevice *pDevice, BYTE *buff,
 			quanti = (UINT) (totali - sector);
 		}
 	}
-	if (quanti < count)
+	if (   quanti < count
+	    || (sector >= s_disco_rotto_da[v] && sector < s_disco_rotto_da[v] + s_disco_rotto[v]))
 	{
 		quanti = count;
-	}
-
-	s_disco_quanti[v] = 0;
-
-	if (!circle_usb_presta ())
-	{
-		return RES_NOTRDY;
 	}
 
 	QWORD offset = sector;
@@ -356,6 +376,17 @@ static DRESULT floppy_leggi (BYTE pdrv, CDevice *pDevice, BYTE *buff,
 
 	int bAndato = pDevice->Read (s_disco_dati[v], quanti * SECTOR_SIZE) < 0
 			? 0 : 1;
+
+
+
+	if (!bAndato && quanti > count)
+	{
+		s_disco_rotto_da[v] = sector;
+		s_disco_rotto[v] = quanti;
+		quanti = count;
+		pDevice->Seek (offset);
+		bAndato = pDevice->Read (s_disco_dati[v], quanti * SECTOR_SIZE) < 0 ? 0 : 1;
+	}
 
 	circle_usb_restituisci ();
 
@@ -428,6 +459,13 @@ DRESULT disk_read (
 
 		if (!circle_usb_presta ())
 		{
+			return RES_NOTRDY;
+		}
+
+
+		if (s_pVolume[pdrv] != pDevice)
+		{
+			circle_usb_restituisci ();
 			return RES_NOTRDY;
 		}
 
@@ -527,6 +565,13 @@ DRESULT disk_write (
 			return RES_NOTRDY;
 		}
 
+
+		if (s_pVolume[pdrv] != pDevice)
+		{
+			circle_usb_restituisci ();
+			return RES_NOTRDY;
+		}
+
 		pDevice->Seek (offset);
 		bAndato = pDevice->Write (pBuffer, nSize) < 0 ? 0 : 1;
 
@@ -615,9 +660,19 @@ DRESULT disk_ioctl (
 				CDeviceNameService::Get ()->GetDevice (s_pVolumeName[pdrv], TRUE);
 			if (pDevice != 0)
 			{
-				if (bmc64_drive_e_usb (pdrv) && !circle_usb_presta ())
+				if (bmc64_drive_e_usb (pdrv))
 				{
-					return RES_NOTRDY;
+					if (!circle_usb_presta ())
+					{
+						return RES_NOTRDY;
+					}
+
+					pDevice = CDeviceNameService::Get ()->GetDevice (s_pVolumeName[pdrv], TRUE);
+					if (pDevice == 0)
+					{
+						circle_usb_restituisci ();
+						return RES_NOTRDY;
+					}
 				}
 
 				/* This fails, if unsupported, so ignore eventual errors. */

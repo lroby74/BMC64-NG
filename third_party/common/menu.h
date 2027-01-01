@@ -720,6 +720,7 @@ typedef enum {
    MENU_SID_RESID_8580_PASSBAND,
    MENU_SID_RESID_8580_GAIN,
    MENU_SID_RESID_8580_FILTER_BIAS,
+#define MENU_SOUND_RIVERBERO 26060
 
    MENU_SOUND_MONO,
 
@@ -969,6 +970,7 @@ typedef enum {
    KEYBOARD_LAYOUT_IT,
    KEYBOARD_LAYOUT_UK,
    KEYBOARD_LAYOUT_DE,
+   KEYBOARD_LAYOUT_ES,
 } MenuKeyboardLayout;
 
 // Used as indices
@@ -983,6 +985,7 @@ typedef enum {
    MENU_SID_MODEL_6581 = 0,
    MENU_SID_MODEL_8580,
    MENU_SID_MODEL_8580_DIGIBOOST,
+   MENU_SID_MODEL_DTVSID,
 } MenuSidModel;
 
 // Used as indices
@@ -1155,6 +1158,8 @@ void menu_shader_lettore(int attivo);
 
 
 void menu_sid_macchina_tick(void);
+int menu_sid_numeri(void);
+void menu_sid_numeri_da_capo(void);
 void menu_poweroff_tick(void);
 int menu_poweroff_left(void);
 int menu_poweroff_annulla(void);
@@ -1194,6 +1199,8 @@ void menu_banco_cartelle(void);
 void menu_banco_apri_autostart(void);
 void menu_banco_avviavoce(char *percorso);
 
+void menu_banco_dentro(char *percorso, int numero, int prima);
+
 void menu_banco_preferito(char *percorso);
 void menu_banco_preferito_avvia(int n);
 void menu_banco_filtro_pixel(int modo);
@@ -1217,6 +1224,7 @@ unsigned menu_arm_hz_pieno(void);
 int menu_active_display_is_vdc(void);
 
 void menu_swap_joysticks(void);
+void menu_porte_della_macchina(int scambiate);
 int statusbar_never(void);
 int statusbar_always(void);
 
@@ -1234,6 +1242,7 @@ void menu_pagina_tasti_rapidi_2(void);
 void menu_reboot_key(void);
 
 void menu_modo_sicuro(void);
+void menu_modo_sicuro_senza_macchina(void);
 
 void menu_modem_aggiorna(void);
 

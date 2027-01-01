@@ -108,6 +108,11 @@ private:
 	int CardReset (void);
 	int CardInit (void);
 
+
+	int BmcProva (u8 *pBuffer, unsigned nBlocks, u32 nBlock);
+	void BmcOrologio (u32 nBaseClock, boolean bAlta);
+	int BmcAltaVelocita (u32 nBaseClock);
+
 	int EnsureDataMode (void);
 	int DoDataCommand (int is_write, u8 *buf, size_t buf_size, u32 block_no);
 	int DoRead (u8 *buf, size_t buf_size, u32 block_no);

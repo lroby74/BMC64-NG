@@ -791,6 +791,20 @@ int keymap_editor_merge_target_catalog(struct keymap_editor_model *model,
           !keymap_editor_model_add_target(model, row, column, flags)) {
         return 0;
       }
+    } else if ((size_t)(line_end - line) > 7 && strncmp(line, "!UNDEF ", 7) == 0) {
+
+
+      char token[24];
+      size_t n = strcspn(line + 7, " \t\r\n");
+      if (n > 0 && n < sizeof token) {
+        long tolto;
+        memcpy(token, line + 7, n);
+        token[n] = '\0';
+        tolto = keycode_from_vkm_token(token);
+        if (tolto > 0) {
+          (void)append_undef_key(model, tolto);
+        }
+      }
     } else if (block_version < KEYMAP_EDITOR_BLOCK_VERSION &&
                line < line_end && *line != '#' && *line != '!') {
       char entry[128];

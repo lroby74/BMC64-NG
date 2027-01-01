@@ -49,6 +49,7 @@ extern void new_joystick_close(void);
 extern void new_joystick(void);
 
 extern int joy_num_pads;
+int joy_pad_presente(int dispositivo);
 extern int joy_num_axes[MAX_USB_DEVICES];
 extern int joy_num_hats[MAX_USB_DEVICES];
 extern int joy_num_buttons[MAX_USB_DEVICES];
@@ -61,5 +62,10 @@ int joy_key_down(unsigned int device, int key);
 
 
 void joy_alza_tutto(void);
+
+
+extern volatile int emu_due_cursori;
+void joy_shift(long key, int giu);
+int joy_shift_alla_macchina(long key, int giu);
 
 #endif

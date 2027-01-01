@@ -59,7 +59,13 @@
 
 #define HZ_TIMEWAIT			(60 * HZ)
 #define HZ_FIN_TIMEOUT			(60 * HZ)	// timeout in FIN-WAIT-2 state
+#define HZ_USER_TIMEOUT			(120 * HZ)
 #define TCP_CONNECT_TIMEOUT_US		(10 * 1000000)
+
+
+#define HZ_SILENZIO			(120 * HZ)
+#define HZ_SONDE			(20 * HZ)
+#define MAX_SONDE			9
 
 #define MAX_RETRANSMISSIONS		5
 
@@ -122,7 +128,42 @@ PACKED;
 volatile unsigned bmc_tcp_tagliati = 0;
 volatile unsigned bmc_tcp_ritrasmessi = 0;
 volatile unsigned bmc_tcp_scadute = 0;
+volatile unsigned bmc_tcp_a_meta = 0;
+volatile unsigned bmc_rete_rotti = 0;
 volatile unsigned bmc_tcp_rinvii_parziali = 0;
+
+
+
+
+
+
+extern "C" {
+volatile int bmc_oss_attivo = 0;
+volatile u8 bmc_oss_ip[4] = {0, 0, 0, 0};
+volatile unsigned bmc_oss_porta = 0;
+volatile unsigned bmc_oss_syn = 0;
+volatile unsigned bmc_oss_ricevuti = 0;
+volatile unsigned bmc_oss_rst = 0;
+volatile unsigned bmc_oss_flag[4] = {0, 0, 0, 0};
+volatile unsigned bmc_oss_arp_chieste = 0;
+volatile unsigned bmc_oss_arp_risposte = 0;
+volatile unsigned bmc_oss_arp_sue = 0;
+volatile unsigned bmc_oss_arp_fallite = 0;
+volatile u8 bmc_oss_arp_mac[6] = {0, 0, 0, 0, 0, 0};
+volatile unsigned bmc_oss_arp_tabella = 0;
+volatile u8 bmc_oss_arp_mac_tabella[6] = {0, 0, 0, 0, 0, 0};
+}
+
+static boolean bmc_oss_e (const CIPAddress &rIP)
+{
+	u8 a[4];
+	if (!bmc_oss_attivo)
+	{
+		return FALSE;
+	}
+	rIP.CopyTo (a);
+	return a[0] == bmc_oss_ip[0] && a[1] == bmc_oss_ip[1] && a[2] == bmc_oss_ip[2] && a[3] == bmc_oss_ip[3];
+}
 
 #if !defined (NDEBUG) && defined (TCP_DEBUG)
 	#define NEW_STATE(state)	NewState (state, __LINE__);
@@ -221,6 +262,12 @@ CTCPConnection::CTCPConnection (CNetConfig	*pNetConfig,
 
 	m_nSND_UNA = m_nISS;
 	m_nSND_NXT = m_nISS+1;
+
+	if (bmc_oss_e (rForeignIP))
+	{
+		bmc_oss_porta = nOwnPort;
+		bmc_oss_syn++;
+	}
 
 	if (SendSegment (TCP_FLAG_SYN, m_nISS))
 	{
@@ -411,6 +458,7 @@ int CTCPConnection::Close (void)
 		m_StateAfterFIN = TCPStateFinWait1;
 		m_nRetransmissionCount = MAX_RETRANSMISSIONS;
 		m_bFINQueued = TRUE;
+		StartTimer (TCPTimerUser, HZ_USER_TIMEOUT);
 		break;
 		
 	case TCPStateFinWait1:
@@ -422,6 +470,7 @@ int CTCPConnection::Close (void)
 		m_StateAfterFIN = TCPStateLastAck;	// RFC 1122 section 4.2.2.20 (a)
 		m_nRetransmissionCount = MAX_RETRANSMISSIONS;
 		m_bFINQueued = TRUE;
+		StartTimer (TCPTimerUser, HZ_USER_TIMEOUT);
 		break;
 
 	case TCPStateClosing:
@@ -656,6 +705,10 @@ void CTCPConnection::Process (void)
 			m_bSendSYN = FALSE;
 			if (m_State == TCPStateSynSent)
 			{
+				if (m_nOwnPort == bmc_oss_porta && bmc_oss_e (m_ForeignIP))
+				{
+					bmc_oss_syn++;
+				}
 				SendSegment (TCP_FLAG_SYN, m_nISS);
 			}
 			else
@@ -687,6 +740,33 @@ void CTCPConnection::Process (void)
 			StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
 		}
 		break;
+	}
+
+
+
+
+	if (   m_State == TCPStateEstablished
+	    && m_nOwnPort == 445
+	    && m_bAccepted
+	    && !m_bReleased
+	    && FLIGHT_SIZE == 0
+	    && m_TxQueue.IsEmpty ())
+	{
+		unsigned nTicks = m_pTimer->GetTicks ();
+		if (   nTicks - m_nTickRicevuto >= HZ_SILENZIO
+		    && nTicks - m_nTickSonda >= HZ_SONDE)
+		{
+			if (m_nSonde >= MAX_SONDE)
+			{
+				m_bTimedOut = TRUE;
+			}
+			else
+			{
+				m_nSonde++;
+				m_nTickSonda = nTicks;
+				SendSegment (TCP_FLAG_ACK, m_nSND_NXT-1, m_nRCV_NXT);
+			}
+		}
 	}
 
 	// pacing transmit
@@ -830,8 +910,20 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 		return 0;
 	}
 
+	m_nTickRicevuto = m_pTimer->GetTicks ();
+	m_nSonde = 0;
+
 	u16 nFlags = pHeader->nDataOffsetFlags;
 	u32 nDataOffset = TCP_DATA_OFFSET (pHeader->nDataOffsetFlags)*4;
+
+	if (   nDataOffset < sizeof (TTCPHeader)
+	    || nDataOffset > nLength)
+	{
+		bmc_rete_rotti++;
+		delete pPacket;
+
+		return -1;
+	}
 	u32 nDataLength = nLength-nDataOffset;
 
 	// Current Segment Variables
@@ -957,17 +1049,36 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 
 			NEW_STATE (TCPStateSynReceived);
 
+
+
+
+			m_nRetransmissionCount = MAX_RETRANSMISSIONS;
+			StartTimer (TCPTimerRetransmission, m_RTOCalculator.GetRTO ());
+
 			m_Event.Set ();
 		}
 		break;
 
 	case TCPStateSynSent:
+		if (m_nOwnPort == bmc_oss_porta && bmc_oss_e (m_ForeignIP))
+		{
+			if (bmc_oss_ricevuti < 4)
+			{
+				bmc_oss_flag[bmc_oss_ricevuti] =   (nFlags & TCP_FLAG_SYN ? 1 : 0) | (nFlags & TCP_FLAG_ACK ? 2 : 0)
+								 | (nFlags & TCP_FLAG_RESET ? 4 : 0) | (nFlags & TCP_FLAG_FIN ? 8 : 0);
+			}
+			bmc_oss_ricevuti++;
+		}
 		if (nFlags & TCP_FLAG_ACK)
 		{
 			if (!bwh (m_nISS, nSEG_ACK, m_nSND_NXT))
 			{
 				if (!(nFlags & TCP_FLAG_RESET))
 				{
+					if (m_nOwnPort == bmc_oss_porta && bmc_oss_e (m_ForeignIP))
+					{
+						bmc_oss_rst++;
+					}
 					SendSegment (TCP_FLAG_RESET, nSEG_ACK);
 				}
 
@@ -990,6 +1101,7 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 				m_nErrno = -NET_ERROR_CONNECTION_REFUSED;
 
 				m_Event.Set ();
+				m_TxEvent.Set ();
 			}
 			
 			break;
@@ -1063,6 +1175,7 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 						NEW_STATE (TCPStateClosed);
 						m_nErrno = -NET_ERROR_PROTOCOL_ERROR;
 						m_Event.Set ();
+						m_TxEvent.Set ();
 					}
 
 					if (nDataLength > 0)
@@ -1132,6 +1245,10 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 				if (   !m_bActiveOpen
 				    && !m_bAccepted)
 				{
+					StopTimer (TCPTimerRetransmission);
+					m_bSendSYN = FALSE;
+					m_RxQueue.Flush ();
+
 					NEW_STATE (TCPStateListen);
 
 					delete pPacket;
@@ -1143,6 +1260,7 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 					m_nErrno = -NET_ERROR_CONNECTION_RESET;
 					NEW_STATE (TCPStateClosed);
 					m_Event.Set ();
+					m_TxEvent.Set ();
 
 					delete pPacket;
 
@@ -1161,6 +1279,9 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 				NEW_STATE (TCPStateClosed);
 				m_Event.Set ();
 
+
+				m_TxEvent.Set ();
+
 				delete pPacket;
 
 				return 1;
@@ -1170,6 +1291,7 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 			case TCPStateTimeWait:
 				NEW_STATE (TCPStateClosed);
 				m_Event.Set ();
+				m_TxEvent.Set ();
 
 				delete pPacket;
 
@@ -1212,6 +1334,10 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 			    && !m_bActiveOpen
 			    && !m_bAccepted)
 			{
+				StopTimer (TCPTimerRetransmission);
+				m_bSendSYN = FALSE;
+				m_RxQueue.Flush ();
+
 				NEW_STATE (TCPStateListen);
 
 				delete pPacket;
@@ -1225,6 +1351,7 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 			m_RxQueue.Flush ();
 			NEW_STATE (TCPStateClosed);
 			m_Event.Set ();
+			m_TxEvent.Set ();
 
 			delete pPacket;
 
@@ -1252,6 +1379,9 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 				m_RTOCalculator.SegmentAcknowledged (m_nSND_UNA);
 
 				m_nSND_UNA = nSEG_ACK;		// got ACK for SYN
+
+				StopTimer (TCPTimerRetransmission);
+				m_bSendSYN = FALSE;
 
 				NEW_STATE (TCPStateEstablished);
 
@@ -1282,6 +1412,11 @@ int CTCPConnection::PacketReceived (CNetBuffer	*pPacket,
 
 				unsigned nBytesAck = nSEG_ACK-m_nSND_UNA;
 				m_nSND_UNA = nSEG_ACK;
+
+				if (m_hTimer[TCPTimerUser] != 0)
+				{
+					StartTimer (TCPTimerUser, HZ_USER_TIMEOUT);
+				}
 
 				if (nSEG_ACK == m_nSND_NXT)	// all segments are acknowledged
 				{
@@ -1689,6 +1824,7 @@ int CTCPConnection::NotificationReceived (TICMPNotificationType  Type,
 	StartTimer (TCPTimerTimeWait, HZ_TIMEWAIT);
 
 	m_Event.Set ();
+	m_TxEvent.Set ();
 
 	return 1;
 }
@@ -1714,6 +1850,8 @@ CNetConnection::TStatus CTCPConnection::GetStatus (void) const
 		    && !m_bReleased)
 		{
 			Status.bRxReady = TRUE;
+
+			Status.bTxReady = TRUE;
 			Status.bException = TRUE;
 		}
 		return Status;
@@ -1874,7 +2012,14 @@ boolean CTCPConnection::SendSegment (unsigned nFlags, u32 nSequenceNumber, u32 n
 #endif
 
 	assert (m_pNetworkLayer != 0);
-	return m_pNetworkLayer->Send (m_ForeignIP, pNetBuffer, IPPROTO_TCP);
+	if (!m_pNetworkLayer->Send (m_ForeignIP, pNetBuffer, IPPROTO_TCP))
+	{
+		delete pNetBuffer;
+
+		return FALSE;
+	}
+
+	return TRUE;
 }
 
 void CTCPConnection::ScanOptions (TTCPHeader *pHeader)
@@ -1906,6 +2051,8 @@ void CTCPConnection::ScanOptions (TTCPHeader *pHeader)
 				nMSS = min (nMSS+20, TCP_MSS_S) - TCP_HEADER_LEN - IP_OPTION_SIZE;
 
 				if (   (nFlags & TCP_FLAG_SYN)	// accept in SYN segment only
+				    && (   m_State == TCPStateListen
+				        || m_State == TCPStateSynSent)
 				    && nMSS >= 10)		// self provided sanity check
 				{
 					m_nSND_MSS = (u16) nMSS;
@@ -1932,6 +2079,13 @@ void CTCPConnection::ScanOptions (TTCPHeader *pHeader)
 			// fall through
 
 		default:
+			if (pOption->nLength < 2)
+			{
+				bmc_rete_rotti++;
+
+				return;
+			}
+
 			pOption = (TTCPOption *) ((u8 *) pOption+pOption->nLength);
 			break;
 		}
@@ -2007,6 +2161,10 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
 		{
 			m_bTimedOut = TRUE;
 			bmc_tcp_scadute++;
+			if (m_State == TCPStateSynReceived)
+			{
+				bmc_tcp_a_meta++;
+			}
 			break;
 		}
 
@@ -2048,6 +2206,13 @@ void CTCPConnection::TimerHandler (unsigned nTimer)
 		break;
 
 	case TCPTimerUser:
+		if (m_State != TCPStateTimeWait)
+		{
+			m_bTimedOut = TRUE;
+			bmc_tcp_a_meta++;
+		}
+		break;
+
 	case TCPTimerUnknown:
 		assert (0);
 		break;
@@ -2098,7 +2263,9 @@ void CTCPConnection::UnexpectedState (unsigned nLine)
 {
 	DumpStatus ();
 
-	CLogger::Get ()->Write (FromTCP, LogPanic, "Unexpected state %u at line %u", m_State, nLine);
+
+
+	CLogger::Get ()->Write (FromTCP, LogWarning, "Unexpected state %u at line %u", m_State, nLine);
 }
 
 #endif

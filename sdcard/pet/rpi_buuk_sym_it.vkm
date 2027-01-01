@@ -1,9 +1,12 @@
 # VICE keyboard mapping file
+#
 # A Keyboard map is read in as patch to the current map.
+#
 # File format:
 # - comment lines start with '#'
 # - keyword lines start with '!keyword'
 # - normal line has 'keysym/scancode row column shiftflag'
+#
 # Keywords and their lines are:
 # '!CLEAR'               clear whole table
 # '!INCLUDE filename'    read file as mapping file
@@ -11,6 +14,7 @@
 # '!RSHIFT row col'      right shift keyboard row/column
 # '!VSHIFT shiftkey'     virtual shift key (RSHIFT or LSHIFT)
 # '!UNDEF keysym'        remove keysym from table
+#
 # Shiftflag can have the values:
 # 0      key is not shifted for this keysym/scancode
 # 1      key is shifted for this keysym/scancode
@@ -19,6 +23,7 @@
 # 8      key can be shifted or not with this keysym/scancode
 # 16     deshift key for this keysym/scancode
 # 32     another definition for this keysym/scancode follows
+#
 # Negative row values:
 # 'keysym -1 n' joystick #1, direction n
 # 'keysym -2 n' joystick #2, direction n
@@ -26,11 +31,14 @@
 # 'keysym -3 1' second RESTORE key
 # 'keysym -4 0' 40/80 column key
 # 'keysym -4 1' CAPS (ASCII/DIN) key
+#
 
 # this is a PET business (uk) keyboard mapping (symbolic)
 
 # Business (UK) keyboard matrix:
+#
 # Keys starting with 'KP' are on the number pad.
+#
 #       0        1        2        3        4        5        6        7
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
 # 0 |   2    |   5    |   8    |   -    |  KP8   |crsr rgt|  ^N    |   .    |
@@ -53,11 +61,13 @@
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
 # 9 |  <--   |   3    |   6    |   9    |runstop |   :    |--------|  ^V    |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
+#
 #   ^N = both shifts + 2
 #   ^Y = left shift + TAB + I
 #   ^O = Z + A + L
 #   ^U = RVS + A + L
 #   ^V = TAB + <- + DEL
+#
 # Business (US) matrix (differences to UK)
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
 # 2 |        |        |        |        |   ;    |        |   \    |        |
@@ -69,6 +79,17 @@
 # 5 |        |        |        |        |        |        |   ]    |        |
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
 
+# BMC64-NG (14 Dec 2026): the second line of a key pair (after a 32) has 16 (deshift): with VICE 3.10 a 0 no longer
+# removes the SHIFT of the PC (on the PET ! " # $ % & ( ) and the others are keys without SHIFT).
+# BMC64-NG (15 Dec 2026): ITALIAN keyboard layout of this map (rpi_buuk_sym_it.vkm, made by gen_vkm_pet.py from rpi_buus_sym.vkm).
+# BMC64 reads the USB keyboard by PHYSICAL key: every key keeps here the name it has on the American keyboard, and
+# on the PET it gives the sign printed on that key of an Italian keyboard. AltGr does not reach BMC64: the signs that
+# the PET has and this keyboard gives only with AltGr are on the keys marked "choice", the same as on the C64.
+# The PET has no pound sign: the pound key gives its \ key, as in the map with the C64 keys. The key next to
+# RETURN of the ISO keyboards is here with both its codes (BackSlash and Pound); the key next to the left SHIFT
+# is NonUSBackSlash. The left arrow is SHIFT + the key with - and _, as on the American map.
+# Signs of this keyboard that the PET does not have (the key gives the PET key below it, with SHIFT a graphic):
+#   - Equals with SHIFT gives "pi"
 !CLEAR
 !LSHIFT 6 0
 !RSHIFT 6 6
@@ -140,7 +161,8 @@ Comma          7 3 32  /* , */
 Comma          2 6 16  /* ; */
 Slash          0 3 32  /* - */
 Slash          9 0 16  /* left arrow (_) */
-BackSlash      9 0 0   /* left arrow (choice) */
+BackSlash      9 0 32  /* left arrow (choice) */
+BackSlash      2 5 1   /* pi (choice) */
 a 3 0 8
 b 6 2 8
 c 6 1 8
@@ -176,9 +198,12 @@ Left 0 5 1
 Up 5 4 1
 SingleQuote    9 1 33  /* # (choice) */
 SingleQuote    0 0 1   /* " (choice) */
-Equals         1 5 0   /* up arrow (choice) */
+Equals         1 5 32  /* up arrow (choice) */
+Equals         1 5 16  /* up arrow ^ */
 
-Pound          9 0 0   /* left arrow (choice) */
+# BMC64-NG: the keys that the American map does not have (ISO keys and the key left of 1)
+Pound          9 0 32  /* left arrow (choice) */
+Pound          2 5 1   /* pi (choice) */
 BackQuote      4 4 32  /* \ */
 BackQuote      4 4 1   /* | */
 NonUSBackSlash 7 3 33  /* < */

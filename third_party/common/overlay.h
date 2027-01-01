@@ -38,6 +38,7 @@
 extern uint8_t *overlay_buf;
 
 extern int vkbd_enabled;
+int vkbd_di_chi(int voce);
 extern int vkbd_showing;
 extern int vkbd_press[JOYDEV_NUM_JOYDEVS];
 extern int vkbd_up[JOYDEV_NUM_JOYDEVS];
@@ -74,6 +75,12 @@ void overlay_set_cartridge_only(int on);
 
 
 
+void overlay_drive_numero(int posto, int numero);
+void overlay_drive_xum(int posto, int si);
+
+
+
+
 
 void overlay_lettore_sid(int a_schermo);
 void overlay_statusbar_disable(void);
@@ -88,5 +95,6 @@ void vkbd_enable(void);
 void vkbd_disable(void);
 void vkbd_nav_press(int pressed, int device);
 void vkbd_sync_event(long key, int pressed);
+void vkbd_tasti_alzati(void);
 
 #endif

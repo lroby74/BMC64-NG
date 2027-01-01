@@ -53,6 +53,7 @@ public:
 	
 	// get next sub descriptor of ucType from interface descriptor
 	const TUSBDescriptor *GetDescriptor (u8 ucType);	// returns 0 if not found
+	unsigned GetBytesLeft (const void *pDescriptor) const;
 	void ConfigurationError (const char *pSource) const;
 
 	// select a specific USB interface, called in constructor of derived class,

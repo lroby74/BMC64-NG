@@ -57,6 +57,9 @@ private:
 	void CompletionRoutine (CUSBRequest *pURB);
 	static void CompletionStub (CUSBRequest *pURB, void *pParam, void *pContext);
 	void HandlePortStatusChange (void);
+	void HandleHubStatusChange (void);
+	void CountOverCurrent (unsigned nPortIndex);
+	void PowerOnPort (unsigned nPortIndex);
 	friend class CUSBHostController;
 
 private:
@@ -71,6 +74,10 @@ private:
 	TUSBPortStatus *m_pStatus[USB_HUB_MAX_PORTS];
 	boolean m_bPortConfigured[USB_HUB_MAX_PORTS];
 	boolean m_bPortPowerCycled[USB_HUB_MAX_PORTS];
+	unsigned m_nOverCurrent[USB_HUB_MAX_PORTS];
+	unsigned m_nOverCurrentHZ[USB_HUB_MAX_PORTS];
+	unsigned m_nErrorCount;
+	unsigned m_nLastErrorTicksHZ;
 
 #if RASPPI >= 4
 	TUSBHubInfo *m_pHubInfo;

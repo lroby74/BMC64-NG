@@ -208,7 +208,8 @@ int Engine::FinishHttp(const Request &request) {
                result.status == http::Status::UrlRejected || result.status == http::Status::RedirectRejected ||
                result.status == http::Status::TooManyRedirects || result.status == http::Status::BodyInvalid ? 2 : 4;
         message = result.status == http::Status::TimedOut ? "Remote timeout" : "HTTP transfer failed";
-        if (http_.url().secure && result.native_error < 0)
+
+        if (http_.url().secure && result.native_error < 0 && result.status == http::Status::ConnectFailed)
             message = "TLS verification or handshake failed";
         if (buffer_.AllocationFailed()) { code = 1; message = "Out of memory"; }
     } else if (result.http_status != 200 && result.http_status != 201) {

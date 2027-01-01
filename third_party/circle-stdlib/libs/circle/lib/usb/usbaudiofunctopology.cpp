@@ -284,13 +284,13 @@ CUSBAudioFeatureUnit::CUSBAudioFeatureUnit (const TUSBAudioControlInterfaceDescr
 	assert (pDesc);
 	assert (pDesc->bDescriptorSubtype == USB_AUDIO_CTL_IFACE_SUBTYPE_FEATURE_UNIT);
 
+	memset (m_nControls, 0, sizeof m_nControls);
+
 	if (bVer200)
 	{
 		SetID (pDesc->Ver200.FeatureUnit.bUnitID);
 		SetSourceID (pDesc->Ver200.FeatureUnit.bSourceID);
 
-		assert (pDesc->bLength >= 10);
-		assert ((pDesc->bLength-10) % 4 == 0);
 		SetNumChannels ((pDesc->bLength-10) / 4);
 
 		for (unsigned i = 0; i <= GetNumChannels (); i++)
@@ -303,33 +303,25 @@ CUSBAudioFeatureUnit::CUSBAudioFeatureUnit (const TUSBAudioControlInterfaceDescr
 		SetID (pDesc->Ver100.FeatureUnit.bUnitID);
 		SetSourceID (pDesc->Ver100.FeatureUnit.bSourceID);
 
-		unsigned nControlSize = pDesc->Ver100.FeatureUnit.bControlSize;
-		assert (nControlSize <= MaximumControl);
 
-		assert (pDesc->bLength >= 7+nControlSize);
+		unsigned nControlSize = pDesc->Ver100.FeatureUnit.bControlSize;
 		SetNumChannels ((pDesc->bLength-7-nControlSize) / nControlSize);
 
-		nControlSize *= 8;
 		for (unsigned i = 0; i <= GetNumChannels (); i++)
 		{
-			u32 nControls = 0;
-			for (unsigned j = 0; j < nControlSize; j++)
+			const u8 *pControls = &pDesc->Ver100.FeatureUnit.bmaControls[i * nControlSize];
+			u16 bmaControls = pControls[0];
+			if (nControlSize > 1)
 			{
-				u16 bmaControls;
-				if (nControlSize <= 8)
-				{
-					bmaControls = pDesc->Ver100.FeatureUnit.bmaControls[i];
-				}
-				else
-				{
-					bmaControls =
-						  pDesc->Ver100.FeatureUnit.bmaControls[i+i]
-						| pDesc->Ver100.FeatureUnit.bmaControls[i+i+1] << 8;
-				}
+				bmaControls |= pControls[1] << 8;
+			}
 
+			u32 nControls = 0;
+			for (unsigned j = 0; j < 16; j++)
+			{
 				if (bmaControls & BIT (j))
 				{
-					nControls |= ControlReadWrite << (j+j);
+					nControls |= (u32) ControlReadWrite << (j+j);
 				}
 			}
 
@@ -341,8 +333,11 @@ CUSBAudioFeatureUnit::CUSBAudioFeatureUnit (const TUSBAudioControlInterfaceDescr
 CUSBAudioFeatureUnit::TControlStatus CUSBAudioFeatureUnit::GetControlStatus (unsigned nChannel,
 									     TControl Control) const
 {
-	assert (nChannel <= MaximumChannelIndex);
 	assert (Control < MaximumControl);
+	if (nChannel > GetNumChannels ())
+	{
+		return ControlNotPresent;
+	}
 
 	return static_cast<TControlStatus> ((m_nControls[nChannel] >> (Control*2)) & 3);
 }
@@ -395,9 +390,64 @@ CUSBAudioFunctionTopology::~CUSBAudioFunctionTopology (void)
 	}
 }
 
-// TODO: Parser fails with assertion, if device configuration is wrong
+
+static boolean IsValidDescriptor (const TUSBAudioControlInterfaceDescriptor *pDesc, boolean bVer200)
+{
+	const u8 *pBytes = (const u8 *) pDesc;
+	const unsigned nLength = pDesc->bLength;
+	if (   nLength < 5
+	    || pBytes[3] == CUSBAudioEntity::UndefinedID)
+	{
+		return FALSE;
+	}
+
+
+	const unsigned nPins = pBytes[4];
+	const boolean bPinsOK =    nPins <= CUSBAudioEntity::MaximumSourceIndex+1
+				&& nLength >= 5 + nPins;
+
+	switch (pDesc->bDescriptorSubtype)
+	{
+	case USB_AUDIO_CTL_IFACE_SUBTYPE_INPUT_TERMINAL:
+		return bVer200 ? nLength >= 17 && pDesc->Ver200.InputTerminal.bNrChannels
+							<= CUSBAudioEntity::MaximumChannelIndex
+			       : nLength >= 12 && pDesc->Ver100.InputTerminal.bNrChannels
+							<= CUSBAudioEntity::MaximumChannelIndex;
+
+	case USB_AUDIO_CTL_IFACE_SUBTYPE_OUTPUT_TERMINAL:
+		return nLength >= (bVer200 ? 12 : 9);
+
+	case USB_AUDIO_CTL_IFACE_SUBTYPE_MIXER_UNIT:
+		return    bPinsOK
+		       && nLength > 5 + nPins
+		       && pBytes[5 + nPins] <= CUSBAudioEntity::MaximumChannelIndex;
+
+	case USB_AUDIO_CTL_IFACE_SUBTYPE_SELECTOR_UNIT:
+		return bPinsOK;
+
+	case USB_AUDIO_CTL_IFACE_SUBTYPE_FEATURE_UNIT:
+		if (bVer200)
+		{
+			return nLength >= 10;
+		}
+		return    nLength >= 7
+		       && pBytes[5] >= 1
+		       && nLength >= 7U + pBytes[5]
+		       && (nLength-7-pBytes[5]) / pBytes[5] <= CUSBAudioEntity::MaximumChannelIndex;
+
+	case USB_AUDIO_CTL_IFACE_SUBTYPE_CLOCK_SOURCE:
+		return bVer200;
+
+	case USB_AUDIO_CTL_IFACE_SUBTYPE_CLOCK_SELECTOR:
+		return bVer200 && bPinsOK;
+
+	default:
+		return TRUE;
+	}
+}
+
 boolean CUSBAudioFunctionTopology::Parse (
-	const TUSBAudioControlInterfaceDescriptor *pDescriptorHeader)
+	const TUSBAudioControlInterfaceDescriptor *pDescriptorHeader, unsigned nBytes)
 {
 	const TUSBAudioControlInterfaceDescriptor *pDesc = pDescriptorHeader;
 	assert (pDesc);
@@ -409,25 +459,38 @@ boolean CUSBAudioFunctionTopology::Parse (
 
 
 
-	const u8 *pEnd = nullptr;
+	const u8 *pEnd = (const u8 *) pDescriptorHeader + nBytes;
 	unsigned nGuard = 0;
+	boolean bFound = FALSE;
 
-	while (pDesc->bDescriptorType == DESCRIPTOR_CS_INTERFACE)
+	while (   (const u8 *) pDesc + 3 <= pEnd
+	       && pDesc->bDescriptorType == DESCRIPTOR_CS_INTERFACE)
 	{
-		if (pEnd && (const u8 *) pDesc + pDesc->bLength > pEnd)
+		if ((const u8 *) pDesc + pDesc->bLength > pEnd)
 		{
 
 
 			break;
 		}
 
-		if (   pDesc->bLength == 0
+		if (   pDesc->bLength < 3
 		    || ++nGuard > MaxDescriptors)
 		{
 
 			LOGWARN ("Malformed audio control descriptors");
 
-			return FALSE;
+			break;
+		}
+
+		if (   pDesc->bDescriptorSubtype != USB_AUDIO_CTL_IFACE_SUBTYPE_HEADER
+		    && !IsValidDescriptor (pDesc, m_bVer200))
+		{
+			LOGWARN ("Invalid entity descriptor ignored (%u, %u bytes)",
+				 (unsigned) pDesc->bDescriptorSubtype, (unsigned) pDesc->bLength);
+
+			pDesc = (TUSBAudioControlInterfaceDescriptor *) ((u8 *) pDesc + pDesc->bLength);
+
+			continue;
 		}
 
 		CUSBAudioEntity *pEntity = nullptr;
@@ -435,22 +498,20 @@ boolean CUSBAudioFunctionTopology::Parse (
 		switch (pDesc->bDescriptorSubtype)
 		{
 		case USB_AUDIO_CTL_IFACE_SUBTYPE_HEADER:
-			m_bVer200 = pDesc->Ver200.Header.bcdADC == USB_AUDIO_CTL_IFACE_BCDADC_200;
-			pEnd = (const u8 *) pDescriptorHeader
-			     + (m_bVer200 ? pDesc->Ver200.Header.wTotalLength
-					  : pDesc->Ver100.Header.wTotalLength);
-			if (   !m_bVer200
-			    && pDesc->Ver100.Header.bcdADC != USB_AUDIO_CTL_IFACE_BCDADC_100)
+			if (pDesc->bLength < 8)
 			{
-				LOGWARN ("Unsupported audio device class version");
+				LOGWARN ("Malformed audio control descriptors");
 
 				return FALSE;
 			}
 
-			// If nothing follows, this is a MIDI function, which is not supported here.
-			if ((m_bVer200 ? pDesc->Ver200.Header.wTotalLength
-				       : pDesc->Ver100.Header.wTotalLength) <= pDesc->bLength)
+
+
+			m_bVer200 = pDesc->Ver200.Header.bcdADC == USB_AUDIO_CTL_IFACE_BCDADC_200;
+			if (pDesc->Ver100.Header.bcdADC > USB_AUDIO_CTL_IFACE_BCDADC_200)
 			{
+				LOGWARN ("Unsupported audio device class version");
+
 				return FALSE;
 			}
 			break;
@@ -509,14 +570,16 @@ boolean CUSBAudioFunctionTopology::Parse (
 
 			if (m_pEntity[ID])
 			{
-				LOGWARN ("Duplicate entity ID (%u)", (unsigned) ID);
+
+				LOGWARN ("Duplicate entity ID (%u) ignored", (unsigned) ID);
 
 				delete pEntity;
-
-				return FALSE;
 			}
-
-			m_pEntity[ID] = pEntity;
+			else
+			{
+				m_pEntity[ID] = pEntity;
+				bFound = TRUE;
+			}
 		}
 
 		pDesc = (TUSBAudioControlInterfaceDescriptor *) ((u8 *) pDesc + pDesc->bLength);
@@ -524,7 +587,7 @@ boolean CUSBAudioFunctionTopology::Parse (
 
 	//Dump ();
 
-	return TRUE;
+	return bFound;
 }
 
 CUSBAudioEntity *CUSBAudioFunctionTopology::GetEntity (CUSBAudioEntity::TEntityID ID) const
@@ -591,28 +654,44 @@ boolean CUSBAudioFunctionTopology::FindUpstream (CUSBAudioEntity *pCurrentEntity
 	assert (pCurrentEntity);
 	assert (pEntityToFind);
 
-	for (unsigned i = 0; i < pCurrentEntity->GetNumSources (); i++)
+
+	boolean bSeen[CUSBAudioEntity::MaximumID+1] = {FALSE};
+	CUSBAudioEntity::TEntityID Pending[CUSBAudioEntity::MaximumID+1];
+	unsigned nPending = 0;
+	unsigned nNext = 0;
+
+	while (TRUE)
 	{
-		CUSBAudioEntity *pSource = m_pEntity[pCurrentEntity->GetSourceID (i)];
-		if (!pSource)
+		for (unsigned i = 0; i < pCurrentEntity->GetNumSources (); i++)
 		{
-			LOGWARN ("Source entity not found (%u)", pCurrentEntity->GetSourceID (i));
+			CUSBAudioEntity::TEntityID SourceID = pCurrentEntity->GetSourceID (i);
+			CUSBAudioEntity *pSource = m_pEntity[SourceID];
+			if (!pSource)
+			{
+				LOGWARN ("Source entity not found (%u)", (unsigned) SourceID);
 
-			continue;
+				continue;
+			}
+
+			if (pSource == pEntityToFind)
+			{
+				return TRUE;
+			}
+
+			if (!bSeen[SourceID])
+			{
+				bSeen[SourceID] = TRUE;
+				Pending[nPending++] = SourceID;
+			}
 		}
 
-		if (pSource == pEntityToFind)
+		if (nNext >= nPending)
 		{
-			return TRUE;
+			return FALSE;
 		}
 
-		if (FindUpstream (pSource, pEntityToFind))
-		{
-			return TRUE;
-		}
+		pCurrentEntity = m_pEntity[Pending[nNext++]];
 	}
-
-	return FALSE;
 }
 
 void CUSBAudioFunctionTopology::Dump (void)

@@ -49,7 +49,8 @@ SemiColon      50  32   # ;            ; -> ;
 SemiColon      45  16   # [SHIFT] :            : -> :
 SingleQuote    24  33   # 7            ' -> '
 SingleQuote    59   1   # [SHIFT] 2            " -> "
-BackQuote      52   8   # Esc          ` -> Escape
+BackQuote 52 32 # Escape `
+BackQuote 53 1 # left arrow ~
 BackSlash       2   8   # £           \ -> Lira
 Shift_L        15   8   # Shift        Left Shift -> Left Shift
 CapsLock       15  64   # Shift        Caps Lock -> Shift Lock

@@ -1,0 +1,12 @@
+BMC64-NG does not include the Commodore ROMs. Copy them into this folder
+from a legal source, for example the PLUS4 folder of the official VICE 3.11
+(data/PLUS4 in the source package) or C64 Forever. The names must be exactly
+these, as in VICE 3.11. The simplest way is to copy all the
+files of that folder here, not the folder itself.
+
+Needed:
+  kernal-318004-05.bin    KERNAL, PAL
+  kernal-318005-05.bin    KERNAL, NTSC
+  basic-318006-01.bin     BASIC
+  3plus1-317053-01.bin    3-plus-1 low
+  3plus1-317054-01.bin    3-plus-1 high

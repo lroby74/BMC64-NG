@@ -270,6 +270,12 @@ int smb2_get_session_id(struct smb2_context* smb2, uint64_t *session_id)
         return 0;
 }
 
+void
+smb2_set_previous_session_id(struct smb2_context *smb2, uint64_t session_id)
+{
+        smb2->previous_session_id = session_id;
+}
+
 int
 smb2_connect_tree_id(struct smb2_context *smb2, uint32_t tree_id)
 {
@@ -351,15 +357,22 @@ _smb2_add_compound_pdu(struct smb2_context *smb2,
                 /*
                  * This is an UNRELATED compound.
                  * Do NOT set SMB2_FLAGS_RELATED_OPERATIONS.
+                 *
+                 * Only touch next_pdu here, never pdu (the last pdu of
+                 * whatever chain we are appending to): pdu may already
+                 * be legitimately related to its own predecessor from
+                 * an earlier smb2_add_compound_pdu() call, and clearing
+                 * that would corrupt the FileId that relatedness was
+                 * supposed to resolve, turning a compound_file_id
+                 * placeholder into a bogus literal FileId.
                  */
-                pdu->header.flags &= ~SMB2_FLAGS_RELATED_OPERATIONS;
                 next_pdu->header.flags &= ~SMB2_FLAGS_RELATED_OPERATIONS;
 
                 /*
-                 * Mark both PDUs so the receive path knows
-                 * not to enforce compound ordering.
+                 * Mark the new pdu so the receive path knows not to
+                 * enforce compound ordering against whatever came
+                 * before it.
                  */
-                pdu->unrelated_compound = 1;
                 next_pdu->unrelated_compound = 1;
         }
         smb2_set_uint32(&next_pdu->out.iov[0], 16, next_pdu->header.flags);
@@ -380,9 +393,75 @@ smb2_add_unrelated_compound_pdu(struct smb2_context *smb2,
         _smb2_add_compound_pdu(smb2, pdu, next_pdu, 0);
 }
 
+/* The late reply to an open that was cancelled or timed out */
+static void
+late_create_cb(struct smb2_context *smb2, int status,
+               void *command_data, void *private_data)
+{
+        struct smb2_create_reply *rep = command_data;
+
+        if (status == SMB2_STATUS_SUCCESS) {
+                smb2_close_file_id(smb2, rep->file_id,
+                                   (uint32_t)(uintptr_t)private_data);
+        }
+}
+
+/*
+ * The caller has given up on an open the server may still answer. Leave a
+ * pdu of our own on the waitqueue, to close the handle if it does.
+ */
+static void
+smb2_expect_late_create(struct smb2_context *smb2, struct smb2_pdu *pdu)
+{
+        struct smb2_pdu *late;
+        uint32_t tree_id = 0;
+
+        if (!pdu->close_if_late || !SMB2_VALID_SOCKET(smb2->fd)) {
+                return;
+        }
+        late = calloc(1, sizeof(struct smb2_pdu));
+        if (late == NULL) {
+                return;
+        }
+        /* As sent: an interim reply overwrites it in pdu->header */
+        smb2_get_uint32(&pdu->out.iov[0], 36, &tree_id);
+        late->header = pdu->header;
+        late->cb = late_create_cb;
+        late->cb_data = (void *)(uintptr_t)tree_id;
+        SMB2_LIST_ADD_END(&smb2->waitqueue, late);
+}
+
+/* The connection is closed, and the handles with it */
+void
+smb2_drop_late_creates(struct smb2_context *smb2)
+{
+        struct smb2_pdu *pdu, *next;
+
+        for (pdu = smb2->waitqueue; pdu; pdu = next) {
+                next = pdu->next;
+                if (pdu->cb == late_create_cb) {
+                        smb2_free_pdu(smb2, pdu);
+                }
+        }
+}
+
 void
 smb2_free_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
 {
+        /*
+         * Sent in part: the server would take whatever we send next for the
+         * rest of it. Send nothing more, and let smb2_service() fail.
+         */
+        if (smb2->outqueue == pdu && pdu->out.num_done &&
+            SMB2_VALID_SOCKET(smb2->fd)) {
+                smb2->send_broken = 1;
+                smb2_change_events(smb2, smb2->fd, smb2_which_events(smb2));
+        }
+
+        if (pdu->close_if_late &&
+            smb2_find_pdu(smb2, pdu->header.message_id) == pdu) {
+                smb2_expect_late_create(smb2, pdu);
+        }
         SMB2_LIST_REMOVE(&smb2->outqueue, pdu);
         SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);
 
@@ -540,11 +619,7 @@ smb2_decode_header(struct smb2_context *smb2, struct smb2_iovec *iov,
         static char smb1sign[4] = {0xFF, 'S', 'M', 'B'};
         static char smb2sign[4] = {0xFE, 'S', 'M', 'B'};
 
-        if (iov->len < SMB2_HEADER_SIZE) {
-                smb2_set_error(smb2, "io vector for header is too small");
-                return -1;
-        }
-        if (!memcmp(iov->buf, smb1sign, 4)) {
+        if (iov->len >= 5 && !memcmp(iov->buf, smb1sign, 4)) {
                 /* an SMBv1 request. if it is a negotiate request
                  * allow it through, else ingore */
                 if (iov->buf[4] == SMB1_NEGOTIATE) {
@@ -554,6 +629,10 @@ smb2_decode_header(struct smb2_context *smb2, struct smb2_iovec *iov,
                         return 0;
                 }
                 smb2_set_error(smb2, "not handling SMBv1 request");
+                return -1;
+        }
+        if (iov->len < SMB2_HEADER_SIZE) {
+                smb2_set_error(smb2, "io vector for header is too small");
                 return -1;
         }
         if (memcmp(iov->buf, smb2sign, 4)) {
@@ -705,6 +784,11 @@ smb2_queue_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
         struct smb2_pdu *p;
         uint64_t prev_compound_mid = 0;
 
+        /* Report only this call. The caller reads queue_rejected before
+         * it returns, so the next call may clear it. The outer abort
+         * clears it again after its own callbacks, which did run. */
+        smb2->queue_rejected = 0;
+
         /* Update all the PDU headers in this chain */
         for (p = pdu; p; p = p->next_compound) {
                 if (smb2_is_server(smb2)) {
@@ -748,8 +832,10 @@ smb2_queue_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
                         prev_compound_mid = p->header.message_id;
                 }
 
-                if (smb2->sign ||
-                    (p->header.command == SMB2_TREE_CONNECT && smb2->dialect == SMB2_VERSION_0311 && !smb2->seal)) {
+                if (!p->never_sign && (smb2->sign || p->must_sign ||
+                    (smb2_is_server(smb2) && smb2->request_signed) ||
+                    (p->header.command == SMB2_TREE_CONNECT && smb2->dialect == SMB2_VERSION_0311 && !smb2->seal &&
+                     !smb2->is_guest && !smb2->is_anonymous))) {
                         if (smb2_pdu_add_signature(smb2, p) < 0) {
                                 smb2_set_error(smb2, "Failure to add "
                                                "signature. %s",
@@ -758,7 +844,47 @@ smb2_queue_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu)
                 }
         }
 
-        smb3_encrypt_pdu(smb2, pdu);
+        if (smb3_encrypt_pdu(smb2, pdu) < 0) {
+                /*
+                 * The whole chain is about to be freed without ever being
+                 * sent. Fire every member's callback first, the way
+                 * smb2_destroy_context() does, so shared compound callback
+                 * state sees each holder go away — otherwise the state never
+                 * completes and the user callback is lost.
+                 */
+                if (smb2->in_queue_abort) {
+                        /*
+                         * A callback fired by the outer abort synchronously
+                         * queued this. Firing it now would recurse without
+                         * bound, so leave the chain unfired. The caller
+                         * still owns a caller_frees pdu and must not wait
+                         * for a callback.
+                         */
+                        smb2->queue_rejected = 1;
+                        smb2_set_error(smb2, "Cannot queue a command while "
+                                       "another one is being aborted.");
+                        if (!pdu->caller_frees_pdu) {
+                                smb2_free_pdu(smb2, pdu);
+                        }
+                        return;
+                }
+                smb2->in_queue_abort = 1;
+                for (p = pdu; p; p = p->next_compound) {
+                        if (p->cb) {
+                                p->cb(smb2, SMB2_STATUS_SHUTDOWN,
+                                      NULL, p->cb_data);
+                        }
+                }
+                smb2->in_queue_abort = 0;
+                /* Nested queues set this. This call did fire its own
+                 * callbacks, so its caller must not treat it as rejected. */
+                smb2->queue_rejected = 0;
+                if (!pdu->caller_frees_pdu) {
+                        smb2_free_pdu(smb2, pdu);
+                }
+                smb2_close_context(smb2);
+                return;
+        }
 
         /*
          * The preauth hash has to cover the bytes we actually put on the
@@ -825,6 +951,39 @@ smb2_get_last_reply_message_id(struct smb2_context *smb2)
         return 0;
 }
 
+uint32_t
+smb2_get_last_request_tree_id(struct smb2_context *smb2)
+{
+        if (smb2 && !(smb2->hdr.flags & SMB2_FLAGS_ASYNC_COMMAND)) {
+                return smb2->hdr.sync.tree_id;
+        }
+        return 0;
+}
+
+uint64_t
+smb2_get_last_request_async_id(struct smb2_context *smb2)
+{
+        if (smb2 && (smb2->hdr.flags & SMB2_FLAGS_ASYNC_COMMAND)) {
+                return smb2->hdr.async.async_id;
+        }
+        return 0;
+}
+
+uint64_t
+smb2_get_async_id(struct smb2_context *smb2, uint64_t message_id)
+{
+        struct smb2_pdu *pdu;
+
+        if (smb2 == NULL) {
+                return 0;
+        }
+        pdu = smb2_find_pdu(smb2, message_id);
+        if (pdu && (pdu->header.flags & SMB2_FLAGS_ASYNC_COMMAND)) {
+                return pdu->header.async.async_id;
+        }
+        return 0;
+}
+
 struct smb2_pdu *
 smb2_find_pdu(struct smb2_context *smb2,
               uint64_t message_id) {
@@ -841,9 +1000,7 @@ smb2_find_pdu(struct smb2_context *smb2,
 static int
 smb2_is_error_response(struct smb2_context *smb2,
                        struct smb2_pdu *pdu) {
-        if (pdu->header.command == SMB2_IOCTL &&
-            smb2_ioctl_status_uses_reply_format(pdu->ctl_code,
-                                                smb2->hdr.status)) {
+        if (pdu->header.command == SMB2_IOCTL && pdu->ioctl_reply_format) {
                 return 0;
         }
         if ((smb2->hdr.status & SMB2_STATUS_SEVERITY_MASK) ==
@@ -1203,9 +1360,27 @@ void smb2_timeout_pdus(struct smb2_context *smb2)
         while (pdu) {
                 next = pdu->next;
                 if (pdu->timeout && pdu->timeout < t) {
+                        struct smb2_pdu *p;
+
                         SMB2_LIST_REMOVE(&smb2->outqueue, pdu);
-                        pdu->cb(smb2, SMB2_STATUS_IO_TIMEOUT, NULL,
-                                pdu->cb_data);
+                        /* Written in part: the stream cannot resume */
+                        if (pdu->out.num_done) {
+                                smb2_close_context(smb2);
+                        }
+                        /*
+                         * An unsent compound is still chained: like
+                         * smb2_destroy_context(), fire every member's
+                         * callback so shared compound callback state sees
+                         * each holder go away, then free the whole chain
+                         * once. Firing only the head would strand the
+                         * siblings' references.
+                         */
+                        for (p = pdu; p; p = p->next_compound) {
+                                if (p->cb) {
+                                        p->cb(smb2, SMB2_STATUS_IO_TIMEOUT,
+                                              NULL, p->cb_data);
+                                }
+                        }
                         if (!pdu->caller_frees_pdu) {
                                 smb2_free_pdu(smb2, pdu);
                         }
@@ -1213,18 +1388,52 @@ void smb2_timeout_pdus(struct smb2_context *smb2)
                 pdu = next;
         }
 
+        /*
+         * Waitqueue entries are always individual PDUs: the write path
+         * clears next_compound as it moves each chain member onto the
+         * waitqueue.
+         */
         pdu = smb2->waitqueue;
         while (pdu) {
                 next = pdu->next;
                 if (pdu->timeout && pdu->timeout < t) {
                         SMB2_LIST_REMOVE(&smb2->waitqueue, pdu);
-                        pdu->cb(smb2, SMB2_STATUS_IO_TIMEOUT, NULL,
-                                pdu->cb_data);
+                        smb2_expect_late_create(smb2, pdu);
+                        if (pdu->cb) {
+                                pdu->cb(smb2, SMB2_STATUS_IO_TIMEOUT, NULL,
+                                        pdu->cb_data);
+                        }
                         if (!pdu->caller_frees_pdu) {
                                 smb2_free_pdu(smb2, pdu);
                         }
+                        /* The callback may have closed the connection,
+                         * and next may have gone with it */
+                        next = smb2->waitqueue;
                 }
                 pdu = next;
+        }
+
+        /*
+         * The pdu whose reply is being received is on neither list. When
+         * that reply stopped arriving, fail the pdu and close the
+         * connection: the rest of the reply may still come, and the
+         * stream cannot be read from the middle of it.
+         */
+        pdu = smb2->pdu;
+        if (!smb2_is_server(smb2) && pdu && pdu->timeout &&
+            pdu->timeout < t && smb2->last_read + smb2->timeout < t) {
+                smb2->pdu = NULL;
+                smb2_close_context(smb2);
+                smb2_free_iovector(smb2, &smb2->in);
+                smb2_set_nterror(smb2, SMB2_STATUS_IO_TIMEOUT,
+                                 "%s", nterror_to_str(SMB2_STATUS_IO_TIMEOUT));
+                if (pdu->cb) {
+                        pdu->cb(smb2, SMB2_STATUS_IO_TIMEOUT,
+                                NULL, pdu->cb_data);
+                }
+                if (!pdu->caller_frees_pdu) {
+                        smb2_free_pdu(smb2, pdu);
+                }
         }
 }
 

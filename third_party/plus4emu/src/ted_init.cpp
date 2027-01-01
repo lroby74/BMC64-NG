@@ -34,6 +34,7 @@ namespace Plus4 {
   TED7360::TED7360() : M7501()
   {
     tedRegisters[0x07] = uint8_t(0x00);         // default to PAL mode
+    forcedVideoStandard = -1;
     for (int i = 0; i < int(sizeof(callbacks) / sizeof(TEDCallback)); i++) {
       callbacks[i].func = (PLUS4EMU_REGPARM1 void (*)(void *)) 0;
       callbacks[i].userData = (void *) 0;
@@ -198,10 +199,11 @@ namespace Plus4 {
     // clear memory used by TED registers
     ioRegister_0000 = uint8_t(0x0F);
     ioRegister_0001 = uint8_t(0xC8);
-    if (tedRegisters[0x07] & uint8_t(0x40)) {
+    if ((tedRegisters[0x07] & uint8_t(0x40)) || forcedVideoStandard > 0) {
       tedRegisters[0x07] = uint8_t(0x00);
       ntscModeChangeCallback(false);
     }
+    forcedVideoStandard = -1;
     for (uint8_t i = 0x00; i <= 0x1F; i++)
       tedRegisters[i] = tedRegisterInit[i];
     // set internal TED registers

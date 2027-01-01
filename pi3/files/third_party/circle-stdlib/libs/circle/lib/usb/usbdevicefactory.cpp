@@ -341,6 +341,7 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
 	TUSBHIDDescriptor *pHIDDesc =
 		(TUSBHIDDescriptor *) TempFunction.GetDescriptor (DESCRIPTOR_HID);
 	if (   pHIDDesc == 0
+	    || pHIDDesc->bLength < sizeof *pHIDDesc
 	    || pHIDDesc->wReportDescriptorLength == 0)
 	{
 		TempFunction.ConfigurationError ("usbhid");
@@ -349,6 +350,12 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
 	}
 
 	u16 usReportDescriptorLength = pHIDDesc->wReportDescriptorLength;
+	if (usReportDescriptorLength > 4096)
+	{
+		TempFunction.ConfigurationError ("usbhid");
+
+		return 0;
+	}
 	DMA_BUFFER (u8, ReportDescriptor, usReportDescriptorLength);
 
 	if (   TempFunction.GetHost ()->GetDescriptor (
@@ -373,6 +380,13 @@ CUSBFunction *CUSBDeviceFactory::GetGenericHIDDevice (CUSBFunction *pParent)
 	{
 		u8 ucItem = *pDesc++;
 		nDescSize--;
+
+
+		static const u8 ArgSize[4] = {0, 1, 2, 4};
+		if (nDescSize < ArgSize[ucItem & 0x03])
+		{
+			break;
+		}
 
 		u32 nArg;
 

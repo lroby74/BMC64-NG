@@ -59,11 +59,13 @@ static int core3_prendi(uint32_t *contatore) {
 }
 
 #include "third_party/vice-3.3/src/sid/sid.h"
-#include "third_party/vice-3.3/src/resid/sid.h"
-#include "third_party/vice-3.3/src/resid/filter.h"
+
+
+extern "C" void bmc_resid_prepara(void) __attribute__((weak));
 #include "sidworker.h"
 
 extern "C" int circle_board_type(void);
+extern "C" int bmc_vicerc_ha(const char *parte);
 
 ViceEmulatorCore::ViceEmulatorCore(CMemorySystem *pMemorySystem,
                                    int cyclesPerSecond) :
@@ -83,6 +85,20 @@ ViceEmulatorCore::ViceEmulatorCore(CMemorySystem *pMemorySystem,
 }
 
 ViceEmulatorCore::~ViceEmulatorCore(void) {}
+
+
+
+
+
+
+
+
+
+
+static char *rete_del_ferro(const char *timing_option) __attribute__((unused));
+static char *rete_del_ferro(const char *timing_option) {
+  return (char *)(strcmp(timing_option, "-ntsc") == 0 ? "-power60" : "-power50");
+}
 
 void ViceEmulatorCore::RunMainVice(bool wait) {
   if (wait) {
@@ -141,7 +157,9 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
 
 
 
-  int argc = 13;
+
+
+  int argc = bmc_vicerc_ha("[SCPU64]") ? 5 : 13;
   char *argv[] = {
       (char *)"vice", timing_option_, (char *)"-sounddev", (char *)"raspi",
       // Unless we disable the video cache, vsync is messed up
@@ -150,15 +168,18 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
       (char *)"+drive10truedrive", (char *)"+drive11truedrive",
       (char *)"-trapdevice8", (char *)"-trapdevice9",
       (char *)"-trapdevice10", (char *)"-trapdevice11",
+      nullptr,
   };
+  argv[argc] = nullptr;
 #elif defined(RASPI_C64)
   extern int emux_c64u;
-  int argc = 5;
+  int argc = 6;
   char *argv[] = {
-      (char *)"vice", timing_option_, (char *)"-sounddev", (char *)"raspi",
+      (char *)"vice", timing_option_, rete_del_ferro(timing_option_), (char *)"-sounddev", (char *)"raspi",
       // Unless we disable the video cache, vsync is messed up
       (char *)"+VICIIvcache",
       nullptr, nullptr, nullptr,
+      nullptr, nullptr,
   };
 
 
@@ -174,6 +195,18 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
     argv[2] = (char *)"/vicerc-sidplayer";
     argc += 2;
     printf("[SID] il lettore di SID ha il suo vicerc: /vicerc-sidplayer\n");
+  } else if (!emux_c64u && cmdline_cifra("max_machine") == 1) {
+
+
+    for (int k = argc - 1; k >= 1; --k) {
+      argv[k + 2] = argv[k];
+    }
+    argv[1] = (char *)"-config";
+    argv[2] = (char *)"/vicerc-max";
+    argc += 2;
+    argv[argc++] = (char *)"-model";
+    argv[argc++] = (char *)"ultimax";
+    printf("[MAX] il modello del VICE: ultimax, il vicerc /vicerc-max\n");
   } else if (emux_c64u) {
 
 
@@ -188,9 +221,9 @@ void ViceEmulatorCore::RunMainVice(bool wait) {
     printf("[C64U] il C64 Ultimate ha il suo vicerc: /vicerc-c64u\n");
   }
 #elif defined(RASPI_C128)
-  int argc = 8;
+  int argc = 9;
   char *argv[] = {
-      (char *)"vice", timing_option_, (char *)"-sounddev", (char *)"raspi",
+      (char *)"vice", timing_option_, rete_del_ferro(timing_option_), (char *)"-sounddev", (char *)"raspi",
       (char *)"-soundoutput", (char *)"1",
       // Unless we disable the video cache, vsync is messed up
       (char *)"+VICIIvcache",
@@ -248,7 +281,9 @@ void ViceEmulatorCore::ComputeResidFilter(int model) {
   if (model != 0) {
     return;
   }
-  reSID::Filter f;
+  if (bmc_resid_prepara != nullptr) {
+    bmc_resid_prepara();
+  }
 }
 
 // In addition to initializing the filters in parellel during boot, we

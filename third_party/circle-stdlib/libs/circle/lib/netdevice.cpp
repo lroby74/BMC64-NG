@@ -33,6 +33,40 @@ unsigned CNetDevice::s_nDeviceNumber = 0;
 
 CNetDevice *CNetDevice::s_pDevice[MAX_NET_DEVICES];
 
+
+CNetDevice::~CNetDevice (void)
+{
+	for (unsigned i = 0; i < s_nDeviceNumber; i++)
+	{
+		if (s_pDevice[i] == this)
+		{
+			s_nDeviceNumber--;
+
+			for (; i < s_nDeviceNumber; i++)
+			{
+				s_pDevice[i] = s_pDevice[i+1];
+			}
+
+			s_pDevice[s_nDeviceNumber] = 0;
+
+			return;
+		}
+	}
+}
+
+boolean CNetDevice::IsNetDevice (const CNetDevice *pDevice)
+{
+	for (unsigned i = 0; i < s_nDeviceNumber; i++)
+	{
+		if (s_pDevice[i] == pDevice)
+		{
+			return TRUE;
+		}
+	}
+
+	return FALSE;
+}
+
 void CNetDevice::AddNetDevice (void)
 {
 	if (s_nDeviceNumber < MAX_NET_DEVICES)

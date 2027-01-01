@@ -86,7 +86,8 @@ boolean CUSBGamePadXbox360PCWirelessDevice::Configure (void)
 		CLogger::Get ()->Write (FromUSBPadXbox360PCWireless, LogError,
 					"Cannot query receiver controller presence");
 
-		return FALSE;
+
+
 	}
 
 	return TRUE;

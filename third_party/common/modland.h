@@ -16,6 +16,8 @@ extern "C" {
 
 int modland_pronto(void);
 const char *modland_errore(void);
+int modland_serve_rete(const char *percorso);
+int modland_prepara(const char *percorso);
 
 int modland_leggi_tutto(const char *percorso, char **dati, unsigned *dimensione);
 int modland_stat(const char *percorso, unsigned long long *dimensione, int *cartella);

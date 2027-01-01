@@ -23,6 +23,7 @@
 #include <circle/net/error.h>
 #include <circle/net/in.h>
 #include <circle/string.h>
+#include <circle/timer.h>
 #ifdef BMC64_WLAN_TRACE
 #include <circle/logger.h>
 #endif
@@ -32,6 +33,28 @@
 
 #define OWN_PORT_MIN	60000
 #define OWN_PORT_MAX	60999
+
+
+
+
+
+
+static boolean s_bBmcPrimaPortaScelta = FALSE;
+
+static u16 BmcPrimaPorta (u16 nPorta)
+{
+	if (s_bBmcPrimaPortaScelta)
+	{
+		return nPorta;
+	}
+	s_bBmcPrimaPortaScelta = TRUE;
+
+	u64 t = CTimer::GetClockTicks64 ();
+	t ^= t >> 17;
+	t ^= t >> 31;
+
+	return (u16) (OWN_PORT_MIN + t % (OWN_PORT_MAX - OWN_PORT_MIN + 1));
+}
 
 #ifdef BMC64_WLAN_TRACE
 static u16 TransportTraceBE16 (const u8 *p)
@@ -234,6 +257,8 @@ int CTransportLayer::Bind (u16 nOwnPort, int nProtocol)
 
 	if (nOwnPort == 0)		// assign ephemeral port
 	{
+		m_nOwnPort = BmcPrimaPorta (m_nOwnPort);
+
 		unsigned j;
 		do
 		{
@@ -286,6 +311,8 @@ int CTransportLayer::Connect (const CIPAddress &rIPAddress, u16 nPort, u16 nOwnP
 
 	if (nOwnPort == 0)
 	{
+		m_nOwnPort = BmcPrimaPorta (m_nOwnPort);
+
 		unsigned j;
 		do
 		{

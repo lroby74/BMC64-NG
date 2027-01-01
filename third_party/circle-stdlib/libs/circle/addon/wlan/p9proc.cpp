@@ -243,7 +243,13 @@ struct error_stack_t *get_error_stack (void)
 		(struct error_stack_t *) pTask->GetUserData (TASK_USER_DATA_ERROR_STACK);
 	if (errstack == 0)
 	{
-		errstack = &up->errstack;
+
+
+		errstack = new struct error_stack_t;
+		assert (errstack != 0);
+		errstack->stackptr = ERROR_STACK_SIZE;
+
+		pTask->SetUserData (errstack, TASK_USER_DATA_ERROR_STACK);
 	}
 
 	return errstack;

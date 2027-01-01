@@ -233,7 +233,6 @@ u8 CUSBCDCEthernetDevice::GetMACAddressStringIndex (void)
 	{
 		if (pEthernetDesc->bDescriptorSubtype == ETHERNET_NETWORKING_FUNCTIONAL_DESCRIPTOR)
 		{
-			assert (pEthernetDesc->iMACAddress != 0);
 			return pEthernetDesc->iMACAddress;
 		}
 	}

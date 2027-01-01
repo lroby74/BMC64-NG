@@ -25,6 +25,8 @@
 #include "bmc_sock.h"
 #include "bmc_ftp.h"
 
+extern time_t bmc_smb_monotonic_seconds(void);
+
 #define FTP_CLIENTI 4
 #define FTP_RIGA 640
 #define FTP_PERCORSO 520
@@ -32,6 +34,14 @@
 #define FTP_PASV_PRIMA 50000
 #define FTP_PASV_QUANTE 500
 #define FTP_BLOCCHI_PER_GIRO 8
+
+
+#ifndef FTP_ATTESA_DATI
+#define FTP_ATTESA_DATI 30
+#endif
+#ifndef FTP_ATTESA_COMANDO
+#define FTP_ATTESA_COMANDO 300
+#endif
 
 enum { LAV_NIENTE, LAV_LIST, LAV_NLST, LAV_MLSD, LAV_RETR, LAV_STOR };
 
@@ -58,6 +68,11 @@ struct ftp_cliente {
   FSIZE_t rest;
   unsigned long long contati;
   char nome[FTP_PERCORSO];
+  char fat[FTP_PERCORSO + 16];
+  int da_tagliare;
+  FSIZE_t taglia_a;
+  int nato;
+  time_t ultimo;
 };
 
 static int ascolto = -1;
@@ -105,17 +120,31 @@ static int manda_tutto(int fd, const char *p, size_t n) {
   return 0;
 }
 
+
+
+
+static int taglia(struct ftp_cliente *c) {
+  if (!c->da_tagliare) {
+    return 0;
+  }
+  c->da_tagliare = 0;
+  return f_lseek(&c->fil, c->taglia_a) == FR_OK && f_truncate(&c->fil) == FR_OK ? 0 : -1;
+}
+
 static void fine_lavoro(struct ftp_cliente *c) {
   if (c->fil_aperto) {
     f_close(&c->fil);
     c->fil_aperto = 0;
+    if (c->nato && c->contati == 0) {
+      f_unlink(c->fat);
+    }
   }
+  c->nato = c->da_tagliare = 0;
   free(c->testo);
   c->testo = NULL;
   c->testo_n = c->testo_pos = 0;
   c->blocco_n = c->blocco_pos = 0;
   c->lavoro = LAV_NIENTE;
-  c->rest = 0;
   chiudi_presa(&c->dati);
   chiudi_presa(&c->pasv);
   c->attivo = 0;
@@ -185,8 +214,8 @@ static int risolvi(const struct ftp_cliente *c, const char *arg, char *out, size
     snprintf(tmp, sizeof(tmp), "%s", c->cwd);
   } else if (arg[0] == '/' || arg[0] == '\\') {
     snprintf(tmp, sizeof(tmp), "%s", arg);
-  } else {
-    snprintf(tmp, sizeof(tmp), "%s/%s", c->cwd, arg);
+  } else if (snprintf(tmp, sizeof(tmp), "%s/%s", c->cwd, arg) >= (int)sizeof(tmp)) {
+    return -1;
   }
   for (char *p = tmp; *p != '\0'; p++) {
     if (*p == '\\') {
@@ -223,7 +252,53 @@ static int risolvi(const struct ftp_cliente *c, const char *arg, char *out, size
   return 0;
 }
 
+
+
+
+
+static const char *const usb_cartella[3] = {"USB1", "USB2", "USB3"};
+static const char *const usb_volume[3] = {"USB:", "USB2:", "USB3:"};
+
+
+static int usb_montata(int k) {
+  DIR d;
+  char radice[16];
+  snprintf(radice, sizeof(radice), "%s/", usb_volume[k]);
+  if (f_opendir(&d, radice) != FR_OK) {
+    return 0;
+  }
+  f_closedir(&d);
+  return 1;
+}
+
+
+static int usb_nome(const char *nome) {
+  for (int k = 0; k < 3; k++) {
+    if (strcasecmp(nome, usb_cartella[k]) == 0) {
+      return usb_montata(k) ? k : -1;
+    }
+  }
+  return -1;
+}
+
+
+static int usb_di(const char *ftp) {
+  for (int k = 0; k < 3; k++) {
+    const size_t n = strlen(usb_cartella[k]);
+    if (ftp[0] == '/' && strncasecmp(ftp + 1, usb_cartella[k], n) == 0 && (ftp[n + 1] == '\0' || ftp[n + 1] == '/')) {
+      return usb_montata(k) ? k : -1;
+    }
+  }
+  return -1;
+}
+
 static void di_fatfs(const char *ftp, char *out, size_t max) {
+  const int k = usb_di(ftp);
+  if (k >= 0) {
+    const char *resto = ftp + 1 + strlen(usb_cartella[k]);
+    snprintf(out, max, "%s%s", usb_volume[k], resto[0] != '\0' ? resto : "/");
+    return;
+  }
   snprintf(out, max, "%s%s", volume_ftp, ftp);
 }
 
@@ -240,6 +315,10 @@ static int percorso_di(struct ftp_cliente *c, const char *arg, char *ftp, char *
 static int e_cartella(const char *fat, const char *ftp) {
   FILINFO fi;
   if (strcmp(ftp, "/") == 0) {
+    return 1;
+  }
+  const char *dp = strchr(fat, ':');
+  if (dp != NULL && dp[1] == '/' && dp[2] == '\0') {
     return 1;
   }
   return f_stat(fat, &fi) == FR_OK && (fi.fattrib & AM_DIR);
@@ -332,6 +411,9 @@ static int fai_elenco(struct ftp_cliente *c, const char *fat, const char *ftp, i
       if (f_readdir(&d, &fi) != FR_OK || fi.fname[0] == '\0') {
         break;
       }
+      if (strcmp(ftp, "/") == 0 && usb_nome(fi.fname) >= 0) {
+        continue;
+      }
       int n = riga_di(&fi, modo, riga, sizeof(riga));
       if (metti_testo(c, &max, riga, (size_t)n) != 0) {
         f_closedir(&d);
@@ -339,6 +421,22 @@ static int fai_elenco(struct ftp_cliente *c, const char *fat, const char *ftp, i
       }
     }
     f_closedir(&d);
+    if (strcmp(ftp, "/") == 0) {
+      for (int k = 0; k < 3; k++) {
+        if (usb_montata(k)) {
+          const DWORD t = get_fattime();
+          memset(&fi, 0, sizeof(fi));
+          snprintf(fi.fname, sizeof(fi.fname), "%s", usb_cartella[k]);
+          fi.fattrib = AM_DIR;
+          fi.fdate = (WORD)(t >> 16);
+          fi.ftime = (WORD)(t & 0xFFFF);
+          int n = riga_di(&fi, modo, riga, sizeof(riga));
+          if (metti_testo(c, &max, riga, (size_t)n) != 0) {
+            return -1;
+          }
+        }
+      }
+    }
     return 0;
   }
   if (f_stat(fat, &fi) != FR_OK) {
@@ -374,6 +472,7 @@ static int avvia_dati(struct ftp_cliente *c, int lavoro, const char *cosa) {
       return -1;
     }
     c->dati = fd;
+    c->ultimo = bmc_smb_monotonic_seconds();
   }
   rispondi(c, "150 Opening BINARY mode data connection for %s", cosa);
   return 0;
@@ -382,7 +481,10 @@ static int avvia_dati(struct ftp_cliente *c, int lavoro, const char *cosa) {
 static void lavoro_finito(struct ftp_cliente *c, int esito) {
   const int stor = c->lavoro == LAV_STOR, retr = c->lavoro == LAV_RETR;
   unsigned long long n = c->contati;
-  if ((stor || retr) && c->fil_aperto) {
+  if (stor && c->fil_aperto && esito == 0 && taglia(c) != 0) {
+    esito = 2;
+  }
+  if ((stor || retr) && c->fil_aperto && !(stor && esito != 0 && c->nato && n == 0)) {
     FRESULT fr = f_close(&c->fil);
     c->fil_aperto = 0;
     if (fr != FR_OK && esito == 0) {
@@ -390,6 +492,7 @@ static void lavoro_finito(struct ftp_cliente *c, int esito) {
     }
   }
   fine_lavoro(c);
+  c->ultimo = bmc_smb_monotonic_seconds();
   if (stor || retr) {
     registra("%s %s: %llu byte, esito %d", stor ? "STOR" : "RETR", c->nome, n, esito);
   }
@@ -472,6 +575,13 @@ static void comando(struct ftp_cliente *c, char *riga) {
     rispondi(c, "530 Please login with USER and PASS");
     return;
   }
+
+
+  const FSIZE_t da_rest = c->rest;
+  if (strcmp(riga, "RETR") == 0 || strcmp(riga, "STOR") == 0 || strcmp(riga, "APPE") == 0 || strcmp(riga, "LIST") == 0 || strcmp(riga, "NLST") == 0 ||
+      strcmp(riga, "MLSD") == 0) {
+    c->rest = 0;
+  }
   if (strcmp(riga, "PWD") == 0 || strcmp(riga, "XPWD") == 0) {
     rispondi(c, "257 \"%s\" is the current directory", c->cwd);
   } else if (strcmp(riga, "CWD") == 0 || strcmp(riga, "XCWD") == 0 || strcmp(riga, "CDUP") == 0 || strcmp(riga, "XCUP") == 0) {
@@ -523,6 +633,11 @@ static void comando(struct ftp_cliente *c, char *riga) {
     c->attivo_porta = (unsigned short)(h[4] * 256 + h[5]);
     c->attivo = 1;
     rispondi(c, "200 PORT command successful");
+  } else if (c->lavoro != LAV_NIENTE &&
+             (strcmp(riga, "LIST") == 0 || strcmp(riga, "NLST") == 0 || strcmp(riga, "MLSD") == 0 || strcmp(riga, "RETR") == 0 ||
+              strcmp(riga, "STOR") == 0 || strcmp(riga, "APPE") == 0)) {
+
+    rispondi(c, "450 Another transfer is in progress");
   } else if (strcmp(riga, "LIST") == 0 || strcmp(riga, "NLST") == 0 || strcmp(riga, "MLSD") == 0) {
     const int modo = riga[0] == 'N' ? LAV_NLST : (riga[0] == 'M' ? LAV_MLSD : LAV_LIST);
     while (arg[0] == '-') {
@@ -543,13 +658,18 @@ static void comando(struct ftp_cliente *c, char *riga) {
       return;
     }
     snprintf(c->nome, sizeof(c->nome), "%s", ftp);
-    avvia_dati(c, modo, "the list");
+    if (avvia_dati(c, modo, "the list") != 0) {
+      free(c->testo);
+      c->testo = NULL;
+    }
   } else if (strcmp(riga, "MLST") == 0) {
     if (percorso_di(c, arg, ftp, fat) != 0) {
       return;
     }
     if (strcmp(ftp, "/") == 0) {
       rispondi(c, "250-Listing /\r\n type=dir; /\r\n250 End");
+    } else if (usb_di(ftp) >= 0 && strchr(ftp + 1, '/') == NULL) {
+      rispondi(c, "250-Listing %s\r\n type=dir; %s\r\n250 End", ftp, ftp);
     } else if (f_stat(fat, &fi) == FR_OK) {
       char r[FF_MAX_LFN * 3 + 160];
       riga_di(&fi, LAV_MLSD, r, sizeof(r));
@@ -567,7 +687,8 @@ static void comando(struct ftp_cliente *c, char *riga) {
       return;
     }
     c->fil_aperto = 1;
-    if (c->rest > 0 && f_lseek(&c->fil, c->rest) != FR_OK) {
+    snprintf(c->fat, sizeof(c->fat), "%s", fat);
+    if (da_rest > 0 && f_lseek(&c->fil, da_rest) != FR_OK) {
       fine_lavoro(c);
       rispondi(c, "554 Bad restart point");
       return;
@@ -582,15 +703,30 @@ static void comando(struct ftp_cliente *c, char *riga) {
       return;
     }
     if (in_uso(fat, 0)) {
-      rispondi(c, "550 In use by the emulator: %s", ftp);
+      rispondi(c, "550 In use: %s", ftp);
       return;
     }
-    fr = f_open(&c->fil, fat, FA_WRITE | (riga[0] == 'A' ? FA_OPEN_APPEND : FA_CREATE_ALWAYS));
+
+
+    const FSIZE_t da = riga[0] == 'S' ? da_rest : 0;
+    const int c_era = f_stat(fat, &fi) == FR_OK;
+    fr = f_open(&c->fil, fat, FA_WRITE | (riga[0] == 'A' ? FA_OPEN_APPEND : da > 0 ? FA_OPEN_EXISTING : FA_OPEN_ALWAYS));
     if (fr != FR_OK) {
       rispondi(c, "553 Cannot create the file (%d)", (int)fr);
       return;
     }
     c->fil_aperto = 1;
+    c->nato = !c_era;
+    c->contati = 0;
+    c->da_tagliare = riga[0] == 'S';
+    c->taglia_a = da;
+    snprintf(c->fat, sizeof(c->fat), "%s", fat);
+    if (da > f_size(&c->fil)) {
+      c->da_tagliare = 0;
+      fine_lavoro(c);
+      rispondi(c, "554 Bad restart point");
+      return;
+    }
     snprintf(c->nome, sizeof(c->nome), "%s", ftp);
     if (avvia_dati(c, LAV_STOR, ftp) != 0 && c->fil_aperto) {
       f_close(&c->fil);
@@ -619,7 +755,7 @@ static void comando(struct ftp_cliente *c, char *riga) {
       return;
     }
     if (in_uso(fat, cartella)) {
-      rispondi(c, "550 In use by the emulator: %s", ftp);
+      rispondi(c, "550 In use: %s", ftp);
       return;
     }
     fr = f_unlink(fat);
@@ -660,8 +796,20 @@ static void comando(struct ftp_cliente *c, char *riga) {
       return;
     }
     di_fatfs(c->rnfr, da, sizeof(da));
+
+    if (usb_di(c->rnfr) != usb_di(ftp)) {
+      rispondi(c, "553 The SD card and a USB stick are two volumes: copy it instead");
+      c->rnfr[0] = '\0';
+      return;
+    }
+
+    if (strncasecmp(ftp, c->rnfr, strlen(c->rnfr)) == 0 && ftp[strlen(c->rnfr)] == '/') {
+      rispondi(c, "553 A folder cannot go inside itself");
+      c->rnfr[0] = '\0';
+      return;
+    }
     if (in_uso(da, e_cartella(da, c->rnfr))) {
-      rispondi(c, "550 In use by the emulator: %s", c->rnfr);
+      rispondi(c, "550 In use: %s", c->rnfr);
       c->rnfr[0] = '\0';
       return;
     }
@@ -685,6 +833,19 @@ static void comando(struct ftp_cliente *c, char *riga) {
   } else {
     rispondi(c, "502 Command not implemented: %s", riga);
   }
+}
+
+
+int bmc_ftp_tiene(const char *fat, int cartella) {
+  const size_t n = strlen(fat);
+  int i;
+  for (i = 0; i < FTP_CLIENTI && pronti; i++) {
+    const struct ftp_cliente *c = &clienti[i];
+    if (c->ctl >= 0 && c->fil_aperto && strncasecmp(c->fat, fat, n) == 0 && (c->fat[n] == '\0' || (cartella && c->fat[n] == '/'))) {
+      return 1;
+    }
+  }
+  return 0;
 }
 
 int bmc_ftp_apri(const unsigned char ip[4], unsigned short porta, const char *volume, const char *utente, const char *parola,
@@ -745,33 +906,48 @@ void bmc_ftp_fdset(fd_set *rfds, fd_set *wfds, int *maxfd) {
 }
 
 
+
+
 static int manda_un_po(struct ftp_cliente *c) {
   for (int b = 0; b < FTP_BLOCCHI_PER_GIRO; b++) {
+    const char *p;
+    size_t n;
+    ssize_t k;
     if (c->lavoro != LAV_RETR) {
-      size_t n = c->testo_n - c->testo_pos;
+      p = c->testo + c->testo_pos;
+      n = c->testo_n - c->testo_pos;
       if (n == 0) {
         return 1;
       }
       if (n > FTP_BLOCCO) {
         n = FTP_BLOCCO;
       }
-      if (manda_tutto(c->dati, c->testo + c->testo_pos, n) != 0) {
-        return -1;
+    } else {
+      if (c->blocco_pos == c->blocco_n) {
+        UINT letti = 0;
+        if (f_read(&c->fil, c->blocco, FTP_BLOCCO, &letti) != FR_OK) {
+          return -2;
+        }
+        if (letti == 0) {
+          return 1;
+        }
+        c->blocco_pos = 0;
+        c->blocco_n = letti;
       }
-      c->testo_pos += n;
-      continue;
+      p = c->blocco + c->blocco_pos;
+      n = c->blocco_n - c->blocco_pos;
     }
-    UINT letti = 0;
-    if (f_read(&c->fil, c->blocco, FTP_BLOCCO, &letti) != FR_OK) {
-      return -2;
+    k = send(c->dati, p, n, MSG_DONTWAIT);
+    if (k <= 0) {
+      return k < 0 && (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
     }
-    if (letti == 0) {
-      return 1;
+    if (c->lavoro != LAV_RETR) {
+      c->testo_pos += (size_t)k;
+    } else {
+      c->blocco_pos += (unsigned)k;
+      c->contati += (unsigned long long)k;
     }
-    if (manda_tutto(c->dati, c->blocco, letti) != 0) {
-      return -1;
-    }
-    c->contati += letti;
+    c->ultimo = bmc_smb_monotonic_seconds();
   }
   return 0;
 }
@@ -787,10 +963,11 @@ static int prendi_un_po(struct ftp_cliente *c) {
     if (k < 0) {
       return (errno == EAGAIN || errno == EWOULDBLOCK) ? 0 : -1;
     }
-    if (f_write(&c->fil, c->blocco, (UINT)k, &scritti) != FR_OK || scritti != (UINT)k) {
+    if (taglia(c) != 0 || f_write(&c->fil, c->blocco, (UINT)k, &scritti) != FR_OK || scritti != (UINT)k) {
       return -2;
     }
     c->contati += (unsigned long long)k;
+    c->ultimo = bmc_smb_monotonic_seconds();
   }
   return 0;
 }
@@ -815,6 +992,7 @@ void bmc_ftp_servi(fd_set *rfds, fd_set *wfds) {
         memset(c, 0, sizeof(*c));
         c->pasv = c->dati = -1;
         c->ctl = fd;
+        c->ultimo = bmc_smb_monotonic_seconds();
         snprintf(c->cwd, sizeof(c->cwd), "/");
         registra("cliente %d arrivato", i);
         rispondi(c, "220 BMC64-NG FTP: the SD card (closing SD Card Sharing stops it)");
@@ -832,6 +1010,7 @@ void bmc_ftp_servi(fd_set *rfds, fd_set *wfds) {
       int fd = accept(c->pasv, (struct sockaddr *)&a, &l);
       if (fd >= 0) {
         c->dati = fd;
+        c->ultimo = bmc_smb_monotonic_seconds();
         chiudi_presa(&c->pasv);
       }
     }
@@ -858,6 +1037,7 @@ void bmc_ftp_servi(fd_set *rfds, fd_set *wfds) {
         continue;
       }
       if (k > 0) {
+        c->ultimo = bmc_smb_monotonic_seconds();
         c->n_riga += (unsigned)k;
         c->riga[c->n_riga] = '\0';
         for (;;) {
@@ -888,6 +1068,12 @@ void bmc_ftp_servi(fd_set *rfds, fd_set *wfds) {
           c->n_riga = 0;
         }
       }
+    }
+
+    if (c->ctl >= 0 && bmc_smb_monotonic_seconds() - c->ultimo > (c->lavoro != LAV_NIENTE ? FTP_ATTESA_DATI : FTP_ATTESA_COMANDO)) {
+      registra("cliente %d muto: chiuso", i);
+      rispondi(c, "421 Timeout, closing the connection");
+      chiudi_cliente(c);
     }
   }
 }

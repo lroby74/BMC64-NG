@@ -155,7 +155,8 @@ boolean CUSBMIDIHostDevice::Configure (void)
 
 	}
 
-	if (m_pEndpointIn == 0)
+	if (   m_pEndpointIn == 0
+	    || m_usBufferSize == 0)
 	{
 		ConfigurationError (FromMIDI);
 

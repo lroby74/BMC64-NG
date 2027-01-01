@@ -49,6 +49,12 @@ ntlmssp_destroy_context(struct auth_data *auth);
 void
 ntlmssp_set_spnego_wrapping(struct auth_data *auth, int wrap);
 
+/* Server: the initiator's SPNEGO MechTypeList, and whether NTLMSSP was
+ * chosen over its preferred mech. */
+int
+ntlmssp_set_spnego_mech_types(struct auth_data *auth, const uint8_t *mech_types,
+                              int len, int counter_proposed);
+
 int
 ntlmssp_get_spnego_wrapping(struct auth_data *auth);
 
@@ -73,6 +79,14 @@ ntlmssp_authenticate_blob(struct smb2_server *server, struct smb2_context *smb2,
 
 int
 ntlmssp_get_authenticated(struct auth_data *auth);
+
+/*
+ * Server: SMB2_SESSION_FLAG_IS_NULL for a client that gave no user,
+ * SMB2_SESSION_FLAG_IS_GUEST for a user that was let in without checking the
+ * credentials. With either there is no session key.
+ */
+uint16_t
+ntlmssp_get_session_flags(struct auth_data *auth);
 
 int
 ntlmssp_get_session_key(struct auth_data *auth, uint8_t **key, uint8_t *key_size);

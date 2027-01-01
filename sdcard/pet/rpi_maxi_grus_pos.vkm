@@ -1,10 +1,13 @@
 # BMC64 keyboard mapping file suitable for both
 # USB and real C64 keyboards using GPIO
+#
 # A Keyboard map is read in as patch to the current map.
+#
 # File format:
 # - comment lines start with '#'
 # - keyword lines start with '!keyword'
 # - normal line has 'keysym/scancode row column shiftflag'
+#
 # Keywords and their lines are:
 # '!CLEAR'               clear whole table
 # '!INCLUDE filename'    read file as mapping file
@@ -12,6 +15,7 @@
 # '!RSHIFT row col'      right shift keyboard row/column
 # '!VSHIFT shiftkey'     virtual shift key (RSHIFT or LSHIFT)
 # '!UNDEF keysym'        remove keysym from table
+#
 # Shiftflag can have the values:
 # 0      key is not shifted for this keysym/scancode
 # 1      key is shifted for this keysym/scancode
@@ -20,6 +24,7 @@
 # 8      key can be shifted or not with this keysym/scancode
 # 16     deshift key for this keysym/scancode
 # 32     another definition for this keysym/scancode follows
+#
 # Negative row values:
 # 'keysym -1 n' joystick #1, direction n
 # 'keysym -2 n' joystick #2, direction n
@@ -27,7 +32,18 @@
 # 'keysym -3 1' second RESTORE key
 # 'keysym -4 0' 40/80 column key
 # 'keysym -4 1' CAPS (ASCII/DIN) key
+#
+# BMC64-NG: "Maxi Positional" for the PET GRAPHICS keyboard (2001, 3008,
+# 3016, 3032, 4016, 4032). A TheC64 Maxi, or a real C64 keyboard, types
+# on the PET what is printed on the C64 key, like PLUS4\rpi_maxi_pos.vkm:
+# the digits come from the PET keypad, SHIFT + digit gives ! " # $ % & ' ( )
+# and SHIFT + : ; , . / gives [ ] < > ? (the PET has them on their own keys).
+# The C64 pound key is the PET \ key (same character code, $5C).
+# CTRL is RVS ON (SHIFT + CTRL = RVS OFF), as the PC Tab key in VICE.
+# The PET has no C=, F1-F8 or RESTORE keys.
+#
 # Graphics keyboard matrix:
+#
 #       0        1        2        3        4        5        6        7
 #   +--------+--------+--------+--------+--------+--------+--------+--------+
 # 0 |   !    |   #    |   %    |   &    |   (    |  <--   |  home  |crsr rgt|

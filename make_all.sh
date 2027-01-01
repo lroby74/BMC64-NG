@@ -2,7 +2,7 @@
 #
 # Builds everything BMC64-NG needs below the kernels, for one 64-bit board:
 # Circle and newlib (circle-stdlib), the Circle add-ons, the common library,
-# Plus4Emu, mbedtls, libsmb2 and VICE 3.10.
+# Plus4Emu, mbedtls, libsmb2 and VICE 3.11.
 #
 #   ./make_all.sh pi3-64     Raspberry Pi 3 (3 B, 3 B+ and 3 A+), built in build/pi3-64/tree
 #   ./make_all.sh pi4-64     Raspberry Pi 4 and 400
@@ -15,7 +15,7 @@
 SRC_DIR=$(cd "$(dirname "$0")" && pwd)
 CIRCLE_HOME="$SRC_DIR/third_party/circle-stdlib"
 COMMON_HOME="$SRC_DIR/third_party/common"
-VICE_HOME="$SRC_DIR/third_party/vice-3.10"
+VICE_HOME="$SRC_DIR/third_party/vice-3.11"
 LOG_DIR="$SRC_DIR/build/logs"
 CIRCLE_PUBLIC_INCLUDES="-I$CIRCLE_HOME/include -I$CIRCLE_HOME/libs/circle/include -I$CIRCLE_HOME/libs/circle/addon"
 JOBS=$(nproc 2>/dev/null || echo 4)
@@ -105,7 +105,7 @@ esac
 
 # Build tools
 missing=""
-for tool in make gcc g++ tar xz flex bison autoconf automake
+for tool in make gcc g++ tar xz flex bison autoconf automake pkg-config dos2unix xa
 do
    command -v "$tool" >/dev/null 2>&1 || missing="$missing $tool"
 done
@@ -117,7 +117,7 @@ if [ -n "$missing" ]
 then
    echo "Missing required build tools:$missing" >&2
    echo "On Debian or Ubuntu install them with:" >&2
-   echo "  sudo apt-get install build-essential git curl xz-utils flex bison autoconf automake libtool m4 texinfo" >&2
+   echo "  sudo apt-get install build-essential git curl xz-utils flex bison autoconf automake libtool m4 texinfo rsync pkg-config dos2unix xa65" >&2
    exit 1
 fi
 
@@ -251,10 +251,10 @@ make -j"$JOBS" || fail "build of third_party/smb failed"
 [ -f libbmcsmb.a ] || fail "third_party/smb/libbmcsmb.a was not built"
 
 echo ==============================================================
-echo BUILD VICE 3.10
+echo BUILD VICE 3.11
 echo ==============================================================
 
-cd "$VICE_HOME" || fail "third_party/vice-3.10 is missing"
+cd "$VICE_HOME" || fail "third_party/vice-3.11 is missing"
 
 # Objects of an earlier build (for the other board, say) must not survive:
 # the VICE makefiles do not notice a change of the compiler flags.
@@ -273,6 +273,8 @@ then
 fi
 
 echo "Configuring VICE for $BOARD ($VICE_CPU)..."
+# --without-residfp: the kernel Makefiles compile reSIDfp themselves (RESIDFP_OBJS);
+# VICE's own libresidfp would want a hosted compiler with pthreads.
 (
    export LDFLAGS="-nostdlib -Wl,-e,main -L$CIRCLE_HOME/install/aarch64-none-circle/lib"
    export CXXFLAGS="-I$VICE_HOME/src/arch/systemheaderoverride -O3 -std=c++11 -fno-exceptions -mcpu=$VICE_CPU -mlittle-endian -DAARCH=64 -ffreestanding -nostdlib -nostdinc++ $CIRCLE_PUBLIC_INCLUDES"
@@ -281,7 +283,7 @@ echo "Configuring VICE for $BOARD ($VICE_CPU)..."
       --without-zlib --without-libcurl --without-png --without-gif \
       --without-vorbis --without-flac --without-mpg123 --without-lame \
       --without-portaudio --without-oss --without-alsa --without-pulse \
-      --without-libieee1284 --without-unzip \
+      --without-libieee1284 --without-unzip --without-residfp \
       --disable-ethernet --disable-realdevice --disable-ipv6 \
       --disable-catweasel --disable-hardsid --disable-parsid \
       --disable-rs232 --disable-midi --disable-hidmgr \
@@ -346,6 +348,6 @@ cd "$SRC_DIR" || exit 1
 echo "$BOARD" > "$LOG_DIR/board-built"
 
 echo ==============================================================
-echo "Circle, add-ons, common, Plus4Emu, mbedtls, libsmb2 and VICE 3.10 are ready for $BOARD."
+echo "Circle, add-ons, common, Plus4Emu, mbedtls, libsmb2 and VICE 3.11 are ready for $BOARD."
 echo "Next: ./make_machines.sh $BOARD"
 echo ==============================================================

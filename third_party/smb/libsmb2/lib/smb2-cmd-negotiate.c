@@ -91,13 +91,26 @@ smb2_encode_preauth_context(struct smb2_context *smb2, struct smb2_pdu *pdu)
 }
 
 static int
-smb2_encode_encryption_context(struct smb2_context *smb2, struct smb2_pdu *pdu)
+smb2_encode_encryption_context(struct smb2_context *smb2, struct smb2_pdu *pdu, int reply)
 {
         uint8_t *buf;
-        int len, data_len;
+        int len, data_len, i, n = 0;
         struct smb2_iovec *iov;
+        uint16_t ciphers[3];
 
-        data_len = PAD_TO_64BIT(4);
+        if (reply) {
+                /* the one we chose, 0 if we have none in common */
+                ciphers[n++] = smb2->cypher;
+        } else {
+#ifdef HAVE_OPENSSL
+                /* in order of preference */
+                ciphers[n++] = SMB2_ENCRYPTION_AES_128_GCM;
+                ciphers[n++] = SMB2_ENCRYPTION_AES_256_GCM;
+#endif
+                ciphers[n++] = SMB2_ENCRYPTION_AES_128_CCM;
+        }
+
+        data_len = PAD_TO_64BIT(2 + 2 * n);
         len = 8 + data_len;
         len = PAD_TO_64BIT(len);
         buf = malloc(len);
@@ -113,8 +126,10 @@ smb2_encode_encryption_context(struct smb2_context *smb2, struct smb2_pdu *pdu)
         }
         smb2_set_uint16(iov, 0, SMB2_ENCRYPTION_CAP);
         smb2_set_uint16(iov, 2, data_len);
-        smb2_set_uint16(iov, 8, 1);
-        smb2_set_uint16(iov, 10, SMB2_ENCRYPTION_AES_128_CCM);
+        smb2_set_uint16(iov, 8, n);
+        for (i = 0; i < n; i++) {
+                smb2_set_uint16(iov, 10 + 2 * i, ciphers[i]);
+        }
 
         return 0;
 }
@@ -172,7 +187,7 @@ smb2_encode_negotiate_request(struct smb2_context *smb2,
                 req->negotiate_context_count++;
 
                 if (req->capabilities & SMB2_GLOBAL_CAP_ENCRYPTION) {
-                        if (smb2_encode_encryption_context(smb2, pdu)) {
+                        if (smb2_encode_encryption_context(smb2, pdu, 0)) {
                                 return -1;
                         }
                         req->negotiate_context_count++;
@@ -289,10 +304,12 @@ smb2_encode_negotiate_reply(struct smb2_context *smb2,
                 }
                 rep->negotiate_context_count++;
 
-                if (smb2_encode_encryption_context(smb2, pdu)) {
-                        return -1;
+                if (smb2->enc_cap_offered) {
+                        if (smb2_encode_encryption_context(smb2, pdu, 1)) {
+                                return -1;
+                        }
+                        rep->negotiate_context_count++;
                 }
-                rep->negotiate_context_count++;
         }
 
         smb2_set_uint16(iov, 0, SMB2_NEGOTIATE_REPLY_SIZE);
@@ -348,10 +365,31 @@ static int
 smb2_parse_encryption_context(struct smb2_context *smb2,
                               struct smb2_negotiate_reply *rep,
                               struct smb2_iovec *iov,
-                              int offset)
+                              int offset, int len)
 {
-        smb2_get_uint16(iov, offset, &rep->cypher);
-        return 0;
+        uint16_t count;
+
+        if (len < 4) {
+                smb2_set_error(smb2, "Encryption context too short");
+                return -1;
+        }
+        smb2_get_uint16(iov, offset, &count);
+        smb2_get_uint16(iov, offset + 2, &rep->cypher);
+        if (count != 1) {
+                smb2_set_error(smb2, "Server selected %d ciphers", count);
+                return -1;
+        }
+        switch (rep->cypher) {
+        case 0: /* no common cipher */
+        case SMB2_ENCRYPTION_AES_128_CCM:
+#ifdef HAVE_OPENSSL
+        case SMB2_ENCRYPTION_AES_128_GCM:
+        case SMB2_ENCRYPTION_AES_256_GCM:
+#endif
+                return 0;
+        }
+        smb2_set_error(smb2, "Server selected cipher 0x%04x that we did not offer", rep->cypher);
+        return -1;
 }
 
 static int
@@ -382,7 +420,7 @@ smb2_parse_negotiate_contexts(struct smb2_context *smb2,
                         break;
                 case SMB2_ENCRYPTION_CAP:
                         if (smb2_parse_encryption_context(smb2, rep,
-                                                          iov, offset + 8)) {
+                                                          iov, offset + 8, len)) {
                                 return -1;
                         }
                         break;
@@ -421,7 +459,7 @@ smb2_process_negotiate_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-        rep = malloc(sizeof(*rep));
+        rep = calloc(1, sizeof(*rep));
         if (rep == NULL) {
                 smb2_set_error(smb2, "Failed to allocate negotiate reply");
                 return -1;
@@ -559,7 +597,7 @@ smb2_process_negotiate_request_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-        req = malloc(sizeof(*req));
+        req = calloc(1, sizeof(*req));
         if (req == NULL) {
                 smb2_set_error(smb2, "Failed to allocate negotiate request");
                 return -1;
@@ -574,6 +612,13 @@ smb2_process_negotiate_request_fixed(struct smb2_context *smb2,
         memcpy(req->client_guid, iov->buf + 12, SMB2_GUID_SIZE);
         smb2_get_uint32(iov, 28, &req->negotiate_context_offset);
         smb2_get_uint16(iov, 32, &req->negotiate_context_count);
+
+
+
+        if (smb2->spl <= SMB2_HEADER_SIZE + (SMB2_NEGOTIATE_REQUEST_SIZE & 0xfffe)) {
+                req->dialect_count = 0;
+                return 0;
+        }
 
         /*
          * In SMB3.1.1 and later we have negotiate contexts at the end of the
@@ -591,11 +636,49 @@ smb2_process_negotiate_request_fixed(struct smb2_context *smb2,
 }
 
 static int
+smb2_cipher_supported(uint16_t cipher)
+{
+        switch (cipher) {
+        case SMB2_ENCRYPTION_AES_128_CCM:
+#ifdef HAVE_OPENSSL
+        case SMB2_ENCRYPTION_AES_128_GCM:
+        case SMB2_ENCRYPTION_AES_256_GCM:
+#endif
+                return 1;
+        }
+        return 0;
+}
+
+/* Take the first cipher in the client's order that we support, or 0
+ * when there is none, which the reply reports as no common cipher. */
+static int
 smb2_parse_encryption_request_context(struct smb2_context *smb2,
                               struct smb2_negotiate_request *req,
                               struct smb2_iovec *iov,
                               int offset, int len)
 {
+        uint16_t count, cipher;
+        int i;
+
+        smb2->cypher = 0;
+        smb2->enc_cap_offered = 1;
+        if (len < 2) {
+                smb2_set_error(smb2, "Encryption context too short");
+                return -1;
+        }
+        smb2_get_uint16(iov, offset, &count);
+        if (2 + 2 * (int)count > len) {
+                smb2_set_error(smb2, "Encryption context cipher count %d "
+                               "does not fit in %d bytes", count, len);
+                return -1;
+        }
+        for (i = 0; i < count; i++) {
+                smb2_get_uint16(iov, offset + 2 + 2 * i, &cipher);
+                if (smb2_cipher_supported(cipher)) {
+                        smb2->cypher = cipher;
+                        break;
+                }
+        }
         return 0;
 }
 
@@ -688,6 +771,14 @@ smb2_process_negotiate_request_variable(struct smb2_context *smb2,
                 if (req->dialects[d] == 0x0311) {
                         has_0311 = 1;
                 }
+        }
+
+
+        if (req->dialect_count > d) {
+                req->dialect_count = d;
+        }
+        if (req->dialect_count > iov->len / 2) {
+                req->dialect_count = iov->len / 2;
         }
 
         if (!req->negotiate_context_count) {

@@ -123,8 +123,8 @@ CString *CUSBFunction::GetInterfaceName () const
 
 u8 CUSBFunction::GetNumEndpoints (void) const
 {
-	assert (m_pInterfaceDesc != 0);
-	return m_pInterfaceDesc->bNumEndpoints;
+
+	return m_pInterfaceDesc != 0 ? m_pInterfaceDesc->bNumEndpoints : 0;
 }
 
 CUSBDevice *CUSBFunction::GetDevice (void) const
@@ -149,6 +149,12 @@ const TUSBDescriptor *CUSBFunction::GetDescriptor (u8 ucType)
 {
 	assert (m_pConfigParser != 0);
 	return m_pConfigParser->GetDescriptor (ucType);
+}
+
+unsigned CUSBFunction::GetBytesLeft (const void *pDescriptor) const
+{
+	assert (m_pConfigParser != 0);
+	return m_pConfigParser->GetBytesLeft (pDescriptor);
 }
 
 void CUSBFunction::ConfigurationError (const char *pSource) const

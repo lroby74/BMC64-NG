@@ -40,6 +40,11 @@ namespace Plus4 {
      * Use disk image file 'imageFile_' (imageFile_ == NULL means no disk).
      */
     virtual void setDiskImageFile(std::FILE *imageFile_, bool isReadOnly) = 0;
+
+
+    virtual void syncDiskImage()
+    {
+    }
     /*!
      * Returns true if there is a disk image file opened.
      */

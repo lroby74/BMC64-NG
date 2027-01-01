@@ -122,7 +122,14 @@ void CICMPHandler::Process (void)
 					CChecksumCalculator::SimpleCalculate (pICMPHeader, nLength);
 
 				assert (m_pNetworkLayer != 0);
-				m_pNetworkLayer->Send (SourceIP, pNetBuffer, IPPROTO_ICMP);
+				if (!m_pNetworkLayer->Send (SourceIP, pNetBuffer, IPPROTO_ICMP))
+				{
+					delete pNetBuffer;
+				}
+			}
+			else
+			{
+				delete pNetBuffer;
 			}
 
 			continue;
@@ -224,8 +231,15 @@ void CICMPHandler::DestinationUnreachable (unsigned nCode, CNetBuffer *pReturned
 	nIPHeaderLength *= 4;
 
 	assert ((pIPHeader->nVersionIHL >> 4) == IP_VERSION);
-	assert (*m_pNetConfig->GetIPAddress () == pIPHeader->SourceAddress);
-	assert (nLength >= nIPHeaderLength + sizeof (TICMPDataDatagramHeader));
+
+
+	if (   *m_pNetConfig->GetIPAddress () != pIPHeader->SourceAddress
+	    || nLength < nIPHeaderLength + sizeof (TICMPDataDatagramHeader))
+	{
+		delete pReturnedIPPacket;
+
+		return;
+	}
 	TICMPDataDatagramHeader *pDatagramHeader =
 		(TICMPDataDatagramHeader *) ((u8 *) pIPHeader + nIPHeaderLength);
 

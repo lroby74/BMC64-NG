@@ -444,6 +444,18 @@ void CNetworkLayer::Process (void)
 			continue;
 		}
 
+		if (nTotalLength <= nHeaderLength)
+		{
+
+			extern volatile unsigned bmc_rete_rotti;
+			bmc_rete_rotti++;
+			NetworkLowDHCPIP (BMX_DHCP_STAGE_IP_DROP_SHORT, pHeader,
+					  nResultLength, BMX_DHCP_REASON_SHORT);
+			delete pNetBuffer;
+
+			continue;
+		}
+
 		if (nResultLength > nTotalLength)
 		{
 			// ignore padding
@@ -502,11 +514,11 @@ boolean CNetworkLayer::Send (const CIPAddress &rReceiver, CNetBuffer *pNetBuffer
 	assert (pNetBuffer != 0);
 	unsigned nHeaderLength = sizeof (TIPHeader) + (bRouterAlert ? sizeof RouterAlertOption : 0);
 	unsigned nPacketLength = nHeaderLength + pNetBuffer->GetLength ();	// may wrap
+
+
 	if (   nPacketLength <= nHeaderLength
 	    || nPacketLength > FRAME_BUFFER_SIZE)
 	{
-		delete pNetBuffer;
-
 		return FALSE;
 	}
 
@@ -539,7 +551,7 @@ boolean CNetworkLayer::Send (const CIPAddress &rReceiver, CNetBuffer *pNetBuffer
 	if (   pOwnIPAddress->IsNull ()
 	    && !rReceiver.IsBroadcast ())
 	{
-		SendFailed (ICMP_CODE_DEST_NET_UNREACH, pNetBuffer);
+		SendFailed (ICMP_CODE_DEST_NET_UNREACH, new CNetBuffer (*pNetBuffer));
 
 		return FALSE;
 	}
@@ -561,7 +573,7 @@ boolean CNetworkLayer::Send (const CIPAddress &rReceiver, CNetBuffer *pNetBuffer
 			pNextHop = m_pNetConfig->GetDefaultGateway ();
 			if (pNextHop->IsNull ())
 			{
-				SendFailed (ICMP_CODE_DEST_NET_UNREACH, pNetBuffer);
+				SendFailed (ICMP_CODE_DEST_NET_UNREACH, new CNetBuffer (*pNetBuffer));
 
 				return FALSE;
 			}
@@ -581,7 +593,14 @@ boolean CNetworkLayer::Send (const CIPAddress &rReceiver, const void *pPacket, u
 	CNetBuffer *pNetBuffer = new CNetBuffer (CNetBuffer::ICMPSend, nLength, pPacket);
 	assert (pNetBuffer != 0);
 
-	return Send (rReceiver, pNetBuffer, nProtocol);
+	if (!Send (rReceiver, pNetBuffer, nProtocol))
+	{
+		delete pNetBuffer;
+
+		return FALSE;
+	}
+
+	return TRUE;
 }
 
 CNetBuffer *CNetworkLayer::Receive (CIPAddress *pSender, CIPAddress *pReceiver, int *pProtocol)

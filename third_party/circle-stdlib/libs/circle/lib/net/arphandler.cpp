@@ -29,6 +29,28 @@
 
 #define ARP_LIFETIME_HZ		(600 * HZ)
 
+
+
+
+
+extern "C" {
+extern volatile int bmc_oss_attivo;
+extern volatile u8 bmc_oss_ip[4];
+extern volatile unsigned bmc_oss_arp_chieste;
+extern volatile unsigned bmc_oss_arp_risposte;
+extern volatile unsigned bmc_oss_arp_sue;
+extern volatile unsigned bmc_oss_arp_fallite;
+extern volatile u8 bmc_oss_arp_mac[6];
+extern volatile unsigned bmc_oss_arp_tabella;
+extern volatile u8 bmc_oss_arp_mac_tabella[6];
+}
+
+static boolean bmc_oss_arp_e (const u8 *pIP)
+{
+	return    bmc_oss_attivo
+	       && pIP[0] == bmc_oss_ip[0] && pIP[1] == bmc_oss_ip[1] && pIP[2] == bmc_oss_ip[2] && pIP[3] == bmc_oss_ip[3];
+}
+
 struct TARPPacket
 {
 	u16		nHWAddressSpace;
@@ -121,6 +143,22 @@ void CARPHandler::Process (void)
 
 		CMACAddress MACAddressSender (pPacket->HWAddressSender);
 		CIPAddress IPAddressSender (pPacket->ProtocolAddressSender);
+
+		if (bmc_oss_arp_e (pPacket->ProtocolAddressSender))
+		{
+			if (pPacket->nOPCode == BE (ARP_REPLY))
+			{
+				bmc_oss_arp_risposte++;
+			}
+			else if (pPacket->nOPCode == BE (ARP_REQUEST))
+			{
+				bmc_oss_arp_sue++;
+			}
+			for (unsigned i = 0; i < MAC_ADDRESS_SIZE; i++)
+			{
+				bmc_oss_arp_mac[i] = pPacket->HWAddressSender[i];
+			}
+		}
 		
 		switch (pPacket->nOPCode)
 		{
@@ -168,6 +206,11 @@ void CARPHandler::Process (void)
 				while ((pNetBuffer = pEntry->pTxQueue->Dequeue ()) != 0)
 				{
 					m_pLinkLayer->ResolveFailed (pNetBuffer);
+				}
+
+				if (bmc_oss_arp_e (pEntry->IPAddress))
+				{
+					bmc_oss_arp_fallite++;
 				}
 
 				pEntry->State = ARPStateFreeSlot;
@@ -263,6 +306,14 @@ boolean CARPHandler::Resolve (const CIPAddress &rIPAddress, CMACAddress *pMACAdd
 			{
 				assert (pMACAddress != 0);
 				pMACAddress->Set (m_Entry[nEntry].MACAddress);
+				if (bmc_oss_arp_e (m_Entry[nEntry].IPAddress))
+				{
+					bmc_oss_arp_tabella++;
+					for (unsigned i = 0; i < MAC_ADDRESS_SIZE; i++)
+					{
+						bmc_oss_arp_mac_tabella[i] = m_Entry[nEntry].MACAddress[i];
+					}
+				}
 				m_Entry[nEntry].nTicksLastUsed = CTimer::Get ()->GetTicks ();
 
 				m_SpinLock.Release ();
@@ -291,7 +342,16 @@ boolean CARPHandler::Resolve (const CIPAddress &rIPAddress, CMACAddress *pMACAdd
 		}
 		else
 		{
-			assert (nOldestEntry < m_nEntries);
+			if (nOldestEntry >= m_nEntries)
+			{
+
+				m_SpinLock.Release ();
+
+				delete pFrame;
+
+				return FALSE;
+			}
+
 			m_Entry[nOldestEntry].State = ARPStateFreeSlot;
 
 			nFreeSlot = nOldestEntry;
@@ -424,6 +484,11 @@ void CARPHandler::SendPacket (boolean		 bRequest,
 	pOwnIPAddress->CopyTo (ARPFrame.ARP.ProtocolAddressSender);
 	rForeignMAC.CopyTo (ARPFrame.ARP.HWAddressTarget);
 	rForeignIP.CopyTo (ARPFrame.ARP.ProtocolAddressTarget);
+
+	if (bRequest && bmc_oss_arp_e (ARPFrame.ARP.ProtocolAddressTarget))
+	{
+		bmc_oss_arp_chieste++;
+	}
 
 	CNetBuffer *pNetBuffer = new CNetBuffer (CNetBuffer::ARPSend, sizeof ARPFrame, &ARPFrame);
 	assert (pNetBuffer != 0);

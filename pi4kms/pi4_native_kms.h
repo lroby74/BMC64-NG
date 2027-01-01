@@ -66,6 +66,13 @@ bool RestoreComposite();
 
 bool CompositeArreso();
 void CompositeLascia();
+
+
+int CompositeStandardOra();
+int CompositeStandardAvvio();
+u32 CompositeTela();
+int CompositeCambiaStandard(bool ntsc, const Plane *planes, unsigned plane_count,
+                            u32 display_width, u32 display_height);
 void SondaHdmi1();
 
 bool SecondaPortaPrendi(u32 *width, u32 *height);

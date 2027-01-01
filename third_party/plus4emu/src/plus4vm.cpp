@@ -25,6 +25,7 @@
 #include "videorec.hpp"
 
 #include <cmath>
+#include <cstring>
 #include <vector>
 #include <typeinfo>
 
@@ -96,17 +97,51 @@ namespace Plus4 {
   {
   }
 
-  void Plus4VM::TED7360_::playSample(int16_t sampleValue)
+  inline void Plus4VM::campione(int32_t tmp, int32_t ted_)
   {
-    int32_t tmp = vm.soundOutputAccumulator;
     if (tmp != 0) {
-      vm.soundOutputAccumulator = 0;
       tmp = (tmp >= -1048576 ? (tmp < 1048576 ? tmp : 1048576) : -1048576);
-      tmp = int32_t((uint32_t(tmp * vm.sidOutputVolume)
+      tmp = int32_t((uint32_t(tmp * sidOutputVolume)
                      + uint32_t(0x80004000UL)) >> 15) - int32_t(65536);
     }
-    vm.soundOutputSignal = tmp + int32_t(sampleValue);
-    vm.sendMonoAudioOutput(vm.soundOutputSignal);
+    soundOutputSignal = tmp + ted_;
+    sendMonoAudioOutput(soundOutputSignal);
+  }
+
+  void Plus4VM::TED7360_::playSample(int16_t sampleValue)
+  {
+    const int32_t altri = vm.soundOutputAccumulator;
+    vm.soundOutputAccumulator = 0;
+    if (vm.sidEnabled) {
+
+
+      const int n = vm.sid_->chiudi();
+      vm.sidCodaNastro[n] = altri;
+      vm.sidCodaTED[n] = sampleValue;
+      if (n + 1 >= SID_CODA)
+        vm.sidSvuota();
+      return;
+    }
+    vm.campione(altri, sampleValue);
+  }
+
+  void Plus4VM::sidSvuota()
+  {
+    static_assert(int(SID_CODA) == int(SID::CODA), "la coda dei campioni");
+    sid_->porta();
+    const int n = sid_->quantiCampioni();
+    const int32_t *const s = sid_->somme();
+    for (int i = 0; i < n; i++)
+      campione(sidCodaNastro[i] + s[i], sidCodaTED[i]);
+    sid_->presi();
+  }
+
+  void Plus4VM::sidChiudi()
+  {
+    if (sidEnabled) {
+      sidSvuota();
+      soundOutputAccumulator += sid_->resto();
+    }
   }
 
   void Plus4VM::TED7360_::videoOutputCallback(const uint8_t *buf, size_t nBytes)
@@ -150,6 +185,7 @@ namespace Plus4 {
           ted.dataBusState = ted.vm.digiBlasterOutput;
         }
         else if (!(ted.vm.isRecordingDemo | ted.vm.isPlayingDemo)) {
+          ted.vm.sidSvuota();
           int     tmp = ted.vm.soundOutputSignal;
           tmp += 32768;
           tmp = (tmp >= 0 ? (tmp < 65536 ? tmp : 65535) : 0);
@@ -396,6 +432,8 @@ namespace Plus4 {
 
   void Plus4VM::updateTimingParameters(bool ntscMode_)
   {
+    if (sidEnabled)
+      sidSvuota();
     size_t  singleClockFreq = tedInputClockFrequency;
     if (!ntscMode_)
       singleClockFreq = ((singleClockFreq + 40) / 80) << 2;
@@ -508,10 +546,7 @@ namespace Plus4 {
       // on every 9th TED single clock cycle (7th if NTSC),
       // run the SID emulation twice and average the outputs
       vm.sidCycleCnt = (uint8_t(vm.tedInputClockFrequency >> 24) << 1) + 7;
-      vm.soundOutputAccumulator = (vm.soundOutputAccumulator << 1) + 0x40000001;
-      SID::clockCallback(vm.sid_);
-      SID::clockCallback(vm.sid_);
-      vm.soundOutputAccumulator = (vm.soundOutputAccumulator >> 1) - 0x20000000;
+      vm.sid_->cicloDoppio();
       return;
     }
     SID::clockCallback(vm.sid_);
@@ -605,6 +640,8 @@ namespace Plus4 {
   PLUS4EMU_REGPARM1 void Plus4VM::videoCaptureCallback(void *userData)
   {
     Plus4VM&  vm = *(reinterpret_cast<Plus4VM *>(userData));
+    if (vm.sidEnabled)
+      vm.sidSvuota();
     vm.videoCapture->runOneCycle(vm.ted->getVideoOutput(),
                                  vm.soundOutputSignal);
   }
@@ -868,7 +905,7 @@ namespace Plus4 {
   {
     for (int i = 0; i < 12; i++)
       serialDevices[i] = (SerialDevice *) 0;
-    sid_ = new SID(soundOutputAccumulator);
+    sid_ = new SID();
     try {
       sid_->set_chip_model(MOS8580);
       sid_->enable_external_filter(false);
@@ -963,6 +1000,8 @@ namespace Plus4 {
                                 * (1.0 / 4294967296000000.0));
     if (tedCycles >= 0) {
       tedCycles = tedCycles - ted->run(tedCycles);
+      if (sidEnabled)
+        sidSvuota();
       tedTimeRemaining = tedTimeRemaining
                          - int64_t(double(tedCycles) * 4294967296000000.0
                                    / double(int32_t(tedInputClockFrequency)));
@@ -980,6 +1019,7 @@ namespace Plus4 {
     digiBlasterOutput = 0x80;
     sid_->input(0);
     if (isColdReset) {
+      sidChiudi();
       sidEnabled = false;
       ted->setCallback(&SID::clockCallback, sid_, 0);
       ted->setCallback(&sidCallbackC64, this, 0);
@@ -1043,6 +1083,46 @@ namespace Plus4 {
     this->reset(true);
   }
 
+
+
+
+
+
+
+
+  static int readCartridgeImage(std::FILE *f, uint8_t n,
+                                std::vector<uint8_t>& buf)
+  {
+    uint8_t h[0x40];
+    std::rewind(f);
+    if (std::fread(h, 1, 0x40, f) != 0x40 ||
+        std::memcmp(h, "PLUS4 CARTRIDGE ", 16) != 0)
+      return -1;
+    if (h[0x16] != 0 || h[0x17] != 0 || n < 4 || n > 7)
+      return 0;
+    long    pos = (long(h[0x11]) << 16) | (long(h[0x12]) << 8) | long(h[0x13]);
+    int     found = 0;
+    std::memset(&(buf.front()), 0xFF, buf.size());
+    while (pos >= 0x40 && std::fseek(f, pos, SEEK_SET) == 0 &&
+           std::fread(h, 1, 0x10, f) == 0x10 &&
+           std::memcmp(h, "CHIP", 4) == 0) {
+      const long    packet = (long(h[5]) << 16) | (long(h[6]) << 8) | long(h[7]);
+      const int     bank = (int(h[10]) << 8) | int(h[11]);
+      const int     start = (int(h[12]) << 8) | int(h[13]);
+      const int     size = (int(h[14]) << 8) | int(h[15]);
+      if (packet < 0x10L + size)
+        break;
+      if (bank == int(n - 4) >> 1 && start == ((n & 1) ? 0xC000 : 0x8000) &&
+          (size == 0x1000 || size == 0x2000 || size == 0x4000)) {
+        if (std::fread(&(buf.front()), 1, size_t(size), f) != size_t(size))
+          return 0;
+        found = 1;
+      }
+      pos += packet;
+    }
+    return found;
+  }
+
   void Plus4VM::loadROMSegment(uint8_t n, const char *fileName, size_t offs)
   {
     stopDemo();
@@ -1101,13 +1181,29 @@ namespace Plus4 {
     std::FILE   *f = Plus4Emu::fileOpen(fileName, "rb");
     if (!f)
       throw Plus4Emu::Exception("cannot open ROM file");
-    std::fseek(f, 0L, SEEK_END);
-    if (ftell(f) < long(offs + nBytes)) {
+
+
+    const int   crt = floppyROMSegment < 0 ? readCartridgeImage(f, n, buf) : -1;
+    if (crt == 0) {
       std::fclose(f);
-      throw Plus4Emu::Exception("ROM file is shorter than expected");
+      throw Plus4Emu::Exception("nothing for this bank in the cartridge image");
     }
-    std::fseek(f, long(offs), SEEK_SET);
-    std::fread(&(buf.front()), 1, nBytes, f);
+    if (crt < 0) {
+      std::fseek(f, 0L, SEEK_END);
+      const long  len = std::ftell(f);
+
+
+      const bool  smallCart = (floppyROMSegment < 0 && n >= 4 && offs == 0 &&
+                               (len == 4096L || len == 8192L));
+      if (len < long(offs + nBytes) && !smallCart) {
+        std::fclose(f);
+        throw Plus4Emu::Exception("ROM file is shorter than expected");
+      }
+      if (smallCart)
+        std::memset(&(buf.front()), 0xFF, buf.size());
+      std::fseek(f, long(offs), SEEK_SET);
+      std::fread(&(buf.front()), 1, (smallCart ? size_t(len) : nBytes), f);
+    }
     std::fclose(f);
     if (floppyROMSegment < 0) {
       ted->loadROM(int(n) >> 1, int(n & 1) << 14, int(nBytes), &(buf.front()));
@@ -1145,6 +1241,19 @@ namespace Plus4 {
     stopDemoRecording(false);   // any demo playback or recording
     tedInputClockFrequency = freq;
     updateTimingParameters(ted->getIsNTSCMode());
+  }
+
+
+  void Plus4VM::setVideoStandard(int standard)
+  {
+    stopDemoPlayback();
+    stopDemoRecording(false);
+    ted->setVideoStandard(standard);
+  }
+
+  bool Plus4VM::getIsNTSCMode() const
+  {
+    return ted->getIsNTSCMode();
   }
 
   void Plus4VM::setEnableACIAEmulation(bool isEnabled)
@@ -1203,6 +1312,7 @@ namespace Plus4 {
       sid_->reset();
       digiBlasterOutput = 0x80;
       sid_->input(0);
+      sidChiudi();
       sidEnabled = false;
       ted->setCallback(&SID::clockCallback, sid_, 0);
       ted->setCallback(&sidCallbackC64, this, 0);
@@ -1680,6 +1790,11 @@ namespace Plus4 {
       }
       int     newDriveType = driveType;
       bool    isReadOnly = false;
+
+
+
+
+      flushFloppyDrives();
       if (fileName_.length() > 0) {
         // insert or replace disk
         bool    isD64 = false;
@@ -1869,6 +1984,17 @@ namespace Plus4 {
       throw;
     }
     bmcDriveVuoto = false;
+  }
+
+
+
+  void Plus4VM::flushFloppyDrives(int n)
+  {
+    for (int i = 8; i < 12; i++) {
+      if (serialDevices[i] != (SerialDevice *) 0 && (n < 0 || n == i - 8)) {
+        reinterpret_cast<FloppyDrive *>(serialDevices[i])->syncDiskImage();
+      }
+    }
   }
 
   void Plus4VM::setFloppyDriveHighAccuracy(bool isEnabled)
@@ -2514,6 +2640,7 @@ namespace Plus4 {
       (void) tmpCPUClockFrequency;
       (void) tmpTEDInputClockFrequency;
       (void) tmpSoundClockFrequency;
+      sidChiudi();
       sidEnabled = buf.readBoolean();
       sidCycleCnt = 4;
       if (version != 0x01000000) {

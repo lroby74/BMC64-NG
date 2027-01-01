@@ -66,6 +66,14 @@ typedef void (*smb2_client_connection)(struct smb2_context *smb2, void *cb_data)
  */
 struct smb2_oplock_or_lease_break_reply;
 
+/*
+ * An smb2_oplock_or_lease_break_cb callback can store this in
+ * *new_lease_state to stop libsmb2 acknowledging a lease break itself.
+ * The app must then send the acknowledgement explicitly with
+ * smb2_cmd_lease_break_async().
+ */
+#define SMB2_LEASE_STATE_NO_AUTO_ACK 0xFFFFFFFFu
+
 typedef void (*smb2_oplock_or_lease_break_cb)(struct smb2_context *smb2,
            int status,
            struct smb2_oplock_or_lease_break_reply *rep,
@@ -130,19 +138,19 @@ struct smb2dirent {
         struct smb2_stat_64 st;
 };
 
-#if defined(_WINDOWS)
+#if defined(_WINDOWS) || defined(__MINGW32__)
 #ifdef __USE_WINSOCK__
 #include <winsock.h>
 #else
-#include <ws2tcpip.h>
 #include <winsock2.h>
+#include <ws2tcpip.h>
 #endif
 #elif defined(_XBOX)
 #include <xtl.h>
 #include <winsockx.h>
 #endif
 
-#if defined(_WINDOWS) || defined(_XBOX)
+#if defined(_WINDOWS) || defined(__MINGW32__) || defined(_XBOX)
 typedef SOCKET t_socket;
 #else
 #ifndef T_SOCKET_DEFINED
@@ -166,9 +174,21 @@ typedef int t_socket;
 #endif
 
 /*
+ * Supply a process-wide cryptographic random source for ports without a
+ * native one. The provider fills the entire buffer and returns 0 on success,
+ * or a positive errno value on failure (EAGAIN if entropy is not ready).
+ * Register it during single-threaded startup, before using libsmb2.
+ * The provider must support concurrent calls if the application uses threads.
+ * NULL selects the built-in system source.
+ */
+typedef int (*smb2_random_provider)(void *buf, size_t len);
+void smb2_set_random_provider(smb2_random_provider provider);
+
+/*
  * Create an SMB2 context.
  * Function returns
- *  NULL  : Failed to create a context.
+ *  NULL  : Failed to create a context; errno indicates the cause, including
+ *          EAGAIN if the random source is still seeding.
  *  *smb2 : A pointer to an smb2 context.
  */
 struct smb2_context *smb2_init_context(void);
@@ -194,13 +214,15 @@ void smb2_close_context(struct smb2_context *smb2);
 void smb2_destroy_context(struct smb2_context *smb2);
 
 /*
- * Get the list of currently allocated contexts
+ * Get the list of the contexts smb2_serve_port() has accepted and not yet
+ * destroyed. Client contexts are not on it.
  */
 struct smb2_context *smb2_active_contexts(void);
 
 /*
- * Determine of the context is currently active.  This lets
- * code know if the context was destroyed in a callback for example
+ * Is this context on the smb2_active_contexts() list, i.e. a context
+ * smb2_serve_port() accepted that has not been destroyed yet? Always 0 for
+ * a client context.
  */
 int smb2_context_active(struct smb2_context *smb2);
 
@@ -351,7 +373,7 @@ void smb2_set_version(struct smb2_context *smb2,
 /*
  * Sets which version libsmb2 uses.
 */
-#define LIBSMB2_MAJOR_VERSION 4
+#define LIBSMB2_MAJOR_VERSION 7
 #define LIBSMB2_MINOR_VERSION 0
 #define LIBSMB2_PATCH_VERSION 0
 
@@ -373,6 +395,23 @@ void smb2_get_libsmb2Version(struct smb2_libversion *smb2_ver);
  * gets the (currently) negotiated dialect
  */
 uint16_t smb2_get_dialect(struct smb2_context *smb2);
+
+/*
+ * Gets the NDR transfer syntax selected with the ndr3264/ndr32/ndr64
+ * URL arguments, for use by DCE/RPC layers such as libdcerpc.
+ *  0 : offer both NDR32 and NDR64 (default)
+ *  1 : NDR32 only
+ *  2 : NDR64 only
+ */
+int smb2_get_ndr(struct smb2_context *smb2);
+
+/*
+ * Gets the DCE/RPC data representation selected with the le/be URL
+ * arguments.
+ *  0 : little endian (default)
+ *  1 : big endian
+ */
+int smb2_get_endianness(struct smb2_context *smb2);
 
 /*
  * Set the security mode for the connection.
@@ -409,6 +448,8 @@ enum smb2_sec {
         SMB2_SEC_UNDEFINED = 0,
         SMB2_SEC_NTLMSSP,
         SMB2_SEC_KRB5,
+        SMB2_SEC_IAKERB,
+        SMB2_SEC_NONE,
 };
 
 /*
@@ -416,12 +457,27 @@ enum smb2_sec {
  * SMB2_SEC_UNDEFINED (use KRB if available or NTLM if not)
  * SMB2_SEC_NTLMSSP
  * SMB2_SEC_KRB5
+ * SMB2_SEC_IAKERB
+ *     IAKerb (Initial and Pass-Through Authentication Using Kerberos).
+ *     The client builds the Kerberos exchange locally and the SMB server
+ *     proxies it to a KDC the client cannot reach. The domain is the
+ *     Kerberos realm. The password is required, as for sec=krb5cc.
+ *     URL query: sec=iakerb
+ *     smb2_set_authentication(SMB2_SEC_IAKERB) selects the same path.
+ * SMB2_SEC_NONE
+ *     An anonymous (NULL) session: no user and no credentials are sent, and
+ *     the user, the password and NTLM_USER_FILE are not used. It can not be
+ *     signed. An empty user name asks for the same, unless Kerberos was
+ *     selected.
+ *     URL query: sec=none or anonymous
  */
 void smb2_set_authentication(struct smb2_context *smb2, int val);
 
 /*
  * Set the username that we will try to authenticate as.
  * Default is to try to authenticate as the current user.
+ * With NTLMSSP and no password, an empty password is tried. Use
+ * SMB2_SEC_NONE for an anonymous session.
  */
 void smb2_set_user(struct smb2_context *smb2, const char *user);
 
@@ -430,6 +486,13 @@ void smb2_set_user(struct smb2_context *smb2, const char *user);
  * returns NULL if none
  */
 const char *smb2_get_user(struct smb2_context *smb2);
+
+/*
+ * Server: the local account a Kerberos client's principal maps to, as
+ * krb5's auth_to_local rules and localauth plugins (sssd, winbind) say.
+ * returns NULL for NTLMSSP sessions or when the principal has no mapping.
+ */
+const char *smb2_get_local_user(struct smb2_context *smb2);
 
 /*
  * Set the password that we will try to authenticate as.
@@ -528,6 +591,16 @@ const char *smb2_get_client_guid(struct smb2_context *smb2);
  * Returns the server_guid for this context.
  */
 const char *smb2_get_server_guid(struct smb2_context *smb2);
+
+/*
+ * Copies the application key of the session to key: Session.ApplicationKey
+ * of [MS-SMB2] 3.2.5.3.1, which DCE/RPC over a named pipe uses as its
+ * session key, e.g. to encrypt the password buffers of SAMR.
+ *
+ * Returns 0 on success, or -EINVAL if there is no logged-on session with
+ * a session key.
+ */
+int smb2_get_application_key(struct smb2_context *smb2, uint8_t key[16]);
         
 /*
  * Asynchronous call to connect a TCP connection to the server
@@ -638,6 +711,19 @@ int smb2_set_tree_id_for_pdu(struct smb2_context *smb2, struct smb2_pdu *pdu, ui
 int smb2_get_session_id(struct smb2_context *smb2, uint64_t *session_id);
 
 /*
+ * Name the session of a lost connection that the next connect replaces.
+ * The server closes that session, and the files it still has open, if it
+ * belongs to the same user. The default is 0, for none, and it is 0 again
+ * once a server has granted the new session.
+ *
+ * session_id is what smb2_get_session_id() returned while the lost
+ * connection was up: it is 0 once the context is closed. Never pass the id
+ * of a session that is still in use.
+ */
+void smb2_set_previous_session_id(struct smb2_context *smb2,
+                                  uint64_t session_id);
+
+/*
  * This function returns a description of the last encountered error.
  */
 const char *smb2_get_error(struct smb2_context *smb2);
@@ -721,6 +807,19 @@ void smb2_set_pdu_message_id(struct smb2_context *smb2, struct smb2_pdu *pdu, ui
 uint64_t smb2_get_pdu_message_id(struct smb2_context *smb2, struct smb2_pdu *pdu);
 uint64_t smb2_get_last_request_message_id(struct smb2_context *smb2);
 uint64_t smb2_get_last_reply_message_id(struct smb2_context *smb2);
+/*
+ * The tree id of the request being handled, 0 if it is an async request
+ * (which names no tree), and its async id, 0 if it is not async. A
+ * CANCEL of a request that got STATUS_PENDING names it by async id.
+ */
+uint32_t smb2_get_last_request_tree_id(struct smb2_context *smb2);
+uint64_t smb2_get_last_request_async_id(struct smb2_context *smb2);
+/*
+ * The async id of the outstanding request with this message id: the one
+ * a server gave it with its STATUS_PENDING reply, or a client got for it
+ * in one. 0 if there is no such request or it is not async.
+ */
+uint64_t smb2_get_async_id(struct smb2_context *smb2, uint64_t message_id);
 int smb2_pdu_is_compound(struct smb2_context *smb2);
 
 /*
@@ -736,7 +835,7 @@ struct smb2dir;
  *          through the callback function.
  *          The pdu must be freed by smb2_free_pdu().
  *          The pdu can be cancelled before the callback is invoked by freeing
- *          it.
+ *          it. free_cb, if not NULL, is then called with cb_data.
  * NULL :   There was an error. The callback function will not be invoked.
  *
  * When the callback is invoked, status indicates the result:
@@ -806,6 +905,8 @@ void smb2_seekdir(struct smb2_context *smb2, struct smb2dir *smb2dir,
  * OPEN
  */
 struct smb2fh;
+/* Open a directory handle, including on hosts without O_DIRECTORY. */
+#define SMB2_O_DIRECTORY 0x10000000
 /*
  * Async open()
  *
@@ -814,7 +915,7 @@ struct smb2fh;
  *          through the callback function.
  *          The pdu must be freed by smb2_free_pdu().
  *          The pdu can be cancelled before the callback is invoked by freeing
- *          it.
+ *          it. free_cb, if not NULL, is then called with cb_data.
  * NULL :   There was an error. The callback function will not be invoked.
  *
  * Opens or creates a file.
@@ -825,6 +926,7 @@ struct smb2fh;
  * O_SYNC
  * O_CREAT
  * O_EXCL
+ * SMB2_O_DIRECTORY (native O_DIRECTORY is also accepted when available)
  *
  * When the callback is invoked, status indicates the result:
  *      0 : Success.
@@ -1059,7 +1161,7 @@ int smb2_write(struct smb2_context *smb2, struct smb2fh *fh,
  * Sync lseek()
  */
 /*
- * smb2_seek() SEEK_SET and SEEK_CUR are fully supported.
+ * SEEK_SET and SEEK_CUR are fully supported. On error the position is unchanged.
  * SEEK_END only returns the end-of-file from the original open.
  * (it will not call fstat to discover the current file size and will not block)
  */
@@ -1090,6 +1192,14 @@ int smb2_unlink_async(struct smb2_context *smb2, const char *path,
  * Sync unlink()
  */
 int smb2_unlink(struct smb2_context *smb2, const char *path);
+
+
+
+
+
+int smb2_unlink_exclusive_async(struct smb2_context *smb2, const char *path,
+                                smb2_command_cb cb, void *cb_data);
+int smb2_unlink_exclusive(struct smb2_context *smb2, const char *path);
 
 /*
  * RMDIR
@@ -1230,6 +1340,39 @@ int smb2_rename_async(struct smb2_context *smb2, const char *oldpath,
  */
 int smb2_rename(struct smb2_context *smb2, const char *oldpath,
                 const char *newpath);
+
+/*
+ * Flags for smb2_rename2()
+ */
+/*
+ * Replace newpath when it exists (FileRenameInformation's
+ * ReplaceIfExists). The server refuses when newpath is open, and when a
+ * file would replace a directory. Some, such as Samba, let a directory
+ * replace an empty one.
+ */
+#define SMB2_RENAME_REPLACE_IF_EXISTS 0x00000001
+
+/*
+ * Async rename2(): smb2_rename_async() with flags.
+ *
+ * Returns
+ *  0     : The operation was initiated. Result of the operation will be
+ *          reported through the callback function.
+ * -errno : There was an error. The callback function will not be invoked.
+ *
+ * When the callback is invoked, status indicates the result:
+ *      0 : Success.
+ * -errno : An error occurred.
+ */
+int smb2_rename2_async(struct smb2_context *smb2, const char *oldpath,
+                       const char *newpath, uint32_t flags,
+                       smb2_command_cb cb, void *cb_data);
+
+/*
+ * Sync rename2()
+ */
+int smb2_rename2(struct smb2_context *smb2, const char *oldpath,
+                 const char *newpath, uint32_t flags);
 
 /*
  * Async link()
@@ -1459,6 +1602,9 @@ int smb2_server_side_copy(struct smb2_context *smb2,
 /*
  * Async echo()
  *
+ * The ECHO is sent outside the session: it tells that the server still answers
+ * on the connection, not that the session is still valid.
+ *
  * Returns
  *  0     : The operation was initiated. Result of the operation will be
  *          reported through the callback function.
@@ -1486,6 +1632,11 @@ free_smb2_file_notify_change_information(struct smb2_context *smb2, struct smb2_
 int smb2_notify_change_async(struct smb2_context *smb2, const char *path, uint16_t flags, uint32_t filter, int loop,
                        smb2_command_cb cb, void *cb_data);
 
+/*
+ * As smb2_notify_change_async() but on a directory handle the caller has
+ * opened. The handle stays the caller's: it is not closed when the watch
+ * ends, and the caller must not close it while a watch is outstanding.
+ */
 int smb2_notify_change_filehandle_async(struct smb2_context *smb2, struct smb2fh *smb2_dir_fh, uint16_t flags, uint32_t filter, int loop,
                        smb2_command_cb cb, void *cb_data);
 
@@ -1518,9 +1669,27 @@ const char *smb2_utf16_to_utf8(const uint16_t *str, size_t len);
 struct smb2_server;
 
 /* pdu handlers in general take the request from the client, and return
- * < 0  on error, and the library should create an error reply
+ * < 0  on error, and the library replies with STATUS_NOT_IMPLEMENTED
  * == 0 on OK, and the library should use the reply struct (if needed) to create a reply
  * > 0  if the handler created and queued a reply itself
+ *
+ * A handler that queues its own reply has to give it the request's
+ * message id, smb2_set_pdu_message_id(smb2, pdu,
+ * smb2_get_last_request_message_id(smb2)), or the reply is dropped.
+ * Queueing the reply frees the request: the handler must not touch req,
+ * or anything it points to, after that. A handler that replies later
+ * keeps req valid until then, but has to save that message id now.
+ * Pointers into the received data (a create's create_context, an
+ * ioctl's input outside FSCTL_VALIDATE_NEGOTIATE_INFO) are only valid
+ * during the call.
+ *
+ * Ioctl input and output buffers are only passed through for
+ * FSCTL_PIPE_TRANSCEIVE, or for any ioctl when the context runs in
+ * passthrough mode (smb2_set_passthrough()).
+ *
+ * cancel_cmd is told of a CANCEL (smb2_get_last_request_message_id()
+ * is the id of the request to cancel). A CANCEL has no reply of its
+ * own, and the library frees it once cancel_cmd returns.
  */
 struct smb2_server_request_handlers {
         int (*destruction_event)(struct smb2_server *srvr, struct smb2_context *smb2);
@@ -1629,6 +1798,15 @@ struct smb2_server {
          * instead of having to sleep and hope.
          */
         volatile int listener_ready;
+        /*
+         * SMB2 over QUIC instead of TCP, when built with libquic: listen
+         * on UDP port "port", 443 if 0. quic_cert_file is the PEM
+         * certificate chain the server presents, quic_key_file its PEM
+         * private key.
+         */
+        int quic;
+        char quic_cert_file[256];
+        char quic_key_file[256];
 };
 
 int smb2_bind_and_listen(const uint16_t port, const int max_connections, int *out_fd);

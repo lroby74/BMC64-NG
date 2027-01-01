@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <stdarg.h>
 #include <math.h>
@@ -565,7 +566,7 @@ static int p4_isspace(char c) {
 static void rtrim(char *txt) {
   if (!txt) return;
   int p=strlen(txt)-1;
-  while (p4_isspace(txt[p])) { txt[p] = '\0'; p--; }
+  while (p >= 0 && p4_isspace(txt[p])) { txt[p] = '\0'; p--; }
 }
 
 static char* ltrim(char *txt) {
@@ -590,18 +591,34 @@ static void get_key_and_value(char *line, char **key, char **value) {
    *value = 0;
 }
 
+
+
+
+
+extern const uint8_t meminitdata_chrwom[] __attribute__((weak));
+
 static void set_video_font(void) {
   int i;
+  int minuscole = 0x400;
+  int letta = 0;
 
   // Temporary for now. Need to figure out how to get this from the emulator's
   // ROM. Just read the file ourselves.
-  uint8_t* chargen = malloc(4096); // never freed
+  uint8_t* chargen = calloc(1, 4096); // never freed
   FILE* fp = fopen(rom_kernal, "r");
-  fseek(fp, 0x1000, SEEK_SET);
-  fread(chargen,1,4096,fp);
-  fclose(fp);
+  if (fp != NULL) {
+    letta = fseek(fp, 0x1000, SEEK_SET) == 0 && fread(chargen,1,4096,fp) == 4096;
+    fclose(fp);
+  }
+  if (!letta && meminitdata_chrwom != NULL) {
+    memcpy(chargen, meminitdata_chrwom, 4096);
+    minuscole = 0x800;
+  }
+  if (!letta) {
+    printf("[MENU] %s non c'e' o e' corta: le lettere del menu sono quelle %s\n", rom_kernal, meminitdata_chrwom != NULL ? "libere del MEGA65" : "che mancano");
+  }
 
-  video_font = &chargen[0x400];
+  video_font = &chargen[minuscole];
   raw_video_font = &chargen[0x000];
   for (i = 0; i < 256; ++i) {
     video_font_translate[i] = 8 * ascii_to_petscii[i];
@@ -625,8 +642,13 @@ static void apply_sid_config() {
 
 static int carica_banco_cartuccia(int banco, struct menu_item *voce,
                                   int scarto) {
+  struct stat s;
+
   if (voce == NULL || strlen(voce->str_value) == 0) {
     return 1;
+  }
+  if (scarto != 0 && stat(voce->str_value, &s) == 0 && s.st_size <= scarto) {
+    scarto = 0;
   }
   if (Plus4VM_LoadROM(vm, banco, voce->str_value, scarto) != PLUS4EMU_SUCCESS) {
     printf("plus4emu: banco %d, '%s' (+%d) NON si carica\n",
@@ -634,6 +656,195 @@ static int carica_banco_cartuccia(int banco, struct menu_item *voce,
     return 0;
   }
   return 1;
+}
+
+
+
+
+static struct menu_item **const p4_crt_voci[4] = { &c1_lo_item, &c1_hi_item, &c2_lo_item, &c2_hi_item };
+static struct menu_item **const p4_crt_scarti[4] = { &c1_lo_offset_item, &c1_hi_offset_item, &c2_lo_offset_item, &c2_hi_offset_item };
+static char p4_avviata[MAX_STR_VAL_LEN];
+static const char *p4_perche = NULL;
+
+static int p4_e_un_crt(const char *file) {
+  const char *punto = strrchr(file, '.');
+  return punto != NULL && tolower((unsigned char)punto[1]) == 'c' && tolower((unsigned char)punto[2]) == 'r' &&
+         tolower((unsigned char)punto[3]) == 't' && punto[4] == '\0';
+}
+
+
+static int p4_crt_intero(FILE *f, const unsigned char *h) {
+  long dove = ((long)h[0x11] << 16) | ((long)h[0x12] << 8) | (long)h[0x13];
+  unsigned char c[0x10];
+  long lungo;
+  int buoni = 0;
+
+  if (fseek(f, 0, SEEK_END) != 0 || (lungo = ftell(f)) < 0) {
+    return 0;
+  }
+  while (dove >= 0x40 && fseek(f, dove, SEEK_SET) == 0 && fread(c, 1, sizeof(c), f) == sizeof(c) && memcmp(c, "CHIP", 4) == 0) {
+    const long pacchetto = ((long)c[5] << 16) | ((long)c[6] << 8) | (long)c[7];
+    const int banco = (c[10] << 8) | c[11];
+    const int inizio = (c[12] << 8) | c[13];
+    const int misura = (c[14] << 8) | c[15];
+    if (pacchetto < 0x10 + misura || dove + 0x10 + misura > lungo) {
+      return 0;
+    }
+    if (banco <= 1 && (inizio == 0x8000 || inizio == 0xC000) && (misura == 0x1000 || misura == 0x2000 || misura == 0x4000)) {
+      buoni++;
+    }
+    dove += pacchetto;
+  }
+  return buoni;
+}
+
+
+static int p4_crt_va(const char *file) {
+  unsigned char h[0x40];
+  int intero = 0;
+  FILE *f = fopen(file, "rb");
+
+  p4_perche = NULL;
+  if (f == NULL) {
+    return 0;
+  }
+  p4_perche = "This .CRT file is damaged";
+  if (fread(h, 1, sizeof(h), f) == sizeof(h)) {
+    if (memcmp(h, "PLUS4 CARTRIDGE ", 16) != 0) {
+      p4_perche = "This is not a Plus/4 cartridge";
+    } else if (h[0x16] != 0 || h[0x17] != 0) {
+      p4_perche = "Plus4Emu does not have the hardware\nof this cartridge: use the Plus/4";
+    } else if ((intero = p4_crt_intero(f, h)) != 0) {
+      p4_perche = NULL;
+    }
+  }
+  fclose(f);
+  return intero != 0;
+}
+
+
+
+
+static int p4_rom_banchi(const char *file) {
+  unsigned char h[10];
+  int banchi = 0;
+  FILE *f = fopen(file, "rb");
+
+  if (f == NULL) {
+    return 0;
+  }
+  if (fread(h, 1, sizeof(h), f) == sizeof(h) && memcmp(h + 7, "CBM", 3) == 0 && fseek(f, 0, SEEK_END) == 0) {
+    const long lungo = ftell(f);
+    banchi = lungo == 0x8000 ? 2 : lungo == 0x4000 || lungo == 0x2000 || lungo == 0x1000 ? 1 : 0;
+  }
+  fclose(f);
+  return banchi;
+}
+
+
+static int p4_rom_in_c2(const char *file) {
+  static const unsigned char banco3[] = { 0xA2, 0x03, 0x86, 0xFB, 0x9D, 0xD0, 0xFD };
+  unsigned char rom[512];
+  size_t i, n;
+  FILE *f = fopen(file, "rb");
+
+  if (f == NULL) {
+    return 0;
+  }
+  n = fread(rom, 1, sizeof(rom), f);
+  fclose(f);
+  for (i = 0; i + sizeof(banco3) <= n; i++) {
+    if (memcmp(rom + i, banco3, sizeof(banco3)) == 0) {
+      return 1;
+    }
+  }
+  return 0;
+}
+
+
+static int p4_e_un_programma(const char *file) {
+  unsigned char h[2] = { 0, 0 };
+  FILE *f = fopen(file, "rb");
+
+  if (f != NULL) {
+    if (fread(h, 1, sizeof(h), f) != sizeof(h)) {
+      h[0] = 0;
+    }
+    fclose(f);
+  }
+  return h[0] == 0x01 && h[1] == 0x10;
+}
+
+static void p4_crt_nome(struct menu_item *voce, const char *file) {
+  snprintf(voce->str_value, MAX_STR_VAL_LEN, "%s", file);
+  snprintf(voce->displayed_value, MAX_DSP_VAL_LEN, "%s", file);
+}
+
+
+
+static int p4_crt_nei_banchi(const char *file, int dal_menu) {
+  const int rom = p4_e_un_crt(file) ? 0 : p4_rom_banchi(file);
+  const int da = rom != 0 && p4_rom_in_c2(file) ? 2 : 0;
+  const int resta = dal_menu && rom != 0 && da == 0 ? 0xC : 0;
+  int b;
+  int presi = 0;
+
+  if (rom == 0 && !p4_e_un_crt(file)) {
+    return 0;
+  }
+  for (b = 0; b < 4; b++) {
+    if (resta & (1 << b)) {
+      continue;
+    }
+    if (rom != 0 && (b < da || b >= da + rom)) {
+      Plus4VM_LoadROM(vm, (uint8_t)(4 + b), "", 0);
+    } else if (Plus4VM_LoadROM(vm, (uint8_t)(4 + b), file, rom != 0 ? (b - da) * 16384 : 0) == PLUS4EMU_SUCCESS) {
+      presi |= 1 << b;
+    }
+  }
+  for (b = 0; b < 4; b++) {
+    if (resta & (1 << b)) {
+      continue;
+    }
+    if (presi) {
+      p4_crt_nome(*p4_crt_voci[b], (presi & (1 << b)) ? file : "");
+      (*p4_crt_scarti[b])->value = rom != 0 && b >= da && b < da + rom ? (b - da) * 16384 : 0;
+    } else {
+      carica_banco_cartuccia(4 + b, *p4_crt_voci[b], (*p4_crt_scarti[b])->value);
+    }
+  }
+  printf("plus4emu: '%s': banchi %X\n", file, presi);
+  return presi;
+}
+
+
+static void p4_crt_via(const char *file) {
+  char questa[MAX_STR_VAL_LEN];
+  int b;
+  int quanti = 0;
+
+  snprintf(questa, sizeof(questa), "%s", file);
+  for (b = 0; b < 4; b++) {
+    quanti += questa[0] != '\0' && strcmp((*p4_crt_voci[b])->str_value, questa) == 0;
+  }
+  for (b = 0; b < 4; b++) {
+    if (questa[0] != '\0' && strcmp((*p4_crt_voci[b])->str_value, questa) == 0) {
+      Plus4VM_LoadROM(vm, (uint8_t)(4 + b), "", 0);
+      p4_crt_nome(*p4_crt_voci[b], "");
+      if (quanti > 1) {
+        (*p4_crt_scarti[b])->value = 0;
+      }
+    }
+  }
+}
+
+
+static int p4_da_salvare(const struct menu_item *voce) {
+  return voce->str_value[0] != '\0' && strcmp(voce->str_value, p4_avviata) != 0;
+}
+
+const char *emux_autostart_perche(void) {
+  return p4_perche;
 }
 
 static int apply_rom_config() {
@@ -694,10 +905,10 @@ static void acia_secondo_la_memoria(int ram) {
 // kernel's keysym table.
 static int rowColToP4Code[8][8] = {
  {0, 8,  16, 24, 32, 48, 43, 56},
- {1, 9,  17, 25, 33, 41, 49, 52},
+ {1, 9,  17, 25, 33, 41, 49, 57},
  {2, 10, 18, 26, 34, 42, 50, 58},
  {3, 11, 19, 27, 35, 51, 40, 59},
- {4, 12, 20, 28, 36, 44, 15, 60},
+ {4, 12, 20, 28, 36, 44, 52, 60},
  {5, 13, 21, 29, 37, 45, 53, 61},
  {6, 14, 22, 30, 38, 46, 54, 62},
  {7, 15, 23, 31, 39, 47, 55, 63},
@@ -952,6 +1163,11 @@ static int tasto_plus4(char c, int *maiusc) {
 
 static int  avvio_reset_in_coda = 0;
 static char avvio_disco_in_coda[512];
+static char avvio_prg_in_coda[512];
+static char avvio_crt_in_coda[512];
+static void reset_freddo(void);
+static void reset_caldo(void);
+static void alza_tutti_i_tasti(void);
 static char avvio_comando[48];
 static char avvio_poi[16];
 
@@ -1030,11 +1246,37 @@ static void avvio_incolla_se_serve(void) {
   if (avvio_reset_in_coda) {
     avvio_reset_in_coda = 0;
 
-    Plus4VM_Reset(vm, 0);
+
+    if (avvio_stato != AVVIO_FERMO) {
+      avvio_da_battere[0] = '\0';
+      alza_tutti_i_tasti();
+      avvio_finito();
+    }
+    if (p4_avviata[0] != '\0') {
+      p4_crt_via(p4_avviata);
+      p4_avviata[0] = '\0';
+    }
+    if (avvio_crt_in_coda[0] != '\0') {
+      if (p4_crt_nei_banchi(avvio_crt_in_coda, 0)) {
+        snprintf(p4_avviata, sizeof(p4_avviata), "%s", avvio_crt_in_coda);
+      } else {
+        overlay_avviso("AUTOSTART FAILED");
+      }
+      avvio_crt_in_coda[0] = '\0';
+      reset_freddo();
+      return;
+    }
+
+    reset_caldo();
+    if (avvio_prg_in_coda[0] != '\0') {
+      avvio_parti("RUN\n", NULL);
+    }
     if (avvio_disco_in_coda[0] != '\0') {
       int esito = emux_attach_disk_image(8, avvio_disco_in_coda);
       if (esito == 0) {
         avvio_parti("LOAD\"*\",8,1\n", "RUN\n");
+      } else {
+        overlay_avviso("AUTOSTART FAILED");
       }
       avvio_disco_in_coda[0] = '\0';
     }
@@ -1054,6 +1296,22 @@ static void avvio_batti(void) {
 
   if (avvio_stato == AVVIO_AL_READY) {
     if (strstr(schermo, "READY.") != NULL) {
+      if (avvio_prg_in_coda[0] != '\0') {
+
+
+
+        int male;
+        if (avvio_battiti < 50) {
+          return;
+        }
+        male = Plus4VM_LoadProgram(vm, avvio_prg_in_coda) != PLUS4EMU_SUCCESS;
+        avvio_prg_in_coda[0] = '\0';
+        if (male) {
+          avvio_finito();
+          overlay_avviso("AUTOSTART FAILED");
+          return;
+        }
+      }
       avvio_scrivi(avvio_comando);
       if (avvio_poi[0] == '\0') {
         avvio_finito();
@@ -1112,8 +1370,16 @@ static void avvio_batti(void) {
 
 
 
+
+
+
+
+
+static unsigned long p4_us_emulati = 0;
+
 static void misura_la_velocita(void) {
   static unsigned long inizio = 0;
+  static unsigned long emulati_da = 0;
   static unsigned quanti = 0;
   unsigned long adesso = circle_get_ticks();
   unsigned long passato;
@@ -1121,6 +1387,7 @@ static void misura_la_velocita(void) {
   quanti++;
   if (inizio == 0) {
     inizio = adesso;
+    emulati_da = p4_us_emulati;
     return;
   }
   passato = adesso - inizio;
@@ -1128,15 +1395,10 @@ static void misura_la_velocita(void) {
     return;
   }
 
-  raspi_meter_fps_x10 = (unsigned)(((unsigned long long)quanti * 10000000ULL)
+  raspi_meter_fps_x10 = (unsigned)(((unsigned long long)quanti * 10000000ULL + passato / 2)
                                    / passato);
-  {
-    double nominale = emux_calculate_fps();
-    if (nominale > 0.1) {
-      raspi_meter_speed_pct =
-          (unsigned)((raspi_meter_fps_x10 / 10.0) * 100.0 / nominale + 0.5);
-    }
-  }
+  raspi_meter_speed_pct = (unsigned)(((unsigned long long)(p4_us_emulati - emulati_da) * 100ULL + passato / 2) / passato);
+  emulati_da = p4_us_emulati;
 
 
   raspi_meter_frame_avg_us = passato / (quanti ? quanti : 1);
@@ -1162,15 +1424,21 @@ static void misura_la_velocita(void) {
 
 
 
+
+
+
 static unsigned long passo_prossimo_us = 0;
+static unsigned long passo_emulati_da = 0;
 
 
 static uint32_t p4_strati_pronti = 0;
 
 static void aspetta_il_passo(void) {
+  const unsigned long emulati = p4_us_emulati - passo_emulati_da;
   unsigned long periodo;
   double fps;
 
+  passo_emulati_da = p4_us_emulati;
   if (ui_warp) {
 
 
@@ -1182,6 +1450,9 @@ static void aspetta_il_passo(void) {
     return;
   }
   periodo = (unsigned long)(1000000.0 / fps + 0.5);
+  if (Plus4VM_GetVideoStandard(vm) != (is_ntsc() ? 1 : 0) && emulati > 0 && emulati < 100000UL) {
+    periodo = emulati;
+  }
   if (passo_prossimo_us == 0) {
     passo_prossimo_us = circle_get_ticks() + periodo;
     return;
@@ -1225,6 +1496,31 @@ static int p4_quanto_aspetto = 0;
 
 
 
+extern int bmc_sincronizza_file_scritti(void);
+
+static void p4_866_dischetti(uint32_t spie) {
+  static int mancano[4], conto = 0;
+  int u;
+  for (u = 0; u < 4; u++) {
+    const unsigned int b = (spie >> (8 * u)) & 0xFFu;
+    if (b != 0 && (Plus4VM_GetFloppyDriveType(vm, u) != 4 || (b & 1u) != 0)) {
+      mancano[u] = 15;
+    } else if (mancano[u] > 0 && --mancano[u] == 0) {
+      Plus4VM_FlushFloppyDrive(vm, u);
+    }
+  }
+  if (++conto >= 100) {
+    conto = 0;
+    bmc_sincronizza_file_scritti();
+  }
+}
+
+
+
+
+
+
+
 
 
 
@@ -1253,6 +1549,8 @@ static void aggiorna_barra_drive(void) {
   for (u = 0; u < 2; u++) {
     if (Plus4VM_GetFloppyDriveType(vm, u) == 4) {
       colori[u] = EMUX_LED_ROSSO_SX | EMUX_DRIVE_LED2 | EMUX_LED_BARRA;
+    } else if (Plus4VM_GetFloppyDriveType(vm, u) == 1) {
+      colori[u] = EMUX_LED_1551;
     }
   }
 
@@ -1306,22 +1604,52 @@ static void aggiorna_barra_drive(void) {
 
 
 
+
 #define P4_KERNAL_PAL "/PLUS4EMU/p4kernal.rom"
 #define P4_KERNAL_NTSC "/PLUS4EMU/p4_ntsc.rom"
 #define P4_QUADRO_PAL 35568L
 #define P4_QUADRO_NTSC 29868L
+
+#define P4_CICLI_PAL 1773447L
+#define P4_CICLI_NTSC 1789772L
 extern void circle_set_machine_timing_al_volo(int timing, int cicli);
 extern int circle_machine_timing_avvio(void);
 extern int circle_cycles_per_sec_avvio(void);
+extern int circle_cycles_per_sec(void);
+extern long circle_cicli_quadro_hz(int hz, long quadro) __attribute__((weak));
+extern void circle_hz_vero(int mhz) __attribute__((weak));
 extern int circle_cambia_hz(int hz) __attribute__((weak));
 extern void menu_standard_fatto(int hz, int esito) __attribute__((weak));
 
+static int p4_std_aspetta = 0;
 static int p4_std_armato = 0;
 static int p4_std_ntsc = 0;
 static int p4_std_hz_quadro = 0;
 static int p4_std_schermo = 0;
 static int p4_std_evento = 0;
-static int p4_std_fps = 0;
+
+
+
+void bmc_standard_cicli_veri(long pal, long ntsc);
+void bmc_standard_cicli_veri(long pal, long ntsc) {
+  (void)pal;
+  (void)ntsc;
+}
+
+
+
+
+
+
+
+static void p4_quarzo(int ntsc) {
+  const int cicli = circle_cycles_per_sec();
+  if (cicli > 0) {
+    Plus4VM_SetVideoClockFrequency(vm, (size_t)cicli * (ntsc ? 8U : 10U));
+  } else {
+    Plus4VM_SetVideoClockFrequency(vm, ntsc ? 14318180 : 17734475);
+  }
+}
 
 static int p4_timing_ntsc(int t) {
   return t == MACHINE_TIMING_NTSC_HDMI || t == MACHINE_TIMING_NTSC_COMPOSITE || t == MACHINE_TIMING_NTSC_CUSTOM_HDMI ||
@@ -1419,6 +1747,14 @@ static void videoFrameCallback(void *userData)
 
 
 
+  {
+
+
+    static int quadri_avvio = 0;
+    if (quadri_avvio < 140 && ++quadri_avvio == 140) {
+      menu_vidtrial_start();
+    }
+  }
   menu_vidtrial_tick();
   menu_poweroff_tick();
 
@@ -1457,6 +1793,9 @@ static void videoFrameCallback(void *userData)
       int esito = 1;
       p4_std_evento = 0;
       if (hz > 0 && circle_cambia_hz != NULL) {
+        if (circle_hz_vero != NULL) {
+          circle_hz_vero((int)(emux_calculate_fps() * 1000.0 + 0.5));
+        }
         esito = circle_cambia_hz(hz);
       }
       if (menu_standard_fatto != NULL) {
@@ -1551,10 +1890,16 @@ static void videoFrameCallback(void *userData)
   }
 
   // Joystick event dequeue
+  int joy_premuti[2] = { 0, 0 };
   while (pending_emu_joy.head != pending_emu_joy.tail) {
     int i = pending_emu_joy.head & 0x7f;
     reset_demo = 1;
-    if (vkbd_enabled) {
+    const int di_chi = vkbd_di_chi(pending_emu_joy.head);
+    if (di_chi < 0 || (!di_chi && pending_emu_joy.port[i] < 1)) {
+      pending_emu_joy.head++;
+      continue;
+    }
+    if (di_chi) {
       int value = pending_emu_joy.value[i];
       int devd = pending_emu_joy.device[i];
       switch (pending_emu_joy.type[i]) {
@@ -1592,6 +1937,18 @@ static void videoFrameCallback(void *userData)
     } else {
       int port = pending_emu_joy.port[i]-1;
       int oldv = joy_latch_value[port];
+
+
+      {
+        const int dato = pending_emu_joy.value[i];
+        const int nuovo = pending_emu_joy.type[i] == PENDING_EMU_JOY_TYPE_AND ? oldv & dato
+                        : pending_emu_joy.type[i] == PENDING_EMU_JOY_TYPE_OR ? oldv | dato : dato;
+
+        if ((oldv & ~nuovo & joy_premuti[port] & 0x1f) && pending_emu_joy.tail - pending_emu_joy.head <= 4) {
+          break;
+        }
+        joy_premuti[port] |= nuovo & ~oldv;
+      }
       switch (pending_emu_joy.type[i]) {
       case PENDING_EMU_JOY_TYPE_ABSOLUTE:
         // If new bit is 0 and old bit is 1, it is an up event
@@ -1615,31 +1972,35 @@ static void videoFrameCallback(void *userData)
       //    80: Joy1 Up     81: Joy1 Down   82: Joy1 Left   83: Joy1 Right
       //    86: Joy1 Fire
 
+
+
+      const int leva = port == 0 ? 80 : 72;
+      const int fuoco = port == 0 ? 86 : 79;
       int newv = joy_latch_value[port];
       if (!(newv & 0x01) && (oldv & 0x01)) {
-        manda_tasto(72 + 8*port, 0);
+        manda_tasto(leva, 0);
       } else if ((newv & 0x01) && !(oldv & 0x01)) {
-        manda_tasto(72 + 8*port, 1);
+        manda_tasto(leva, 1);
       }
       if (!(newv & 0x02) && (oldv & 0x02)) {
-        manda_tasto(73 + 8*port, 0);
+        manda_tasto(leva + 1, 0);
       } else if ((newv & 0x02) && !(oldv & 0x02)) {
-        manda_tasto(73 + 8*port, 1);
+        manda_tasto(leva + 1, 1);
       }
       if (!(newv & 0x04) && (oldv & 0x04)) {
-        manda_tasto(74 + 8*port, 0);
+        manda_tasto(leva + 2, 0);
       } else if ((newv & 0x04) && !(oldv & 0x04)) {
-        manda_tasto(74 + 8*port, 1);
+        manda_tasto(leva + 2, 1);
       }
       if (!(newv & 0x08) && (oldv & 0x08)) {
-        manda_tasto(75 + 8*port, 0);
+        manda_tasto(leva + 3, 0);
       } else if ((newv & 0x08) && !(oldv & 0x08)) {
-        manda_tasto(75 + 8*port, 1);
+        manda_tasto(leva + 3, 1);
       }
       if (!(newv & 0x10) && (oldv & 0x10)) {
-        manda_tasto(79 + 7*port, 0);
+        manda_tasto(fuoco, 0);
       } else if ((newv & 0x10) && !(oldv & 0x10)) {
-        manda_tasto(79 + 7*port, 1);
+        manda_tasto(fuoco, 1);
       }
     }
     pending_emu_joy.head++;
@@ -1721,6 +2082,7 @@ static void videoFrameCallback(void *userData)
     }
     prev_drive_state = drive_state;
   }
+  p4_866_dischetti(drive_state);
 }
 
 
@@ -1732,6 +2094,7 @@ static const char *i_file_simbolici[] = {
   "/PLUS4EMU/rpi_sym_it.vkm",
   "/PLUS4EMU/rpi_sym_uk.vkm",
   "/PLUS4EMU/rpi_sym_de.vkm",
+  "/PLUS4EMU/rpi_sym_es.vkm",
 };
 #define N_DISPOSIZIONI ((int)(sizeof(i_file_simbolici) / \
                               sizeof(i_file_simbolici[0])))
@@ -1758,6 +2121,11 @@ static void load_keymap(void) {
      fp = fopen(i_file_simbolici[quale], "r");
      if (fp == NULL) {
         printf("WARNING: manca %s\n", i_file_simbolici[quale]);
+
+
+        if (quale != 0) {
+           fp = fopen(i_file_simbolici[0], "r");
+        }
      }
   } else if (keyboard_mapping_item->value == KEYBOARD_MAPPING_POS) {
      fp = fopen("/PLUS4EMU/rpi_pos.vkm", "r");
@@ -1808,14 +2176,36 @@ static void machine_kbd_init(void) {
 
 
 static void applica_modello_drive(int unita, int modello);
-static void reset_freddo(void) {
-  Plus4VM_Reset(vm, 1);
+static void drive_vuoti_tornano(void) {
   if (disco_nell_otto[0] == '\0') {
     applica_modello_drive(8, drive_model_8);
   }
   if (disco_nella_nove[0] == '\0') {
     applica_modello_drive(9, drive_model_9);
   }
+}
+
+static int p4_kernal_nuovo = 0;
+
+static void p4_kernal_dello_schermo(void) {
+  if (p4_kernal_nuovo) {
+    p4_kernal_nuovo = 0;
+    if (Plus4VM_LoadROM(vm, 0x01, rom_kernal, 0) != PLUS4EMU_SUCCESS) {
+      printf("[403] Plus4Emu: il KERNAL %s non si carica\n", rom_kernal);
+    }
+  }
+}
+
+static void reset_freddo(void) {
+  p4_kernal_dello_schermo();
+  Plus4VM_Reset(vm, 1);
+  drive_vuoti_tornano();
+}
+
+
+static void reset_caldo(void) {
+  p4_kernal_dello_schermo();
+  Plus4VM_Reset(vm, 0);
 }
 
 
@@ -1831,32 +2221,38 @@ static void p4_standard_se_serve(void) {
   if (!p4_std_armato) {
     return;
   }
+
+  if (Plus4VM_GetVideoPositionY(vm) >= 200 && ++p4_std_aspetta < 60) {
+    return;
+  }
+  p4_std_aspetta = 0;
   p4_std_armato = 0;
+
 
 
   if (p4_std_hz_quadro < 0 && ntsc == ntsc_avvio) {
     circle_set_machine_timing_al_volo(-1, 0);
     cicli = circle_cycles_per_sec_avvio();
-    p4_std_fps = 0;
   } else {
-    if (p4_std_hz_quadro > 0) {
-      cicli = (long)p4_std_hz_quadro * quadro;
-      p4_std_fps = p4_std_hz_quadro;
+    if (p4_std_hz_quadro == -2 || (p4_std_hz_quadro > 0 && circle_composito_chiesto() &&
+                                   (t_avvio == MACHINE_TIMING_PAL_CUSTOM_HDMI || t_avvio == MACHINE_TIMING_NTSC_CUSTOM_HDMI))) {
+      cicli = ntsc ? P4_CICLI_NTSC : P4_CICLI_PAL;
+    } else if (p4_std_hz_quadro > 0) {
+      cicli = circle_cicli_quadro_hz != NULL ? circle_cicli_quadro_hz(p4_std_hz_quadro, quadro) : (long)p4_std_hz_quadro * quadro;
     } else {
       cicli = (long)((long long)circle_cycles_per_sec_avvio() * quadro / quadro_avvio);
-      p4_std_fps = ntsc_avvio ? 60 : 50;
     }
     circle_set_machine_timing_al_volo(p4_timing_gemello(t_avvio, ntsc), (int)cicli);
   }
 
 
-  Plus4VM_SetVideoClockFrequency(vm, ntsc ? 14318180 : 17734475);
+  p4_quarzo(ntsc);
   Plus4VideoDecoder_SetNTSCMode(videoDecoder, ntsc);
   time_advance = ntsc ? 1666 : 2000;
 
 
 
-  vertical_res = (ntsc ? 242 : 288) * raster_skip;
+  vertical_res = (ntsc ? 244 : 288) * raster_skip;
   raster_low = (ntsc ? 18 : 0) * raster_skip;
   canvas_state[VIC_INDEX].max_border_h = (ntsc ? 22 : 40) * raster_skip;
   circle_free_fbl(FB_LAYER_VIC);
@@ -1872,15 +2268,14 @@ static void p4_standard_se_serve(void) {
 
 
 
-  strcpy(rom_kernal, ntsc ? P4_KERNAL_NTSC : P4_KERNAL_PAL);
-  if (Plus4VM_LoadROM(vm, 0x01, rom_kernal, 0) != PLUS4EMU_SUCCESS) {
-    printf("[403] Plus4Emu: il KERNAL %s non si carica\n", rom_kernal);
-  }
-  reset_freddo();
 
-  printf("[403] la macchina e' %s col reset (Plus4Emu): timing %d, %ld cicli al secondo, KERNAL %s, %d righe, %d quadri al "
+  strcpy(rom_kernal, ntsc ? P4_KERNAL_NTSC : P4_KERNAL_PAL);
+  p4_kernal_nuovo = 1;
+  Plus4VM_SetVideoStandard(vm, ntsc);
+
+  printf("[403] la macchina e' %s senza reset (Plus4Emu): timing %d, %ld cicli al secondo, KERNAL %s, %d righe, %d quadri al "
          "secondo, schermo a %d Hz%s\n", ntsc ? "NTSC" : "PAL", circle_get_machine_timing(), cicli, rom_kernal, vertical_res,
-         (int)emux_calculate_fps(), p4_std_hz_quadro, p4_std_schermo ? " (lo schermo cambia)" : "");
+         (int)(emux_calculate_fps() + 0.5), p4_std_hz_quadro, p4_std_schermo ? " (lo schermo cambia)" : "");
   p4_std_evento = p4_std_schermo ? (ntsc ? 60 : 50) : -1;
 }
 
@@ -1970,6 +2365,7 @@ int main_program(int argc, char **argv)
   assert(time_advance > 0);
   for(;;) {
     Plus4VM_Run(vm, time_advance);
+    p4_us_emulati += (unsigned long)time_advance;
     avvio_incolla_se_serve();
     p4_standard_se_serve();
   }
@@ -2006,6 +2402,12 @@ int emux_save_reu_image(const char *path) {
 
 
 int emux_prepare_shutdown(void) {
+
+
+
+
+   Plus4VM_FlushFloppyDrives(vm);
+   emux_detach_tape();
    return 0;
 }
 
@@ -2023,10 +2425,22 @@ int emux_handle_ide64_image_change(int device, const char *path) {
 
 void emux_flush_disks_now(fullpath_func f_fullpath) {
   (void)f_fullpath;
+  Plus4VM_FlushFloppyDrives(vm);
 }
 
 
+static __attribute__((unused)) void p4_866_stacca(void) {
+  int u;
+
+
+
+  for (u = 0; u < 4; u++) {
+    Plus4VM_SetDiskImageFile(vm, u, "", 0);
+  }
+}
+
 void emux_dischetti_prima_di_uscire(void) {
+  p4_866_stacca();
 }
 
 void emux_trap_main_loop_ui(void) {
@@ -2058,6 +2472,7 @@ static void cartella_iec(int n) {
   Plus4VM_SetDiskImageFile(vm, n, "", 1);
 }
 
+static char disco_p4[4][MAX_STR_VAL_LEN];
 static void applica_modello_drive(int unita, int modello) {
   char *disco = (unita == 9) ? disco_nella_nove : disco_nell_otto;
   struct menu_item *voce = (unita == 9) ? drive_model_9_item
@@ -2077,6 +2492,7 @@ static void applica_modello_drive(int unita, int modello) {
 
 
     disco[0] = '\0';
+    disco_p4[(unita == 9) ? 1 : 0][0] = '\0';
 
 
 
@@ -2131,7 +2547,7 @@ int emux_attach_disk_image(int unit, char *filename) {
                             : ((unit == 9) ? drive_model_9 : 0);
 
   if (unit < 8 || unit > 11) {
-    return 1;
+    return -1;
   }
 
 
@@ -2144,7 +2560,7 @@ int emux_attach_disk_image(int unit, char *filename) {
   }
   if (Plus4VM_SetDiskImageFile(vm, unit-8, filename, modello)
         != PLUS4EMU_SUCCESS) {
-    return 1;
+    return -1;
   }
   if (unit == 8) {
     strncpy(disco_nell_otto, filename, MAX_STR_VAL_LEN - 1);
@@ -2202,33 +2618,68 @@ int emux_tape_presente(void) {
 }
 
 int emux_attach_tape_image(char *filename) {
+  Plus4VM_TapeStop(vm);
   is_tape_seeking = 0;
   is_tape_motor = 0;
+  tape_counter_offset = 0;
   emux_display_tape_counter(0);
   emux_display_tape_motor_status(EMUX_TAPE_STOP);
   if (Plus4VM_SetTapeFileName(vm, filename) != PLUS4EMU_SUCCESS) {
     p4_nastro_attaccato = 0;
-    return 1;
+    return -1;
   }
   p4_nastro_attaccato = (filename != NULL && filename[0] != '\0');
   return 0;
 }
 
 void emux_detach_tape(void) {
+  Plus4VM_TapeStop(vm);
   is_tape_seeking = 0;
   is_tape_motor = 0;
+  tape_counter_offset = 0;
   emux_display_tape_counter(0);
   emux_display_tape_motor_status(EMUX_TAPE_STOP);
   Plus4VM_SetTapeFileName(vm, "");
   p4_nastro_attaccato = 0;
 }
 
+
+
+static void p4_avviata_guarda(const char *messa) {
+  int b;
+
+  for (b = 0; b < 4; b++) {
+    if (strcmp(p4_avviata, messa) != 0 && strcmp((*p4_crt_voci[b])->str_value, p4_avviata) == 0) {
+      return;
+    }
+  }
+  p4_avviata[0] = '\0';
+}
+
 int emux_attach_cart(int menu_id, char *filename) {
   int bank;
-  int offset;
+  int offset, scarto;
   struct menu_item* item;
+  struct menu_item *const scarti[6] = { c0_lo_offset_item, c0_hi_offset_item, c1_lo_offset_item, c1_hi_offset_item, c2_lo_offset_item, c2_hi_offset_item };
+  struct stat s;
 
   ui_info("Attaching...");
+
+
+
+  if (p4_e_un_crt(filename) || (menu_id == MENU_PLUS4_CART_C1_LO_FILE && c1_lo_offset_item->value == 0 &&
+                                (p4_rom_banchi(filename) == 2 || (p4_rom_banchi(filename) == 1 && p4_rom_in_c2(filename))))) {
+    p4_perche = NULL;
+    if ((p4_e_un_crt(filename) && !p4_crt_va(filename)) || !p4_crt_nei_banchi(filename, 1)) {
+      ui_pop_menu();
+      ui_error("%s", p4_perche != NULL ? p4_perche : "Failed to attach cart image");
+      return 1;
+    }
+    p4_avviata_guarda(filename);
+    ui_pop_all_and_toggle();
+    reset_freddo();
+    return 0;
+  }
 
   switch (menu_id) {
      case MENU_PLUS4_CART_C0_LO_FILE:
@@ -2269,7 +2720,12 @@ int emux_attach_cart(int menu_id, char *filename) {
         return 1;
   }
 
-  if (Plus4VM_LoadROM(vm, bank, filename, offset) != PLUS4EMU_SUCCESS) {
+
+  scarto = offset != 0 && stat(filename, &s) == 0 && s.st_size <= offset ? 0 : offset;
+  if (Plus4VM_LoadROM(vm, bank, filename, scarto) != PLUS4EMU_SUCCESS) {
+
+
+     carica_banco_cartuccia(bank, item, offset);
      ui_pop_menu();
      ui_error("Failed to attach cart image");
      return 1;
@@ -2281,15 +2737,45 @@ int emux_attach_cart(int menu_id, char *filename) {
   // Update attached cart name
   strncpy(item->str_value, filename, MAX_STR_VAL_LEN - 1);
   strncpy(item->displayed_value, filename, MAX_DSP_VAL_LEN - 1);
+  if (scarto != offset) {
+    scarti[bank - 2]->value = scarto;
+  }
+  if (strcmp(p4_avviata, filename) == 0) {
+    p4_avviata[0] = '\0';
+  }
   return 0;
 }
 
 void emux_set_cart_default(void) {
 }
 
+static int p4_crt_dallo_stato = 0;
+
 void emux_detach_cart(int menu_id) {
   int bank;
   struct menu_item* item;
+  if (menu_id == 0) {
+
+    int b, tolte = 0;
+    for (b = 0; b < 4; b++) {
+      if ((*p4_crt_voci[b])->str_value[0] != '\0') {
+        p4_crt_via((*p4_crt_voci[b])->str_value);
+        tolte = 1;
+      }
+    }
+    if (p4_crt_dallo_stato) {
+      p4_crt_dallo_stato = 0;
+      for (b = 4; b < 8; b++) {
+        Plus4VM_LoadROM(vm, (uint8_t)b, "", 0);
+      }
+      tolte = 1;
+    }
+    if (tolte) {
+      p4_avviata[0] = '\0';
+      reset_freddo();
+    }
+    return;
+  }
   switch (menu_id) {
      case MENU_PLUS4_DETACH_CART_C0_LO:
         bank = 2;
@@ -2323,12 +2809,16 @@ void emux_detach_cart(int menu_id) {
 
 
 
+
         return;
   }
   if (item == NULL) {
      return;
   }
 
+  if (bank >= 4) {
+    p4_crt_via(item->str_value);
+  }
   Plus4VM_LoadROM(vm, bank, "", 0);
   reset_freddo();
   item->displayed_value[0] = '\0';
@@ -2347,10 +2837,43 @@ void emux_alza_la_tastiera(void) {
   alza_tutti_i_tasti();
 }
 
+static int p4_stato_caricato = 0;
+
+
+
+
+static void p4_rimetti_il_menu(void) {
+  int banco;
+  if (!p4_stato_caricato) {
+    return;
+  }
+  p4_stato_caricato = 0;
+  p4_crt_dallo_stato = 0;
+  apply_sid_config();
+  Plus4VM_SetRAMConfiguration(vm,
+     ram_size_item->choice_ints[ram_size_item->value], 0x99999999UL);
+  for (banco = 2; banco <= 7; banco++) {
+    Plus4VM_LoadROM(vm, banco, "", 0);
+  }
+  apply_rom_config();
+  acia_secondo_la_memoria(ram_size_item->choice_ints[ram_size_item->value]);
+}
+
 void emux_reset(int isSoft) {
+
+
+  avvio_reset_in_coda = 0;
+  avvio_disco_in_coda[0] = '\0';
+  avvio_prg_in_coda[0] = '\0';
+  avvio_crt_in_coda[0] = '\0';
+  avvio_da_battere[0] = '\0';
+  if (avvio_stato != AVVIO_FERMO) {
+    avvio_finito();
+  }
   if (isSoft) {
-    Plus4VM_Reset(vm, 0);
+    reset_caldo();
   } else {
+    p4_rimetti_il_menu();
     reset_freddo();
   }
   alza_tutti_i_tasti();
@@ -2364,17 +2887,30 @@ void emux_reset(int isSoft) {
   }
 }
 
+
 int emux_save_state(char *filename) {
   if (Plus4VM_SaveState(vm, filename) != PLUS4EMU_SUCCESS) {
-    return 1;
+    return -1;
   }
   return 0;
 }
 
 int emux_load_state(char *filename) {
+  p4_stato_caricato = 1;
+  p4_crt_dallo_stato = 1;
+  p4_kernal_nuovo = 1;
   if (Plus4VM_LoadState(vm, filename) != PLUS4EMU_SUCCESS) {
-    return 1;
+    drive_vuoti_tornano();
+    return -1;
   }
+
+
+  drive_vuoti_tornano();
+
+  if (Plus4VM_GetVideoStandard(vm) != (is_ntsc() ? 1 : 0)) {
+    Plus4VM_SetVideoStandard(vm, is_ntsc() ? 1 : 0);
+  }
+  acia_secondo_la_memoria(ram_size_item->choice_ints[ram_size_item->value]);
   return 0;
 }
 
@@ -2400,6 +2936,12 @@ static int emux_tape_control_interno(int cmd) {
       return -1;
     }
     emux_display_tape_control_status(cmd);
+
+
+
+    if (cmd == EMUX_TAPE_REWIND || cmd == EMUX_TAPE_FASTFORWARD) {
+      Plus4VM_TapeStop(vm);
+    }
     switch (cmd) {
     case EMUX_TAPE_PLAY:
       Plus4VM_TapePlay(vm);
@@ -2454,16 +2996,16 @@ unsigned long emux_calculate_timing(double fps) {
   return 0;
 }
 
+
+
 double emux_calculate_fps() {
   // TODO: Enable custom timing calc in common when this if fixed.
-
-  if (p4_std_fps > 0) {
-    return p4_std_fps;
+  const int ntsc = is_ntsc();
+  const int cicli = circle_cycles_per_sec();
+  if (cicli > 0) {
+    return (double)cicli / (double)(ntsc ? P4_QUADRO_NTSC : P4_QUADRO_PAL);
   }
-  if (is_ntsc()) {
-    return 60;
-  }
-  return 50;
+  return ntsc ? 60 : 50;
 }
 
 
@@ -2772,8 +3314,28 @@ int emux_autostart_file(char* filename) {
     est[i] = '\0';
   }
 
-  if (strcmp(est, "d64") == 0 || strcmp(est, "d81") == 0 ||
-      strcmp(est, "d71") == 0 || strcmp(est, "g64") == 0) {
+  p4_perche = NULL;
+  if ((strcmp(est, "bin") == 0 || strcmp(est, "rom") == 0) && p4_rom_banchi(filename) == 0) {
+    if (!p4_e_un_programma(filename)) {
+      p4_perche = "Not a Plus/4 cartridge,\nand not a program";
+      return -1;
+    }
+    est[0] = '\0';
+  }
+  if (strcmp(est, "crt") == 0 || strcmp(est, "bin") == 0 || strcmp(est, "rom") == 0) {
+    if (est[0] == 'c' && !p4_crt_va(filename)) {
+      return -1;
+    }
+    snprintf(avvio_crt_in_coda, sizeof(avvio_crt_in_coda), "%s", filename);
+    avvio_disco_in_coda[0] = '\0';
+    avvio_prg_in_coda[0] = '\0';
+    avvio_reset_in_coda = 1;
+    return 0;
+  }
+  avvio_crt_in_coda[0] = '\0';
+
+  if (strcmp(est, "d64") == 0 || strcmp(est, "d81") == 0) {
+    avvio_prg_in_coda[0] = '\0';
 
 
     strncpy(avvio_disco_in_coda, filename, sizeof(avvio_disco_in_coda) - 1);
@@ -2782,10 +3344,26 @@ int emux_autostart_file(char* filename) {
     return 0;
   }
 
-  if (Plus4VM_LoadProgram(vm, filename) != PLUS4EMU_SUCCESS) {
-     return -1;
+
+
+
+
+  if (punto != NULL && strchr(punto, '/') != NULL) {
+    est[0] = '\0';
   }
-  avvio_parti("RUN\n", NULL);
+  if (est[0] != '\0' && strcmp(est, "prg") != 0 && strcmp(est, "p00") != 0) {
+    return -1;
+  }
+  {
+    FILE *f = fopen(filename, "rb");
+    if (f == NULL) {
+      return -1;
+    }
+    fclose(f);
+  }
+  snprintf(avvio_prg_in_coda, sizeof(avvio_prg_in_coda), "%s", filename);
+  avvio_disco_in_coda[0] = '\0';
+  avvio_reset_in_coda = 1;
   return 0;
 }
 
@@ -2825,12 +3403,138 @@ void emux_add_drive_option(struct menu_item* parent, int drive) {
   strcpy(voce->choices[2], "None");
 }
 
+
+
+
+#define P4_D64_BYTE 174848
+#define P4_D81_BYTE 819200
+
+static void p4_dischetto_vuoto(unsigned char *d, int d81) {
+  unsigned char *b;
+  int t;
+  int s;
+  int n;
+
+  memset(d, 0, d81 ? P4_D81_BYTE : P4_D64_BYTE);
+  if (!d81) {
+    b = d + 357 * 256;
+    b[0] = 18;
+    b[1] = 1;
+    b[2] = 'A';
+    for (t = 1; t <= 35; t++) {
+      n = t < 18 ? 21 : t < 25 ? 19 : t < 31 ? 18 : 17;
+      b[t * 4] = (unsigned char)(t == 18 ? n - 2 : n);
+      for (s = t == 18 ? 2 : 0; s < n; s++) {
+        b[t * 4 + 1 + s / 8] |= (unsigned char)(1 << (s & 7));
+      }
+    }
+    memset(b + 0x90, 0xA0, 27);
+    memcpy(b + 0x90, "DISK", 4);
+    memcpy(b + 0xA2, "  ", 2);
+    memcpy(b + 0xA5, "2A", 2);
+    b[256 + 1] = 0xFF;
+    return;
+  }
+  b = d + 39 * 40 * 256;
+  b[0] = 40;
+  b[1] = 3;
+  b[2] = 'D';
+  memset(b + 4, 0xA0, 25);
+  memcpy(b + 4, "DISK", 4);
+  memcpy(b + 22, "  ", 2);
+  memcpy(b + 25, "3D", 2);
+  for (n = 1; n <= 2; n++) {
+    unsigned char *m = b + n * 256;
+
+    m[0] = (unsigned char)(n == 1 ? 40 : 0);
+    m[1] = (unsigned char)(n == 1 ? 2 : 0xFF);
+    m[2] = 'D';
+    m[3] = 0xBB;
+    memcpy(m + 4, "  ", 2);
+    m[6] = 0xC0;
+    for (t = 0; t < 40; t++) {
+      m[16 + t * 6] = 40;
+      memset(m + 17 + t * 6, 0xFF, 5);
+    }
+    if (n == 1) {
+      m[16 + 39 * 6] = 36;
+      m[17 + 39 * 6] = 0xF0;
+    }
+  }
+  b[3 * 256 + 1] = 0xFF;
+}
+
+
+static int p4_scrivi_nuovo(const char *percorso, const unsigned char *dati, size_t quanti) {
+  FILE *f = fopen(percorso, "wb");
+  int bene;
+
+  if (f == NULL) {
+    return -1;
+  }
+  bene = fwrite(dati, 1, quanti, f) == quanti;
+  if (fclose(f) != 0) {
+    bene = 0;
+  }
+  if (!bene) {
+    remove(percorso);
+    return -1;
+  }
+  return 0;
+}
+
+static int p4_nome_gia_usato(const char *percorso) {
+  FILE *f = fopen(percorso, "rb");
+
+  if (f == NULL) {
+    return 0;
+  }
+  fclose(f);
+  ui_error("File already exists");
+  return 1;
+}
+
 void emux_create_disk(struct menu_item* item, fullpath_func fullpath) {
-  // Not supported for plus/4
+  int d81 = item->id == MENU_CREATE_D81_FILE;
+  size_t quanti = d81 ? P4_D81_BYTE : P4_D64_BYTE;
+  unsigned char *d;
+  int r = -1;
+
+  if ((!d81 && item->id != MENU_CREATE_D64_FILE) || item->type != TEXTFIELD ||
+      !menu_nome_nuovo(item->str_value, d81 ? ".d81" : ".d64") || p4_nome_gia_usato(fullpath(DIR_DISKS, item->str_value))) {
+    return;
+  }
+  ui_info("Creating...");
+  d = (unsigned char *)malloc(quanti);
+  if (d != NULL) {
+    p4_dischetto_vuoto(d, d81);
+    r = p4_scrivi_nuovo(fullpath(DIR_DISKS, item->str_value), d, quanti);
+    free(d);
+  }
+  if (r < 0) {
+    ui_pop_menu();
+    ui_error("Create disk image failed");
+    return;
+  }
+  menu_file_nuovo(0, item->str_value, fullpath(DIR_DISKS, item->str_value));
 }
 
 void emux_create_tape(struct menu_item* item, fullpath_func fullpath) {
-  // Not supported for plus/4
+  static const unsigned char testa[16] = {0x02, 0x75, 0xCD, 0x72, 0x1C, 0x44, 0x51, 0x26, 0, 0, 0, 1, 0, 0, 0x5D, 0xC0};
+  unsigned char d[4096];
+
+  if (item->type != TEXTFIELD || !menu_nome_nuovo(item->str_value, ".tap") || p4_nome_gia_usato(fullpath(DIR_TAPES, item->str_value))) {
+    return;
+  }
+  ui_info("Creating...");
+  memset(d, 0xFF, sizeof(d));
+  memcpy(d, testa, sizeof(testa));
+  if (p4_scrivi_nuovo(fullpath(DIR_TAPES, item->str_value), d, sizeof(d)) < 0) {
+    ui_pop_menu();
+    ui_error("Create tape image failed");
+    return;
+  }
+  menu_file_nuovo(1, item->str_value, fullpath(DIR_TAPES, item->str_value));
 }
 
 void emux_set_joy_port_device(int port_num, int dev_id) {
@@ -2934,6 +3638,7 @@ void emux_add_keyboard_options(struct menu_item* parent) {
   strcpy(keyboard_layout_item->choices[1], "Italiana");
   strcpy(keyboard_layout_item->choices[2], "British");
   strcpy(keyboard_layout_item->choices[3], "Deutsch");
+  strcpy(keyboard_layout_item->choices[4], "Espanol");
   keyboard_layout_item->value =
       (keyboard_layout >= 0 && keyboard_layout < N_DISPOSIZIONI)
         ? keyboard_layout : 0;
@@ -2980,10 +3685,14 @@ void emux_video_color_setting_changed(int display_num) {
   Plus4VideoDecoder_UpdatePalette(videoDecoder);
   // Plus4Emu doesn't use an indexed palette so we have to allow
   // the decoder to draw a frame after we change a color param.
-  wait_vsync = 1;
-  do {
-    Plus4VM_Run(vm, 2000);
-  } while (wait_vsync);
+
+
+  for (int giro = 0; giro < 2; giro++) {
+    wait_vsync = 1;
+    do {
+      Plus4VM_Run(vm, 2000);
+    } while (wait_vsync);
+  }
 }
 
 void emux_set_color_brightness(int display_num, int value) {
@@ -3215,7 +3924,7 @@ int emux_handle_rom_change(struct menu_item* item, fullpath_func fullpath) {
 
 void emux_set_iec_dir(int unit, char* dir) {
   Plus4VM_SetWorkingDirectory(vm, dir);
-  strcpy (last_iec_dir, dir);
+  snprintf(last_iec_dir, sizeof(last_iec_dir), "%s", dir);
 }
 
 
@@ -3366,6 +4075,7 @@ int emux_handle_menu_change(struct menu_item* item) {
       Plus4VM_SetRAMConfiguration(vm,
          ram_size_item->choice_ints[ram_size_item->value], 0x99999999UL);
       apply_rom_config();
+      drive_vuoti_tornano();
       acia_secondo_la_memoria(
          ram_size_item->choice_ints[ram_size_item->value]);
       return 1;
@@ -3392,6 +4102,8 @@ int emux_handle_menu_change(struct menu_item* item) {
          strcpy (c0_hi_item->str_value,"");
          strcpy (c0_hi_item->displayed_value,"");
          c0_hi_offset_item->value = 0;
+         Plus4VM_LoadROM(vm, 2, "", 0);
+         Plus4VM_LoadROM(vm, 3, "", 0);
       }
 
 
@@ -3416,6 +4128,7 @@ int emux_handle_menu_change(struct menu_item* item) {
       reset_freddo();
       return 1;
     case MENU_KEYBOARD_MAPPING:
+      keyboard_mapping = item->value;
       aggiorna_voce_layout();
       aggiorna_tastiera_del_menu();
       load_keymap();
@@ -3432,6 +4145,13 @@ int emux_handle_menu_change(struct menu_item* item) {
 }
 
 int emux_handle_quick_func(int button_func, fullpath_func fullpath) {
+
+
+  if (button_func == BTN_ASSIGN_FLUSH_DISK) {
+    Plus4VM_FlushFloppyDrives(vm);
+    overlay_avviso("DISKS FLUSHED");
+    return 1;
+  }
   return 0;
 }
 
@@ -3528,8 +4248,10 @@ void emux_load_additional_settings() {
        color_contrast = value;
     } else if (strcmp(name,"color_gamma") == 0) {
        color_gamma = value;
-    } else if (strcmp(name,"color_tint") == 0) {
+    } else if (strcmp(name,"color_tint") == 0 || strcmp(name,"tintcolor_") == 0) {
        color_tint = value;
+    } else if (strcmp(name,"color_saturation") == 0) {
+       color_saturation = value;
     } else if (strcmp(name,"keyboard_mapping") == 0) {
        keyboard_mapping = value;
     } else if (strcmp(name,"keyboard_layout") == 0) {
@@ -3568,16 +4290,16 @@ void emux_save_additional_settings(FILE *fp) {
   if (strlen(c0_hi_item->str_value) > 0) {
      fprintf (fp,"rom_c0_hi=%s\n", c0_hi_item->str_value);
   }
-  if (strlen(c1_lo_item->str_value) > 0) {
+  if (p4_da_salvare(c1_lo_item)) {
      fprintf (fp,"rom_c1_lo=%s\n", c1_lo_item->str_value);
   }
-  if (strlen(c1_hi_item->str_value) > 0) {
+  if (p4_da_salvare(c1_hi_item)) {
      fprintf (fp,"rom_c1_hi=%s\n", c1_hi_item->str_value);
   }
-  if (strlen(c2_lo_item->str_value) > 0) {
+  if (p4_da_salvare(c2_lo_item)) {
      fprintf (fp,"rom_c2_lo=%s\n", c2_lo_item->str_value);
   }
-  if (strlen(c2_hi_item->str_value) > 0) {
+  if (p4_da_salvare(c2_hi_item)) {
      fprintf (fp,"rom_c2_hi=%s\n", c2_hi_item->str_value);
   }
   fprintf (fp,"rom_c0_lo_off=%d\n", c0_lo_offset_item->value);
@@ -3589,7 +4311,8 @@ void emux_save_additional_settings(FILE *fp) {
   fprintf (fp,"color_brightness=%d\n", color_brightness);
   fprintf (fp,"color_contrast=%d\n", color_contrast);
   fprintf (fp,"color_gamma=%d\n", color_gamma);
-  fprintf (fp,"tintcolor_=%d\n", color_tint);
+  fprintf (fp,"color_tint=%d\n", color_tint);
+  fprintf (fp,"color_saturation=%d\n", color_saturation);
   fprintf (fp,"keyboard_mapping=%d\n", keyboard_mapping_item->value);
   fprintf (fp,"keyboard_layout=%d\n", keyboard_layout_item->value);
   fprintf (fp,"crt_filter=%d\n", crt_filter);
@@ -3620,6 +4343,23 @@ void emux_load_settings_done(void) {
   applica_modello_drive(9, drive_model_9);
 
 
+  if (color_brightness != 1000) {
+    emux_set_color_brightness(0, color_brightness);
+  }
+  if (color_contrast != 666) {
+    emux_set_color_contrast(0, color_contrast);
+  }
+  if (color_gamma != 800) {
+    emux_set_color_gamma(0, color_gamma);
+  }
+  if (color_tint != 1000) {
+    emux_set_color_tint(0, color_tint);
+  }
+  if (color_saturation != 1000) {
+    emux_set_color_saturation(0, color_saturation);
+  }
+
+
   for (int unit = 8; unit <= 11; unit++) {
     const char *path = menu_disco_tenuto(unit);
     if (path == NULL || !menu_disco_tenuto_volume(unit)) {
@@ -3638,7 +4378,7 @@ void emux_load_settings_done(void) {
 
 static void init_video(void) {
   if (is_ntsc()) {
-     vertical_res = 242 * raster_skip;
+     vertical_res = 244 * raster_skip;
      raster_low = 18 * raster_skip;
   } else {
      vertical_res = 288 * raster_skip;
@@ -3666,7 +4406,7 @@ static void init_video(void) {
     canvas_state[VIC_INDEX].max_border_w = 32;
     canvas_state[VIC_INDEX].max_border_h = 22 * raster_skip;
     time_advance = 1666;
-    Plus4VM_SetVideoClockFrequency(vm, 14318180);
+    p4_quarzo(1);
     strcpy(rom_kernal,"/PLUS4EMU/p4_ntsc.rom");
     Plus4VideoDecoder_SetNTSCMode(videoDecoder, 1);
   } else {
@@ -3675,7 +4415,7 @@ static void init_video(void) {
     canvas_state[VIC_INDEX].max_border_w = 32;
     canvas_state[VIC_INDEX].max_border_h = 40 * raster_skip;
     time_advance = 2000;
-    Plus4VM_SetVideoClockFrequency(vm, 17734475);
+    p4_quarzo(0);
     strcpy(rom_kernal,"/PLUS4EMU/p4kernal.rom");
     Plus4VideoDecoder_SetNTSCMode(videoDecoder, 0);
   }

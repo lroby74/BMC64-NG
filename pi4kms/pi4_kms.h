@@ -64,12 +64,22 @@ void RequestComposite(bool composite);
 
 
 bool CompositeHoldTest(unsigned duration_ms);
-void LogCompositeState(const char *phase);
+void LogCompositeState(const char *phase, bool breve = false);
 
 
 
 bool CompositeArreso();
 void CompositeLascia();
+
+
+
+
+int CompositeStandardFissa();
+int CompositeStandardOra();
+int CompositeStandardAvvio();
+void CompositeStandardScrivi(bool ntsc, bool spegni);
+void CompositeStandardRiaccendi();
+bool CompositeStandardGira(uint32_t *quadro_us);
 
 
 

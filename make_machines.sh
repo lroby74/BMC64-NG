@@ -28,13 +28,13 @@ pi4-64)
    KERNEL=kernel8-rpi4.img
    OUT=$KERNEL
    RASPBERRYPI=4
-   MACHINES="C64SC:c64sc C64:c64 C64DTV:c64dtv C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
+   MACHINES="C64SC:c64sc C64:c64 C64DTV:c64dtv C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu Mega65:mega65 C64U:c64u"
    ;;
 pi5)
    KERNEL=kernel_2712.img
    OUT=$KERNEL
    RASPBERRYPI=5
-   MACHINES="C64SC:c64sc C64:c64 C64DTV:c64dtv C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu"
+   MACHINES="C64SC:c64sc C64:c64 C64DTV:c64dtv C128:c128 VIC20:vic20 Plus4:plus4 PET:pet Plus4Emu:plus4emu Mega65:mega65 C64U:c64u"
    ;;
 pi0|pi2|pi3|pi4)
    echo "$BOARD is a 32-bit target of the original BMC64: it cannot be built from this" >&2
@@ -97,7 +97,27 @@ for m in $MACHINES
 do
    P1=`echo $m | sed 's/:.*$//'`
    P2=`echo $m | sed 's/^.*://'`
+   MK=Makefile-$P1
    echo "Building $P1 -> ${OUT}.$P2"
+   case "$P1" in
+   Mega65)
+      # the engine of the MEGA65 (third_party/xemu/README.md)
+      if ! (cd third_party/xemu && make clean && make)
+      then
+         echo "Build failed for third_party/xemu" >&2
+         exit 1
+      fi
+      ;;
+   C64U)
+      # the C64 Ultimate is the C64SC kernel with its own menu
+      MK=Makefile-C64SC
+      if ! (cd third_party/common && make clean && BOARD=$BOARD BMC64_MACHINE=C64U make)
+      then
+         echo "Build failed for third_party/common (C64 Ultimate)" >&2
+         exit 1
+      fi
+      ;;
+   esac
    if ! make clean
    then
       echo "make clean failed" >&2
@@ -111,7 +131,7 @@ do
    else
       BOARD_MAKE=$BOARD
    fi
-   if ! BOARD=$BOARD_MAKE make -f Makefile-$P1
+   if ! BOARD=$BOARD_MAKE make -f $MK
    then
       echo "Build failed for $P1" >&2
       exit 1

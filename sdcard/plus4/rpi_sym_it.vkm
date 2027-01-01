@@ -19,10 +19,10 @@ Escape 7 7 8         /*          ESC -> Run/Stop     */
 0             6 5 16  /* =           */
 Dash          3 0 33  /* '           */
 Dash          6 7 1   /* ?           */
-Equals        4 3 33  /* ^           (scelta) */
-Equals        6 4 1   /* Pi          (scelta) */
-Pound 6 5 32         /*            = -> =            */
-Pound 6 6 16         /*            + -> +            */
+Equals         4 3 33  /* up arrow (choice) */
+Equals         4 3 1   /* up arrow ^ */
+Pound          6 4 32  /* Escape (choice) */
+Pound          6 5 1   /* left arrow (choice) */
 BackSpace 0 0 8      /*    Backspace -> DEL          */
 Control_L     7 5 8192   /*        Cntrl -> CBM          */
 q 7 6 8              /*            Q -> Q            */
@@ -54,7 +54,8 @@ SemiColon     0 7 32  /* @           (scelta) */
 SemiColon     5 5 16  /* :           (scelta) */
 SingleQuote   1 0 33  /* #           (scelta) */
 SingleQuote   7 3 1   /* "           (scelta) */
-BackSlash     6 4 8   /* Freccia sx  (scelta) */
+BackSlash      6 4 32  /* Escape (choice) */
+BackSlash      6 5 1   /* left arrow (choice) */
 Shift_L 1 7 4        /*   Left Shift -> Left Shift   */
 CapsLock 1 7 64      /*    Caps Lock -> Shift Lock   */
 z 1 4 8              /*            Z -> Z            */

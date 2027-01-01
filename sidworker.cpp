@@ -19,7 +19,7 @@
 
 
 
-
+// The worker of core 2 follows src/sidworker.cpp of BMX by kdre76 (GPL v3).
 #include "sidworker.h"
 #if !defined(__aarch64__) && !defined(__arm__)
 #include <sched.h>

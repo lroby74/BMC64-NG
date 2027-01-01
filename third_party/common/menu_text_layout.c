@@ -104,6 +104,26 @@ static const menu_text_key_t de_text_keys[] = {
 
 
 
+
+
+
+
+static const menu_text_key_t es_text_keys[] = {
+ {KEYCODE_1, '1', '!'}, {KEYCODE_2, '2', '"'}, {KEYCODE_3, '3', '\0'},
+ {KEYCODE_4, '4', '$'}, {KEYCODE_5, '5', '%'}, {KEYCODE_6, '6', '&'},
+ {KEYCODE_7, '7', '/'}, {KEYCODE_8, '8', '('}, {KEYCODE_9, '9', ')'},
+ {KEYCODE_0, '0', '='}, {KEYCODE_Dash, '\'', '?'},
+ {KEYCODE_Equals, '\0', '\0'},
+ {KEYCODE_LeftBracket, '`', '^'}, {KEYCODE_RightBracket, '+', '*'},
+ {KEYCODE_SemiColon, '\0', '\0'}, {KEYCODE_SingleQuote, '\0', '\0'},
+ {KEYCODE_BackSlash, '\0', '\0'}, {KEYCODE_BackQuote, '\0', '\0'},
+ {KEYCODE_KP_BackSlash, '<', '>'},
+ {KEYCODE_Comma, ',', ';'}, {KEYCODE_Period, '.', ':'},
+ {KEYCODE_Slash, '-', '_'}, {KEYCODE_Space, ' ', ' '},
+};
+
+
+
 static const menu_text_key_t positional_text_keys[] = {
  {KEYCODE_1, '1', '!'}, {KEYCODE_2, '2', '"'}, {KEYCODE_3, '3', '#'},
  {KEYCODE_4, '4', '$'}, {KEYCODE_5, '5', '%'}, {KEYCODE_6, '6', '&'},
@@ -156,6 +176,19 @@ static const menu_text_altgr_t de_altgr_keys[] = {
  {KEYCODE_RightBracket, '~', '\0'}, {KEYCODE_KP_BackSlash, '|', '\0'},
 };
 
+
+
+
+
+static const menu_text_altgr_t es_altgr_keys[] = {
+ {KEYCODE_BackQuote, '\\', '\\'}, {KEYCODE_1, '|', '\0'}, {KEYCODE_2, '@', '\0'},
+ {KEYCODE_3, '#', '\0'}, {KEYCODE_4, '~', '$'}, {KEYCODE_7, '{', '\0'},
+ {KEYCODE_8, '[', '\0'}, {KEYCODE_9, ']', '\0'}, {KEYCODE_0, '}', '\0'},
+ {KEYCODE_Dash, '\\', '\0'}, {KEYCODE_LeftBracket, '[', '\0'},
+ {KEYCODE_RightBracket, ']', '\0'}, {KEYCODE_SemiColon, '~', '\0'},
+ {KEYCODE_SingleQuote, '{', '\0'}, {KEYCODE_BackSlash, '}', '\0'},
+};
+
 #define QUANTI(t) ((size_t)(sizeof(t) / sizeof((t)[0])))
 
 char menu_text_layout_key_to_char(long key, int shifted,
@@ -194,6 +227,10 @@ char menu_text_layout_key_to_char(long key, int shifted,
       text_keys = de_text_keys;
       text_key_count = QUANTI(de_text_keys);
       break;
+    case MENU_TEXT_LAYOUT_ES:
+      text_keys = es_text_keys;
+      text_key_count = QUANTI(es_text_keys);
+      break;
     default:
       break;
     }
@@ -228,6 +265,9 @@ char menu_text_layout_altgr_to_char(long key, int shifted,
   } else if (keyboard_layout == MENU_TEXT_LAYOUT_DE) {
     t = de_altgr_keys;
     quanti = QUANTI(de_altgr_keys);
+  } else if (keyboard_layout == MENU_TEXT_LAYOUT_ES) {
+    t = es_altgr_keys;
+    quanti = QUANTI(es_altgr_keys);
   } else {
     return '\0';
   }

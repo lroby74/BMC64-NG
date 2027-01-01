@@ -1,0 +1,83 @@
+# USBSID-Pico-driver
+This repo contains the driver code for USBSID-Pico in C, Java and JAvascript.
+
+For more information about [USBSID-Pico](https://github.com/LouDnl/USBSID-Pico) visit the main [repo](https://github.com/LouDnl/USBSID-Pico).  
+
+# Cycle timing
+Cycled write carries delay value. Board spends **delay + 1** PHI2 cycles on it, write cycle included.
+
+| Host path | Value to send |
+|---|---|
+| USB (CDC or WebUSB), any driver or own protocol code | spacing since previous write **minus 1**, 0 stays 0 |
+| Network SID Device (NSD) | spacing unchanged, firmware subtracts: **do not** subtract in host |
+
+Drivers (C/C++, Java, Javascript) send values as given: subtract in emulator or player code.
+```c
+delay = (spacing > 0) ? (spacing - 1) : 0;
+```
+Without it every write plays 1 cycle late. With matching board clock and continuous writes lag keeps growing, digi tunes can click or skip.
+
+# C/C++ API
+Full API documentation: [docs/CPP_API.md](https://github.com/LouDnl/USBSID-Pico-driver/blob/master/docs/CPP_API.md).  
+Usage information is available in [USBSID.h](src/USBSID.h).  
+For native C applications refer to [USBSIDInterface.h](src/USBSIDInterface.h) which is a wrapper around the C++ functions.  
+For using multiple boards at once refer to [USBSID_Manager.h](src/USBSID_Manager.h), which opens every attached board and addresses all their SIDs as one continuous range of SID numbers. Each board's SIDs follow that board's own configuration (its SID numbering, flipped/mixed socket presets included). Remapping them is up to the player/emulator settings or command line.  
+For native C applications refer to [USBSIDManagerInterface.h](src/USBSIDManagerInterface.h) which is a wrapper around the multiboard C++ functions.  
+
+## Vice
+[libusbsiddrv-vice](libusbsiddrv-vice) holds `Makefile.am` for the driver in Vice (`vice/src/lib/libusbsiddrv`), its sources are in [src](src). Run `test/ci/sync_vice.sh` to copy `src/*.cpp`, `src/*.h`, `README.md` and `LICENSE` into it, or use the `USBSID-Pico-driver-vice-<version>` archive of a release. See [NOTICE.md](libusbsiddrv-vice/NOTICE.md).  
+
+# Java API
+Full API documentation: [docs/JAVA_API.md](https://github.com/LouDnl/USBSID-Pico-driver/blob/master/docs/JAVA_API.md).  
+See the interface file for available functions [IUSBSID.java](java/usbsid-usb-driver-library-java/src/main/java/usbsid/IUSBSID.java).  
+
+## Board selection
+Driver 1.3.0 adds four static methods in [USBSIDDevice.java](java/usbsid-usb-driver-library-java/src/main/java/usbsid/USBSIDDevice.java). Without target, `new USBSID()` + `USBSID_init()` opens first board found.  
+
+| Method | Description |
+|---|---|
+| `List<DeviceInfo> enumerate_USBSID()` | List attached boards in bus and port path order: `serial`, `product`, `bus`, `portPath` (`portPathString()`), `index`. Opens each board briefly, claims none |
+| `void settargetserial_USBSID(String serial)` | Select board by serial number, case insensitive. Empty or null: no serial target. Wins over index target |
+| `void settargetindex_USBSID(int index)` | Select board by `index`, negative: no index target. libusb drivers only: usbx without serial target fails to open |
+| `String getserial_USBSID()` | Return serial number of open board, empty when closed or unreadable |
+
+Target applies to every following open until changed. Open fails when no board matches. Windows with non-default driver (default: UsbDk): call `setdriver_USBSID()` before `enumerate_USBSID()`.  
+
+# Javascript
+A Javascript driver example around [USBSID-Player](https://github.com/LouDnl/USBSID-Player) can be found in the main repo [examples dir](https://github.com/LouDnl/USBSID-Pico/examples/config-tool-web/uspico).  
+Two older examples with jsSID are in the [Javascript](https://github.com/LouDnl/USBSID-Pico-driver/javascript).  
+```shell
+# to run them clone this repository and run `web.py` in the example directory.
+git clone https://github.com/LouDnl/USBSID-Pico-driver
+
+# change directory
+cd USBSID-Pico-driver/javascript/webusb-jsSID
+# or
+cd USBSID-Pico-driver/javascript/webusb-jsSID-worker_driver
+
+# run the example
+python3 web.py
+
+# open a webbrowser and go to http://localhost:8000
+# click connect and select your board
+# click the two dots .. to load the sample SID file
+# auto play commences
+```
+
+# Usage
+This driver code (or an adapted/ rewritten variant of it) is used in:
+- [Vice](https://github.com/VICE-Team/svn-mirror/tree/main/vice/src/lib/libusbsiddrv)
+- [libsidplayfp](https://github.com/libsidplayfp/libsidplayfp/tree/master/src/builders/usbsid-builder)
+- [JSidplay2](https://sourceforge.net/p/jsidplay2/git/ci/master/tree/lib/usbsid/)
+- [Denise](https://github.com/LouDnl/denise_usbsid/tree/master/deps/USBSID-Pico)
+- [Acid64 Pro](https://acid64.com/download)
+- [Phosphor](https://github.com/sandlbn/Phosphor)
+  * Uses an in Rust rewritten variant [USBSID-Pico-Rust-driver](https://github.com/sandlbn/USBSID-Pico-Rust-driver)
+- [Deepsid](https://github.com/Chordian/deepsid/tree/master/js/handlers)
+- [USBSID-Player](https://github.com/LouDnl/USBSID-Player)
+- [SidBerry (fork)](https://github.com/LouDnl/SidBerry)
+- [gt2ultra (fork)](https://github.com/LouDnl/GTUltra-USBSID/tree/master/src/driver)
+- [RetroDebugger (fork)](https://github.com/LouDnl/RetroDebugger/tree/master/platform/Linux/src.Linux/usbsid)
+- [emudore embedded (fork of emudore)](https://github.com/LouDnl/emudore-embedded)
+- goattracker2 (fork)
+- sidfactory2 (fork)

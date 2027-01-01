@@ -1,0 +1,12 @@
+BMC64-NG does not include the Commodore ROMs. Copy them into this folder
+from a legal source, for example the PET folder of the official VICE 3.11
+(data/PET in the source package) or C64 Forever. The names must be exactly
+these, as in VICE 3.11. The simplest way is to copy all the
+files of that folder here, not the folder itself.
+
+Needed for the default PET:
+  kernal-4.901465-22.bin           KERNAL
+  basic-4.901465-23-20-21.bin      BASIC 4
+  edit-4-80-b-50Hz.901474-04.bin   editor
+  characters-2.901447-10.bin       character generator
+The other PET models use the other files of the VICE PET folder.

@@ -12,9 +12,10 @@ Escape         63   8   # Stop         ESC -> Run/Stop
 0              35  32   # 0            0
 0              53  16   # [SHIFT] =            =
 Dash           55   1   # /            ?
-Equals         24   1   # 7            '
-Pound          53  32   # =            = -> =
-Pound          54  16   # [SHIFT] +            + -> +
+Equals 24 33 # ' (choice)
+Equals 52 16 # Escape `, as on the US keyboard
+Pound 8 33 # #
+Pound 24 1 # '
 BackSpace       0   8   # Del          Backspace -> DEL
 Control_L      61   8   # C=           Cntrl -> CBM
 q              62   8   # Q            Q -> Q
@@ -46,9 +47,10 @@ SemiColon       7  32   # @            @           (scelta)
 SemiColon      45  16   # [SHIFT] :            :           (scelta)
 SingleQuote     2  32   # £           Lira        (era un doppione delle " di SHIFT+2)
 SingleQuote    59   1   # [SHIFT] 2            "
-BackQuote      35  33   # 0            ^           (scelta)
-BackQuote      52   1   # [SHIFT] Esc          Pi          (scelta)
-BackSlash      52   8   # Esc          Freccia sx  (scelta)
+BackQuote 35 33 # up arrow (choice)
+BackQuote 53 1 # left arrow (choice)
+BackSlash 8 33 # #
+BackSlash 24 1 # '
 Shift_L        15   8   # Shift        Left Shift -> Left Shift
 CapsLock       15  64   # Shift        Caps Lock -> Shift Lock
 y              12   8   # Z            Z -> Z

@@ -76,6 +76,7 @@ int circle_http_get(const char *host, const char *percorso, char *dati, unsigned
 #define P4W_VOCI 8000
 #define P4W_PAGINE 60
 #define P4W_ATTESI 8
+#define P4W_VUOTA_US 10000000u
 
 
 enum {
@@ -115,6 +116,7 @@ struct p4w_elenco {
   int n;
   struct p4w_voce *voci;
   unsigned eta;
+  uint64_t scade;
 };
 
 static struct p4w_elenco elenchi[P4W_ELENCHI];
@@ -127,6 +129,7 @@ struct p4w_tenuto {
   char *dati;
   unsigned n;
   int stato;
+  uint64_t scade;
 };
 static struct p4w_tenuto tenuti[P4W_TENUTI];
 static unsigned tenuti_prossimo;
@@ -659,7 +662,7 @@ static void nome_da_percorso(const char *url, char *nome, size_t max) {
 
 
 static int file_buono(const char *url) {
-  static const char *const buone[] = {".prg", ".p00", ".tap", ".t64", ".d64", ".d71", ".d81", ".g64", ".crt", ".zip"};
+  static const char *const buone[] = {".prg", ".p00", ".tap", ".t64", ".d64", ".d71", ".d81", ".g64", ".crt", ".bin", ".rom", ".zip"};
   size_t l = strlen(url), i;
 
   if (strncmp(url, "/dl/", 4) != 0 && strncmp(url, "/tap/", 5) != 0) {
@@ -910,7 +913,17 @@ static uint32_t crc_di(const unsigned char *p, unsigned n) {
 
 
 
+
+
+
+
+
+
 extern void circle_sleep(long);
+extern uint64_t circle_get_ticks64(void);
+static uint64_t adesso_us(void) {
+  return circle_get_ticks64();
+}
 static void p4w_aspetta_un_poco(void) {
   circle_sleep(3000000);
 }
@@ -1120,7 +1133,7 @@ static int scarica(const char *url_intero, const char **dati, unsigned *n) {
   snprintf(url, sizeof(url), "%s", url_intero);
   url[strcspn(url, "#")] = '\0';
   for (i = 0; i < P4W_TENUTI; i++) {
-    if (tenuti[i].stato != 0 && strcmp(tenuti[i].url, url) == 0) {
+    if (tenuti[i].stato != 0 && strcmp(tenuti[i].url, url) == 0 && (tenuti[i].scade == 0 || adesso_us() < tenuti[i].scade)) {
       t = &tenuti[i];
     }
   }
@@ -1162,6 +1175,7 @@ static int scarica(const char *url_intero, const char **dati, unsigned *n) {
     t->dati = st == 200 ? b : NULL;
     t->n = st == 200 ? l : 0;
     t->stato = st;
+    t->scade = st == 200 ? 0 : adesso_us() + P4W_VUOTA_US;
   }
   *dati = t->dati;
   *n = t->n;
@@ -1185,6 +1199,21 @@ static int pagina(const char *url, const char **html) {
 }
 
 
+
+static void dimentica(const char *url) {
+  int i;
+
+  for (i = 0; i < P4W_TENUTI; i++) {
+    if (tenuti[i].stato != 0 && strcmp(tenuti[i].url, url) == 0) {
+      free(tenuti[i].dati);
+      tenuti[i].dati = NULL;
+      tenuti[i].n = 0;
+      tenuti[i].stato = 0;
+    }
+  }
+}
+
+
 int p4w_pronto(void) {
   const char *html;
   int r;
@@ -1199,9 +1228,11 @@ int p4w_pronto(void) {
       sbaglio("Out of memory");
     }
     printf("[P4W] il sito non risponde: %s\n", errore);
+    dimentica("/games");
     return -1;
   }
   if (strstr(html, "href=\"/games/A\"") == NULL) {
+    dimentica("/games");
     sbaglio("Plus/4 World page not understood: /games");
     printf("[P4W] %s\n", errore);
     return -1;
@@ -1219,6 +1250,22 @@ static const char *const lettere[27] = {"0-9", "A", "B", "C", "D", "E", "F", "G"
 static const char *const categorie[6] = {"Game", "Demo", "Utility", "Magazine", "Educational", "Misc-Unknown"};
 static const char *const periodi[3][2] = {
     {"Last Week", "/newstuff/7/1"}, {"Last 30 days", "/newstuff/30/1"}, {"Last 60 days", "/newstuff/60/1"}};
+
+
+static void in_prova(const char *url) {
+  size_t l = strcspn(url, "#");
+  int i;
+
+  if (l == 0) {
+    return;
+  }
+  for (i = 0; i < P4W_TENUTI; i++) {
+    if (tenuti[i].stato != 0 && tenuti[i].scade == 0 && strncmp(tenuti[i].url, url, l) == 0 &&
+        (tenuti[i].url[l] == '\0' || tenuti[i].url[l] == '/')) {
+      tenuti[i].scade = adesso_us() + P4W_VUOTA_US;
+    }
+  }
+}
 
 
 static int costruisci(unsigned char tipo, const char *url, struct p4w_fa *f) {
@@ -1388,6 +1435,12 @@ static int elenco_di(unsigned char tipo, const char *url, const struct p4w_elenc
 
   for (i = 0; i < P4W_ELENCHI; i++) {
     if (elenchi[i].tipo == tipo && strcmp(elenchi[i].url, url) == 0) {
+
+      if (elenchi[i].scade != 0 && adesso_us() >= elenchi[i].scade) {
+        free(elenchi[i].voci);
+        memset(&elenchi[i], 0, sizeof(elenchi[i]));
+        break;
+      }
       elenchi[i].eta = ++orologio;
       *e = &elenchi[i];
       return 0;
@@ -1395,6 +1448,10 @@ static int elenco_di(unsigned char tipo, const char *url, const struct p4w_elenc
   }
   memset(&f, 0, sizeof(f));
   r = costruisci(tipo, url, &f);
+
+  if (r < 0 || f.n == 0) {
+    in_prova(url);
+  }
   if (r < 0) {
     free(f.voci);
     return r;
@@ -1419,6 +1476,7 @@ static int elenco_di(unsigned char tipo, const char *url, const struct p4w_elenc
   elenchi[posto].voci = f.voci;
   elenchi[posto].n = f.n;
   elenchi[posto].eta = ++orologio;
+  elenchi[posto].scade = f.n == 0 ? adesso_us() + P4W_VUOTA_US : 0;
   *e = &elenchi[posto];
   return 0;
 }

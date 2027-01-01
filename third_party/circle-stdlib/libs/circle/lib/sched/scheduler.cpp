@@ -27,6 +27,28 @@
 
 static const char FromScheduler[] = "sched";
 
+
+
+
+#undef MAX_TASKS
+#define MAX_TASKS	64
+static CTask *s_pTask[MAX_TASKS];
+extern "C" {
+volatile unsigned bmc_compiti_vivi = 0;
+volatile unsigned bmc_compiti_massimo = 0;
+extern const unsigned bmc_compiti_posti;
+const unsigned bmc_compiti_posti = MAX_TASKS;
+}
+
+static void ContaCompito (int nQuanti)
+{
+	bmc_compiti_vivi = bmc_compiti_vivi + nQuanti;
+	if (bmc_compiti_vivi > bmc_compiti_massimo)
+	{
+		bmc_compiti_massimo = bmc_compiti_vivi;
+	}
+}
+
 CScheduler *CScheduler::s_pThis = 0;
 
 CScheduler::CScheduler (void)
@@ -61,7 +83,7 @@ void CScheduler::Yield (void)
 	}
 
 	assert (m_nCurrent < MAX_TASKS);
-	CTask *pNext = m_pTask[m_nCurrent];
+	CTask *pNext = s_pTask[m_nCurrent];
 	assert (pNext != 0);
 	if (m_pCurrent == pNext)
 	{
@@ -132,7 +154,7 @@ CTask *CScheduler::GetTask (const char *pTaskName)
 
 	for (unsigned i = 0; i < m_nTasks; i++)
 	{
-		CTask *pTask = m_pTask[i];
+		CTask *pTask = s_pTask[i];
 
 		if (   pTask != 0
 		    && strcmp (pTask->GetName (), pTaskName) == 0)
@@ -149,7 +171,7 @@ boolean CScheduler::IsValidTask (CTask *pTask)
 	unsigned i;
 	for (i = 0; i < m_nTasks; i++)
 	{
-		if (m_pTask[i] != 0 && m_pTask[i] == pTask)
+		if (s_pTask[i] != 0 && s_pTask[i] == pTask)
 			return TRUE;
 	}
 
@@ -185,9 +207,9 @@ void CScheduler::ResumeNewTasks (void)
 		unsigned i;
 		for (i = 0; i < m_nTasks; i++)
 		{
-			if (m_pTask[i] != 0 && m_pTask[i]->GetState() == TaskStateNew)
+			if (s_pTask[i] != 0 && s_pTask[i]->GetState() == TaskStateNew)
 			{
-				m_pTask[i]->Start();
+				s_pTask[i]->Start();
 			}
 		}
 
@@ -201,7 +223,7 @@ boolean CScheduler::EnumerateTasks (boolean (*pCallback) (CTask *pTask, const ch
 {
 	for (unsigned i = 0; i < m_nTasks; i++)
 	{
-		CTask *pTask = m_pTask[i];
+		CTask *pTask = s_pTask[i];
 		if (pTask == 0)
 		{
 			continue;
@@ -235,7 +257,7 @@ void CScheduler::ListTasks (CDevice *pTarget)
 
 	for (unsigned i = 0; i < m_nTasks; i++)
 	{
-		CTask *pTask = m_pTask[i];
+		CTask *pTask = s_pTask[i];
 		if (pTask == 0)
 		{
 			continue;
@@ -272,9 +294,10 @@ void CScheduler::AddTask (CTask *pTask)
 	unsigned i;
 	for (i = 0; i < m_nTasks; i++)
 	{
-		if (m_pTask[i] == 0)
+		if (s_pTask[i] == 0)
 		{
-			m_pTask[i] = pTask;
+			s_pTask[i] = pTask;
+			ContaCompito (1);
 
 			return;
 		}
@@ -285,16 +308,18 @@ void CScheduler::AddTask (CTask *pTask)
 		CLogger::Get ()->Write (FromScheduler, LogPanic, "System limit of tasks exceeded");
 	}
 
-	m_pTask[m_nTasks++] = pTask;
+	s_pTask[m_nTasks++] = pTask;
+	ContaCompito (1);
 }
 
 void CScheduler::RemoveTask (CTask *pTask)
 {
 	for (unsigned i = 0; i < m_nTasks; i++)
 	{
-		if (m_pTask[i] == pTask)
+		if (s_pTask[i] == pTask)
 		{
-			m_pTask[i] = 0;
+			s_pTask[i] = 0;
+			ContaCompito (-1);
 
 			if (i == m_nTasks-1)
 			{
@@ -424,7 +449,7 @@ unsigned CScheduler::GetNextTask (void)
 			nTask = 0;
 		}
 
-		CTask *pTask = m_pTask[nTask];
+		CTask *pTask = s_pTask[nTask];
 		if (pTask == 0)
 		{
 			continue;

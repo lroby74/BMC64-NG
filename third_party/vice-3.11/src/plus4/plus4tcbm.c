@@ -1,0 +1,343 @@
+/*
+ * plus4tcbm.c
+ *
+ * Written by
+ *  Andreas Boose <viceteam@t-online.de>
+ *
+ * This file is part of VICE, the Versatile Commodore Emulator.
+ * See README for copyright notice.
+ *
+ *  This program is free software; you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation; either version 2 of the License, or
+ *  (at your option) any later version.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program; if not, write to the Free Software
+ *  Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA
+ *  02111-1307  USA.
+ *
+ */
+
+#include "vice.h"
+
+#include "drive.h"
+#include "drivetypes.h"
+#include "iecdrive.h"
+#include "log.h"
+#include "maincpu.h"
+#include "plus4tcbm.h"
+#include "snapshot.h"
+#include "tcbm.h"
+#include "types.h"
+
+
+/*#define TCBM_DEBUG*/
+
+
+typedef struct tiatcbm_s {
+    uint8_t ddra;
+    uint8_t dataa;
+    uint8_t ddrb;
+    uint8_t datab;
+    uint8_t ddrc;
+    uint8_t datac;
+} tiatcbm_t;
+
+static tiatcbm_t tiatcbm[2];
+
+uint8_t plus4tcbm_outputa[2], plus4tcbm_outputb[2], plus4tcbm_outputc[2];
+uint8_t tpid_outputa[2], tpid_outputb[2], tpid_outputc[2];
+
+/*-----------------------------------------------------------------------*/
+
+
+
+void plus4tcbm_update_pa(uint8_t byte, unsigned int dnr)
+{
+    if (dnr > 1) {
+        return;
+    }
+    tpid_outputa[dnr] = byte;
+}
+
+void plus4tcbm_update_pb(uint8_t byte, unsigned int dnr)
+{
+    if (dnr > 1) {
+        return;
+    }
+    tpid_outputb[dnr] = byte;
+}
+
+void plus4tcbm_update_pc(uint8_t byte, unsigned int dnr)
+{
+    if (dnr > 1) {
+        return;
+    }
+    tpid_outputc[dnr] = byte;
+}
+
+/*-----------------------------------------------------------------------*/
+
+inline static uint8_t dataa_read(unsigned int dnr)
+{
+#ifdef TCBM_DEBUG
+    log_debug(LOG_DEFAULT, "TCBM PA READ DATA %02x DDR %02x TIPD %02x",
+              tiatcbm[dnr].dataa, tiatcbm[dnr].ddra, tpid_outputa[dnr]);
+#endif
+    return (tiatcbm[dnr].dataa | ~tiatcbm[dnr].ddra) & tpid_outputa[dnr];
+}
+
+inline static uint8_t datab_read(unsigned int dnr)
+{
+#ifdef TCBM_DEBUG
+    log_debug(LOG_DEFAULT, "TCBM PB READ DATA %02x DDR %02x",
+              tiatcbm[dnr].datab, tiatcbm[dnr].ddrb);
+#endif
+
+#if 0 /* FIXME: remove when we can confirm the code below is correct, see #2160 */
+    return (tiatcbm[dnr].datab | ~tiatcbm[dnr].ddrb)
+           & (tpid_outputc[dnr] | 0xfc);
+#endif
+    return ((tiatcbm[dnr].datab & tiatcbm[dnr].ddrb) |
+            (tpid_outputc[dnr] & (~tiatcbm[dnr].ddrb & 0x03)));
+}
+
+inline static uint8_t datac_read(unsigned int dnr)
+{
+#ifdef TCBM_DEBUG
+    log_debug(LOG_DEFAULT, "TCBM PC READ DATA %02x DDR %02x",
+              tiatcbm[dnr].datac, tiatcbm[dnr].ddrc);
+#endif
+#if 0 /* FIXME: remove when we can confirm the code below is correct, see #2160 */
+    return (tiatcbm[dnr].datac | ~tiatcbm[dnr].ddrc)
+           & ((tpid_outputc[dnr] << 4) | 0x7f)
+           & ((tpid_outputc[dnr] >> 1) | 0xbf);
+#endif
+    return ((tiatcbm[dnr].datac & tiatcbm[dnr].ddrc) |
+            ((tpid_outputc[dnr] << 4) & (~tiatcbm[dnr].ddrc) & 0x80) |
+            ((tpid_outputc[dnr] >> 1) & (~tiatcbm[dnr].ddrc) & 0x40));
+}
+
+inline static void store_pa(unsigned int dnr)
+{
+#ifdef TCBM_DEBUG
+    log_debug(LOG_DEFAULT, "TCBM PA STORE DATA %02x DDR %02x",
+              tiatcbm[dnr].dataa, tiatcbm[dnr].ddra);
+#endif
+    plus4tcbm_outputa[dnr] = tiatcbm[dnr].dataa | ~tiatcbm[dnr].ddra;
+}
+
+inline static void store_pb(unsigned int dnr)
+{
+#ifdef TCBM_DEBUG
+    log_debug(LOG_DEFAULT, "TCBM PB STORE DATA %02x DDR %02x",
+              tiatcbm[dnr].datab, tiatcbm[dnr].ddrb);
+#endif
+    plus4tcbm_outputb[dnr] = tiatcbm[dnr].datab | ~tiatcbm[dnr].ddrb;
+}
+
+inline static void store_pc(unsigned int dnr)
+{
+#ifdef TCBM_DEBUG
+    log_debug(LOG_DEFAULT, "TCBM PC STORE DATA %02x DDR %02x",
+              tiatcbm[dnr].datac, tiatcbm[dnr].ddrc);
+#endif
+
+    plus4tcbm_outputc[dnr] = tiatcbm[dnr].datac | ~tiatcbm[dnr].ddrc;
+}
+
+/*-----------------------------------------------------------------------*/
+
+static void tiatcbm_reset(unsigned int dnr)
+{
+    tiatcbm[dnr].ddra = 0;
+    tiatcbm[dnr].dataa = 0;
+    tiatcbm[dnr].ddrb = 0;
+    tiatcbm[dnr].datab = 0;
+    tiatcbm[dnr].ddrc = 0;
+    tiatcbm[dnr].datac = 0;
+    plus4tcbm_outputa[dnr] = 0xff;
+    plus4tcbm_outputb[dnr] = 0xff;
+    plus4tcbm_outputc[dnr] = 0xff;
+}
+
+void plus4tcbm1_reset(void)
+{
+    tiatcbm_reset(0);
+}
+
+void plus4tcbm2_reset(void)
+{
+    tiatcbm_reset(1);
+}
+
+static void tiatcbm_store(uint16_t addr, uint8_t byte, unsigned int dnr)
+{
+    switch (addr & 7) {
+        case 0:
+            tiatcbm[dnr].dataa = byte;
+            store_pa(dnr);
+            break;
+        case 1:
+            tiatcbm[dnr].datab = byte;
+            store_pb(dnr);
+            break;
+        case 2:
+            tiatcbm[dnr].datac = byte;
+            store_pc(dnr);
+            break;
+        case 3:
+            tiatcbm[dnr].ddra = byte;
+            store_pa(dnr);
+            break;
+        case 4:
+            tiatcbm[dnr].ddrb = byte;
+            store_pb(dnr);
+            break;
+        case 5:
+            tiatcbm[dnr].ddrc = byte;
+            store_pc(dnr);
+            break;
+    }
+}
+
+static uint8_t tiatcbm_read(uint16_t addr, unsigned int dnr)
+{
+    switch (addr & 7) {
+        case 0:
+            return dataa_read(dnr);
+        case 1:
+            return datab_read(dnr);
+        case 2:
+            return datac_read(dnr);
+        case 3:
+            return tiatcbm[dnr].ddra;
+        case 4:
+            return tiatcbm[dnr].ddrb;
+        case 5:
+            return tiatcbm[dnr].ddrc;
+    }
+
+    return 0xff;
+}
+
+/*-----------------------------------------------------------------------*/
+
+uint8_t plus4tcbm1_read(uint16_t addr)
+{
+    if (diskunit_context[0]->enable
+        && diskunit_context[0]->type == DRIVE_TYPE_1551) {
+        drive_catch_up_one_hook(diskunit_context[0], maincpu_clk);
+        return tiatcbm_read(addr, 0);
+    }
+    return 0;
+}
+
+uint8_t plus4tcbm1_peek(uint16_t addr)
+{
+    if (diskunit_context[0]->enable
+        && diskunit_context[0]->type == DRIVE_TYPE_1551) {
+        return tiatcbm_read(addr, 0);
+    }
+    return 0;
+}
+
+void plus4tcbm1_store(uint16_t addr, uint8_t value)
+{
+    if (diskunit_context[0]->enable
+        && diskunit_context[0]->type == DRIVE_TYPE_1551) {
+        drive_catch_up_one_hook(diskunit_context[0], maincpu_clk);
+        tiatcbm_store(addr, value, 0);
+    }
+}
+
+uint8_t plus4tcbm2_read(uint16_t addr)
+{
+    if (diskunit_context[1]->enable
+        && diskunit_context[1]->type == DRIVE_TYPE_1551) {
+        drive_catch_up_one_hook(diskunit_context[1], maincpu_clk);
+        return tiatcbm_read(addr, 1);
+    }
+    return 0;
+}
+
+uint8_t plus4tcbm2_peek(uint16_t addr)
+{
+    if (diskunit_context[1]->enable
+        && diskunit_context[1]->type == DRIVE_TYPE_1551) {
+        return tiatcbm_read(addr, 1);
+    }
+    return 0;
+}
+
+void plus4tcbm2_store(uint16_t addr, uint8_t value)
+{
+    if (diskunit_context[1]->enable
+        && diskunit_context[1]->type == DRIVE_TYPE_1551) {
+        drive_catch_up_one_hook(diskunit_context[1], maincpu_clk);
+        tiatcbm_store(addr, value, 1);
+    }
+}
+
+/*-----------------------------------------------------------------------*/
+
+
+int plus4tcbm_bmc_write_module(snapshot_t *s)
+{
+    snapshot_module_t *m = snapshot_module_create(s, "BMCTCBM", 1, 0);
+    int i;
+
+    if (m == NULL) {
+        return -1;
+    }
+    for (i = 0; i < 2; i++) {
+        const tiatcbm_t *t = &tiatcbm[i];
+
+        if (0
+            || SMW_B(m, t->ddra) < 0
+            || SMW_B(m, t->dataa) < 0
+            || SMW_B(m, t->ddrb) < 0
+            || SMW_B(m, t->datab) < 0
+            || SMW_B(m, t->ddrc) < 0
+            || SMW_B(m, t->datac) < 0) {
+            snapshot_module_close(m);
+            return -1;
+        }
+    }
+    return snapshot_module_close(m);
+}
+
+int plus4tcbm_bmc_read_module(snapshot_t *s)
+{
+    uint8_t major, minor;
+    snapshot_module_t *m = snapshot_module_open(s, "BMCTCBM", &major, &minor);
+    int i;
+
+    if (m == NULL) {
+        return 0;
+    }
+    for (i = 0; i < 2; i++) {
+        tiatcbm_t *t = &tiatcbm[i];
+
+        if (major != 1
+            || SMR_B(m, &t->ddra) < 0
+            || SMR_B(m, &t->dataa) < 0
+            || SMR_B(m, &t->ddrb) < 0
+            || SMR_B(m, &t->datab) < 0
+            || SMR_B(m, &t->ddrc) < 0
+            || SMR_B(m, &t->datac) < 0) {
+            snapshot_module_close(m);
+            return -1;
+        }
+        store_pa((unsigned int)i);
+        store_pb((unsigned int)i);
+        store_pc((unsigned int)i);
+    }
+    return snapshot_module_close(m);
+}

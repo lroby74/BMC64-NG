@@ -67,6 +67,11 @@ int emux_classe_voci(void);
 extern int emux_c64u;
 extern const char emux_c64u_firma[];
 
+
+
+
+int emux_max_machine(void);
+
 typedef enum {
   EMUX_TAPE_STOP,
   EMUX_TAPE_PLAY,
@@ -79,7 +84,7 @@ typedef enum {
 
 // For file type dialogs. Determines what dir we start in. Used
 // as index into default_dir_names and current_dir_names in menu.c
-#define NUM_DIR_TYPES 11
+#define NUM_DIR_TYPES 12
 typedef enum {
    DIR_ROOT,
    DIR_DISKS,
@@ -104,6 +109,7 @@ typedef enum {
 
 
    DIR_C64U,
+   DIR_FILES,
 } DirType;
 
 typedef enum {
@@ -161,6 +167,9 @@ typedef enum {
 #define BMX_MOUSE_TYPE_DEFAULT BMX_MOUSE_TYPE_1351
 
 
+#define M65_MOUSE_TYPE_AMIGA_1351 100
+
+
 
 
 
@@ -212,6 +221,7 @@ extern struct pending_emu_key_s pending_emu_key;
 
 extern volatile int emu_tasto_riga_shift;
 int emux_tasti_con_riga_shift(void);
+extern int emux_mega65_riga_shift;
 extern struct pending_emu_joy_s pending_emu_joy;
 
 typedef char*(*fullpath_func)(DirType dir_type, char *name);
@@ -408,6 +418,9 @@ double emux_calculate_fps(void);
 #define EMUX_LED_BARRA 16
 #define EMUX_LED_BARRA_LARGA 32
 
+
+#define EMUX_LED_1551 64
+
 void emux_enable_drive_status(int state, int *drive_led_color);
 void emux_display_drive_led(int drive, unsigned int pwm1, unsigned int pwm2);
 void emux_display_drive_track(int drive, int half_track);
@@ -515,6 +528,7 @@ void emux_real_drive_tick(void);
 
 void emux_leave_real_drive(int unit);
 void emux_use_emulated_drive(int unit);
+extern void emux_tde_scelta(int unit) __attribute__((weak));
 int emux_is_real_drive(int unit);
 void emux_refresh_drive_items(int unit);
 
@@ -552,8 +566,22 @@ extern void emux_sid_voci_imposta(int mute);
 
 
 
+
+#define EMUX_SID_MAX 10
+#define EMUX_SID_VOCI (3 * EMUX_SID_MAX)
 extern int emux_sid_lato(int s);
 extern int emux_sid_lato_cambia(int s);
+
+extern int emux_canali(void) __attribute__((weak));
+
+extern int bmc_riverbero_livello;
+int bmc_riverbero_qui(void);
+extern int emux_riverbero_metti(int livello) __attribute__((weak));
+extern int bmc_velocita_sid_voluta(void) __attribute__((weak));
+extern void bmc_velocita_sid_imposta(int percento) __attribute__((weak));
+extern void bmc_velocita_sid_riparte(void) __attribute__((weak));
+extern void bmc_velocita_sid_quadro(void) __attribute__((weak));
+extern int emux_canali_cambia(void) __attribute__((weak));
 
 extern void emux_sid_corsa(int on);
 
@@ -642,6 +670,10 @@ void emux_create_disk(struct menu_item* item, fullpath_func f_fullpath);
 
 // Create an empty tape image
 void emux_create_tape(struct menu_item* item, fullpath_func f_fullpath);
+
+
+int menu_nome_nuovo(char *nome, const char *estensione);
+void menu_file_nuovo(int nastro, const char *nome, const char *percorso);
 
 // Set the joy port device to JOYDEV_*
 void emux_set_joy_port_device(int port_num, int dev_id);
@@ -769,6 +801,11 @@ void emux_dischetti_prima_di_uscire(void);
 
 extern volatile int emu_sid_in_pausa;
 void emu_sid_pausa_trap(uint16_t addr, void *data);
+
+
+extern volatile int emu_c64u_in_pausa;
+void emu_c64u_pausa_trap(uint16_t addr, void *data);
+void menu_c64u_rete(void);
 
 // Return 1 to indicate item was handled, 0 otherwise
 int emux_handle_menu_change(struct menu_item* item);

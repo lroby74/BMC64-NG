@@ -6,6 +6,7 @@ extern "C" {
 #endif
 
 int plus4_fileno(FILE* fp);
+int plus4_fsync(FILE* fp);
 
 #ifdef __cplusplus
 }

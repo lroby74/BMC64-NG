@@ -333,6 +333,26 @@ void CLinkLayer::Process (void)
 			}
 		}
 
+
+
+		if (   pHeader->nProtocolType == BE (ETH_PROT_IP)
+		    && nLength >= sizeof (TEthernetHeader) + 20)
+		{
+			const u8 *pSource = (const u8 *) pHeader + sizeof (TEthernetHeader) + 12;
+			assert (m_pNetConfig != 0);
+			if (   pSource[0] >= 224
+			    || pSource[0] == 127
+			    || (   !m_pNetConfig->GetIPAddress ()->IsNull ()
+			        && *m_pNetConfig->GetIPAddress () == pSource))
+			{
+				extern volatile unsigned bmc_rete_rotti;
+				bmc_rete_rotti++;
+				delete pNetBuffer;
+
+				continue;
+			}
+		}
+
 		pNetBuffer->RemoveHeader (sizeof (TEthernetHeader));
 
 		switch (pHeader->nProtocolType)
@@ -348,7 +368,8 @@ void CLinkLayer::Process (void)
 			break;
 
 		default:
-			if (pHeader->nProtocolType == m_nRawProtocolType)
+			if (   m_nRawProtocolType != 0
+			    && pHeader->nProtocolType == m_nRawProtocolType)
 			{
 				LinkLowEAPOLFrame (BMX_EAPOL_STAGE_LINK_RAW_ENQUEUE,
 						   pHeader, nLength);

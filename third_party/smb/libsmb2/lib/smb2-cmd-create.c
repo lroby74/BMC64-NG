@@ -51,6 +51,7 @@
 
 #include "smb2.h"
 #include "libsmb2.h"
+#include "libsmb2-raw.h"
 #include "libsmb2-private.h"
 
 #define CCX_OFFSET()    \
@@ -90,6 +91,15 @@ smb2_encode_create_request(struct smb2_context *smb2,
                         return -1;
                 }
                 name_byte_len = 2 * name->len;
+                /* The wire field is 16 bit: a longer name would silently
+                 * wrap and open a different path (modulo 64 KiB, possibly
+                 * the share root) than the caller asked for. */
+                if (name_byte_len > 0xffff) {
+                        smb2_set_error(smb2, "Name is too long; the SMB2 "
+                                       "CREATE NameLength field is 16 bit.");
+                        free(name);
+                        return -1;
+                }
                 /* name length */
                 req->name_length = name_byte_len;
                 smb2_set_uint16(iov, 46, req->name_length);
@@ -318,7 +328,7 @@ smb2_process_create_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-        rep = malloc(sizeof(*rep));
+        rep = calloc(1, sizeof(*rep));
         if (rep == NULL) {
                 smb2_set_error(smb2, "Failed to allocate create reply");
                 return -1;
@@ -416,7 +426,7 @@ smb2_process_create_request_fixed(struct smb2_context *smb2,
                 return -1;
         }
 
-        req = malloc(sizeof(*req));
+        req = calloc(1, sizeof(*req));
         if (req== NULL) {
                 smb2_set_error(smb2, "Failed to allocate create request");
                 return -1;
@@ -508,6 +518,16 @@ smb2_process_create_request_fixed(struct smb2_context *smb2,
                             (SMB2_CREATE_REQUEST_SIZE & 0xfffe)));
 }
 
+static void
+free_create_request(struct smb2_context *smb2, void *payload)
+{
+        struct smb2_create_request *req = payload;
+
+        if (req && req->name) {
+                smb2_free_data(smb2, discard_const(req->name));
+        }
+}
+
 int
 smb2_process_create_request_variable(struct smb2_context *smb2,
                           struct smb2_pdu *pdu)
@@ -546,6 +566,9 @@ smb2_process_create_request_variable(struct smb2_context *smb2,
                         }
                         free(discard_const(req->name));
                         req->name = ptr;
+                        if (ptr) {
+                                pdu->free_payload = free_create_request;
+                        }
                         if (!ptr) {
                                 smb2_set_error(smb2, "can not alloc name buffer");
                                 return -1;

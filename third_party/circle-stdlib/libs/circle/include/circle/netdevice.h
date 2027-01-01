@@ -49,7 +49,7 @@ enum TNetDeviceSpeed
 class CNetDevice	/// Base class (interface) of net devices
 {
 public:
-	virtual ~CNetDevice (void) {}
+	virtual ~CNetDevice (void);
 
 	/// \return Type of this net device
 	virtual TNetDeviceType GetType (void)		{ return NetDeviceTypeEthernet; }
@@ -100,6 +100,9 @@ public:
 	/// \param Type Specific net device type to search for (or NetDeviceTypeAny)
 	/// \return Pointer to the first device object of this type
 	static CNetDevice *GetNetDevice (TNetDeviceType Type);
+
+
+	static boolean IsNetDevice (const CNetDevice *pDevice);
 
 protected:
 	void AddNetDevice (void);

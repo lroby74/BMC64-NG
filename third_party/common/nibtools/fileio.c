@@ -1234,10 +1234,15 @@ int write_g64(char *filename, BYTE *track_buffer, BYTE *track_density, size_t *t
 		if (fwrite(gcr_track, (g64_max_tracklen + 2), 1, fpout) != 1)
 		{
 			printf("Cannot write track data.\n");
+			fclose(fpout);
 			return 0;
 		}
 	}
-	fclose(fpout);
+
+	if (fclose(fpout) != 0) {
+		printf("Cannot write the G64 image.\n");
+		return 0;
+	}
 	//printf("\nSuccessfully saved G64 file\n");
 	return 1;
 }

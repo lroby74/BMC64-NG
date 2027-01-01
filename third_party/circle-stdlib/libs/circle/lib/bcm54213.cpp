@@ -866,8 +866,14 @@ boolean CBcm54213Device::ReceiveFrame (void *pBuffer, unsigned *pResultLength)
 		}
 
 
-		assert (nLength > 0);
-		assert (nLength <= FRAME_BUFFER_SIZE);
+		if (   nLength <= 0
+		    || nLength > FRAME_BUFFER_SIZE)
+		{
+			delete [] pRxBuffer;
+
+			goto out;
+		}
+
 		memcpy (pBuffer, pRxBuffer+LEADING_PAD, nLength);
 
 		*pResultLength = nLength;

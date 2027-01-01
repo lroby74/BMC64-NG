@@ -100,7 +100,7 @@ static void pause_trap(uint16_t addr, void *data) {
     }
   } else if (curr->operation == OP_CARTRIDGE) {
     printf("Demo Cartridge %s\n", curr->file);
-    if (emux_attach_cart(0, curr->file) < 0) {
+    if (emux_attach_cart(0, curr->file) != 0) {
       printf("ERROR: can't load demo cartridge.\n");
       raspi_demo_mode = 0;
       return;

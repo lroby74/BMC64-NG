@@ -178,6 +178,15 @@ static int trasporto(const char *url, char *buf, unsigned *len) {
 
 
 
+
+
+
+
+
+
+
+
+
   return circle_https_get(HVSC_SITO, url, buf, len);
 
 }
@@ -945,7 +954,10 @@ int hvsc_durate(const char *percorso, int *durate, int max) {
       p++;
     }
     while (p < fine && *p >= '0' && *p <= '9') {
-      m = m * 10 + (*p++ - '0');
+      if (cifre < 6) {
+        m = m * 10 + (*p - '0');
+      }
+      p++;
       cifre++;
     }
     if (cifre == 0 || p >= fine || *p != ':') {
@@ -954,7 +966,10 @@ int hvsc_durate(const char *percorso, int *durate, int max) {
     p++;
     cifre = 0;
     while (p < fine && *p >= '0' && *p <= '9') {
-      s = s * 10 + (*p++ - '0');
+      if (cifre < 6) {
+        s = s * 10 + (*p - '0');
+      }
+      p++;
       cifre++;
     }
     if (cifre == 0) {

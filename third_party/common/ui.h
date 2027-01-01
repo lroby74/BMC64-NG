@@ -29,7 +29,7 @@
 
 #include <stdint.h>
 
-#define NUM_MENU_ROOTS 5
+#define NUM_MENU_ROOTS 10
 #define MAX_CHOICES    64
 #define MAX_MENU_STR   36
 #define MAX_FN_NAME    20 // only limit for new file names
@@ -74,6 +74,7 @@ struct menu_item {
 
   // Symbol on left edge
   int symbol;
+#define UI_SIMBOLO_SPUNTA (-1)
 
   // 0/1 for TOGGLE or CHECKBOX, or range value for RANGE
   // index for MULTIPLE_CHOICE
@@ -241,6 +242,22 @@ int ui_text_width(const char *text);
 void ui_select_first_interactive_item(void);
 void ui_render_single_frame(void);
 
+
+void ui_avanza_apri(const char *testo, unsigned long misura);
+void bmc_carica_avanza(unsigned long fatti, unsigned long tutti);
+void ui_avanza_chiudi(void);
+
+
+void ui_lavoro_mostra(const char *testo, const char *nome, unsigned long long fatti, unsigned long long tutti);
+void ui_lavoro_chiudi(void);
+
+int ui_ferma_chiesto(void);
+
+int ui_attesa_fermata(void);
+
+struct menu_item *ui_scelte_wrapped(const char *title, const char *txt, const char *const *voci, const int *valori, int n,
+                                    void (*scelto)(struct menu_item *));
+
 void ui_check_key(void);
 
 
@@ -265,6 +282,12 @@ void ui_make_transparent(void);
 
 int ui_lettore_sid_tick(void);
 
+int ui_lettore_sid_strumenti(void);
+
+void ui_lettore_sid_da_rifare(void);
+void ui_lettore_sid_menu(int aperto);
+const char *ui_lettore_sid_nome(int voce);
+
 
 
 int ui_lettore_sid_a_schermo(void);
@@ -273,8 +296,14 @@ int ui_lettore_sid_a_schermo(void);
 
 int ui_lettore_sid_mostra(int cosa);
 
+void ui_lettore_sid_mostra_metti(int cosa, int si);
+
 int ui_lettore_sid_salta(int secondi);
 void ui_lettore_sid_avviso(const char *testo);
+
+extern volatile int ui_si_scrive;
+void ui_lettore_sid_a_premuta(void);
+void ui_lettore_sid_avviso_lungo(const char *testo);
 
 
 
@@ -310,6 +339,7 @@ void ui_confirm_wrapped_cancel_default(char *title, const char *txt,
                                        int ok_value, int ok_id);
 void ui_error_wrapped(const char *txt);
 int ui_keyboard_shift_active(void);
+int ui_keyboard_ctrl_active(void);
 void ui_keyboard_clear_shift(void);
 void ui_menu_set_button_value_fitted(struct menu_item *item,
                                      const char *value, int indent);
@@ -376,6 +406,9 @@ struct menu_item* ui_find_item_by_id(struct menu_item *node, int id);
 
 
 void ui_focus_item(struct menu_item *item);
+
+
+void ui_open_text_field(struct menu_item *item);
 struct menu_item *ui_menu_root(void);
 
 

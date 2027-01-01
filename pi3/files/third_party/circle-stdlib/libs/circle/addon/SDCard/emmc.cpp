@@ -35,6 +35,7 @@
 //
 #include "emmc.h"
 #include <circle/devicenameservice.h>
+#include <circle/koptions.h>
 #include <circle/util.h>
 #include <circle/stdarg.h>
 #include <assert.h>
@@ -163,6 +164,8 @@ volatile unsigned bmc_emmc_arresi = 0;
 volatile unsigned bmc_emmc_da_stato = 0;
 volatile unsigned bmc_emmc_occupato = 0;
 volatile unsigned bmc_emmc_giro_max_us = 0;
+volatile unsigned bmc_emmc_mhz = 0;
+volatile unsigned bmc_emmc_rallentate = 0;
 }
 
 static int s_bmc_fase = 0;
@@ -170,6 +173,7 @@ static int s_bmc_blocco = 0;
 static u32 s_bmc_stato = 0;
 static int s_bmc_occupato_di_fila = 0;
 static int s_bmc_non_aspettare = 0;
+static int s_bmc_alta_no = -1;
 
 #if RASPPI >= 5
 	#define BMC_STATO_SI_GUARDA	1
@@ -1946,6 +1950,7 @@ int CEMMCDevice::CardReset (void)
 
 	// Call initialization ACMD41
 	int card_is_busy = 1;
+	unsigned busy_tries = 0;
 	while (card_is_busy)
 	{
 		u32 v2_flags = 0;
@@ -1996,6 +2001,13 @@ int CEMMCDevice::CardReset (void)
 #ifdef EMMC_DEBUG2
 			LogWrite (LogDebug, "Card is busy, retrying");
 #endif
+
+			if (++busy_tries > 8)
+			{
+				LogWrite (LogError, "the card stays busy");
+
+				return -1;
+			}
 			usDelay (500000);
 		}
 	}
@@ -2425,6 +2437,17 @@ int CEMMCDevice::CardReset (void)
 		}
 
 		LogWrite (LogNotice, "Found a valid version %s SD card", sd_versions[m_pSCR->sd_version]);
+
+
+#ifndef USE_SDHOST
+		int nAlta = BmcAltaVelocita (base_clock);
+#else
+		int nAlta = BmcAltaVelocita (0);
+#endif
+		if (nAlta != 0)
+		{
+			return nAlta;
+		}
 	}
 	else
 	{
@@ -2482,6 +2505,178 @@ int CEMMCDevice::CardReset (void)
 #endif
 
 	return 0;
+}
+
+//
+
+//
+
+
+
+
+
+
+
+
+
+//
+#define BMC_ALTA_ZONE	3
+#define BMC_ALTA_BLOCCHI	128
+
+
+int CEMMCDevice::BmcProva (u8 *pBuffer, unsigned nBlocks, u32 nBlock)
+{
+	m_block_size = SD_BLOCK_SIZE;
+	m_blocks_to_transfer = nBlocks;
+	m_buf = pBuffer;
+
+	return IssueCommand (nBlocks > 1 ? READ_MULTIPLE_BLOCK : READ_SINGLE_BLOCK,
+			     m_card_supports_sdhc ? nBlock : nBlock * SD_BLOCK_SIZE, 1000000) ? 0 : -1;
+}
+
+void CEMMCDevice::BmcOrologio (u32 nBaseClock, boolean bAlta)
+{
+#ifndef USE_SDHOST
+
+	u32 control1 = read32 (EMMC_CONTROL1);
+	write32 (EMMC_CONTROL1, control1 & ~(1 << 2));
+	usDelay (2000);
+
+	u32 control0 = read32 (EMMC_CONTROL0);
+	control0 = bAlta ? control0 | (1 << 2) : control0 & ~(1 << 2);
+	write32 (EMMC_CONTROL0, control0);
+
+	SwitchClockRate (nBaseClock, bAlta ? SD_CLOCK_HIGH : SD_CLOCK_NORMAL);
+#else
+	m_Host.SetClock (bAlta ? SD_CLOCK_HIGH : SD_CLOCK_NORMAL);
+	usDelay (2000);
+#endif
+}
+
+
+int CEMMCDevice::BmcAltaVelocita (u32 nBaseClock)
+{
+	static const u32 Zone[BMC_ALTA_ZONE] = {8192, 16384, 32768};
+
+	bmc_emmc_mhz = SD_CLOCK_NORMAL / 1000000;
+
+	if (s_bmc_alta_no < 0)
+	{
+		CKernelOptions *pOptions = CKernelOptions::Get ();
+		s_bmc_alta_no = pOptions != 0 && pOptions->GetAppOptionDecimal ("sd_highspeed", 1) == 0 ? 1 : 0;
+		if (s_bmc_alta_no)
+		{
+			LogWrite (LogNotice, "sd_highspeed=0: la microSD resta a 25 MHz");
+		}
+	}
+
+	if (   s_bmc_alta_no
+	    || m_Device != SDCardOnBoard
+	    || m_pSCR->sd_version < SD_VER_1_1
+	    || !(m_pSCR->sd_bus_widths & 4)
+	    || !(GetCSDField (84, 12) & (1 << 10))
+	    || m_capacity < (u64) (Zone[BMC_ALTA_ZONE-1] + BMC_ALTA_BLOCCHI) * SD_BLOCK_SIZE)
+	{
+		return 0;
+	}
+
+	const size_t nZona = BMC_ALTA_BLOCCHI * SD_BLOCK_SIZE;
+	u8 *pPrima = new u8[BMC_ALTA_ZONE * nZona];
+	u8 *pDopo = new u8[nZona];
+	u32 Stato[16];
+	const u8 *pStato = (const u8 *) Stato;
+	const char *pPerche = 0;
+	int nEsito = 0;
+	unsigned z;
+
+	do
+	{
+		if (pPrima == 0 || pDopo == 0)
+		{
+			pPerche = "manca la memoria per la prova";
+
+			break;
+		}
+
+		for (z = 0; z < BMC_ALTA_ZONE && BmcProva (pPrima + z * nZona, BMC_ALTA_BLOCCHI, Zone[z]) == 0; z++)
+		{
+
+		}
+		if (z < BMC_ALTA_ZONE)
+		{
+			pPerche = "la lettura di prova a 25 MHz non riesce";
+			nEsito = -2;
+
+			break;
+		}
+
+		memset (Stato, 0, sizeof Stato);
+		m_buf = Stato;
+		m_block_size = sizeof Stato;
+		m_blocks_to_transfer = 1;
+		if (!IssueCommand (SWITCH_FUNC, 0x00FFFFF1, 1000000))
+		{
+			pPerche = "la scheda non risponde a CMD6";
+			nEsito = -2;
+
+			break;
+		}
+		m_card_supports_hs = (pStato[13] >> 1) & 1;
+		if (!m_card_supports_hs)
+		{
+			pPerche = "la scheda non ha l'High Speed";
+
+			break;
+		}
+
+		memset (Stato, 0, sizeof Stato);
+		m_buf = Stato;
+		m_block_size = sizeof Stato;
+		m_blocks_to_transfer = 1;
+		if (   !IssueCommand (SWITCH_FUNC, 0x80FFFFF1, 1000000)
+		    || (pStato[16] & 0xF) != 1)
+		{
+			pPerche = "la scheda non passa all'High Speed";
+			nEsito = -2;
+
+			break;
+		}
+
+		BmcOrologio (nBaseClock, TRUE);
+
+		for (unsigned nGiro = 0; nGiro < 4 && nEsito == 0; nGiro++)
+		{
+			for (z = 0; z < BMC_ALTA_ZONE; z++)
+			{
+				if (   BmcProva (pDopo, BMC_ALTA_BLOCCHI, Zone[z]) != 0
+				    || memcmp (pDopo, pPrima + z * nZona, nZona) != 0)
+				{
+					pPerche = "le letture a 50 MHz non tornano";
+					nEsito = -2;
+
+					break;
+				}
+			}
+		}
+	}
+	while (0);
+
+	m_block_size = SD_BLOCK_SIZE;
+	delete [] pDopo;
+	delete [] pPrima;
+
+	if (pPerche == 0)
+	{
+		bmc_emmc_mhz = SD_CLOCK_HIGH / 1000000;
+		LogWrite (LogNotice, "[515] la microSD va a %u MHz (High Speed)", bmc_emmc_mhz);
+	}
+	else
+	{
+		s_bmc_alta_no = 1;
+		LogWrite (LogNotice, "[515] la microSD resta a %u MHz: %s", bmc_emmc_mhz, pPerche);
+	}
+
+	return nEsito;
 }
 
 int CEMMCDevice::CardInit (void)
@@ -2715,6 +2910,17 @@ int CEMMCDevice::DoDataCommand (int is_write, u8 *buf, size_t buf_size, u32 bloc
 			if (++retry_count < max_retries)
 			{
 				LogWrite (LogDebug, "Retrying");
+
+
+
+				if (bmc_emmc_mhz > SD_CLOCK_NORMAL / 1000000)
+				{
+					LogWrite (LogWarning, "[515] un errore a %u MHz: la microSD torna a 25 MHz", bmc_emmc_mhz);
+					s_bmc_alta_no = 1;
+					bmc_emmc_rallentate++;
+					bmc_emmc_mhz = SD_CLOCK_NORMAL / 1000000;
+					m_card_rca = CARD_RCA_INVALID;
+				}
 
 
 

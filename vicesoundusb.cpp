@@ -1,6 +1,6 @@
+//
 
-
-
+//
 // Licensed under the Apache License, Version 2.0 (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
@@ -54,28 +54,41 @@ bool sample_rate_supported(
   return false;
 }
 
-CUSBAudioStreamingDevice *find_usb_output_device(void) {
-  for (unsigned subdevice = 1; ; subdevice++) {
-    char device_name[16];
-    snprintf(device_name, sizeof(device_name), "uaudio1-%u", subdevice);
 
-    CDevice *device =
-        CDeviceNameService::Get()->GetDevice(device_name, FALSE);
-    if (!device) {
-      break;
-    }
 
-    CUSBAudioStreamingDevice *streaming_device =
-        static_cast<CUSBAudioStreamingDevice *>(device);
-    if (streaming_device->GetDeviceInfo().IsOutput) {
-      return streaming_device;
+CUSBAudioStreamingDevice *find_usb_output_device(unsigned *apparato = nullptr) {
+  for (unsigned d = 1; d <= 8; d++) {
+    for (unsigned subdevice = 1; ; subdevice++) {
+      char device_name[24];
+      snprintf(device_name, sizeof(device_name), "uaudio%u-%u", d, subdevice);
+
+      CDevice *device =
+          CDeviceNameService::Get()->GetDevice(device_name, FALSE);
+      if (!device) {
+        break;
+      }
+
+      CUSBAudioStreamingDevice *streaming_device =
+          static_cast<CUSBAudioStreamingDevice *>(device);
+      if (streaming_device->GetDeviceInfo().IsOutput) {
+        if (apparato != nullptr) {
+          *apparato = d - 1;
+        }
+        return streaming_device;
+      }
     }
   }
 
   return nullptr;
 }
 
+unsigned numero_del_dac(void) {
+  unsigned apparato = 0;
+  find_usb_output_device(&apparato);
+  return apparato;
 }
+
+}  // namespace
 
 boolean ViceSoundUSB::UscitaPresente(void) {
   return find_usb_output_device() != nullptr;
@@ -97,7 +110,7 @@ unsigned ViceSoundUSB::ScegliFrequenza(void) {
     }
 
     for (unsigned i = 0; i < info.SampleRateRanges; i++) {
-      if (info.SampleRateRange[i].Min) {
+      if (info.SampleRateRange[i].Min >= 8000 && info.SampleRateRange[i].Min <= 192000) {
         return info.SampleRateRange[i].Min;
       }
     }
@@ -107,7 +120,7 @@ unsigned ViceSoundUSB::ScegliFrequenza(void) {
 }
 
 ViceSoundUSB::ViceSoundUSB(unsigned frequenza)
-    : CUSBSoundBaseDevice(frequenza, CUSBSoundBaseDevice::DeviceModeTXOnly, 0),
+    : CUSBSoundBaseDevice(frequenza, CUSBSoundBaseDevice::DeviceModeTXOnly, numero_del_dac()),
       m_nChannels(1), m_nGain(256), m_bQueueAllocated(FALSE), m_pScaled(0),
       m_nFrequenza(frequenza) {}
 
@@ -149,7 +162,7 @@ boolean ViceSoundUSB::Playback(int volume, int channels) {
     m_bQueueAllocated = TRUE;
   }
 
-  SetWriteFormat(SoundFormatSigned16, m_nChannels);
+  SetWriteFormat(SoundFormatSigned16, GetHWTXChannels() == 1 ? 1 : m_nChannels);
 
 
 
@@ -178,8 +191,8 @@ boolean ViceSoundUSB::Playback(int volume, int channels) {
       usblog_riga("audio USB: nessun apparato di uscita trovato");
     } else {
       CUSBAudioStreamingDevice::TDeviceInfo info = apparato->GetDeviceInfo();
-      usblog_riga("audio USB: %u canali, %u gamme di frequenza, chiesti %u Hz",
-                  info.NumChannels, info.SampleRateRanges,
+      usblog_riga("audio USB: %u canali, %u byte per campione, %u gamme di frequenza, chiesti %u Hz",
+                  info.NumChannels, info.SubframeSize, info.SampleRateRanges,
                   m_nFrequenza);
       for (unsigned i = 0; i < info.SampleRateRanges; i++) {
         usblog_riga("   gamma %u: da %u a %u Hz (passo %u)", i,
@@ -216,7 +229,7 @@ boolean ViceSoundUSB::CambiaCanali(int channels) {
     return FALSE;
   }
   m_nChannels = (unsigned)channels;
-  SetWriteFormat(SoundFormatSigned16, m_nChannels);
+  SetWriteFormat(SoundFormatSigned16, GetHWTXChannels() == 1 ? 1 : m_nChannels);
   usblog_riga("audio USB: ora %u canali, senza riaprire", m_nChannels);
   return TRUE;
 }
@@ -227,20 +240,22 @@ unsigned ViceSoundUSB::AddChunk(s16 *pBuffer, unsigned nChunkSize) {
   }
 
   const unsigned frame_words = m_nChannels;
+  const unsigned somma = m_nChannels == 2 && GetHWTXChannels() == 1 ? 2 : 1;
   unsigned pos = 0;
 
   while (pos < nChunkSize) {
     unsigned words = nChunkSize - pos;
     const s16 *src;
 
-    if (m_nGain == 256) {
+    if (m_nGain == 256 && somma == 1) {
       src = pBuffer + pos;
     } else {
       if (words > SCALE_WORDS) {
         words = SCALE_WORDS;
       }
-      for (unsigned i = 0; i < words; i++) {
-        int v = ((int)pBuffer[pos + i] * m_nGain) >> 8;
+      for (unsigned i = 0; i < words / somma; i++) {
+        int v = somma == 2 ? ((int)pBuffer[pos + 2 * i] + pBuffer[pos + 2 * i + 1]) / 2 : pBuffer[pos + i];
+        v = (v * m_nGain) >> 8;
         if (v > 32767) {
           v = 32767;
           raspi_snd_tagliati++;
@@ -260,9 +275,10 @@ unsigned ViceSoundUSB::AddChunk(s16 *pBuffer, unsigned nChunkSize) {
 
     unsigned off = 0;
     int tries = 0;
-    while (off < words && tries < 1000) {
+    const unsigned da_scrivere = words / somma;
+    while (off < da_scrivere && tries < 1000) {
       int done = Write((const unsigned char *)src + off * sizeof(s16),
-                       (words - off) * sizeof(s16));
+                       (da_scrivere - off) * sizeof(s16));
       if (done <= 0) {
         tries++;
         continue;
@@ -270,8 +286,8 @@ unsigned ViceSoundUSB::AddChunk(s16 *pBuffer, unsigned nChunkSize) {
       off += (unsigned)done / sizeof(s16);
       tries = 0;
     }
-    if (off < words) {
-      raspi_snd_scartati += words - off;
+    if (off < da_scrivere) {
+      raspi_snd_scartati += (da_scrivere - off) * somma;
     }
 
     pos += words;

@@ -238,6 +238,100 @@ int bmc_nib_e_nib(const char *path) {
          tolower((unsigned char)path[n - 2]) == 'i' && tolower((unsigned char)path[n - 1]) == 'b';
 }
 
+
+
+
+
+
+#define NIB_ELENCO BMC_NIB_DIR "/NIB-LIST.TXT"
+
+static unsigned long somma_del_file(const char *path) {
+  FILE *f = fopen(path, "rb");
+  unsigned char *pezzo = malloc(65536);
+  unsigned long c = 0xffffffffUL;
+  size_t n, i;
+  int k;
+
+  if (f == NULL || pezzo == NULL) {
+    if (f != NULL) {
+      fclose(f);
+    }
+    free(pezzo);
+    return 0;
+  }
+  while ((n = fread(pezzo, 1, 65536, f)) > 0) {
+    for (i = 0; i < n; i++) {
+      c ^= pezzo[i];
+      for (k = 0; k < 8; k++) {
+        c = (c >> 1) ^ ((c & 1) ? 0xedb88320UL : 0);
+      }
+    }
+  }
+  fclose(f);
+  free(pezzo);
+  c = (c ^ 0xffffffffUL) & 0xffffffffUL;
+  return c != 0 ? c : 1;
+}
+
+static const char *senza_sd(const char *p) {
+  return (p[0] == 'S' || p[0] == 's') && (p[1] == 'D' || p[1] == 'd') && p[2] == ':' ? p + 3 : p;
+}
+
+static int file_c_e(const char *p) {
+  FILE *f = fopen(p, "rb");
+  int c;
+  if (f == NULL) {
+    return 0;
+  }
+  c = fgetc(f);
+  fclose(f);
+  return c != EOF;
+}
+
+
+static int nib_nell_elenco(const char *nib_path, unsigned long somma, char *nome, size_t max) {
+  FILE *f = fopen(NIB_ELENCO, "r");
+  char riga[900];
+  int trovato = 0;
+
+  if (f == NULL) {
+    return 0;
+  }
+  while (fgets(riga, sizeof(riga), f) != NULL) {
+    char *b1 = strchr(riga, '|'), *b2 = b1 != NULL ? strchr(b1 + 1, '|') : NULL;
+    if (b2 == NULL) {
+      continue;
+    }
+    b2[1 + strcspn(b2 + 1, "\r\n")] = '\0';
+    *b1 = '\0';
+    if (strtoul(b1 + 1, NULL, 16) == somma && strcasecmp(b2 + 1, senza_sd(nib_path)) == 0 && strlen(riga) < max) {
+      strcpy(nome, riga);
+      trovato = 1;
+    }
+  }
+  fclose(f);
+  return trovato;
+}
+
+static int file_uguali(const char *a, const char *b) {
+  FILE *fa = fopen(a, "rb"), *fb = fopen(b, "rb");
+  int ca = 0, cb = 0;
+
+  if (fa != NULL && fb != NULL) {
+    do {
+      ca = fgetc(fa);
+      cb = fgetc(fb);
+    } while (ca == cb && ca != EOF);
+  }
+  if (fa != NULL) {
+    fclose(fa);
+  }
+  if (fb != NULL) {
+    fclose(fb);
+  }
+  return fa != NULL && fb != NULL && ca == cb;
+}
+
 int bmc_nib_prepara(const char *nib_path, char *out, unsigned int out_len) {
   const char *nome = strrchr(nib_path, '/');
   size_t n;
@@ -246,13 +340,57 @@ int bmc_nib_prepara(const char *nib_path, char *out, unsigned int out_len) {
     nome = strchr(nome, ':') + 1;
   }
   n = strlen(nome);
-  if (n <= 4 || strlen(BMC_NIB_DIR) + 1 + (n - 4) + 4 + 1 > out_len) {
+  if (n <= 4 || strlen(BMC_NIB_DIR) + 1 + (n - 4) + 10 + 1 > out_len) {
     return -1;
   }
 
   bmc_nib_cartella();
 
-  snprintf(out, out_len, "%s/%.*s.g64", BMC_NIB_DIR, (int)(n - 4), nome);
-  printf("bmc_nib: %s -> %s\n", nib_path, out);
-  return bmc_nib_in_g64(nib_path, out) ? 0 : -1;
+  {
+    char g64[300], primo[320];
+    unsigned long somma = somma_del_file(nib_path);
+    FILE *f;
+    int k;
+
+    if (somma != 0 && nib_nell_elenco(nib_path, somma, g64, sizeof(g64)) && strlen(BMC_NIB_DIR) + 1 + strlen(g64) < out_len) {
+      snprintf(out, out_len, "%s/%s", BMC_NIB_DIR, g64);
+      if (file_c_e(out)) {
+        printf("bmc_nib: %s -> %s, quello di prima coi suoi salvataggi\n", nib_path, out);
+        return 0;
+      }
+    }
+    for (k = 1; k < 100; k++) {
+      if (k == 1) {
+        snprintf(g64, sizeof(g64), "%.*s.g64", (int)(n - 4), nome);
+      } else {
+        snprintf(g64, sizeof(g64), "%.*s (%d).g64", (int)(n - 4), nome, k);
+      }
+      snprintf(out, out_len, "%s/%s", BMC_NIB_DIR, g64);
+      if (!file_c_e(out)) {
+        break;
+      }
+    }
+    printf("bmc_nib: %s -> %s\n", nib_path, out);
+    if (!bmc_nib_in_g64(nib_path, out)) {
+      remove(out);
+      return -1;
+    }
+
+    if (k == 2) {
+      snprintf(primo, sizeof(primo), "%s/%.*s.g64", BMC_NIB_DIR, (int)(n - 4), nome);
+      if (file_uguali(primo, out)) {
+        remove(out);
+        snprintf(g64, sizeof(g64), "%.*s.g64", (int)(n - 4), nome);
+        snprintf(out, out_len, "%s", primo);
+      }
+    }
+    f = somma != 0 ? fopen(NIB_ELENCO, "a") : NULL;
+    if (f != NULL) {
+      fprintf(f, "%s|%08lx|%s\n", g64, somma, senza_sd(nib_path));
+      if (fclose(f) != 0) {
+        printf("bmc_nib: %s non si scrive: la prossima volta il G64 si rifa' con un altro nome\n", NIB_ELENCO);
+      }
+    }
+  }
+  return 0;
 }

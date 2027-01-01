@@ -13,6 +13,7 @@
 
 
 
+#include <circle/bcmrandom.h>
 #include <circle/logger.h>
 #include <circle/machineinfo.h>
 #include <circle/macaddress.h>
@@ -53,8 +54,33 @@ volatile int bmc_condivisione_attiva;
 
 
 
+static int in_uso_per_smb(const char *path, int is_dir) {
+  return bmc_file_in_uso(path, is_dir) || bmc_ftp_tiene(path, is_dir) || bmc_web_tiene(path, is_dir);
+}
+static int in_uso_per_ftp_e_web(const char *path, int is_dir) {
+  return bmc_file_in_uso(path, is_dir) || bmc_ftp_tiene(path, is_dir) || bmc_web_tiene(path, is_dir) || bmc_smb_tiene(path, is_dir);
+}
+
+
+
+
 extern "C" time_t bmc_smb_monotonic_seconds(void) {
   return (time_t)(CTimer::GetClockTicks64() / 1000000U);
+}
+
+
+
+extern "C" int bmc_smb_casuali(void *buf, size_t len) {
+  static CBcmRandomNumberGenerator caso;
+  unsigned char *p = (unsigned char *)buf;
+  while (len > 0) {
+    const u32 n = caso.GetNumber();
+    const size_t q = len < sizeof(n) ? len : sizeof(n);
+    memcpy(p, &n, q);
+    p += q;
+    len -= q;
+  }
+  return 0;
 }
 
 
@@ -110,6 +136,7 @@ static void servi_nomi(struct smb2_server *server, fd_set *rfds,
 
 extern "C" const char *circle_nome_in_rete(void);
 extern "C" void netlog_circle(const char *motivo);
+extern "C" unsigned bmc_ff_fila;
 
 #ifndef SMBLOG_FILE
 #define SMBLOG_FILE "/SMB-LOG.TXT"
@@ -262,6 +289,11 @@ extern volatile unsigned bmc_emmc_arresi;
 extern volatile unsigned bmc_emmc_da_stato;
 extern volatile unsigned bmc_emmc_occupato;
 extern volatile unsigned bmc_emmc_giro_max_us;
+extern volatile unsigned bmc_emmc_mhz;
+extern volatile unsigned bmc_compiti_vivi;
+extern volatile unsigned bmc_compiti_massimo;
+extern const unsigned bmc_compiti_posti;
+extern volatile unsigned bmc_emmc_rallentate;
 }
 static unsigned smblog_let_riprese = 0;
 static unsigned smblog_let_da_stato = 0;
@@ -417,6 +449,11 @@ extern "C" const char *circle_nome_in_rete(void) {
 }
 
 
+static uint64_t orologio_us(void) {
+  return CTimer::GetClockTicks64();
+}
+
+
 
 static int fuso_adesso(void) {
   return CTimer::Get()->GetTimeZone();
@@ -444,9 +481,9 @@ public:
 
 
     bmc_smb_fase = "l'FTP (21)";
-    bmc_ftp_apri(ip_nostro, 21, "SD:", utente_smb, password_smb, scrivi_log, bmc_file_in_uso);
+    bmc_ftp_apri(ip_nostro, 21, "SD:", utente_smb, password_smb, scrivi_log, in_uso_per_ftp_e_web);
     bmc_smb_fase = "la WebUI (80)";
-    bmc_web_apri(ip_nostro, 80, "SD:", utente_smb, password_smb, scrivi_log, bmc_file_in_uso);
+    bmc_web_apri(ip_nostro, 80, "SD:", utente_smb, password_smb, scrivi_log, in_uso_per_ftp_e_web);
     bmc_smb_fase = "il server in ascolto (445)";
     int err = smb2_serve_port(&server_smb, 4, bmc_smb_new_client, NULL);
     ultimo_err_smb = err;
@@ -466,7 +503,20 @@ public:
 }
 
 extern "C" int circle_smb_start(const char *user, const char *password) {
+
+
+  if (compito_vivo && server_smb.stop_requested) {
+    const unsigned da = CTimer::GetClockTicks();
+    while (compito_vivo && CTimer::GetClockTicks() - da < 8000000) {
+      CScheduler::Get()->Yield();
+    }
+    if (compito_vivo) {
+      CLogger::Get()->Write("smb", LogWarning, "il server di prima non ha ancora finito: la condivisione non riparte");
+      return 0;
+    }
+  }
   if (compito_vivo) {
+    bmc_condivisione_attiva = 1;
     return 1;
   }
 
@@ -492,8 +542,9 @@ extern "C" int circle_smb_start(const char *user, const char *password) {
   cfg.password = password_smb;
   cfg.tz_offset_minutes = CTimer::Get()->GetTimeZone();
   cfg.tz_offset = fuso_adesso;
-  cfg.in_use = bmc_file_in_uso;
+  cfg.in_use = in_uso_per_smb;
   cfg.log = scrivi_log;
+  cfg.clock_us = orologio_us;
 
   char testo[32];
   unsigned a = 0, b = 0, c = 0, d = 0;
@@ -523,6 +574,8 @@ extern "C" int circle_smb_start(const char *user, const char *password) {
   CLogger::Get()->Write("smb", LogNotice, "server avviato, utente %s",
                         utente_smb);
 
+  CLogger::Get()->Write("smb", LogNotice, "compiti di Circle: %u adesso, %u al massimo, %u posti", bmc_compiti_vivi, bmc_compiti_massimo, bmc_compiti_posti);
+
 
   CLogger::Get()->Write("smb", LogNotice, "condivisione su \\\\%u.%u.%u.%u\\sdcard (%s)",
                         a, b, c, d, circle_nome_in_rete());
@@ -542,6 +595,9 @@ extern "C" void circle_smb_stop(void) {
   }
   smblog_lettore();
   smblog_scrivi(1);
+  CLogger::Get()->Write("smb", LogNotice, "[508] pezzi fino a 1024 KB, %u comandi alla scheda con piu' cluster in fila", bmc_ff_fila);
+  CLogger::Get()->Write("smb", LogNotice, "[515] la microSD a %u MHz%s", bmc_emmc_mhz,
+                        bmc_emmc_rallentate ? ", tornata da 50 dopo un errore" : "");
   netlog_circle("la condivisione si chiude");
 }
 

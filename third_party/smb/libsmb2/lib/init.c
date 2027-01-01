@@ -82,6 +82,59 @@
 
 #include "compat.h"
 
+#ifdef HAVE_OPENSSL
+#include <limits.h>
+#include <openssl/rand.h>
+#endif
+
+#if defined(_WIN32) && !defined(_XBOX) && !defined(_WIN32_WCE)
+#include <bcrypt.h>
+#elif defined(__vita__)
+#include <psp2/kernel/rng.h>
+#elif defined(PS3_PPU_PLATFORM)
+#include <lv2/system.h>
+#elif defined(PS4_PLATFORM)
+/* The packaged OpenOrbis toolchains differ in their high-level headers.
+ * Use the public libSceSysmodule and libSceRandom export signatures. */
+#define SMB2_PS4_RANDOM_MODULE 0x00ba
+extern int32_t sceSysmoduleIsLoaded(int module);
+extern int32_t sceSysmoduleLoadModule(int module);
+extern int32_t sceRandomGetRandomNumber(uint8_t *buf, size_t size);
+#elif defined(__SWITCH__)
+#include <switch/result.h>
+#include <switch/services/csrng.h>
+#elif defined(__3DS__)
+#include <3ds/types.h>
+#include <3ds/synchronization.h>
+#include <3ds/result.h>
+#include <3ds/services/ps.h>
+#elif defined(ESP_PLATFORM)
+#include <esp_idf_version.h>
+#include <sdkconfig.h>
+#if defined(CONFIG_ESP_WIFI_ENABLED) || defined(CONFIG_ESP32_WIFI_ENABLED)
+/* The Wi-Fi RF wake lock was introduced in these SDK maintenance releases. */
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(5, 1, 2) || \
+    (ESP_IDF_VERSION_MAJOR == 5 && ESP_IDF_VERSION_MINOR == 0 && ESP_IDF_VERSION_PATCH >= 6) || \
+    (ESP_IDF_VERSION_MAJOR == 4 && ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 7))
+#define SMB2_ESP_WIFI_RANDOM 1
+#include <esp_log.h>
+#include <esp_random.h>
+#include <esp_wifi.h>
+#endif
+#endif
+#ifndef SMB2_ESP_WIFI_RANDOM
+/* Without Wi-Fi, or on older SDKs: the hardware generator as it is. */
+#define SMB2_ESP_HW_RANDOM 1
+#if ESP_IDF_VERSION >= ESP_IDF_VERSION_VAL(4, 4, 0)
+#include <esp_random.h>
+#else
+#include <esp_system.h>
+#endif
+#endif
+#elif defined(SMB2_PICO_RAND)
+#include <pico/rand.h>
+#endif
+
 #include "smb2.h"
 #include "libsmb2.h"
 #include "libsmb2-private.h"
@@ -123,7 +176,7 @@ smb2_parse_args(struct smb2_context *smb2, char *args)
                                 smb2_set_seal(smb2, 1);
                         }
                 } else if (!strcmp(args, "sign")) {
-                        smb2->sign = 1;
+                        smb2_set_sign(smb2, 1);
                 } else if (!strcmp(args, "ndr3264")) {
                         smb2->ndr = 0;
                 } else if (!strcmp(args, "ndr32")) {
@@ -140,18 +193,28 @@ smb2_parse_args(struct smb2_context *smb2, char *args)
                                                "argument: %s", args);
                                 return -1;
                         }
+                        smb2->anonymous_requested = 0;
                         if(!strcmp(value, "krb5")) {
                                 smb2->sec = SMB2_SEC_KRB5;
                         } else if(!strcmp(value, "krb5cc")) {
                                 smb2->sec = SMB2_SEC_KRB5;
                                 smb2->use_cached_creds = 1;
+                        } else if(!strcmp(value, "iakerb")) {
+                                /* Password is required: the AS-REQ is built
+                                 * locally and the server proxies it. */
+                                smb2->sec = SMB2_SEC_IAKERB;
+                                smb2->use_cached_creds = 1;
                         } else if (!strcmp(value, "ntlmssp")) {
                                 smb2->sec = SMB2_SEC_NTLMSSP;
+                        } else if (!strcmp(value, "none")) {
+                                smb2_set_authentication(smb2, SMB2_SEC_NONE);
                         } else {
                                 smb2_set_error(smb2, "Unknown sec= argument: "
                                                "%s", value);
                                 return -1;
                         }
+                } else if (!strcmp(args, "anonymous")) {
+                        smb2_set_authentication(smb2, SMB2_SEC_NONE);
                 } else if (!strcmp(args, "vers")) {
                         if (!value) {
                                 smb2_set_error(smb2, "Missing value for "
@@ -185,6 +248,21 @@ smb2_parse_args(struct smb2_context *smb2, char *args)
                                 return -1;
                         }
                         smb2->timeout = (int)strtol(value, NULL, 10);
+                } else if (!strcmp(args, "quic")) {
+#ifdef HAVE_LIBQUIC
+                        smb2->quic = 1;
+#else
+                        smb2_set_error(smb2, "quic: built without libquic");
+                        return -1;
+#endif
+                } else if (!strcmp(args, "rdma")) {
+#ifdef HAVE_LIBRDMACM
+                        smb2->rdma = 1;
+#else
+                        smb2_set_error(smb2, "rdma: built without "
+                                       "librdmacm");
+                        return -1;
+#endif
                 } else {
                         smb2_set_error(smb2, "Unknown argument: %s", args);
                         return -1;
@@ -303,92 +381,274 @@ void smb2_destroy_url(struct smb2_url *url)
 }
 
 
-/*
- * Fill buf with len random bytes.
- *
- * Several of the values libsmb2 generates - the NTLMv2 client challenge,
- * the SMB 3.1.1 preauth salt and above all the AES-CCM nonce - are only
- * worth anything if an attacker can not predict them. A repeated or
- * predicted CCM nonce under a given key breaks both the confidentiality
- * and the integrity of the sealed traffic, so use a real CSPRNG where the
- * platform has one.
- *
- * Not all of the platforms libsmb2 supports have one, so every strong
- * source is optional and we always fall back to the random() based
- * sequence rather than failing. Returns 0 when the bytes came from a
- * strong source and -1 when the fallback was used.
- */
+/* Set during application startup, before the first context is used. */
+static smb2_random_provider random_provider;
+
+#ifdef SMB2_WEAK_RANDOM
+/* Not cryptographically secure: a Weyl sequence through a 32-bit integer
+ * hash, seeded from addresses and, where there is one, the clock. 32-bit
+ * arithmetic only, for the oldest console compilers. */
+static uint32_t weak_state;
+
+static int
+smb2_weak_random_bytes(void *buf, uint32_t len)
+{
+        uint8_t *p = buf;
+        uint32_t local = 0;
+
+        if (weak_state == 0) {
+                weak_state = (uint32_t)(uintptr_t)&weak_state ^
+                             ((uint32_t)(uintptr_t)&local << 7) ^
+                             (uint32_t)(uintptr_t)buf;
+#ifdef HAVE_TIME_H
+                weak_state ^= (uint32_t)time(NULL) * 2654435761U;
+#endif
+                weak_state |= 1;
+        }
+        while (len) {
+                uint32_t z = (weak_state += 0x9e3779b9U);
+                int i;
+
+                z ^= z >> 16;
+                z *= 0x7feb352dU;
+                z ^= z >> 15;
+                z *= 0x846ca68bU;
+                z ^= z >> 16;
+                for (i = 0; i < 4 && len; i++, len--) {
+                        *p++ = (uint8_t)z;
+                        z >>= 8;
+                }
+        }
+        return 0;
+}
+#endif
+
+void
+smb2_set_random_provider(smb2_random_provider provider)
+{
+        random_provider = provider;
+}
+
 int
-smb2_random_bytes(void *buf, size_t len)
+smb2_random_bytes(void *buf, uint32_t len)
 {
         uint8_t *p = buf;
 
-#ifdef HAVE_ARC4RANDOM_BUF
-        arc4random_buf(p, len);
-        return 0;
-#else /* !HAVE_ARC4RANDOM_BUF */
-
-#ifdef HAVE_GETRANDOM
-        {
-                size_t done = 0;
-
-                while (done < len) {
-                        ssize_t count = getrandom(p + done, len - done, 0);
-
-                        if (count < 0) {
-                                if (errno == EINTR) {
-                                        continue;
-                                }
-                                break;
-                        }
-                        done += (size_t)count;
+        if (random_provider) {
+                int err = random_provider(p, len);
+                if (err) {
+                        errno = err;
+                        return -1;
                 }
-                if (done == len) {
-                        return 0;
+                return 0;
+        }
+#if defined(_WIN32) && !defined(_XBOX) && !defined(_WIN32_WCE)
+        if (!BCRYPT_SUCCESS(BCryptGenRandom(NULL, p, len,
+                                            BCRYPT_USE_SYSTEM_PREFERRED_RNG))) {
+                errno = EIO;
+                return -1;
+        }
+        return 0;
+#elif defined(__vita__) || defined(PS3_PPU_PLATFORM) || defined(PS4_PLATFORM)
+#ifdef PS4_PLATFORM
+        if (sceSysmoduleIsLoaded(SMB2_PS4_RANDOM_MODULE) != 0 &&
+            sceSysmoduleLoadModule(SMB2_PS4_RANDOM_MODULE) != 0 &&
+            sceSysmoduleIsLoaded(SMB2_PS4_RANDOM_MODULE) != 0) {
+                errno = EIO;
+                return -1;
+        }
+#endif
+        /* Both the Vita and PS4 services accept at most 64 bytes per call. */
+        while (len) {
+                size_t chunk = MIN(len, 64);
+#ifdef __vita__
+                int failed = sceKernelGetRandomNumber(p, chunk) != 0;
+#elif defined(PS3_PPU_PLATFORM)
+                int failed = sysGetRandomNumber(p, chunk) != 0;
+#else
+                int failed = sceRandomGetRandomNumber(p, chunk) != 0;
+#endif
+                if (failed) {
+                        errno = EIO;
+                        return -1;
+                }
+                p += chunk;
+                len -= chunk;
+        }
+        return 0;
+#elif defined(SMB2_ESP_WIFI_RANDOM)
+        /* Keep RF entropy enabled for the entire hardware RNG read. */
+        if (esp_wifi_force_wakeup_acquire() != ESP_OK) {
+                /* Wi-Fi not started (an Ethernet-only board): the hardware
+                 * generator as it is, pseudo-random without an entropy
+                 * source, rather than failing. */
+                static int warned;
+
+                if (!warned) {
+                        warned = 1;
+                        ESP_LOGW("libsmb2", "Wi-Fi is not started (an "
+                                 "Ethernet-only board?): random bytes are "
+                                 "pseudo-random; start Wi-Fi first, or "
+                                 "register a source with "
+                                 "smb2_set_random_provider()");
+                }
+                esp_fill_random(p, len);
+                return 0;
+        }
+        esp_fill_random(p, len);
+        if (esp_wifi_force_wakeup_release() != ESP_OK) {
+                errno = EIO;
+                return -1;
+        }
+        return 0;
+#elif defined(SMB2_ESP_HW_RANDOM)
+        /* Truly random while an entropy source is on (Wi-Fi, Bluetooth or
+         * bootloader_random_enable()), pseudo-random otherwise: still far
+         * better than failing, or than the consoles' fallback. */
+        esp_fill_random(p, len);
+        return 0;
+#elif defined(SMB2_PICO_RAND)
+        /* The SDK's pico_rand: the RP2350's TRNG (Pico 2 W); on the RP2040
+         * (Pico W), its ring oscillator's random bit mixed with timers and
+         * the board ID. */
+        while (len) {
+                uint32_t r = get_rand_32();
+                int i;
+
+                for (i = 0; i < 4 && len; i++, len--) {
+                        *p++ = (uint8_t)r;
+                        r >>= 8;
                 }
         }
-#endif /* HAVE_GETRANDOM */
-
+        return 0;
+#elif defined(__amigaos4__)
+        return smb2_amiga_random_bytes(p, len);
+#elif defined(__SWITCH__) || defined(__3DS__)
+        {
+                Result rc;
+#ifdef __SWITCH__
+                rc = csrngInitialize();
+                if (R_SUCCEEDED(rc)) {
+                        rc = csrngGetRandomBytes(p, len);
+                        csrngExit();
+                }
+#else
+                /* libctru increments its reference count before publishing the handle. */
+                static LightLock ps_lock = 1;
+                LightLock_Lock(&ps_lock);
+                rc = psInit();
+                if (R_SUCCEEDED(rc)) {
+                        rc = PS_GenerateRandomBytes(p, len);
+                        psExit();
+                }
+                LightLock_Unlock(&ps_lock);
+#endif
+                if (R_FAILED(rc)) {
+                        errno = EIO;
+                        return -1;
+                }
+                return 0;
+        }
+#elif defined(HAVE_ARC4RANDOM_BUF) && \
+        !(defined(__linux__) && (defined(HAVE_GETRANDOM) || defined(HAVE_DEV_URANDOM)))
+        arc4random_buf(p, len);
+        return 0;
+#else
+#ifdef HAVE_GETRANDOM
+        while (len) {
+                /* Fail promptly while the Linux kernel is still seeding. */
+                ssize_t n = getrandom(p, len,
+#ifdef GRND_NONBLOCK
+                                      GRND_NONBLOCK
+#else
+                                      0
+#endif
+                );
+                if (n > 0) {
+                        p += n;
+                        len -= n;
+                } else if (n == 0) {
+                        errno = EIO;
+                        return -1;
+                } else if (errno != EINTR) {
+#ifdef HAVE_DEV_URANDOM
+                        if (errno == ENOSYS || errno == EPERM) {
+                                break;
+                        }
+#endif
+                        return -1;
+                }
+        }
+        if (!len) {
+                return 0;
+        }
+#endif
 #ifdef HAVE_DEV_URANDOM
         {
                 int fd = open("/dev/urandom", O_RDONLY);
-
-                if (fd != -1) {
-                        size_t done = 0;
-
-                        while (done < len) {
-                                ssize_t count = read(fd, p + done, len - done);
-
-                                if (count <= 0) {
-                                        if (count < 0 && errno == EINTR) {
-                                                continue;
-                                        }
-                                        break;
-                                }
-                                done += (size_t)count;
-                        }
-                        close(fd);
-                        if (done == len) {
-                                return 0;
+                int err = 0;
+                if (fd < 0) {
+                        return -1;
+                }
+                while (len) {
+                        ssize_t n = read(fd, p, len);
+                        if (n > 0) {
+                                p += n;
+                                len -= n;
+                        } else if (n == 0 || errno != EINTR) {
+                                err = n == 0 ? EIO : errno;
+                                break;
                         }
                 }
-        }
-#endif /* HAVE_DEV_URANDOM */
-
-        /*
-         * Either this platform has no strong source or the one it has
-         * failed at runtime. Fall back to the random() sequence seeded in
-         * smb2_init_context().
-         */
-        {
-                size_t i;
-
-                for (i = 0; i < len; i++) {
-                        p[i] = random() & 0xff;
+                close(fd);
+                if (err) {
+                        errno = err;
+                        return -1;
                 }
+                return 0;
         }
+#elif defined(HAVE_OPENSSL)
+        while (len) {
+                int chunk = len > INT_MAX ? INT_MAX : (int)len;
+                if (RAND_bytes(p, chunk) != 1) {
+                        errno = EIO;
+                        return -1;
+                }
+                p += chunk;
+                len -= chunk;
+        }
+        return 0;
+#elif defined(SMB2_WEAK_RANDOM)
+        return smb2_weak_random_bytes(p, len);
+#else
+#pragma message("libsmb2: no random source known for this platform: smb2_init_context() fails with ENOSYS unless the application registers one with smb2_set_random_provider()")
+        errno = ENOSYS;
         return -1;
-#endif /* !HAVE_ARC4RANDOM_BUF */
+#endif
+#endif
+}
+
+/* These ports open an OS device or service for each entropy read. */
+int
+smb2_random_nonce(struct smb2_context *smb2 _U_, void *buf, int use_gcm)
+{
+        const uint32_t len = use_gcm ? 12 : 11;
+
+#ifdef SMB2_BATCH_NONCES
+        if (!random_provider) {
+                if (smb2->nonce_bytes_left < len) {
+                        smb2->nonce_bytes_left = 0;
+                        if (smb2_random_bytes(smb2->nonce_bytes, sizeof(smb2->nonce_bytes))) {
+                                return -1;
+                        }
+                        smb2->nonce_bytes_left = sizeof(smb2->nonce_bytes);
+                }
+                smb2->nonce_bytes_left -= len;
+                memcpy(buf, smb2->nonce_bytes + smb2->nonce_bytes_left, len);
+                return 0;
+        }
+#endif
+        return smb2_random_bytes(buf, len);
 }
 
 struct smb2_context *smb2_init_context(void)
@@ -396,16 +656,12 @@ struct smb2_context *smb2_init_context(void)
         struct smb2_context *smb2;
         char buf[1024] _U_;
         int ret;
-        static int ctr;
-
-        /* Only seeds the fallback path in smb2_random_bytes(). */
-        srandom((unsigned)time(NULL) ^ getpid() ^ ctr++);
 
         smb2 = calloc(1, sizeof(struct smb2_context));
         if (smb2 == NULL) {
+                errno = ENOMEM;
                 return NULL;
         }
-
         ret = getlogin_r(buf, sizeof(buf));
         smb2_set_user(smb2, ret == 0 ? buf : "Guest");
         smb2->fd = SMB2_INVALID_SOCKET;
@@ -417,16 +673,30 @@ struct smb2_context *smb2_init_context(void)
         smb2->version = SMB2_VERSION_ANY;
         smb2->ndr = 1;
 
-        smb2_random_bytes(smb2->client_challenge,
-                          sizeof(smb2->client_challenge));
-        smb2_random_bytes(smb2->salt, sizeof(smb2->salt));
-        smb2_random_bytes(smb2->client_guid, sizeof(smb2->client_guid));
+        if (smb2_random_bytes(smb2->client_challenge,
+                              sizeof(smb2->client_challenge)) ||
+            smb2_random_bytes(smb2->salt, sizeof(smb2->salt)) ||
+            smb2_random_bytes(smb2->client_guid, sizeof(smb2->client_guid))) {
+                int err = errno;
+                smb2_destroy_context(smb2);
+                errno = err;
+                return NULL;
+        }
 
         smb2->session_key = NULL;
 
-        SMB2_LIST_ADD(&active_contexts, smb2);
-
         return smb2;
+}
+
+/*
+ * Only the contexts a server accepts are on the list, from the server's own
+ * loop: client contexts never touch it, so threads that each create and
+ * destroy their own contexts do not race on it.
+ */
+void smb2_add_active_context(struct smb2_context *smb2)
+{
+        SMB2_LIST_ADD(&active_contexts, smb2);
+        smb2->on_active_list = 1;
 }
 
 void smb2_destroy_context(struct smb2_context *smb2)
@@ -444,43 +714,78 @@ void smb2_destroy_context(struct smb2_context *smb2)
                 close(smb2->fd);
                 smb2->fd = SMB2_INVALID_SOCKET;
         }
+        smb2_quic_reset(smb2);
+        smb2_rdma_reset(smb2);
 
-        while (smb2->outqueue) {
-                struct smb2_pdu *pdu = smb2->outqueue;
+        /*
+         * Complete every PDU that is still queued with SMB2_STATUS_SHUTDOWN.
+         * A callback may queue another PDU (e.g. close a file when its read
+         * fails), so repeat until all the queues are empty.
+         */
+        while (smb2->outqueue || smb2->pdu || smb2->next_pdu ||
+               smb2->waitqueue) {
+                while (smb2->outqueue) {
+                        struct smb2_pdu *pdu = smb2->outqueue;
+                        struct smb2_pdu *p;
 
-                smb2->outqueue = pdu->next;
-                if (pdu->cb) {
-                        pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL, pdu->cb_data);
+                        smb2->outqueue = pdu->next;
+                        /*
+                         * An unsent compound is still chained: every PDU
+                         * in it has its own callback, and smb2_free_pdu()
+                         * frees the whole chain.
+                         */
+                        for (p = pdu; p; p = p->next_compound) {
+                                if (p->cb) {
+                                        p->cb(smb2, SMB2_STATUS_SHUTDOWN,
+                                              NULL, p->cb_data);
+                                }
+                        }
+                        smb2_free_pdu(smb2, pdu);
                 }
-                smb2_free_pdu(smb2, pdu);
-        }
-        if (smb2->pdu) {
-                struct smb2_pdu *pdu = smb2->pdu;
+                if (smb2->pdu) {
+                        struct smb2_pdu *pdu = smb2->pdu;
 
-                if (pdu->cb) {
-                        pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL, pdu->cb_data);
-                }
-                smb2_free_pdu(smb2, smb2->pdu);
-        }
-        if (smb2->next_pdu) {
-                struct smb2_pdu *pdu = smb2->next_pdu;
-
-                if (pdu->cb) {
-                        pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL, pdu->cb_data);
-                }
-                smb2_free_pdu(smb2, smb2->next_pdu);
-        }
-        while (smb2->waitqueue) {
-                struct smb2_pdu *pdu = smb2->waitqueue;
-
-                smb2->waitqueue = pdu->next;
-                if (pdu->cb) {
-                        pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL, pdu->cb_data);
-                }
-                if (pdu == smb2->pdu) {
                         smb2->pdu = NULL;
+                        if (pdu->cb) {
+                                pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL,
+                                        pdu->cb_data);
+                        }
+                        smb2_free_pdu(smb2, pdu);
                 }
-                smb2_free_pdu(smb2, pdu);
+                if (smb2->next_pdu) {
+                        struct smb2_pdu *pdu = smb2->next_pdu;
+
+                        smb2->next_pdu = NULL;
+                        if (pdu->cb) {
+                                pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL,
+                                        pdu->cb_data);
+                        }
+                        smb2_free_pdu(smb2, pdu);
+                }
+                while (smb2->waitqueue) {
+                        struct smb2_pdu *pdu = smb2->waitqueue;
+
+                        smb2->waitqueue = pdu->next;
+                        if (pdu->cb) {
+                                pdu->cb(smb2, SMB2_STATUS_SHUTDOWN, NULL,
+                                        pdu->cb_data);
+                        }
+                        if (pdu == smb2->pdu) {
+                                smb2->pdu = NULL;
+                        }
+                        smb2_free_pdu(smb2, pdu);
+                }
+        }
+        /*
+         * Free any handles the caller did not close, as documented.
+         * Callbacks above (e.g. a close racing the teardown) already
+         * unlinked theirs.
+         */
+        while (smb2->fhs) {
+                free_smb2fh(smb2, smb2->fhs);
+        }
+        while (smb2->dirs) {
+                free_smb2dir(smb2, smb2->dirs);
         }
         smb2_free_iovector(smb2, &smb2->in);
 
@@ -493,6 +798,7 @@ void smb2_destroy_context(struct smb2_context *smb2)
         smb2->session_key = NULL;
 
         free(discard_const(smb2->user));
+        free(smb2->local_user);
         free(discard_const(smb2->server));
         free(discard_const(smb2->share));
         free(discard_const(smb2->password));
@@ -511,7 +817,9 @@ void smb2_destroy_context(struct smb2_context *smb2)
             free_c_data(smb2, smb2->connect_data);  /* sets smb2->connect_data to NULL */
         }
 
-        SMB2_LIST_REMOVE(&active_contexts, smb2);
+        if (smb2->on_active_list) {
+                SMB2_LIST_REMOVE(&active_contexts, smb2);
+        }
         free(smb2);
 }
 
@@ -654,10 +962,30 @@ const char *smb2_get_server_guid(struct smb2_context *smb2)
 {
         return smb2->server_guid;
 }
+
+int smb2_get_application_key(struct smb2_context *smb2, uint8_t key[16])
+{
+        if (smb2->session_key == NULL || smb2->session_key_size == 0) {
+                smb2_set_error(smb2, "No session key");
+                return -EINVAL;
+        }
+        memcpy(key, smb2->application_key, SMB2_KEY_SIZE);
+        return 0;
+}
  
 uint16_t smb2_get_dialect(struct smb2_context *smb2)
 {
         return smb2->dialect;
+}
+
+int smb2_get_ndr(struct smb2_context *smb2)
+{
+        return smb2->ndr;
+}
+
+int smb2_get_endianness(struct smb2_context *smb2)
+{
+        return smb2->endianness;
 }
 
 void smb2_set_security_mode(struct smb2_context *smb2, uint16_t security_mode)
@@ -701,6 +1029,32 @@ server_host_matches(const char *server, const char *name)
         }
 
         return strlen(name) == len && !strncmp(name, host, len);
+}
+
+/*
+ * Does the user field of an NTLM_USER_FILE line name this user ?
+ * Windows user names are case insensitive, so compare them that way.
+ */
+static int
+user_matches(const char *user, const char *name)
+{
+        if (user == NULL || name == NULL) {
+                return 0;
+        }
+        for (; *user && *name; user++, name++) {
+                char a = *user, b = *name;
+
+                if (a >= 'A' && a <= 'Z') {
+                        a += 'a' - 'A';
+                }
+                if (b >= 'A' && b <= 'Z') {
+                        b += 'a' - 'A';
+                }
+                if (a != b) {
+                        return 0;
+                }
+        }
+        return *user == *name;
 }
 #endif /* !defined(_XBOX) && !defined(_IOP) &&  ... */
 
@@ -777,6 +1131,10 @@ void smb2_set_password_from_file(struct smb2_context *smb2)
                 }
                 *password++ = 0;
 
+                /* The line only holds the password of the user it names */
+                if (!user_matches(smb2->user, user)) {
+                        continue;
+                }
                 if (domain[0] && smb2->domain && !strcmp(smb2->domain, domain)) {
                         smb2_set_password(smb2, password);
                         fclose(fh);
@@ -813,6 +1171,14 @@ const char *smb2_get_user(struct smb2_context *smb2)
 {
         if (smb2 && smb2->user) {
                 return smb2->user;
+        }
+        return NULL;
+}
+
+const char *smb2_get_local_user(struct smb2_context *smb2)
+{
+        if (smb2 && smb2->local_user) {
+                return smb2->local_user;
         }
         return NULL;
 }
@@ -888,12 +1254,18 @@ void smb2_set_seal(struct smb2_context *smb2, int val)
 
 void smb2_set_sign(struct smb2_context *smb2, int val)
 {
-        smb2->sign = val;
+        smb2->sign = val ? 1 : 0;
+        smb2->sign_requested = val ? 1 : 0;
 }
 
 void smb2_set_authentication(struct smb2_context *smb2, int val)
 {
         smb2->sec = (enum smb2_sec)val;
+        smb2->anonymous_requested = smb2->sec == SMB2_SEC_NONE;
+        if (smb2->sec == SMB2_SEC_IAKERB) {
+                /* Same password path as sec=iakerb in the URL. */
+                smb2->use_cached_creds = 1;
+        }
 }
 
 void smb2_set_timeout(struct smb2_context *smb2, int seconds)
@@ -911,7 +1283,7 @@ void smb2_get_libsmb2Version(struct smb2_libversion *smb2_ver)
 {
         smb2_ver->major_version = LIBSMB2_MAJOR_VERSION;
         smb2_ver->minor_version = LIBSMB2_MINOR_VERSION;
-        smb2_ver->patch_version = LIBSMB2_MAJOR_VERSION;
+        smb2_ver->patch_version = LIBSMB2_PATCH_VERSION;
 }
 
 void smb2_set_passthrough(struct smb2_context *smb2,

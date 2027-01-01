@@ -215,6 +215,15 @@ void CDWHCITransferStageData::TransactionComplete (u32 nStatus, u32 nPacketsLeft
 
 
 
+	if (   m_pURB->IsCompleteOnNAK ()
+	    && (nStatus & DWHCI_HOST_CHAN_INT_XFER_COMPLETE))
+	{
+		nStatus &= ~DWHCI_HOST_CHAN_INT_NAK;
+	}
+
+
+
+
 	if (   m_bSplitTransaction
 	    && m_bSplitComplete
 	    && !(nStatus & DWHCI_HOST_CHAN_INT_ERROR_MASK)

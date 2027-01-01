@@ -41,6 +41,52 @@ CONTENTS
     several authors - BSD-style and others
 13. VICE, the emulator
     the VICE team - GPL 2 or later
+14. Xemu, the engine of the MEGA65
+    Gábor Lénárt (LGB) - GPL 2 or later
+15. Open ROMs: the init ROM inside the MEGA65 kernels
+    the Open ROMs project (https://github.com/MEGA65/open-roms) - LGPL 3
+16. mega65-core: the serial monitor and the font of the Matrix Mode of the MEGA65
+    the MEGA65 project (https://github.com/MEGA65/mega65-core) - LGPL 3
+17. Nuked OPL3: the FM chip of the MEGA65
+    Nuke.YKT - LGPL 2.1 or later
+18. SDL: the headers, in the MEGA65 kernels
+    Sam Lantinga - zlib
+19. The firmware of the 1541 Ultimate and of the C64 Ultimate: the HTTP target, the network services with their web page, the rules of the .CFG files, the SID of the C64 Ultimate, the sounds of the 1581
+    Gideon Zweijtzer (https://github.com/GideonZ/1541ultimate) - GPL 3
+20. MicroHttpServer: the requests and the answers of the web, in the C64 Ultimate
+    StarNight - BSD
+21. The FTP daemon for lwIP: the FTP File Service of the C64 Ultimate
+    Florian Schulze - BSD
+22. OpenCBM: the sectors of a real 1581
+    Michael Klein, Spiro Trikaliotis - GPL 2 or later
+23. Plus4Emu, the second Plus/4 emulator
+    Istvan Varga - GPL 2 or later
+24. nibtools, the reading of the .nib files
+    Pete Rittwage, Markus Brenner and others - GPL 3; md5.c GPL 2 or later; lz.c zlib; crc.c public domain
+25. reSID, the SID of the emulators and of the MEGA65
+    Dag Lem - GPL 2 or later
+26. reSIDfp, the other SID engine
+    Dag Lem, Antti Lankila, Leandro Nini - GPL 2 or later
+27. crt-pi, the base of the CRT shader
+    davej - GPL 2 or later
+28. HQ2X and Scale2x, the pixel filters
+    Maxim Stepin, Ludvig Strigeus, Sorgelig, Andrea Mazzoleni - GPL 2 or later
+29. The LZMA SDK, the .7z files
+    Igor Pavlov - public domain
+30. The certificate authorities of Mozilla, for the secure connections
+    Mozilla - MPL 2.0
+31. armstub8-rpi4.bin (and armstub7-rpi4.bin in the sources): the start of the ARM cores of the Raspberry Pi 4 and 400
+    Raspberry Pi (Trading) Ltd., Stephen Warren, Rene Stange - BSD
+32. The WiFi driver of Circle, from Plan 9
+    the authors of Plan 9, adapted for Circle by Rene Stange - GPL 2
+33. MD4, inside libsmb2 (lib/md4c.c)
+    RSA Data Security, Inc. - its own
+34. OpenCBM: the protocol of the XUM1541 (ZoomFloppy)
+    Nate Lawson, Spiro Trikaliotis and the OpenCBM team - GPL 2 or later
+35. BMC64, BMX, the WebUI of BMC64 and circle-stdlib
+    Randy Rossi, kdre76, aminch, Stephan Muehlstrasser - GPL 3
+36. Bescii Mono, the typeface of the menu
+    Damian Vila (https://codeberg.org/Dmian/font-bescii) - CC0 1.0
 
 
 ==============================================================================
@@ -3081,3 +3127,765 @@ proprietary programs.  If your program is a subroutine library, you may
 consider it more useful to permit linking proprietary applications with the
 library.  If this is what you want to do, use the GNU Library General
 Public License instead of this License.
+
+
+==============================================================================
+14. Xemu, the engine of the MEGA65
+   Gábor Lénárt (LGB) - GPL 2 or later
+==============================================================================
+
+   Copyright (C)2016-2026 LGB (Gábor Lénárt) <lgblgblgb@gmail.com>
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; if not, write to the Free Software
+Foundation, Inc., 59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+
+Some of its files are changed for BMC64-NG: the changes, with their dates, are marked
+in the sources. Its SID engine is not used: the four SIDs are played by reSID.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+15. Open ROMs: the init ROM inside the MEGA65 kernels
+   the Open ROMs project (https://github.com/MEGA65/open-roms) - LGPL 3
+==============================================================================
+
+                  GNU LESSER GENERAL PUBLIC LICENSE
+                       Version 3, 29 June 2007
+
+ Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+
+  This version of the GNU Lesser General Public License incorporates
+the terms and conditions of version 3 of the GNU General Public
+License, supplemented by the additional permissions listed below.
+
+  0. Additional Definitions.
+
+  As used herein, "this License" refers to version 3 of the GNU Lesser
+General Public License, and the "GNU GPL" refers to version 3 of the GNU
+General Public License.
+
+  "The Library" refers to a covered work governed by this License,
+other than an Application or a Combined Work as defined below.
+
+  An "Application" is any work that makes use of an interface provided
+by the Library, but which is not otherwise based on the Library.
+Defining a subclass of a class defined by the Library is deemed a mode
+of using an interface provided by the Library.
+
+  A "Combined Work" is a work produced by combining or linking an
+Application with the Library.  The particular version of the Library
+with which the Combined Work was made is also called the "Linked
+Version".
+
+  The "Minimal Corresponding Source" for a Combined Work means the
+Corresponding Source for the Combined Work, excluding any source code
+for portions of the Combined Work that, considered in isolation, are
+based on the Application, and not on the Linked Version.
+
+  The "Corresponding Application Code" for a Combined Work means the
+object code and/or source code for the Application, including any data
+and utility programs needed for reproducing the Combined Work from the
+Application, but excluding the System Libraries of the Combined Work.
+
+  1. Exception to Section 3 of the GNU GPL.
+
+  You may convey a covered work under sections 3 and 4 of this License
+without being bound by section 3 of the GNU GPL.
+
+  2. Conveying Modified Versions.
+
+  If you modify a copy of the Library, and, in your modifications, a
+facility refers to a function or data to be supplied by an Application
+that uses the facility (other than as an argument passed when the
+facility is invoked), then you may convey a copy of the modified
+version:
+
+   a) under this License, provided that you make a good faith effort to
+   ensure that, in the event an Application does not supply the
+   function or data, the facility still operates, and performs
+   whatever part of its purpose remains meaningful, or
+
+   b) under the GNU GPL, with none of the additional permissions of
+   this License applicable to that copy.
+
+  3. Object Code Incorporating Material from Library Header Files.
+
+  The object code form of an Application may incorporate material from
+a header file that is part of the Library.  You may convey such object
+code under terms of your choice, provided that, if the incorporated
+material is not limited to numerical parameters, data structure
+layouts and accessors, or small macros, inline functions and templates
+(ten or fewer lines in length), you do both of the following:
+
+   a) Give prominent notice with each copy of the object code that the
+   Library is used in it and that the Library and its use are
+   covered by this License.
+
+   b) Accompany the object code with a copy of the GNU GPL and this license
+   document.
+
+  4. Combined Works.
+
+  You may convey a Combined Work under terms of your choice that,
+taken together, effectively do not restrict modification of the
+portions of the Library contained in the Combined Work and reverse
+engineering for debugging such modifications, if you also do each of
+the following:
+
+   a) Give prominent notice with each copy of the Combined Work that
+   the Library is used in it and that the Library and its use are
+   covered by this License.
+
+   b) Accompany the Combined Work with a copy of the GNU GPL and this license
+   document.
+
+   c) For a Combined Work that displays copyright notices during
+   execution, include the copyright notice for the Library among
+   these notices, as well as a reference directing the user to the
+   copies of the GNU GPL and this license document.
+
+   d) Do one of the following:
+
+       0) Convey the Minimal Corresponding Source under the terms of this
+       License, and the Corresponding Application Code in a form
+       suitable for, and under terms that permit, the user to
+       recombine or relink the Application with a modified version of
+       the Linked Version to produce a modified Combined Work, in the
+       manner specified by section 6 of the GNU GPL for conveying
+       Corresponding Source.
+
+       1) Use a suitable shared library mechanism for linking with the
+       Library.  A suitable mechanism is one that (a) uses at run time
+       a copy of the Library already present on the user's computer
+       system, and (b) will operate properly with a modified version
+       of the Library that is interface-compatible with the Linked
+       Version.
+
+   e) Provide Installation Information, but only if you would otherwise
+   be required to provide such information under section 6 of the
+   GNU GPL, and only to the extent that such information is
+   necessary to install and execute a modified version of the
+   Combined Work produced by recombining or relinking the
+   Application with a modified version of the Linked Version. (If
+   you use option 4d0, the Installation Information must accompany
+   the Minimal Corresponding Source and Corresponding Application
+   Code. If you use option 4d1, you must provide the Installation
+   Information in the manner specified by section 6 of the GNU GPL
+   for conveying Corresponding Source.)
+
+  5. Combined Libraries.
+
+  You may place library facilities that are a work based on the
+Library side by side in a single library together with other library
+facilities that are not Applications and are not covered by this
+License, and convey such a combined library under terms of your
+choice, if you do both of the following:
+
+   a) Accompany the combined library with a copy of the same work based
+   on the Library, uncombined with any other library facilities,
+   conveyed under the terms of this License.
+
+   b) Give prominent notice with the combined library that part of it
+   is a work based on the Library, and explaining where to find the
+   accompanying uncombined form of the same work.
+
+  6. Revised Versions of the GNU Lesser General Public License.
+
+  The Free Software Foundation may publish revised and/or new versions
+of the GNU Lesser General Public License from time to time. Such new
+versions will be similar in spirit to the present version, but may
+differ in detail to address new problems or concerns.
+
+  Each version is given a distinguishing version number. If the
+Library as you received it specifies that a certain numbered version
+of the GNU Lesser General Public License "or any later version"
+applies to it, you have the option of following the terms and
+conditions either of that published version or of any later version
+published by the Free Software Foundation. If the Library as you
+received it does not specify a version number of the GNU Lesser
+General Public License, you may choose any version of the GNU Lesser
+General Public License ever published by the Free Software Foundation.
+
+  If the Library as you received it specifies that a proxy can decide
+whether future versions of the GNU Lesser General Public License shall
+apply, that proxy's public statement of acceptance of any version is
+permanent authorization for you to choose that version for the
+Library.
+
+
+==============================================================================
+16. mega65-core: the serial monitor and the font of the Matrix Mode of the MEGA65
+   the MEGA65 project (https://github.com/MEGA65/mega65-core) - LGPL 3
+==============================================================================
+
+m65_monitor.c - the Matrix Mode of the MEGA65: its serial monitor, step by step
+after src/monitor/monitor.a65 of mega65-core
+(https://github.com/MEGA65/mega65-core, commit e60eea0, LGPL v3).
+The font of the Matrix Mode: assets/ascii00-7f.png of mega65-core
+(https://github.com/MEGA65/mega65-core, commit e60eea0, LGPL v3). */
+
+The text of the GNU Lesser General Public License version 3 is under number 15.
+
+
+==============================================================================
+17. Nuked OPL3: the FM chip of the MEGA65
+   Nuke.YKT - LGPL 2.1 or later
+==============================================================================
+
+Nuked OPL3
+Copyright (C) 2013-2020 Nuke.YKT
+
+This file is part of Nuked OPL3.
+
+Nuked OPL3 is free software: you can redistribute it and/or modify
+it under the terms of the GNU Lesser General Public License as
+published by the Free Software Foundation, either version 2.1
+of the License, or (at your option) any later version.
+
+Nuked OPL3 is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Lesser General Public License for more details.
+
+You should have received a copy of the GNU Lesser General Public License
+along with Nuked OPL3. If not, see <https://www.gnu.org/licenses/>.
+
+The text of the GNU Lesser General Public License version 2.1 is under number 10.
+
+
+==============================================================================
+18. SDL: the headers, in the MEGA65 kernels
+   Sam Lantinga - zlib
+==============================================================================
+
+  Simple DirectMedia Layer
+  Copyright (C) 1997-2025 Sam Lantinga <slouken@libsdl.org>
+
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
+
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
+
+
+==============================================================================
+19. The firmware of the 1541 Ultimate and of the C64 Ultimate: the HTTP target, the network services with their web page, the rules of the .CFG files, the SID of the C64 Ultimate, the sounds of the 1581
+   Gideon Zweijtzer (https://github.com/GideonZ/1541ultimate) - GPL 3
+==============================================================================
+
+bmc_uci_http.cpp - the HTTP target of the Command Interface of the C64
+Ultimate (target 6, firmware 1.2.1).
+
+The commands, the answers and the texts are those of the firmware of the
+1541 Ultimate and of the C64 Ultimate by Gideon Zweijtzer (GPL v3), whose
+files run from third_party/uci_http, two of them adapted for BMC64-NG in
+December 2026, together with the response parser of MicroHttpServer by
+StarNight (BSD, 3 clauses). This file gives them what the firmware takes
+from FreeRTOS and lwIP.
+
+bmc_c64u_servizi.cpp - the network services of the C64 Ultimate: Ident (UDP
+64), DMA (TCP 64), FTP (TCP 21) and Web Remote Control (TCP 80).
+
+The commands, the answers and the texts are those of the firmware of the 1541
+Ultimate and of the C64 Ultimate by Gideon Zweijtzer (GPL v3): socket_dma.cc,
+ftpd.cc, httpd.cc and software/api. Its FTP comes from the FTP daemon for lwIP
+by Florian Schulze (BSD, 3 clauses). The parser of the HTTP requests is the
+one of MicroHttpServer by StarNight (BSD, 3 clauses). The two BSD licences are
+in third_party/uci_http.
+
+The web pages and the description of the calls of the C64 Ultimate, unchanged: html/ and
+doc/api of the 1541 Ultimate by Gideon Zweijtzer (GPL v3, github.com/GideonZ/1541ultimate).
+The icons are those of Font Awesome Free 7.2.0 by Fonticons, Inc.
+(https://fontawesome.com), licensed under CC BY 4.0
+(https://creativecommons.org/licenses/by/4.0/).
+
+c64u_cfg.c - the .CFG files of the C64 Ultimate.
+
+The format and the rules follow software/userinterface/configio.cc and
+software/filetypes of the firmware of the 1541 Ultimate and of the C64
+Ultimate by Gideon Zweijtzer (GPL v3, github.com/GideonZ/1541ultimate).
+
+ultisid_vice.c - the SID of the C64 Ultimate, in integers, one step per
+cycle: from fpga/sid6581/vhdl_source and software/io/audio/sid_coeff.c of
+the 1541 Ultimate by Gideon Zweijtzer (GPL v3). Included by sid.c.
+
+drive-sound-1581.h - the drive sounds of the Commodore 1581.
+
+Generated from roms/snds1581.bin of the 1541 Ultimate-II+ project by
+Gideon Zweijtzer (GPL), resampled from 22050 Hz to 44100 Hz. The
+spin-up and spin-down are derived from the motor loop with a volume
+ramp.
+
+The text of the GNU General Public License version 3 is in the file LICENSE.
+
+
+==============================================================================
+20. MicroHttpServer: the requests and the answers of the web, in the C64 Ultimate
+   StarNight - BSD
+==============================================================================
+
+Copyright (c) 2015, StarNight
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of Micro HTTP Server nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+
+==============================================================================
+21. The FTP daemon for lwIP: the FTP File Service of the C64 Ultimate
+   Florian Schulze - BSD
+==============================================================================
+
+Copyright (c) 2002 Florian Schulze.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+1. Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright
+   notice, this list of conditions and the following disclaimer in the
+   documentation and/or other materials provided with the distribution.
+3. Neither the name of the authors nor the names of the contributors
+   may be used to endorse or promote products derived from this software
+   without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHORS AND CONTRIBUTORS ``AS IS'' AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED.  IN NO EVENT SHALL THE AUTHORS OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS
+OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION)
+HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGE.
+
+
+==============================================================================
+22. OpenCBM: the sectors of a real 1581
+   Michael Klein, Spiro Trikaliotis - GPL 2 or later
+==============================================================================
+
+opencbm_settori1581.h - the sectors of a real 1581 on the XUM1541, with a
+fast loader in the drive.
+
+The drive code is made of turboread1581, turbowrite1581 and s2-1581 of
+OpenCBM (libimgcopy and libcbmcopy): Copyright 1999 Michael Klein, 2008
+Spiro Trikaliotis; GPL version 2 or later.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+23. Plus4Emu, the second Plus/4 emulator
+   Istvan Varga - GPL 2 or later
+==============================================================================
+
+plus4emu -- portable Commodore Plus/4 emulator
+Copyright (C) 2003-2019 Istvan Varga <istvanv@users.sourceforge.net>
+https://github.com/istvan-v/plus4emu/
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+24. nibtools, the reading of the .nib files
+   Pete Rittwage, Markus Brenner and others - GPL 3; md5.c GPL 2 or later; lz.c zlib; crc.c public domain
+==============================================================================
+
+    gcr.c - Group Code Recording helper functions
+
+    (C) 2001-2005 Markus Brenner <markus(at)brenner(dot)de>
+            and Pete Rittwage <peter(at)rittwage(dot)com>
+        based on code by Andreas Boose
+
+Protection handlers and other low-level GCR modifications for NIBTOOLS
+Copyright Pete Rittwage <peter(at)rittwage(dot)com>
+
+md5.c
+ RFC 1321 compliant MD5 implementation
+
+ Copyright (C) 2006-2007  Christophe Devine
+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+lz.c
+Copyright (c) 2003-2006 Marcus Geelnard
+
+This software is provided 'as-is', without any express or implied
+warranty. In no event will the authors be held liable for any damages
+arising from the use of this software.
+
+Permission is granted to anyone to use this software for any purpose,
+including commercial applications, and to alter it and redistribute it
+freely, subject to the following restrictions:
+
+1. The origin of this software must not be misrepresented; you must not
+   claim that you wrote the original software. If you use this software
+   in a product, an acknowledgment in the product documentation would
+   be appreciated but is not required.
+
+2. Altered source versions must be plainly marked as such, and must not
+   be misrepresented as being the original software.
+
+3. This notice may not be removed or altered from any source
+   distribution.
+
+crc.c
+Copyright (c) 2000 by Michael Barr.  This software is placed into
+the public domain and may be used for any purpose.  However, this
+notice must not be changed or removed and no warranty is either
+expressed or implied by its publication or distribution.
+
+The text of the GNU General Public License version 3 is in the file LICENSE.
+That of version 2 is under number 13.
+
+
+==============================================================================
+25. reSID, the SID of the emulators and of the MEGA65
+   Dag Lem - GPL 2 or later
+==============================================================================
+
+ This file is part of reSID, a MOS6581 SID emulator engine.
+ Copyright (C) 2010  Dag Lem <resid@nimrod.no>
+
+ This program is free software; you can redistribute it and/or modify
+ it under the terms of the GNU General Public License as published by
+ the Free Software Foundation; either version 2 of the License, or
+ (at your option) any later version.
+
+ This program is distributed in the hope that it will be useful,
+ but WITHOUT ANY WARRANTY; without even the implied warranty of
+ MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ GNU General Public License for more details.
+
+The C64 DTV uses reSID-DTV, the version of reSID for its chip, under the same licence:
+Copyright (C) 2004  Dag Lem <resid@nimrod.no>
+Copyright (C) 2007  Daniel Kahlin <daniel@kahlin.net>
+Copyright (C) 2009  Antti S. Lankila <alankila@bel.fi>
+Copyright (C) 2009  Hannu Nuotio <hannu.nuotio@tut.fi>
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+26. reSIDfp, the other SID engine
+   Dag Lem, Antti Lankila, Leandro Nini - GPL 2 or later
+==============================================================================
+
+This file is part of libsidplayfp, a SID player engine.
+
+Copyright 2011-2026 Leandro Nini <drfiemost@users.sourceforge.net>
+Copyright 2007-2010 Antti Lankila
+Copyright 2004 Dag Lem <resid@nimrod.no>
+
+This program is free software; you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation; either version 2 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+27. crt-pi, the base of the CRT shader
+   davej - GPL 2 or later
+==============================================================================
+
+crt-pi - A Raspberry Pi friendly CRT shader.
+
+Copyright (C) 2015-2016 davej
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation; either version 2 of the License, or (at your option)
+any later version.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+28. HQ2X and Scale2x, the pixel filters
+   Maxim Stepin, Ludvig Strigeus, Sorgelig, Andrea Mazzoleni - GPL 2 or later
+==============================================================================
+
+bmc_pixfilter.c - the pixel filters of BMC64-NG: HQ2X and Scale2x.
+
+HQ2X is the algorithm by Maxim Stepin, ported to C from sys/hq2x.sv of the
+MiSTer project, Copyright (c) 2012-2013 Ludvig Strigeus, Copyright (c)
+2017,2018 Sorgelig, GPL. Scale2x is the algorithm by Andrea Mazzoleni.
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the Free
+Software Foundation; either version 2 of the License, or (at your option)
+any later version.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+29. The LZMA SDK, the .7z files
+   Igor Pavlov - public domain
+==============================================================================
+
+LZMA SDK 26.00
+Igor Pavlov : Public domain
+
+The LZMA SDK (https://www.7-zip.org/sdk.html) is written and placed in the public domain by
+Igor Pavlov. Anyone is free to copy, modify, publish, use, compile, sell, or distribute it, for
+any purpose, commercial or non-commercial, and by any means.
+
+
+==============================================================================
+30. The certificate authorities of Mozilla, for the secure connections
+   Mozilla - MPL 2.0
+==============================================================================
+
+MPL-2.0 CA data.
+Source: https://curl.se/ca/cacert-2026-09-25.pem
+SHA-256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+
+This list of root certificates comes from the CA store of Mozilla. It is subject to the terms of
+the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, you
+can obtain one at https://mozilla.org/MPL/2.0/.
+Its source form is network/tls/web_ca_bundle.inc, in the sources of the kernels.
+
+
+==============================================================================
+31. armstub8-rpi4.bin (and armstub7-rpi4.bin in the sources): the start of the ARM cores of the Raspberry Pi 4 and 400
+   Raspberry Pi (Trading) Ltd., Stephen Warren, Rene Stange - BSD
+==============================================================================
+
+Modified version for the Raspberry Pi 4 which allows using FIQ with Circle
+
+Copyright (c) 2016 Raspberry Pi (Trading) Ltd.
+Copyright (c) 2016 Stephen Warren <swarren@wwwdotorg.org>
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+* Redistributions of source code must retain the above copyright notice,
+  this list of conditions and the following disclaimer.
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+* Neither the name of the copyright holder nor the names of its contributors
+  may be used to endorse or promote products derived from this software
+  without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+armstub7-rpi4.bin, under the same terms:
+Copyright (c) 2016-2020 Raspberry Pi (Trading) Ltd.
+
+
+==============================================================================
+32. The WiFi driver of Circle, from Plan 9
+   the authors of Plan 9, adapted for Circle by Rene Stange - GPL 2
+==============================================================================
+
+The University of California, Berkeley, has been authorised by
+Alcatel-Lucent to release all Plan 9 software previously governed by
+the Lucent Public License, Version 1.02 under the GNU General
+Public License, Version 2.
+
+You can redistribute it and/or modify it under the terms of the GNU
+General Public License as published by the Free Software Foundation;
+version 2 of the License.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+33. MD4, inside libsmb2 (lib/md4c.c)
+   RSA Data Security, Inc. - its own
+==============================================================================
+
+This software is derived from the RSA Data Security, Inc. MD4 Message-Digest Algorithm.
+
+Copyright (C) 1990-2, RSA Data Security, Inc. All rights reserved.
+
+   License to copy and use this software is granted provided that it
+   is identified as the "RSA Data Security, Inc. MD4 Message-Digest
+   Algorithm" in all material mentioning or referencing this software
+   or this function.
+
+   License is also granted to make and use derivative works provided
+   that such works are identified as "derived from the RSA Data
+   Security, Inc. MD4 Message-Digest Algorithm" in all material
+   mentioning or referencing the derived work.
+
+   RSA Data Security, Inc. makes no representations concerning either
+   the merchantability of this software or the suitability of this
+   software for any particular purpose. It is provided "as is"
+   without express or implied warranty of any kind.
+
+   These notices must be retained in any copies of any part of this
+   documentation and/or software.
+
+
+==============================================================================
+34. OpenCBM: the protocol of the XUM1541 (ZoomFloppy)
+   Nate Lawson, Spiro Trikaliotis and the OpenCBM team - GPL 2 or later
+==============================================================================
+
+opencbm_xum1541.c - the xum1541 (ZoomFloppy) protocol, for bare metal.
+
+Written for BMC64 by Claude Code (Anthropic), from the OpenCBM plugin
+lib/plugin/xum1541/{xum1541,archlib}.c by Nate Lawson and Spiro Trikaliotis.
+
+The text of the GNU General Public License version 2 is under number 13.
+
+
+==============================================================================
+35. BMC64, BMX, the WebUI of BMC64 and circle-stdlib
+   Randy Rossi, kdre76, aminch, Stephan Muehlstrasser - GPL 3
+==============================================================================
+
+BMC64 by Randy Rossi and the authors of its later versions (https://github.com/randyrossi/bmc64):
+GPL version 3; the files that say so, Apache License 2.0 (its text is under number 11).
+
+BMX by kdre76 (https://baremetalx.de): the KMS video, the V3D and the CRT shaders, the audio, the
+SuperCPU, the WiC64 and other parts, GPL version 3.
+
+The WebUI of BMC64 v5.7.0 by aminch (https://github.com/aminch): GPL version 3 or later.
+
+circle-stdlib by Stephan Muehlstrasser: GPL version 3.
+
+The text of the GNU General Public License version 3 is in the file LICENSE.
+
+
+==============================================================================
+36. Bescii Mono, the typeface of the menu
+   Damian Vila (https://codeberg.org/Dmian/font-bescii) - CC0 1.0
+==============================================================================
+
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+Official translations of this legal tool are available
+
+CREATIVE COMMONS CORPORATION IS NOT A LAW FIRM AND DOES NOT PROVIDE LEGAL SERVICES. DISTRIBUTION OF THIS DOCUMENT DOES NOT CREATE AN ATTORNEY-CLIENT RELATIONSHIP. CREATIVE COMMONS PROVIDES THIS INFORMATION ON AN "AS-IS" BASIS. CREATIVE COMMONS MAKES NO WARRANTIES REGARDING THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER, AND DISCLAIMS LIABILITY FOR DAMAGES RESULTING FROM THE USE OF THIS DOCUMENT OR THE INFORMATION OR WORKS PROVIDED HEREUNDER.
+
+Statement of Purpose
+
+The laws of most jurisdictions throughout the world automatically confer exclusive Copyright and Related Rights (defined below) upon the creator and subsequent owner(s) (each and all, an "owner") of an original work of authorship and/or a database (each, a "Work").
+
+Certain owners wish to permanently relinquish those rights to a Work for the purpose of contributing to a commons of creative, cultural and scientific works ("Commons") that the public can reliably and without fear of later claims of infringement build upon, modify, incorporate in other works, reuse and redistribute as freely as possible in any form whatsoever and for any purposes, including without limitation commercial purposes. These owners may contribute to the Commons to promote the ideal of a free culture and the further production of creative, cultural and scientific works, or to gain reputation or greater distribution for their Work in part through the use and efforts of others.
+
+For these and/or other purposes and motivations, and without any expectation of additional consideration or compensation, the person associating CC0 with a Work (the "Affirmer"), to the extent that he or she is an owner of Copyright and Related Rights in the Work, voluntarily elects to apply CC0 to the Work and publicly distribute the Work under its terms, with knowledge of his or her Copyright and Related Rights in the Work and the meaning and intended legal effect of CC0 on those rights.
+
+1. Copyright and Related Rights. A Work made available under CC0 may be protected by copyright and related or neighboring rights ("Copyright and Related Rights"). Copyright and Related Rights include, but are not limited to, the following:
+
+i. the right to reproduce, adapt, distribute, perform, display, communicate, and translate a Work;
+
+ii. moral rights retained by the original author(s) and/or performer(s);
+
+iii. publicity and privacy rights pertaining to a person's image or likeness depicted in a Work;
+
+iv. rights protecting against unfair competition in regards to a Work, subject to the limitations in paragraph 4(a), below;
+
+v. rights protecting the extraction, dissemination, use and reuse of data in a Work;
+
+vi. database rights (such as those arising under Directive 96/9/EC of the European Parliament and of the Council of 11 March 1996 on the legal protection of databases, and under any national implementation thereof, including any amended or successor version of such directive); and
+
+vii. other similar, equivalent or corresponding rights throughout the world based on applicable law or treaty, and any national implementations thereof.
+
+2. Waiver. To the greatest extent permitted by, but not in contravention of, applicable law, Affirmer hereby overtly, fully, permanently, irrevocably and unconditionally waives, abandons, and surrenders all of Affirmer's Copyright and Related Rights and associated claims and causes of action, whether now known or unknown (including existing as well as future claims and causes of action), in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "Waiver"). Affirmer makes the Waiver for the benefit of each member of the public at large and to the detriment of Affirmer's heirs and successors, fully intending that such Waiver shall not be subject to revocation, rescission, cancellation, termination, or any other legal or equitable action to disrupt the quiet enjoyment of the Work by the public as contemplated by Affirmer's express Statement of Purpose.
+
+3. Public License Fallback. Should any part of the Waiver for any reason be judged legally invalid or ineffective under applicable law, then the Waiver shall be preserved to the maximum extent permitted taking into account Affirmer's express Statement of Purpose. In addition, to the extent the Waiver is so judged Affirmer hereby grants to each affected person a royalty-free, non transferable, non sublicensable, non exclusive, irrevocable and unconditional license to exercise Affirmer's Copyright and Related Rights in the Work (i) in all territories worldwide, (ii) for the maximum duration provided by applicable law or treaty (including future time extensions), (iii) in any current or future medium and for any number of copies, and (iv) for any purpose whatsoever, including without limitation commercial, advertising or promotional purposes (the "License"). The License shall be deemed effective as of the date CC0 was applied by Affirmer to the Work. Should any part of the License for any reason be judged legally invalid or ineffective under applicable law, such partial invalidity or ineffectiveness shall not invalidate the remainder of the License, and in such case Affirmer hereby affirms that he or she will not (i) exercise any of his or her remaining Copyright and Related Rights in the Work or (ii) assert any associated claims and causes of action with respect to the Work, in either case contrary to Affirmer's express Statement of Purpose.
+
+4. Limitations and Disclaimers.
+
+a. No trademark or patent rights held by Affirmer are waived, abandoned, surrendered, licensed or otherwise affected by this document.
+
+b. Affirmer offers the Work as-is and makes no representations or warranties of any kind concerning the Work, express, implied, statutory or otherwise, including without limitation warranties of title, merchantability, fitness for a particular purpose, non infringement, or the absence of latent or other defects, accuracy, or the present or absence of errors, whether or not discoverable, all to the greatest extent permissible under applicable law.
+
+c. Affirmer disclaims responsibility for clearing rights of other persons that may apply to the Work or any use thereof, including without limitation any person's Copyright and Related Rights in the Work. Further, Affirmer disclaims responsibility for obtaining any necessary consents, permissions or other rights required for any use of the Work.
+
+d. Affirmer understands and acknowledges that Creative Commons is not a party to this document and has no duty or obligation with respect to this CC0 or use of the Work.

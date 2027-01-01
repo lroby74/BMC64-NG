@@ -1,0 +1,18 @@
+BMC64-NG does not include the character ROMs of the printers. Only the real
+models of F12 > Printer need them: "Text file" and "Raw data file" work without.
+Copy them into this folder from a legal source, for example the PRINTER folder
+of the official VICE 3.11 (data/PRINTER in the source package). The names must
+be exactly these, as in VICE 3.11. The simplest way is to copy all the
+files of that folder here, not the folder itself.
+
+C64, C128, SuperCPU 64, C64DTV, VIC-20, Plus/4 and C64 Ultimate:
+  mps801.bin                      Commodore MPS-801
+  cbm1526-325341-08.bin           Commodore MPS-802
+  mps803-D7811G-111-U32053A.bin   Commodore MPS-803
+  nl10.bin                        Star NL-10
+PET:
+  2022-901472-04.bin              Commodore 2022
+  4023-325360-02.bin              Commodore 4023
+  8023-325320-02.bin              Commodore 8023P
+
+If a file is missing, the menu says which one.

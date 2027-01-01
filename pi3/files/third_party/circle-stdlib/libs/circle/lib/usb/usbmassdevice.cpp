@@ -381,7 +381,7 @@ boolean CUSBBulkOnlyMassStorageDevice::Configure (void)
 	}
 
 	m_nBlockCount = le2be32 (SCSIReadCapacityResponse.ReturnedLogicalBlockAddress);
-	if (m_nBlockCount == (u32) -1)
+	if (m_nBlockCount >= (u32) -2)
 	{
 		CLogger::Get ()->Write (FromUmsd, LogError, "Unsupported disk size > 2TB");
 

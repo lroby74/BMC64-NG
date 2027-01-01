@@ -54,7 +54,7 @@ extern int bmc_rete_wlan;
 }
 
 #define RF_URL_MAX 4
-#define RF_URL_LUNGO 192
+#define RF_URL_LUNGO 512
 #define RF_NP_OGNI_US (15UL * 1000000UL)
 
 
@@ -512,6 +512,12 @@ public:
 static RadioTask *rf_compito;
 static RadioInfoTask *rf_info;
 
+
+
+static volatile unsigned rf_fermo_gen;
+static unsigned rf_abbandonati;
+#define RF_ABBANDONATI_MAX 3
+
 static void guasto(const char *testo) {
   snprintf(rf_guasto, sizeof(rf_guasto), "%s", testo);
   radio_mp3_metti_stato(RADIO_MP3_GUASTO);
@@ -533,7 +539,9 @@ static void attendi(unsigned ms, unsigned gen) {
 
 
 
-#define RF_NOMI_MAX 32
+
+
+#define RF_NOMI_MAX 96
 #define RF_NOME_VALE_US (30UL * 60UL * 1000000UL)
 struct rf_nome {
   char nome[96];
@@ -954,7 +962,7 @@ static void sessione(void) {
   rf_url_ora = 0;
   while (gen == rf_gen) {
     CNetSubSystem *rete = ViceNetworkGetSubsystem();
-    char ip[32], nome[128], perc[300], dom[700];
+    char ip[32], nome[128], perc[RF_URL_LUNGO], dom[RF_URL_LUNGO + 400];
     int porta, esito = -1;
     unsigned long t0;
 
@@ -969,7 +977,7 @@ static void sessione(void) {
       attendi(1000, gen);
       continue;
     }
-    if (falliti >= 2 && rf_n_url > 1) {
+    if (falliti >= 2 && rf_n_url > 0) {
       k = (k + 1) % rf_n_url;
       rf_url_ora = k;
       snprintf(url, sizeof(url), "%s", rf_url[k]);
@@ -1009,7 +1017,15 @@ static void sessione(void) {
     {
       CSocket s(rete, IPPROTO_TCP);
       t0 = bmc_tempo_us();
-      if (s.Connect(indirizzo, (u16)porta) < 0) {
+      rf_fermo_gen = gen;
+      const int collegata = s.Connect(indirizzo, (u16)porta);
+      if (rf_fermo_gen == gen) {
+        rf_fermo_gen = 0;
+      }
+      if (gen != rf_gen) {
+        return;
+      }
+      if (collegata < 0) {
         rl_riga("TCP non collegato (%lu ms)", (bmc_tempo_us() - t0) / 1000UL);
         rf_tcp_no++;
         dimentica(nome);
@@ -1122,8 +1138,18 @@ static void sessione(void) {
         attendi(2000, gen);
         continue;
       }
-      snprintf(url, sizeof(url), "%s", radio_mp3_rimando());
-      rl_riga("RIMANDO a %s", url);
+      {
+        char nuovo[RF_URL_LUNGO];
+        if (!radio_url_unisci(url, radio_mp3_rimando(), nuovo, sizeof(nuovo))) {
+          rl_riga("RIMANDO a %.300s: non si puo' seguire", radio_mp3_rimando());
+          guasto(strncmp(radio_mp3_rimando(), "https:", 6) == 0 ?"HTTPS STATION: CANNOT PLAY" : "BAD STATION ADDRESS");
+          falliti = 2;
+          attendi(2000, gen);
+          continue;
+        }
+        snprintf(url, sizeof(url), "%s", nuovo);
+      }
+      rl_riga("RIMANDO a %.300s", url);
       continue;
     }
     falliti++;
@@ -1133,6 +1159,10 @@ static void sessione(void) {
 
 void RadioTask::Run() {
   for (;;) {
+    if (rf_compito != this) {
+      rf_abbandonati--;
+      return;
+    }
     if (rf_aperto) {
       sessione();
       continue;
@@ -1239,6 +1269,12 @@ extern "C" void radio_flusso_apri(const char *const *url, int n, const char *np)
   rf_gen++;
   rf_aperto = n > 0;
   if (rf_aperto) {
+
+    if (rf_fermo_gen != 0 && rf_abbandonati < RF_ABBANDONATI_MAX) {
+      rf_fermo_gen = 0;
+      rf_abbandonati++;
+      rf_compito = nullptr;
+    }
     radio_mp3_metti_stato(RADIO_MP3_COLLEGA);
 
     rl_apre_us = bmc_tempo_us();

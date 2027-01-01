@@ -43,6 +43,7 @@ public:
 	{
 		boolean IsOutput;		///< Direction output (or input)
 		unsigned NumChannels;		///< Number of audio channels
+		unsigned SubframeSize;
 
 		unsigned SampleRateRanges;	///< Number of valid entries in SampleRateRange[]
 		struct
@@ -132,6 +133,15 @@ private:
 	static void SyncCompletionHandler (CUSBRequest *pURB, void *pParam, void *pContext);
 
 	void UpdateChunkSize (void);
+
+
+	unsigned GetUSBFrameRate (void) const;
+	static unsigned RateFormat (unsigned nChannels, unsigned nSubframeSize,
+				    unsigned nBits, boolean bPCM,
+				    boolean bOutput);
+	unsigned RateFollowingFormats (const u8 *pFrom, const u8 *pEnd, u8 uchInterfaceNumber,
+				       boolean bVer200, boolean bOutput) const;
+	void SetChunkFromFeedback (u32 nFeedback);
 
 private:
 	unsigned m_nBitResolution;

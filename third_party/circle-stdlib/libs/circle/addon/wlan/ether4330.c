@@ -43,6 +43,7 @@ enum{
 	Wifichan = 0,		/* default channel */
 	Firmwarecmp	= 1,
 	WlPi5PktYieldBatch = 2,
+	WlRxFailsReset = 20,
 
 	ARMcm3		= 0x82A,
 	ARM7tdmi	= 0x825,
@@ -277,6 +278,7 @@ struct Ctlr {
 	int	scanactive;
 	int	status;
 	volatile int resetting;
+	volatile int rxfails;
 	const char *alockowner;
 	ulong	alockticks;
 	int	chipid;
@@ -1675,6 +1677,33 @@ sbmem(int write, uchar *buf, int len, ulong off)
 	}
 }
 
+
+
+static int wlbusdirty;
+
+static void
+wlbusclean(int halt)
+{
+	int i, count;
+
+	count = halt == Rfhalt? Rfrmcnt : Wfrmcnt;
+	cfgw(Framectl, halt);
+	for(i = 0; i < 1000; i++)
+		if(cfgr(count+1) == 0 && cfgr(count) == 0)
+			break;
+	wlbusdirty &= ~halt;
+}
+
+static void
+wlbusabort(int halt)
+{
+	wlbusdirty |= halt;
+	if(waserror())
+		return;
+	wlbusclean(halt);
+	poperror();
+}
+
 static void
 packetrw(int write, uchar *buf, int len)
 {
@@ -1690,9 +1719,14 @@ packetrw(int write, uchar *buf, int len)
 		retry = 0;
 		while(waserror()){
 			sdioabort(Fn2);
-			if(++retry == 3)
+
+
+			if(!write || ++retry == 3)
 				nexterror();
+			wlbusdirty |= Wfhalt;
 		}
+		if((wlbusdirty & (write? Wfhalt : Rfhalt)) != 0)
+			wlbusclean(write? Wfhalt : Rfhalt);
 		if (m != n){
 			if (write)
 				memcpy(b, buf, len);
@@ -1716,6 +1750,8 @@ packetrw(int write, uchar *buf, int len)
 static void
 sbdisable(ulong regs, int pre, int ioctl)
 {
+	int i;
+
 	sbwindow(regs);
 	if((cfgreadl(Fn1, regs + Resetctrl) & 1) != 0){
 		cfgwritel(Fn1, regs + Ioctrl, 3|ioctl);
@@ -1726,8 +1762,9 @@ sbdisable(ulong regs, int pre, int ioctl)
 	cfgreadl(Fn1, regs + Ioctrl);
 	cfgwritel(Fn1, regs + Resetctrl, 1);
 	microdelay(10);
-	while((cfgreadl(Fn1, regs + Resetctrl) & 1) == 0)
-		;
+	for(i = 0; (cfgreadl(Fn1, regs + Resetctrl) & 1) == 0; i++)
+		if(i == 10000)
+			error(Eio);
 	cfgwritel(Fn1, regs + Ioctrl, 3|ioctl);
 	cfgreadl(Fn1, regs + Ioctrl);
 }
@@ -1735,11 +1772,15 @@ sbdisable(ulong regs, int pre, int ioctl)
 static void
 sbreset(ulong regs, int pre, int ioctl)
 {
+	int i;
+
 	sbdisable(regs, pre, ioctl);
 	sbwindow(regs);
 	if(SBDEBUG) print("sbreset %#p %#lx %#lx ->", regs,
 		cfgreadl(Fn1, regs+Ioctrl), cfgreadl(Fn1, regs+Resetctrl));
-	while((cfgreadl(Fn1, regs + Resetctrl) & 1) != 0){
+	for(i = 0; (cfgreadl(Fn1, regs + Resetctrl) & 1) != 0; i++){
+		if(i == 10000)
+			error(Eio);
 		cfgwritel(Fn1, regs + Resetctrl, 0);
 		microdelay(40);
 	}
@@ -1906,8 +1947,13 @@ sbinit(Ctlr *ctl)
 	microdelay(10);
 	if(SBDEBUG) print("chipclk: %x\n", cfgr(Clkcsr));
 	cfgw(Clkcsr, Nohwreq | ReqALP);
-	while((cfgr(Clkcsr) & (HTavail|ALPavail)) == 0)
+	for(chipid = 0; (cfgr(Clkcsr) & (HTavail|ALPavail)) == 0; chipid++){
+		if(chipid == 10000){
+			print("ether4330: no clock: csr %x\n", cfgr(Clkcsr));
+			error(Eio);
+		}
 		microdelay(10);
+	}
 	cfgw(Clkcsr, Nohwreq | ForceALP);
 	microdelay(65);
 	if(SBDEBUG) print("chipclk: %x\n", cfgr(Clkcsr));
@@ -2365,10 +2411,11 @@ static void
 intwait(Ctlr *ctlr, int wait)
 {
 	ulong ints, mbox;
-	int i;
+	int i, vuote;
 
 	if(waserror())
 		return;
+	vuote = 0;
 	for(;;){
 #ifdef BMC64_WLAN_LOW_IMPACT_TRACE
 		ctlr->dbg_iw_calls++;
@@ -2387,6 +2434,8 @@ intwait(Ctlr *ctlr, int wait)
 #ifdef BMC64_WLAN_LOW_IMPACT_TRACE
 			ctlr->dbg_iw_intpend0++;
 #endif
+			if(++vuote % 100 == 0)
+				p9yield();
 			continue;
 		}
 		ints = cfgreadl(Fn1, ctlr->sdregs + Intstatus);
@@ -2420,6 +2469,8 @@ static Block*
 wlreadpkt(Ctlr *ctl)
 {
 	Block *b;
+	Block *volatile b0;
+	int nbad;
 	Sdpcm *p;
 	int len, lenck;
 	uvlong pktlockstart, pktlockwaitus, sdious, sdiostart;
@@ -2439,6 +2490,14 @@ wlreadpkt(Ctlr *ctl)
 		freeb(b);
 		qunlock(&ctl->pktlock);
 		return nil;
+	}
+	b0 = b;
+	nbad = 0;
+	if(waserror()){
+		freeb(b0);
+		wlbusabort(Rfhalt);
+		qunlock(&ctl->pktlock);
+		nexterror();
 	}
 	for(;;){
 #ifdef BMC64_WLAN_LOW_IMPACT_TRACE
@@ -2477,11 +2536,9 @@ wlreadpkt(Ctlr *ctl)
 			ctl->dbg_rp_bad++;
 #endif
 			print("ether4330: wlreadpkt error len %.4x lenck %.4x\n", len, lenck);
-			cfgw(Framectl, Rfhalt);
-			while(cfgr(Rfrmcnt+1))
-				;
-			while(cfgr(Rfrmcnt))
-				;
+			if(++nbad == 4)
+				error("wlreadpkt bad header");
+			wlbusabort(Rfhalt);
 			continue;
 		}
 		if(len > sizeof(*p)){
@@ -2492,6 +2549,8 @@ wlreadpkt(Ctlr *ctl)
 		b->wp += len;
 		break;
 	}
+	poperror();
+	ctl->rxfails = 0;
 #if RASPPI >= 3
 	qunlock_no_yield(&ctl->pktlock);
 	unlockus = 0;
@@ -2564,6 +2623,16 @@ static uvlong
 wlstattoms(uvlong ticks)
 {
 	return ticks * 1000 / HZ;
+}
+
+int
+ether4330resetting(Ether *edev)
+{
+	Ctlr *ctl;
+
+	if(edev == nil || (ctl = edev->ctlr) == nil)
+		return 0;
+	return ctl->resetting;
 }
 
 int
@@ -2851,11 +2920,8 @@ txstart(Ether *edev)
 			wldhcplowtrace(BMX_DHCP_STAGE_WL_TX_SDIO_ERROR, b->rp + off + 4, len - off - 4, ctl);
 			if(wleis8021x(b->rp + off + 4, len - off - 4))
 				bmx_l2_note_done_8021x_tx();
-			cfgw(Framectl, Wfhalt);
-			while(cfgr(Wfrmcnt+1))
-				;
-			while(cfgr(Wfrmcnt))
-				;
+			wlbusabort(Wfhalt);
+			freeb(b);
 			qunlock(&ctl->pktlock);
 			nexterror();
 		}
@@ -2946,6 +3012,15 @@ rproc(void *a)
 
 	edev = a;
 	ctl = edev->ctlr;
+
+
+	while(waserror()){
+		if(++ctl->rxfails <= 3 || ctl->rxfails % 50 == 0)
+			print("ether4330: receive error: %s (%d in a row)\n", up->errstr, ctl->rxfails);
+		if(ctl->rxfails >= WlRxFailsReset)
+			ctl->resetting = 1;
+		tsleep(&up->sleep, return0, 0, 20);
+	}
 	flowstart = 0;
 	ctl->rprocup = up;
 #if RASPPI >= 3
@@ -3533,8 +3608,10 @@ bcmevent(Ctlr *ctl, uchar *p, int len)
 	case 26:	/* E_SCAN_COMPLETE */
 		break;
 	case 69:	/* E_ESCAN_RESULT */
-		if(status == 8)
-			wlscanresult(ctl->edev, p + 48, len - 48);
+		if(status == 8){
+			if(len > 48)
+				wlscanresult(ctl->edev, p + 48, len - 48);
+		}
 		else{
 			scanfinish(ctl);
 			callevhndlr(ctl, ether_event_scan_complete, 0);
@@ -3653,6 +3730,7 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
 {
 	Block *b;
 	Block *volatile cleanupb;
+	volatile int pktheld = 0;
 	Sdpcm *p;
 	Cmd *q;
 	int len, tlen, cmdid;
@@ -3718,6 +3796,10 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
 	if(waserror()){
 		ctl->cmdpending = 0;
 		ctl->cmdop = 0;
+		if(pktheld){
+			wlbusabort(Wfhalt);
+			qunlock(&ctl->pktlock);
+		}
 		if(cleanupb != nil)
 			freeb(cleanupb);
 		qunlock(&ctl->cmdlock);
@@ -3737,6 +3819,7 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
 	memset(b->wp, 0, len);
 	wlcmdcredit(ctl);
 	qlock(&ctl->pktlock);
+	pktheld = 1;
 	p = (Sdpcm*)b->wp;
 	put2(p->len, len);
 	put2(p->lenck, ~len);
@@ -3795,6 +3878,7 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
 #ifdef BMC64_WLAN_LOW_IMPACT_TRACE
 	bmxwldbg_cmdaftertx(ctl, cmdid, op);
 #endif
+	pktheld = 0;
 	qunlock(&ctl->pktlock);
 	freeb(b);
 	cleanupb = nil;
@@ -3803,6 +3887,7 @@ wlcmd(Ctlr *ctl, int write, int op, void *data, int dlen, void *res, int rlen)
 	tsleep(&ctl->cmdr, cmddone, ctl, WlcmdTimeoutMs);
 	b = ctl->rsp;
 	ctl->rsp = nil;
+	cleanupb = b;
 #ifdef BMC64_WLAN_LOW_IMPACT_TRACE
 	diag_pending_id = ctl->cmdpending;
 	diag_pending_op = ctl->cmdop;

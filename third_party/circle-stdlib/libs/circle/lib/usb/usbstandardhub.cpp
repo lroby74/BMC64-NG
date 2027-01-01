@@ -23,6 +23,8 @@
 #include <circle/devicenameservice.h>
 #include <circle/logger.h>
 #include <circle/timer.h>
+#include <circle/util.h>
+#include <circle/macros.h>
 #include <circle/koptions.h>
 #include <circle/debug.h>
 #include <circle/macros.h>
@@ -45,8 +47,13 @@ CUSBStandardHub::CUSBStandardHub (CUSBFunction *pFunction)
 #endif
 	, m_nDeviceNumber (0)		// not assigned
 {
+	m_nErrorCount = 0;
+	m_nLastErrorTicksHZ = 0;
+
 	for (unsigned nPort = 0; nPort < USB_HUB_MAX_PORTS; nPort++)
 	{
+		m_nOverCurrent[nPort] = 0;
+		m_nOverCurrentHZ[nPort] = 0;
 		m_pDevice[nPort] = 0;
 		m_pStatus[nPort] = 0;
 		m_bPortConfigured[nPort] = FALSE;
@@ -56,6 +63,8 @@ CUSBStandardHub::CUSBStandardHub (CUSBFunction *pFunction)
 
 CUSBStandardHub::~CUSBStandardHub (void)
 {
+	GetHost ()->ForgetHub (this);
+
 	if (m_nDeviceNumber != 0)
 	{
 		CDeviceNameService::Get ()->RemoveDevice (DevicePrefix, m_nDeviceNumber, FALSE);
@@ -119,9 +128,12 @@ boolean CUSBStandardHub::Initialize (void)
 #endif
 
 	m_nPorts = m_pHubDesc->bNbrPorts;
-	if (m_nPorts > USB_HUB_MAX_PORTS)
+	if (   m_nPorts > USB_HUB_MAX_PORTS
+	    || m_nPorts == 0)
 	{
 		CLogger::Get ()->Write (FromHub, LogError, "Too many ports (%u)", m_nPorts);
+
+		m_nPorts = 0;
 
 		delete m_pHubDesc;
 		m_pHubDesc = 0;
@@ -204,10 +216,9 @@ boolean CUSBStandardHub::ReScanDevices (void)
 
 boolean CUSBStandardHub::RemoveDeviceAt (unsigned nPortIndex)
 {
-	if (!DisablePort (nPortIndex))
-	{
-		return FALSE;
-	}
+	assert (nPortIndex < m_nPorts);
+	DisablePort (nPortIndex);
+	m_bPortConfigured[nPortIndex] = FALSE;
 
 	delete m_pDevice[nPortIndex];
 	m_pDevice[nPortIndex] = 0;
@@ -320,7 +331,14 @@ boolean CUSBStandardHub::EnumeratePorts (void)
 			continue;
 		}
 
-		assert (m_pStatus[nPort]->wPortStatus & PORT_POWER__MASK);
+		if (!(m_pStatus[nPort]->wPortStatus & PORT_POWER__MASK))
+		{
+
+
+			PowerOnPort (nPort);
+
+			continue;
+		}
 		if (!(m_pStatus[nPort]->wPortStatus & PORT_CONNECTION__MASK))
 		{
 			continue;
@@ -343,7 +361,7 @@ boolean CUSBStandardHub::EnumeratePorts (void)
 			REQUEST_IN | REQUEST_CLASS | REQUEST_TO_OTHER,
 			GET_STATUS, 0, nPort+1, m_pStatus[nPort], 4) != 4)
 		{
-			return FALSE;
+			continue;
 		}
 
 		//CLogger::Get ()->Write (FromHub, LogDebug, "Port %u status is 0x%04X", nPort+1, (unsigned) m_pStatus[nPort]->wPortStatus);
@@ -371,7 +389,9 @@ boolean CUSBStandardHub::EnumeratePorts (void)
 			CLogger::Get ()->Write (FromHub, LogError,
 						"Over-current condition on port %u", nPort+1);
 
-			return FALSE;
+			CountOverCurrent (nPort);
+
+			continue;
 		}
 
 		TUSBSpeed Speed = USBSpeedUnknown;
@@ -379,7 +399,8 @@ boolean CUSBStandardHub::EnumeratePorts (void)
 		{
 			Speed = USBSpeedLow;
 		}
-		else if (m_pStatus[nPort]->wPortStatus & PORT_HIGH_SPEED__MASK)
+		else if (   m_pStatus[nPort]->wPortStatus & PORT_HIGH_SPEED__MASK
+			 && GetDevice ()->GetSpeed () >= USBSpeedHigh)
 		{
 			Speed = USBSpeedHigh;
 		}
@@ -496,7 +517,11 @@ boolean CUSBStandardHub::EnumeratePorts (void)
 			CLogger::Get ()->Write (FromHub, LogError,
 						"Over-current condition on port %u", nPort+1);
 
-			bResult = FALSE;
+			CountOverCurrent (nPort);
+
+			delete m_pDevice[nPort];
+			m_pDevice[nPort] = 0;
+			m_bPortConfigured[nPort] = FALSE;
 		}
 	}
 
@@ -567,6 +592,8 @@ boolean CUSBStandardHub::StartStatusChangeRequest (void)
 		assert (m_pStatusChangeBuffer != 0);
 	}
 
+	memset (m_pStatusChangeBuffer, 0, nBufSize);
+
 	assert (m_pInterruptEndpoint != 0);
 	CUSBRequest *pURB = new CUSBRequest (m_pInterruptEndpoint, m_pStatusChangeBuffer, nBufSize);
 	assert (pURB != 0);
@@ -581,13 +608,38 @@ void CUSBStandardHub::CompletionRoutine (CUSBRequest *pURB)
 
 	if (pURB->GetStatus () != 0)
 	{
-		assert (pURB->GetResultLength () > 0);
+		m_nErrorCount = 0;
 
-		GetHost ()->PortStatusChanged (this);
+		if (pURB->GetResultLength () > 0)
+		{
+			GetHost ()->PortStatusChanged (this);
+		}
+		else
+		{
+			StartStatusChangeRequest ();
+		}
 	}
 	else
 	{
-		if (pURB->GetUSBError () == USBErrorFrameOverrun)
+
+
+
+		boolean bRestart = TRUE;
+		if (   pURB->GetUSBError () != USBErrorFrameOverrun
+		    && pURB->GetUSBError () != USBErrorTransaction)
+		{
+			unsigned nNowHZ = CTimer::Get ()->GetTicks ();
+			if (   m_nErrorCount > 0
+			    && nNowHZ - m_nLastErrorTicksHZ >= MSEC2HZ (2000))
+			{
+				m_nErrorCount = 0;
+			}
+			m_nLastErrorTicksHZ = nNowHZ;
+
+			bRestart = ++m_nErrorCount < 50;
+		}
+
+		if (bRestart)
 		{
 			StartStatusChangeRequest ();
 		}
@@ -602,6 +654,80 @@ void CUSBStandardHub::CompletionStub (CUSBRequest *pURB, void *pParam, void *pCo
 	assert (pThis != 0);
 
 	pThis->CompletionRoutine (pURB);
+}
+
+
+void CUSBStandardHub::HandleHubStatusChange (void)
+{
+	TUSBHubStatus HubStatus ALIGN (4);
+	if (GetHost ()->ControlMessage (GetEndpoint0 (),
+		REQUEST_IN | REQUEST_CLASS,
+		GET_STATUS, 0, 0, &HubStatus, sizeof HubStatus) != (int) sizeof HubStatus)
+	{
+		CLogger::Get ()->Write (FromHub, LogWarning, "Cannot get hub status");
+
+		return;
+	}
+
+	if (HubStatus.wHubChange & C_HUB_LOCAL_POWER_LOST__MASK)
+	{
+		GetHost ()->ControlMessage (GetEndpoint0 (),
+			REQUEST_OUT | REQUEST_CLASS,
+			CLEAR_FEATURE, C_HUB_LOCAL_POWER, 0, 0, 0);
+
+		CLogger::Get ()->Write (FromHub, LogWarning, "Local power %s",
+					HubStatus.wHubStatus & HUB_LOCAL_POWER_LOST__MASK ? "lost" : "is good");
+	}
+
+	if (HubStatus.wHubChange & C_HUB_OVER_CURRENT__MASK)
+	{
+		GetHost ()->ControlMessage (GetEndpoint0 (),
+			REQUEST_OUT | REQUEST_CLASS,
+			CLEAR_FEATURE, C_HUB_OVER_CURRENT, 0, 0, 0);
+
+		CLogger::Get ()->Write (FromHub, LogWarning, "Hub over-current condition %s",
+					HubStatus.wHubStatus & HUB_OVER_CURRENT__MASK ? "found" : "is gone");
+
+		if (!(HubStatus.wHubStatus & HUB_OVER_CURRENT__MASK))
+		{
+			CTimer::Get ()->MsDelay (500);
+
+			for (unsigned nPort = 0; nPort < m_nPorts; nPort++)
+			{
+				PowerOnPort (nPort);
+			}
+		}
+	}
+}
+
+void CUSBStandardHub::CountOverCurrent (unsigned nPortIndex)
+{
+	assert (nPortIndex < m_nPorts);
+
+	unsigned nNowHZ = CTimer::Get ()->GetTicks ();
+	if (nNowHZ - m_nOverCurrentHZ[nPortIndex] >= 10 * HZ)
+	{
+		m_nOverCurrent[nPortIndex] = 0;
+	}
+
+	m_nOverCurrentHZ[nPortIndex] = nNowHZ;
+	m_nOverCurrent[nPortIndex]++;
+}
+
+
+void CUSBStandardHub::PowerOnPort (unsigned nPortIndex)
+{
+	assert (nPortIndex < m_nPorts);
+
+	if (   m_nOverCurrent[nPortIndex] >= 3
+	    && CTimer::Get ()->GetTicks () - m_nOverCurrentHZ[nPortIndex] < 10 * HZ)
+	{
+		return;
+	}
+
+	GetHost ()->ControlMessage (GetEndpoint0 (),
+		REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
+		SET_FEATURE, PORT_POWER, nPortIndex+1, 0, 0);
 }
 
 void CUSBStandardHub::HandlePortStatusChange (void)
@@ -619,7 +745,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
 
 	if (usStatusBitmap & 1)
 	{
-		CLogger::Get ()->Write (FromHub, LogPanic, "Hub status change not handled");
+		HandleHubStatusChange ();
 	}
 
 	for (unsigned nPort = 0; nPort < m_nPorts; nPort++)
@@ -633,8 +759,11 @@ void CUSBStandardHub::HandlePortStatusChange (void)
 			REQUEST_IN | REQUEST_CLASS | REQUEST_TO_OTHER,
 			GET_STATUS, 0, nPort+1, m_pStatus[nPort], 4) != 4)
 		{
-			CLogger::Get ()->Write (FromHub, LogPanic,
+
+			CLogger::Get ()->Write (FromHub, LogWarning,
 						"Cannot get port status (port %u)", nPort+1);
+
+			continue;
 		}
 
 		u16 usChangeStatus = m_pStatus[nPort]->wChangeStatus;
@@ -642,8 +771,30 @@ void CUSBStandardHub::HandlePortStatusChange (void)
 		//CLogger::Get ()->Write (FromHub, LogDebug, "Change status is 0x%04X (port %u)",
 		//			(unsigned) usChangeStatus, nPort+1);
 
-		assert (!(usChangeStatus & C_PORT_SUSPEND__MASK));	// TODO
-		assert (!(usChangeStatus & C_PORT_OVER_CURRENT__MASK));	// TODO
+		if (usChangeStatus & C_PORT_SUSPEND__MASK)
+		{
+			GetHost ()->ControlMessage (GetEndpoint0 (),
+				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
+				CLEAR_FEATURE, C_PORT_SUSPEND, nPort+1, 0, 0);
+		}
+
+		if (usChangeStatus & C_PORT_OVER_CURRENT__MASK)
+		{
+
+
+			GetHost ()->ControlMessage (GetEndpoint0 (),
+				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
+				CLEAR_FEATURE, C_PORT_OVER_CURRENT, nPort+1, 0, 0);
+
+			CLogger::Get ()->Write (FromHub, LogWarning,
+						"Over-current condition on port %u", nPort+1);
+
+			CountOverCurrent (nPort);
+
+			CTimer::Get ()->MsDelay (100);
+
+			PowerOnPort (nPort);
+		}
 
 		if (usChangeStatus & C_PORT_ENABLE__MASK)
 		{
@@ -651,7 +802,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
 				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
 				CLEAR_FEATURE, C_PORT_ENABLE, nPort+1, 0, 0) < 0)
 			{
-				CLogger::Get ()->Write (FromHub, LogPanic,
+				CLogger::Get ()->Write (FromHub, LogWarning,
 							"Cannot clear C_PORT_ENABLE (port %u)",
 							nPort+1);
 			}
@@ -663,7 +814,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
 				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
 				CLEAR_FEATURE, C_PORT_RESET, nPort+1, 0, 0) < 0)
 			{
-				CLogger::Get ()->Write (FromHub, LogPanic,
+				CLogger::Get ()->Write (FromHub, LogWarning,
 							"Cannot clear C_PORT_RESET (port %u)",
 							nPort+1);
 			}
@@ -675,7 +826,7 @@ void CUSBStandardHub::HandlePortStatusChange (void)
 				REQUEST_OUT | REQUEST_CLASS | REQUEST_TO_OTHER,
 				CLEAR_FEATURE, C_PORT_CONNECTION, nPort+1, 0, 0) < 0)
 			{
-				CLogger::Get ()->Write (FromHub, LogPanic,
+				CLogger::Get ()->Write (FromHub, LogWarning,
 							"Cannot clear C_PORT_CONNECTION (port %u)",
 							nPort+1);
 			}
@@ -702,6 +853,18 @@ void CUSBStandardHub::HandlePortStatusChange (void)
 					RemoveDeviceAt (nPort);
 				}
 			}
+		}
+
+
+
+		if (   (usChangeStatus & (C_PORT_CONNECTION__MASK | C_PORT_ENABLE__MASK))
+		    && (m_pStatus[nPort]->wPortStatus & PORT_CONNECTION__MASK)
+		    && !(m_pStatus[nPort]->wPortStatus & PORT_ENABLE__MASK)
+		    && m_pDevice[nPort] != 0)
+		{
+			RemoveDeviceAt (nPort);
+
+			ReScanDevices ();
 		}
 	}
 

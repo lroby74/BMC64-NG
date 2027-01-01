@@ -37,6 +37,11 @@ void CPHYTask::Run (void)
 	while (1)
 	{
 		assert (m_pDevice != 0);
+		if (!CNetDevice::IsNetDevice (m_pDevice))
+		{
+			return;
+		}
+
 		if (!m_pDevice->UpdatePHY ())
 		{
 			return;

@@ -100,7 +100,7 @@ static int next_id() {
 static void rtrim(char *txt) {
   if (!txt) return;
   int p=strlen(txt)-1;
-  while (isspace(txt[p])) { txt[p] = '\0'; p--; }
+  while (p >= 0 && isspace((unsigned char)txt[p])) { txt[p] = '\0'; p--; }
 }
 
 static char* ltrim(char *txt) {
@@ -116,24 +116,115 @@ static char* trim(char *txt) {
   return ltrim(txt);
 }
 
-static int copy_file(char* from, char* to) {
-  FILE *fp = fopen(from,"r");
+
+
+
+
+
+
+static int nuovo_rovinato;
+
+static void chiudi_nuovo(FILE *fp2) {
+  nuovo_rovinato = ferror(fp2) != 0;
+  if (fclose(fp2) != 0) {
+    nuovo_rovinato = 1;
+  }
+}
+
+
+static char *leggi_intero(const char *nome, size_t *n) {
+  FILE *fp = fopen(nome, "r");
+  char *d = NULL;
+  size_t posto = 0, l = 0, k;
+
+  *n = 0;
   if (fp == NULL) {
-     return 1;
+    return NULL;
   }
-  FILE *fp2 = fopen(to,"w");
-  if (fp2 == NULL) {
-     fclose(fp);
-     return 1;
-  }
-  int c = fgetc(fp);
-  while (c != EOF) {
-    fputc(c, fp2);
-    c = fgetc(fp);
+  do {
+    if (l + 4096 > posto) {
+      char *d2 = realloc(d, posto + 16384);
+      if (d2 == NULL) {
+        free(d);
+        fclose(fp);
+        return NULL;
+      }
+      d = d2;
+      posto += 16384;
+    }
+    k = fread(d + l, 1, 4096, fp);
+    l += k;
+  } while (k == 4096);
+  if (ferror(fp)) {
+    free(d);
+    d = NULL;
+    l = 0;
   }
   fclose(fp);
-  fclose(fp2);
-  return 0;
+  *n = l;
+  return d;
+}
+
+static int scrivi_intero(const char *nome, const char *dati, size_t n) {
+  FILE *fp = fopen(nome, "w");
+  int male;
+
+  if (fp == NULL) {
+    return 1;
+  }
+  male = fwrite(dati, 1, n, fp) != n;
+  if (fclose(fp) != 0) {
+    male = 1;
+  }
+  return male;
+}
+
+static int copy_file(char* from, char* to) {
+  const size_t l = strlen(from);
+  const int nuovo = l > 4 && strcmp(from + l - 4, ".new") == 0;
+  size_t n = 0, np = 0;
+  char *dati = leggi_intero(from, &n);
+  char *prima;
+  int male;
+
+  if (dati == NULL || (n == 0 && (nuovo || strcmp(to, "/config.txt") == 0)) ||
+      (nuovo && nuovo_rovinato)) {
+    printf("[CAMBIO] %s non e' scritto tutto (la scheda e' piena?): %s resta com'era\n", from, to);
+    free(dati);
+    if (nuovo) {
+      unlink(from);
+    }
+    return 1;
+  }
+  prima = leggi_intero(to, &np);
+  male = scrivi_intero(to, dati, n);
+  free(dati);
+  if (male) {
+    printf("[CAMBIO] %s non si scrive (la scheda e' piena?): torna quello di prima\n", to);
+    if (prima == NULL || np == 0 || scrivi_intero(to, prima, np) != 0) {
+      unlink(to);
+    }
+    if (nuovo) {
+      unlink(from);
+    }
+  }
+  free(prima);
+  return male;
+}
+
+
+static int rimetti_file(const char *nome, const char *dati, size_t n) {
+  size_t n_ora = 0;
+  char *ora;
+  int uguale;
+
+  if (dati == NULL) {
+    return 0;
+  }
+  ora = leggi_intero(nome, &n_ora);
+  uguale = ora != NULL && n_ora == n && memcmp(ora, dati, n) == 0;
+  free(ora);
+  return uguale ? 0 : scrivi_intero(nome, dati, n);
 }
 
 
@@ -156,6 +247,7 @@ static int aggiungi(char *dst, size_t max, const char *src) {
 #define VIDTRIAL_MARK "/vidtrial.txt"
 #define VIDTRIAL_CONFIG "/config.pre"
 #define VIDTRIAL_CMDLINE "/cmdline.pre"
+#define VIDTRIAL_CONFIG_PI3 "/config-pi3.pre"
 
 
 
@@ -168,12 +260,24 @@ static int vidtrial_arm(void) {
    if (copy_file("/cmdline.txt", VIDTRIAL_CMDLINE)) {
       return ERROR_9;
    }
+
+
+   unlink(VIDTRIAL_CONFIG_PI3);
+   FILE* pi3 = fopen("/config-pi3.txt", "r");
+   if (pi3 != NULL) {
+      fclose(pi3);
+      if (copy_file("/config-pi3.txt", VIDTRIAL_CONFIG_PI3)) {
+         return ERROR_9;
+      }
+   }
    FILE* fp = fopen(VIDTRIAL_MARK, "w");
    if (fp == NULL) {
       return ERROR_8;
    }
    fprintf(fp, "video trial\n");
-   fclose(fp);
+   if (fclose(fp) != 0) {
+      return ERROR_8;
+   }
    return 0;
 }
 
@@ -190,20 +294,32 @@ int vidtrial_accept(void) {
    unlink(VIDTRIAL_MARK);
    unlink(VIDTRIAL_CONFIG);
    unlink(VIDTRIAL_CMDLINE);
+   unlink(VIDTRIAL_CONFIG_PI3);
    return 0;
 }
 
 int vidtrial_revert(void) {
    int status = 0;
+   FILE* pi3 = fopen(VIDTRIAL_CONFIG_PI3, "r");
+   if (pi3 != NULL) {
+      fclose(pi3);
+      if (copy_file(VIDTRIAL_CONFIG_PI3, "/config-pi3.txt")) {
+         status |= ERROR_9;
+      } else {
+         unlink(VIDTRIAL_CONFIG_PI3);
+      }
+   }
    if (copy_file(VIDTRIAL_CONFIG, "/config.txt")) {
       status |= ERROR_9;
+   } else {
+      unlink(VIDTRIAL_CONFIG);
    }
    if (copy_file(VIDTRIAL_CMDLINE, "/cmdline.txt")) {
       status |= ERROR_9;
+   } else {
+      unlink(VIDTRIAL_CMDLINE);
    }
    unlink(VIDTRIAL_MARK);
-   unlink(VIDTRIAL_CONFIG);
-   unlink(VIDTRIAL_CMDLINE);
    return status;
 }
 
@@ -263,14 +379,12 @@ static int new_section(struct machine_entry** new_section, char* line) {
   entry->class = BMC64_MACHINE_CLASS_UNKNOWN;
   entry->variante = 0;
   entry->custom = 0;
+  entry->vero = 0;
   entry->video_standard = BMC64_VIDEO_STANDARD_UNKNOWN;
   entry->video_out = BMC64_VIDEO_OUT_UNKNOWN;
 
-  strcpy(entry->desc,video_std);
-  strcat(entry->desc," ");
-  strcat(entry->desc,video_out);
-  strcat(entry->desc," ");
-  strcat(entry->desc,video_res);
+
+  snprintf(entry->desc, sizeof(entry->desc), "%s %s %s", video_std, video_out, video_res);
 
   entry->options = NULL;
   entry->next = NULL;
@@ -314,6 +428,11 @@ static int new_section(struct machine_entry** new_section, char* line) {
      entry->class = BMC64_MACHINE_CLASS_C64;
      entry->variante = 3;
   }
+  else if (strcasecmp(video_nam,"max") == 0) {
+
+     entry->class = BMC64_MACHINE_CLASS_C64;
+     entry->variante = 4;
+  }
 
   if (strcasecmp(video_std,"ntsc") == 0)
      entry->video_standard = BMC64_VIDEO_STANDARD_NTSC;
@@ -345,6 +464,13 @@ static int append_to_section(struct machine_entry* section, char* line) {
   }
 
 
+  if (strlen(key) >= KEY_LEN || strlen(value) >= VALUE_LEN) {
+    printf("[SWI] machines.txt: riga troppo lunga, saltata: %.40s\n", key);
+    return 1;
+  }
+
+
+
 
 
 
@@ -359,6 +485,8 @@ static int append_to_section(struct machine_entry* section, char* line) {
 
   strncpy (option->key, key, KEY_LEN-1);
   strncpy (option->value, value, VALUE_LEN-1);
+  option->key[KEY_LEN-1] = '\0';
+  option->value[VALUE_LEN-1] = '\0';
   option->next = NULL;
 
   struct machine_option* prev = NULL;
@@ -393,7 +521,7 @@ static const char *const COMPOSITI_INCORPORATI[] = {
   "hdmi_mode=4",
   "audio_out=analog",
   "machine_timing=ntsc-composite",
-  "scaling_params=422,228,720,456",
+  "scaling_params=432,228,713,456",
   "[VIC20/PAL/Composite/576p@50Hz]",
   "disable_overscan=1",
   "sdtv_mode=18",
@@ -401,7 +529,15 @@ static const char *const COMPOSITI_INCORPORATI[] = {
   "hdmi_mode=19",
   "audio_out=analog",
   "machine_timing=pal-composite",
-  "scaling_params=422,240,668,480",
+
+
+
+
+
+
+
+
+  "scaling_params=472,280,718,560",
   "[C64/NTSC/Composite/X64SC 480p@60Hz]",
   "disable_overscan=1",
   "sdtv_mode=16",
@@ -426,6 +562,7 @@ static const char *const COMPOSITI_INCORPORATI[] = {
   "audio_out=analog",
   "machine_timing=ntsc-composite",
   "scaling_params=364,240,640,480",
+  "scaling_params2=852,228,719,456",
   "[C128/PAL/Composite/576p@50Hz]",
   "disable_overscan=1",
   "sdtv_mode=18",
@@ -434,6 +571,14 @@ static const char *const COMPOSITI_INCORPORATI[] = {
   "audio_out=analog",
   "machine_timing=pal-composite",
   "scaling_params=384,272,648,544",
+
+
+
+
+
+
+
+  "scaling_params2=852,272,719,544",
   "[PLUS4/NTSC/Composite/480p@60Hz]",
   "disable_overscan=1",
   "sdtv_mode=16",
@@ -473,6 +618,8 @@ static const char *const COMPOSITI_INCORPORATI[] = {
   "hdmi_mode=4",
   "audio_out=analog",
   "machine_timing=ntsc-composite",
+  "scaling_params=384,256,691,480",
+  "scaling_params2=704,256,691,480",
   "[PET/PAL/Composite/576p@50Hz]",
   "disable_overscan=1",
   "sdtv_mode=18",
@@ -480,6 +627,13 @@ static const char *const COMPOSITI_INCORPORATI[] = {
   "hdmi_mode=19",
   "audio_out=analog",
   "machine_timing=pal-composite",
+
+
+
+
+
+  "scaling_params=384,256,691,576",
+  "scaling_params2=704,256,691,576",
   "[X64/NTSC/Composite/Std 480p@60Hz]",
   "disable_overscan=1",
   "sdtv_mode=16",
@@ -885,6 +1039,217 @@ static struct machine_entry *clona_voce_lettore(const struct machine_entry *s) {
   return e;
 }
 
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+struct quadro_vero {
+  BMC64MachineClass classe;
+  BMC64VideoStandard standard;
+  unsigned long cicli_secondo;
+  unsigned long cicli_quadro;
+  unsigned long cicli_quadro_vice;
+};
+static const struct quadro_vero QUADRI_VERI[] = {
+  { BMC64_MACHINE_CLASS_VIC20,  BMC64_VIDEO_STANDARD_PAL,  1108405UL, 312UL * 71UL,  312UL * 71UL },
+  { BMC64_MACHINE_CLASS_VIC20,  BMC64_VIDEO_STANDARD_NTSC, 1022727UL, 261UL * 65UL,  261UL * 65UL },
+  { BMC64_MACHINE_CLASS_C64,    BMC64_VIDEO_STANDARD_PAL,   985248UL, 312UL * 63UL,  312UL * 63UL },
+  { BMC64_MACHINE_CLASS_C64,    BMC64_VIDEO_STANDARD_NTSC, 1022730UL, 263UL * 65UL,  263UL * 65UL },
+  { BMC64_MACHINE_CLASS_C128,   BMC64_VIDEO_STANDARD_PAL,   985248UL, 312UL * 63UL,  312UL * 63UL },
+  { BMC64_MACHINE_CLASS_C128,   BMC64_VIDEO_STANDARD_NTSC, 1022730UL, 263UL * 65UL,  263UL * 65UL },
+  { BMC64_MACHINE_CLASS_SCPU64, BMC64_VIDEO_STANDARD_PAL,   985248UL, 312UL * 63UL,  312UL * 63UL },
+  { BMC64_MACHINE_CLASS_SCPU64, BMC64_VIDEO_STANDARD_NTSC, 1022730UL, 263UL * 65UL,  263UL * 65UL },
+  { BMC64_MACHINE_CLASS_PLUS4,  BMC64_VIDEO_STANDARD_PAL,  1773447UL, 312UL * 114UL, 312UL * 114UL },
+  { BMC64_MACHINE_CLASS_PLUS4,  BMC64_VIDEO_STANDARD_NTSC, 1789772UL, 262UL * 114UL, 262UL * 114UL },
+
+  { BMC64_MACHINE_CLASS_PLUS4EMU, BMC64_VIDEO_STANDARD_PAL,  1773447UL, 312UL * 114UL, 312UL * 114UL },
+  { BMC64_MACHINE_CLASS_PLUS4EMU, BMC64_VIDEO_STANDARD_NTSC, 1789772UL, 262UL * 114UL, 262UL * 114UL },
+  { BMC64_MACHINE_CLASS_PET,    BMC64_VIDEO_STANDARD_PAL,  1000000UL, 20050UL,       313UL * 64UL },
+  { BMC64_MACHINE_CLASS_PET,    BMC64_VIDEO_STANDARD_NTSC, 1000000UL, 16650UL,       264UL * 64UL },
+
+
+
+  { BMC64_MACHINE_CLASS_MEGA65, BMC64_VIDEO_STANDARD_PAL,  27000000UL, 864UL * 624UL, 312UL * 63UL },
+  { BMC64_MACHINE_CLASS_MEGA65, BMC64_VIDEO_STANDARD_NTSC, 27000000UL, 858UL * 526UL, 263UL * 65UL },
+};
+
+
+
+
+struct modo_cea {
+  const char *parola;
+  int ntsc;
+  int w, hfp, hs, hbp, h, vfp, vs, vbp, hpos, vpos, hz, forma;
+};
+static const struct modo_cea MODI_CEA[] = {
+  { "1080p", 0, 1920, 528,  44, 148, 1080, 4, 5, 36, 1, 1, 50, 3 },
+  { "1080p", 1, 1920,  88,  44, 148, 1080, 4, 5, 36, 1, 1, 60, 3 },
+  { "720p",  0, 1280, 440,  40, 220,  720, 5, 5, 20, 1, 1, 50, 3 },
+  { "720p",  1, 1280, 110,  40, 220,  720, 5, 5, 20, 1, 1, 60, 3 },
+  { "576p",  0,  720,  12,  64,  68,  576, 5, 5, 39, 0, 0, 50, 1 },
+  { "480p",  1,  720,  16,  62,  60,  480, 9, 6, 30, 0, 0, 60, 1 },
+  { "VGA",   0, 1024,  40, 104, 144,  768, 3, 4, 18, 0, 1, 50, 1 },
+  { "VGA",   1, 1024,  24, 136, 160,  768, 3, 6, 29, 0, 0, 60, 1 },
+};
+
+static const struct quadro_vero *quadro_vero_di(const struct machine_entry *s) {
+  size_t i;
+  for (i = 0; i < sizeof(QUADRI_VERI) / sizeof(QUADRI_VERI[0]); i++) {
+    if (QUADRI_VERI[i].classe == s->class && QUADRI_VERI[i].standard == s->video_standard) {
+      return &QUADRI_VERI[i];
+    }
+  }
+  return NULL;
+}
+
+
+static void quadro_vero_opzione(struct machine_entry *e, const char *chiave, const char *valore) {
+  struct machine_option *o;
+  char riga[OPTION_SCRATCH_LEN];
+  for (o = e->options; o != NULL; o = o->next) {
+    if (strcmp(o->key, chiave) == 0) {
+      snprintf(o->value, VALUE_LEN, "%s", valore);
+      return;
+    }
+  }
+  snprintf(riga, sizeof(riga), "%s=%s", chiave, valore);
+  append_to_section(e, riga);
+}
+
+static int switch_jack_composito(void);
+
+
+
+static struct machine_entry *quadro_vero_voce(const struct machine_entry *s) {
+  const struct quadro_vero *q = quadro_vero_di(s);
+  const int ntsc = s->video_standard == BMC64_VIDEO_STANDARD_NTSC;
+  const struct modo_cea *m = NULL;
+  const char *parola = NULL;
+  struct machine_entry *e;
+  unsigned long long totali, clock, cicli, millesimi;
+  char valore[VALUE_LEN], nome[DESC_LEN], resto[DESC_LEN];
+  char *spazio1, *spazio2, *chiocciola;
+  size_t i;
+
+  if (q == NULL || s->custom || s->vero) {
+    return NULL;
+  }
+
+  const int composita = s->video_out == BMC64_VIDEO_OUT_COMPOSITE && switch_jack_composito();
+  if (s->video_out == BMC64_VIDEO_OUT_HDMI) {
+    parola = parola_risoluzione(s);
+    if (parola == NULL && strstr(s->desc, "VGA 1024x768") != NULL) {
+      parola = "VGA";
+    }
+  } else if (s->video_out == BMC64_VIDEO_OUT_COMPOSITE) {
+    parola = ntsc ? "480p" : "576p";
+  }
+  if (parola == NULL) {
+    return NULL;
+  }
+  for (i = 0; i < sizeof(MODI_CEA) / sizeof(MODI_CEA[0]); i++) {
+    if (strcmp(MODI_CEA[i].parola, parola) == 0 && MODI_CEA[i].ntsc == ntsc) {
+      m = &MODI_CEA[i];
+      break;
+    }
+  }
+  if (m == NULL) {
+    return NULL;
+  }
+  totali = (unsigned long long)(m->w + m->hfp + m->hs + m->hbp) * (unsigned long long)(m->h + m->vfp + m->vs + m->vbp);
+  clock = (totali * q->cicli_secondo + q->cicli_quadro / 2) / q->cicli_quadro;
+  cicli = (clock * q->cicli_quadro_vice + totali / 2) / totali;
+  millesimi = (clock * 1000ULL + totali / 2) / totali;
+  e = clona_voce_lettore(s);
+  if (e == NULL) {
+    return NULL;
+  }
+  e->variante = s->variante;
+  e->video_out = composita ? BMC64_VIDEO_OUT_COMPOSITE : BMC64_VIDEO_OUT_HDMI;
+  e->custom = 1;
+  e->vero = 1;
+
+  snprintf(nome, sizeof(nome), "%s", s->desc);
+  spazio1 = strchr(nome, ' ');
+  spazio2 = spazio1 != NULL ? strchr(spazio1 + 1, ' ') : NULL;
+  if (spazio1 != NULL && spazio2 != NULL) {
+    snprintf(resto, sizeof(resto), "%s", spazio2 + 1);
+    *spazio1 = '\0';
+  } else {
+    snprintf(resto, sizeof(resto), "%s", parola);
+  }
+  chiocciola = strrchr(resto, '@');
+  if (chiocciola != NULL) {
+    *chiocciola = '\0';
+  }
+  snprintf(e->desc, DESC_LEN, "%s %s %s@%lu.%03luHz", nome, composita ? "Composite" : "HDMI", resto,
+           (unsigned long)(millesimi / 1000ULL), (unsigned long)(millesimi % 1000ULL));
+  quadro_vero_opzione(e, "hdmi_group", "2");
+  quadro_vero_opzione(e, "hdmi_mode", "87");
+  snprintf(valore, sizeof(valore), "%d %d %d %d %d %d %d %d %d %d 0 0 0 %d 0 %lu %d", m->w, m->hpos, m->hfp, m->hs, m->hbp,
+           m->h, m->vpos, m->vfp, m->vs, m->vbp, m->hz, (unsigned long)clock, m->forma);
+  quadro_vero_opzione(e, "hdmi_timings", valore);
+  quadro_vero_opzione(e, "machine_timing", ntsc ? "ntsc-custom" : "pal-custom");
+  snprintf(valore, sizeof(valore), "%lu", (unsigned long)cicli);
+  quadro_vero_opzione(e, "cycles_per_second", valore);
+  if (s->video_out == BMC64_VIDEO_OUT_COMPOSITE) {
+    quadro_vero_opzione(e, "hdmi_drive", "2");
+    if (!composita) {
+      quadro_vero_opzione(e, "audio_out", "hdmi");
+    }
+  }
+  return e;
+}
+
+
+
+static void aggiungi_quadri_veri(struct machine_entry *primo, int mega65) {
+  struct machine_entry *p;
+  int n = 0;
+  for (p = primo; p != NULL; p = p->next) {
+    struct machine_entry *e = (p->class == BMC64_MACHINE_CLASS_MEGA65) == (mega65 != 0) ? quadro_vero_voce(p) : NULL;
+    if (e != NULL) {
+      struct machine_entry *dopo = p->next;
+      struct machine_entry sorella = *p;
+      *p = *e;
+      *e = sorella;
+      p->next = e;
+      e->next = dopo;
+
+
+
+
+
+
+
+
+
+
+
+      p = e;
+      n++;
+    }
+  }
+  if (n > 0) {
+    printf("[SWI] voci col quadro vero aggiunte dal kernel: %d%s\n", n, mega65 ? " (il MEGA65)" : "");
+  }
+}
+
 static void aggiungi_lettore(struct machine_entry *primo) {
   struct machine_entry *p;
   struct machine_entry *fine;
@@ -972,6 +1337,47 @@ static void aggiungi_radio(struct machine_entry *primo) {
 
 
 
+static void aggiungi_max(struct machine_entry *primo) {
+  struct machine_entry *p;
+  struct machine_entry *fine;
+  struct machine_entry *ultima;
+  const int da_variante = circle_get_model() == 3 ? 1 : 0;
+  int n = 0;
+  if (primo == NULL) {
+    return;
+  }
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 4) {
+      return;
+    }
+  }
+  for (fine = primo; fine->next != NULL; fine = fine->next) {
+  }
+  ultima = fine;
+  for (p = primo; p != NULL; p = p->next) {
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == da_variante && p->video_standard == BMC64_VIDEO_STANDARD_NTSC) {
+      struct machine_entry *c = clona_voce_lettore(p);
+      if (c == NULL) {
+        break;
+      }
+      c->variante = 4;
+      ultima->next = c;
+      ultima = c;
+      n++;
+    }
+    if (p == fine) {
+      break;
+    }
+  }
+  if (n > 0) {
+    printf("[SWI] voci della MAX Machine (come il C64%s, solo NTSC): %d\n", da_variante == 1 ? " Std" : "", n);
+  }
+}
+
+
+
+
+
 
 static void aggiungi_dtv(struct machine_entry *primo) {
   struct machine_entry *p;
@@ -1034,7 +1440,8 @@ static void aggiungi_mega65(struct machine_entry *primo) {
   }
   ultima = fine;
   for (p = primo; p != NULL; p = p->next) {
-    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 1) {
+
+    if (p->class == BMC64_MACHINE_CLASS_C64 && p->variante == 1 && !p->vero) {
       struct machine_entry *c = clona_voce_lettore(p);
       if (c == NULL) {
         break;
@@ -1265,10 +1672,13 @@ int load_machines(struct machine_entry** head) {
 
   current_section = aggiungi_risoluzioni(first_section, current_section);
   aggiungi_compositi(first_section, current_section);
+  aggiungi_quadri_veri(first_section, 0);
   aggiungi_dtv(first_section);
   aggiungi_mega65(first_section);
+  aggiungi_quadri_veri(first_section, 1);
   aggiungi_c64u(first_section);
   aggiungi_lettore(first_section);
+  aggiungi_max(first_section);
   aggiungi_radio(first_section);
   pi3_nomi(first_section);
   *head = first_section;
@@ -1315,7 +1725,15 @@ static void apply_override_s(char *line,
                              struct machine_entry *head, char* kernel_name,
                              struct s_cfg_flags* cfg_flags, int is_custom) {
   if (strlen(line) > 0 && line[0] != '#') {
-    char *key = strtok(line, "=");
+
+
+
+
+
+
+    char copia[CONFIG_TXT_LINE_LEN];
+    snprintf(copia, sizeof(copia), "%s", line);
+    char *key = strtok(copia, "=");
     char *value = strtok(NULL, "=");
     if (key == NULL || value == NULL) {
        return;
@@ -1353,7 +1771,8 @@ static void apply_override_s(char *line,
     // Make sure we remove custom hdmi stuff unless we are using a custom mode
     if(strcmp(key, "hdmi_timings") == 0) {
        cfg_flags->have_hdmi_timings = 1;
-       if (!is_custom || head->video_out != BMC64_VIDEO_OUT_HDMI) {
+
+       if (!is_custom || (head->video_out != BMC64_VIDEO_OUT_HDMI && !head->vero)) {
           cfg_flags->have_hdmi_timings = 0;
           line[0] = '\0';
           return;
@@ -1417,14 +1836,9 @@ static void apply_override_s(char *line,
     }
 
     struct machine_option* found = find_option(key, head->options);
-    char new_option[OPTION_SCRATCH_LEN];
     if (found) {
-       snprintf(new_option, OPTION_SCRATCH_LEN, "%s=%s\n", key, found->value);
-    } else {
-       // Value already has newline since it came from original input.
-       snprintf(new_option, OPTION_SCRATCH_LEN, "%s=%s", key, value);
+       snprintf(line, CONFIG_TXT_LINE_LEN, "%s=%s\n", key, found->value);
     }
-    strcpy(line, new_option);
   }
 }
 
@@ -1461,11 +1875,19 @@ static int apply_override_m(char *line, struct machine_entry *head,
 
       // Advance past this token for next iteration before
       // we muck with the option via strtok
-      pos+= strlen(next_option)+1;
 
-      char *key = strtok(next_option, "=");
-      char *value = strtok(NULL, "=");
-      if (key == NULL) {
+
+
+      pos = (int)(next_option - line) + (int)strlen(next_option) + 1;
+
+
+
+      char *key = next_option;
+      char *value = strchr(next_option, '=');
+      if (value != NULL) {
+        *value++ = '\0';
+      }
+      if (key[0] == '\0') {
         option = line + pos;
         continue;
       }
@@ -1557,7 +1979,11 @@ static int apply_override_m(char *line, struct machine_entry *head,
               option = line + pos;
               continue;
             } else {
-              snprintf(new_option, OPTION_SCRATCH_LEN, "%s=%s", key, value);
+
+              pieno |= !aggiungi(replacement, sizeof(replacement), key);
+              pieno |= !aggiungi(replacement, sizeof(replacement), "=");
+              pieno |= !aggiungi(replacement, sizeof(replacement), value);
+              new_option[0] = '\0';
             }
             pieno |= !aggiungi(replacement, sizeof(replacement), new_option);
             need_space=1;
@@ -1776,6 +2202,10 @@ static char *bmc_pi3_pulita(char *s) {
 }
 
 
+
+
+static int bmc_pi3_male;
+
 static int bmc_pi3_config_scrivi(const char *suffisso) {
   static char riga[CONFIG_TXT_LINE_LEN];
   static char altre[8][CONFIG_TXT_LINE_LEN];
@@ -1816,7 +2246,7 @@ static int bmc_pi3_config_scrivi(const char *suffisso) {
     fprintf(fp2, "%s\n", altre[i]);
   }
   fprintf(fp2, "[all]\n");
-  fclose(fp2);
+  chiudi_nuovo(fp2);
   if (copy_file(da, a)) {
     printf("[SWITCH] config-pi3.txt: la copia da %s non riesce\n", BMC_PI3_CONFIG_NUOVO);
     return -1;
@@ -1922,7 +2352,7 @@ int audio_out_apply(int scelta) {
   }
 
   fclose(fp);
-  fclose(fp2);
+  chiudi_nuovo(fp2);
   if (guaio) {
     unlink("/cmdline.new");
     return guaio;
@@ -2024,7 +2454,7 @@ int cmdline_opzione(const char *chiave, const char *valore) {
   }
 
   fclose(fp);
-  fclose(fp2);
+  chiudi_nuovo(fp2);
   if (guaio) {
     unlink("/cmdline.new");
     return guaio;
@@ -2166,6 +2596,7 @@ static int apply_cmdline(struct machine_entry* head, struct s_cfg_flags *cfg_fla
 
   char line[CMDLINE_LINE_LEN];
   int troppo_lunga = 0;
+  int non_ci_sta = 0;
 
   while (fgets(line, CMDLINE_LINE_LEN, fp)) {
 
@@ -2176,7 +2607,9 @@ static int apply_cmdline(struct machine_entry* head, struct s_cfg_flags *cfg_fla
     if (n > 0 && line[n - 1] != '\n' && !feof(fp)) {
       troppo_lunga = 1;
     }
-    apply_override_m(line, head, cfg_flags);
+    if (apply_override_m(line, head, cfg_flags) != 0) {
+      non_ci_sta = 1;
+    }
     fprintf(fp2,"%s",line);
     chiudi_ultima_riga(fp, fp2, line);
   }
@@ -2186,7 +2619,14 @@ static int apply_cmdline(struct machine_entry* head, struct s_cfg_flags *cfg_fla
   }
 
   fclose(fp);
-  fclose(fp2);
+  chiudi_nuovo(fp2);
+  if (troppo_lunga || non_ci_sta) {
+
+
+
+    unlink("/cmdline.new");
+    return ERROR_5;
+  }
 
   if (copy_file("/cmdline.new","/cmdline.txt")) {
      return ERROR_3;
@@ -2485,7 +2925,7 @@ static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_f
 
 
 
-      bmc_pi3_config_scrivi(suffisso);
+      bmc_pi3_male = bmc_pi3_config_scrivi(suffisso) != 0;
 
 
       fprintf(fp2, "[all]\n%s\n", KERNEL_END);
@@ -2497,7 +2937,7 @@ static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_f
 
 
 
-      bmc_pi3_config_scrivi("");
+      bmc_pi3_male = bmc_pi3_config_scrivi("") != 0;
     }
   } else if (!cfg_flags->have_kernel && cfg_flags->need_kernel) {
     // This may have been overwritten by the pass above. If not present,
@@ -2571,7 +3011,7 @@ static int apply_config(struct machine_entry* head, int pi_model, struct s_cfg_f
   scrivi_righe_utente(fp2, head);
 
   fclose(fp);
-  fclose(fp2);
+  chiudi_nuovo(fp2);
 
   if (copy_file("/config.new","/config.txt")) {
     return ERROR_9;
@@ -3247,7 +3687,7 @@ int overclock_apply(int level, int pi_model) {
    printf("[OC] scheda 0x%02x, di serie %u MHz, livello %d -> %u MHz\n",
           tipo & 0xFF, stock_mhz, level, mhz);
 
-   fclose(fp2);
+   chiudi_nuovo(fp2);
 
    if (copy_file("/config.new","/config.txt")) {
       return ERROR_9;
@@ -3502,7 +3942,7 @@ int gpuclock_apply(int level, int pi_model) {
    printf("[GPU] scheda 0x%02x, di serie core %u v3d %u MHz, livello %d -> core %u v3d %u MHz\n",
           tipo & 0xFF, core, v3d, level, core_mhz, v3d_mhz);
 
-   fclose(fp2);
+   chiudi_nuovo(fp2);
 
    if (copy_file("/config.new","/config.txt")) {
       return ERROR_9;
@@ -3749,7 +4189,7 @@ int sdramclock_apply(int level, int pi_model) {
    printf("[SDRAM] scheda 0x%02x, di serie %d MHz, livello %d -> %u MHz\n",
           tipo & 0xFF, stock, level, mhz);
 
-   fclose(fp2);
+   chiudi_nuovo(fp2);
 
    if (copy_file("/config.new","/config.txt")) {
       return ERROR_9;
@@ -3909,12 +4349,32 @@ int ocx_apply(const struct ocx_valori *v, int pi_model) {
 
    static char blocco[OC_RIGHE_BLOCCO][CONFIG_TXT_LINE_LEN];
    int righe = 0, in_ocx = 0, in_gpu = 0, mio = 0;
+   int in_cpu_altrui = 0;
    int gpu_pct = 0, gpu_rifare = 0;
    unsigned gpu_core = 0, gpu_v3d = 0;
    struct ocx_valori letto;
    char line[CONFIG_TXT_LINE_LEN];
    while (fgets(line, CONFIG_TXT_LINE_LEN - 1, fp)) {
       char *p = ltrim(line);
+
+
+
+
+
+      if (!in_ocx && !in_gpu && !in_cpu_altrui &&
+          strncmp(p, OC_BEGIN, strlen(OC_BEGIN)) == 0) {
+         struct oc_blocco b;
+         oc_leggi_testa(p, &b);
+         in_cpu_altrui = b.tipo >= 0 && b.tipo != tipo;
+      }
+      if (in_cpu_altrui) {
+         if (strncmp(p, OC_END, strlen(OC_END)) == 0) {
+            in_cpu_altrui = 0;
+         }
+         fprintf(fp2, "%s", line);
+         chiudi_ultima_riga(fp, fp2, line);
+         continue;
+      }
       if (!in_ocx && !in_gpu && strncmp(p, OCX_BEGIN, strlen(OCX_BEGIN)) == 0) {
          in_ocx = 1;
          righe = 0;
@@ -3977,7 +4437,7 @@ int ocx_apply(const struct ocx_valori *v, int pi_model) {
    ocx_scrivi_blocco(fp2, v, section, chi);
    printf("[OCX] scheda 0x%02x: volt %d temp %d core %d v3d %d\n", tipo & 0xFF,
           v->volt, v->temp, v->core, v->v3d);
-   fclose(fp2);
+   chiudi_nuovo(fp2);
    return ocx_ricopia();
 }
 
@@ -4035,7 +4495,7 @@ int tvout_applica(int acceso) {
                  TV_BEGIN, TV_END);
       }
    }
-   fclose(fp2);
+   chiudi_nuovo(fp2);
    printf("[VID] config.txt: composito %s\n", acceso ? "acceso" : "spento");
    if (copy_file("/config.new","/config.txt")) {
       return ERROR_9;
@@ -4231,6 +4691,7 @@ int risoluzione_hdmi_leggi(void) {
   FILE *fp = fopen("/cmdline.txt", "r");
   char riga[CMDLINE_LINE_LEN];
   int gruppo = 1, modo = -1;
+  int larghezza = 0;
   if (fp == NULL) {
     return -1;
   }
@@ -4246,11 +4707,17 @@ int risoluzione_hdmi_leggi(void) {
         gruppo = atoi(p + 11);
       } else if (strncmp(p, "hdmi_mode=", 10) == 0) {
         modo = atoi(p + 10);
+      } else if (strncmp(p, "pi5kms_timings=", 15) == 0) {
+        larghezza = atoi(p + 15);
       }
       p = fine;
     }
   }
   fclose(fp);
+
+  if (gruppo == 2 && modo == 87) {
+    return larghezza == 1920 ? 1 : larghezza == 1280 ? 0 : -1;
+  }
   if (gruppo != 1) {
     return -1;
   }
@@ -4290,6 +4757,9 @@ static int variante_adesso(void) {
   if (cmdline_cifra("lettore_sid") == 1) {
     return 2;
   }
+  if (cmdline_cifra("max_machine") == 1) {
+    return 4;
+  }
   n = strlen(e);
   if (n >= 4 && strcmp(e + n - 4, " x64") == 0) {
     return 1;
@@ -4312,6 +4782,8 @@ int switch_voce_risoluzione(int voglio_1080) {
                            : BMC64_VIDEO_STANDARD_PAL;
   const int variante = variante_adesso();
   const char *parola = voglio_1080 ? "1080p" : "720p";
+
+  const int vero = cmdline_cifra("hdmi_group") == 2;
   int id = -1;
   if (load_machines(&head) != 0) {
     return -1;
@@ -4320,7 +4792,7 @@ int switch_voce_risoluzione(int voglio_1080) {
     const char *r = parola_risoluzione(p);
     if (p->class == emux_machine_class && p->variante == variante &&
         p->video_standard == standard &&
-        p->video_out == BMC64_VIDEO_OUT_HDMI && !p->custom &&
+        p->video_out == BMC64_VIDEO_OUT_HDMI && (vero ? p->vero : !p->custom) &&
         r != NULL && strcmp(r, parola) == 0) {
       id = p->id;
       break;
@@ -4387,13 +4859,55 @@ static int switch_jack_composito(void) {
   return b == 0x11 || b == 0x08 || b == 0x0d || b == 0x0e;
 }
 
+
+
+
+
+
+
+
+
+
+int switch_custom_visibile(const struct machine_entry *e) {
+
+
+
+
+
+
+  if (e == NULL || !e->custom ||
+      (e->video_out != BMC64_VIDEO_OUT_HDMI && !(e->vero && e->video_out == BMC64_VIDEO_OUT_COMPOSITE))) {
+    return 0;
+  }
+  switch (e->class) {
+    case BMC64_MACHINE_CLASS_C64:
+      return e->vero || e->variante == 0 || e->variante == 1;
+    case BMC64_MACHINE_CLASS_C128:
+    case BMC64_MACHINE_CLASS_VIC20:
+    case BMC64_MACHINE_CLASS_PLUS4:
+    case BMC64_MACHINE_CLASS_PET:
+      return 1;
+    case BMC64_MACHINE_CLASS_SCPU64:
+    case BMC64_MACHINE_CLASS_C64DTV:
+    case BMC64_MACHINE_CLASS_C64U:
+    case BMC64_MACHINE_CLASS_MEGA65:
+    case BMC64_MACHINE_CLASS_PLUS4EMU:
+      return e->vero;
+    default:
+      return 0;
+  }
+}
+
 int switch_voce_attuale(void) {
   struct machine_entry *head = NULL;
   struct machine_entry *p;
-  char mt[32], hg[8], hm[8];
+  char mt[32], hg[8], hm[8], pt[VALUE_LEN];
   const int ha_mt = cmdline_parola("machine_timing", mt, sizeof(mt));
   const int ha_hg = cmdline_parola("hdmi_group", hg, sizeof(hg));
   const int ha_hm = cmdline_parola("hdmi_mode", hm, sizeof(hm));
+
+
+  const int ha_pt = cmdline_parola("pi5kms_timings", pt, sizeof(pt));
   const int composito = ha_mt && strstr(mt, "composite") != NULL;
   const int t = circle_get_machine_timing();
   const int standard = (t == MACHINE_TIMING_NTSC_HDMI ||
@@ -4421,6 +4935,14 @@ int switch_voce_attuale(void) {
   }
   (void)sw;
   parola_alto = sh == 1080 ? "1080p" : sh == 720 ? "720p" : NULL;
+  if (ha_pt) {
+    char *v;
+    for (v = pt; *v != '\0'; v++) {
+      if (*v == ',') {
+        *v = ' ';
+      }
+    }
+  }
   if (load_machines(&head) != 0) {
     return -1;
   }
@@ -4429,7 +4951,9 @@ int switch_voce_attuale(void) {
     int tutte = 1;
     int modo = 0;
     int modi = 0;
-    if (p->custom || (p->video_out == BMC64_VIDEO_OUT_COMPOSITE && !switch_jack_composito())) {
+
+    if ((p->custom && !switch_custom_visibile(p)) ||
+        (p->video_out == BMC64_VIDEO_OUT_COMPOSITE && !switch_jack_composito())) {
       continue;
     }
     if (p->class != emux_machine_class || p->variante != variante || p->video_standard != standard) {
@@ -4448,11 +4972,21 @@ int switch_voce_attuale(void) {
         } else {
           tutte = 0;
         }
+      } else if (strcmp(o->key, "hdmi_timings") == 0) {
+        if (!ha_pt || strcmp(o->value, pt) != 0) {
+          tutte = 0;
+        }
       }
     }
     if (tutte) {
       id = p->id;
       break;
+    }
+
+
+
+    if (p->vero) {
+      continue;
     }
     if (id_primo < 0) {
       id_primo = p->id;
@@ -4482,6 +5016,9 @@ int switch_apply_files(struct machine_entry* head) {
   struct s_cfg_flags cfg_flags;
   memset(&cfg_flags, 0, sizeof(struct s_cfg_flags));
 
+  size_t n_config = 0, n_cmdline = 0, n_pi3 = 0;
+  char *config_prima, *cmdline_prima, *pi3_prima;
+
 
 
 
@@ -4506,7 +5043,16 @@ int switch_apply_files(struct machine_entry* head) {
 
 
   if (vidtrial_enabled && vidtrial_timer_on() && !e_lettore_sid) {
-    vidtrial_arm();
+    const int senza_riserva = vidtrial_arm();
+    if (senza_riserva != 0) {
+      vidtrial_accept();
+      if (e_radio) {
+        head->variante = 3;
+      }
+      return senza_riserva;
+    }
+  } else {
+    vidtrial_accept();
   }
 
 
@@ -4528,12 +5074,27 @@ int switch_apply_files(struct machine_entry* head) {
                          circle_board_type() == 0x0d ||
                          circle_board_type() == 0x0e);
   int status = 0;
+  config_prima = leggi_intero("/config.txt", &n_config);
+  cmdline_prima = leggi_intero("/cmdline.txt", &n_cmdline);
+  pi3_prima = leggi_intero("/config-pi3.txt", &n_pi3);
+  if (cmdline_prima != NULL && n_cmdline == 0) {
+
+
+    static const char di_serie[] = "fast=true enable_wifi=1 enable_ethernet=1\n";
+    printf("[CAMBIO] cmdline.txt e' vuoto: torna la riga di serie\n");
+    if (scrivi_intero("/cmdline.txt", di_serie, sizeof(di_serie) - 1) != 0) {
+      status |= ERROR_1;
+    }
+  }
   if (composito) {
     status |= cmdline_opzione("composito", "1");
   } else {
     status |= tvout_applica(0);
   }
   status |= apply_config(head, circle_get_model(), &cfg_flags);
+  if (bmc_pi3_male) {
+    status |= ERROR_9;
+  }
   status |= apply_cmdline(head, &cfg_flags);
 
 
@@ -4544,6 +5105,8 @@ int switch_apply_files(struct machine_entry* head) {
                                 : NULL);
 
   status |= cmdline_opzione("radio_sid", e_radio ? "1" : NULL);
+
+  status |= cmdline_opzione("max_machine", head->class == BMC64_MACHINE_CLASS_C64 && head->variante == 4 ? "1" : NULL);
   if (composito) {
     status |= tvout_applica(1);
   } else {
@@ -4564,6 +5127,23 @@ int switch_apply_files(struct machine_entry* head) {
   if (e_radio) {
     head->variante = 3;
   }
+  if (status != 0) {
+    int male;
+    unlink("/config.new");
+    unlink("/cmdline.new");
+    male = rimetti_file("/config.txt", config_prima, n_config);
+    male |= rimetti_file("/cmdline.txt", cmdline_prima, n_cmdline);
+
+    male |= rimetti_file("/config-pi3.txt", pi3_prima, n_pi3);
+    if (!male) {
+      vidtrial_accept();
+    }
+    printf("[CAMBIO] il cambio non e' riuscito (%d): config.txt e cmdline.txt %s\n", status,
+           male ? "NON tornano com'erano" : "sono quelli di prima");
+  }
+  free(config_prima);
+  free(cmdline_prima);
+  free(pi3_prima);
   printf("[VID] Switch: %s\n", composito ? "composito del Pi 4 B" : "HDMI");
   return status;
 }
@@ -4576,6 +5156,7 @@ void switch_safe() {
   entry->class = BMC64_MACHINE_CLASS_C64;
   entry->variante = 0;
   entry->custom = 0;
+  entry->vero = 0;
   entry->video_standard = BMC64_VIDEO_STANDARD_PAL;
   entry->video_out = BMC64_VIDEO_OUT_HDMI;
   strcpy(entry->desc,"Safe");
@@ -4619,6 +5200,61 @@ void switch_safe() {
 
 
 
+static int std_scala[2][2][4];
+
+
+
+
+
+static void std_scala_prendi(struct machine_entry *head, const struct machine_entry *a, int id, int ntsc) {
+  static const char *const chiavi[2] = {"scaling_params", "scaling_params2"};
+  const BMC64VideoStandard voluto = ntsc ? BMC64_VIDEO_STANDARD_NTSC : BMC64_VIDEO_STANDARD_PAL;
+  struct machine_entry *voce = NULL;
+  struct machine_entry *p;
+  int i, j;
+  memset(std_scala[ntsc ? 1 : 0], 0, sizeof(std_scala[0]));
+  for (p = a != NULL ? head : NULL; p != NULL; p = p->next) {
+    if (p->video_out != BMC64_VIDEO_OUT_COMPOSITE) {
+      continue;
+    }
+    if (p->id == id) {
+      voce = p;
+      break;
+    }
+    if (voce == NULL && !p->custom && p->class == a->class && p->variante == a->variante && p->video_standard == voluto) {
+      voce = p;
+    }
+  }
+  for (i = 0; voce != NULL && i < 2; i++) {
+    const struct machine_option *o = find_option(chiavi[i], voce->options);
+    const char *t = o != NULL ? o->value : NULL;
+    for (j = 0; t != NULL && j < 4; j++) {
+      char *fine = NULL;
+      std_scala[ntsc ? 1 : 0][i][j] = (int)strtol(t, &fine, 10);
+      t = fine != t && *fine == ',' ? fine + 1 : NULL;
+    }
+  }
+  printf("[504] gli scaling_params del composito %s: %d,%d,%d,%d (voce %d)\n", ntsc ? "NTSC" : "PAL", std_scala[ntsc ? 1 : 0][0][0],
+         std_scala[ntsc ? 1 : 0][0][1], std_scala[ntsc ? 1 : 0][0][2], std_scala[ntsc ? 1 : 0][0][3], voce != NULL ? voce->id : -1);
+}
+
+
+int switch_standard_scala(int ntsc, int display, int *fbw, int *fbh, int *sx, int *sy) {
+  const int *n = std_scala[ntsc ? 1 : 0][display == 1 ? 1 : 0];
+  *fbw = n[0];
+  *fbh = n[1];
+  *sx = n[2];
+  *sy = n[3];
+  return n[0] > 0 && n[1] > 0 && n[2] > 0 && n[3] > 0;
+}
+
+
+
+static const char *tipo_risoluzione(const struct machine_entry *e) {
+  const char *r = parola_risoluzione(e);
+  return r == NULL && voce_vga(e) ? "VGA" : r;
+}
+
 int switch_standard_gemello(int ntsc) {
   struct machine_entry *head = NULL;
   struct machine_entry *p;
@@ -4635,21 +5271,24 @@ int switch_standard_gemello(int ntsc) {
       break;
     }
   }
-  if (a != NULL && !a->custom) {
-    const char *ra = parola_risoluzione(a);
+
+
+  if (a != NULL && (!a->custom || a->vero)) {
+    const char *ra = tipo_risoluzione(a);
     for (p = head; p != NULL; p = p->next) {
-      const char *r = parola_risoluzione(p);
-      if (p->class != a->class || p->variante != a->variante || p->video_out != a->video_out || p->custom ||
-          p->video_standard != voluto) {
+      const char *r = tipo_risoluzione(p);
+      if (p->class != a->class || p->variante != a->variante || p->video_out != a->video_out || p->custom != a->custom ||
+          p->vero != a->vero || p->video_standard != voluto) {
         continue;
       }
       if ((ra != NULL && r != NULL && strcmp(r, ra) == 0) ||
-          (ra == NULL && r == NULL && a->video_out != BMC64_VIDEO_OUT_HDMI)) {
+          (ra == NULL && r == NULL && (a->video_out != BMC64_VIDEO_OUT_HDMI || a->vero))) {
         id = p->id;
         break;
       }
     }
   }
+  std_scala_prendi(head, a, id, ntsc);
   printf("[403] la voce dello Switch di adesso %d, quella %s %d\n", attuale, ntsc ? "NTSC" : "PAL", id);
   free_machines(head);
   return id;

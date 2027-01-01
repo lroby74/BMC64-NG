@@ -236,7 +236,7 @@ void CUSBGamePadPS4Device::DecodeReport (const u8 *pReportBuffer) {
 	                              GamePadButtonRight, (GamePadButtonRight | GamePadButtonDown),
 				      GamePadButtonDown, (GamePadButtonDown | GamePadButtonLeft),
 				      GamePadButtonLeft, (GamePadButtonLeft| GamePadButtonUp), 0x00 };
-	m_State.buttons = hat2buttons[pReport->btn.dpad];
+	m_State.buttons = pReport->btn.dpad < 9 ? hat2buttons[pReport->btn.dpad] : 0;
 
 	if (pReport->btn.triangle)
 		m_State.buttons |= GamePadButtonTriangle;

@@ -203,6 +203,11 @@ private:
 	boolean m_bAccepted;
 	boolean m_bReleased;
 
+
+	unsigned m_nTickRicevuto = 0;
+	unsigned m_nTickSonda = 0;
+	unsigned m_nSonde = 0;
+
 	unsigned m_nReceiveTimeout;	// us
 	unsigned m_nSendTimeout;	// us
 

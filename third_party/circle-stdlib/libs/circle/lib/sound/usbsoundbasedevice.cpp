@@ -33,8 +33,8 @@ static const char DeviceName[] = "sndusb";
 
 CUSBSoundBaseDevice::CUSBSoundBaseDevice (unsigned nSampleRate, TDeviceMode DeviceMode,
 					  unsigned nDevice)
-:	m_nBitResolution (CKernelOptions::Get ()->GetSoundOption () == 24 ? 24 : 16),
-	m_nSubframeSize (m_nBitResolution / 8),
+:	m_nTXSubframeSize (0),
+	m_nRXSubframeSize (0),
 	m_nSampleRate (nSampleRate),
 	m_DeviceMode (DeviceMode),
 	m_nDevice (nDevice),
@@ -57,6 +57,7 @@ CUSBSoundBaseDevice::CUSBSoundBaseDevice (unsigned nSampleRate, TDeviceMode Devi
 		{
 			CUSBAudioStreamingDevice::TDeviceInfo Info = m_pTXUSBDevice->GetDeviceInfo ();
 			nHWTXChannels = Info.NumChannels;
+			m_nTXSubframeSize = Info.SubframeSize;
 		}
 	}
 
@@ -67,10 +68,15 @@ CUSBSoundBaseDevice::CUSBSoundBaseDevice (unsigned nSampleRate, TDeviceMode Devi
 		{
 			CUSBAudioStreamingDevice::TDeviceInfo Info = m_pRXUSBDevice->GetDeviceInfo ();
 			nHWRXChannels = Info.NumChannels;
+			m_nRXSubframeSize = Info.SubframeSize;
 		}
 	}
 
-	Setup (m_nBitResolution == 24 ? SoundFormatSigned24 : SoundFormatSigned16, 0,
+
+	const unsigned nSubframeSize = m_DeviceMode == DeviceModeRXOnly ? m_nRXSubframeSize
+								      : m_nTXSubframeSize;
+	Setup (  nSubframeSize == 3 ? SoundFormatSigned24
+	       : nSubframeSize == 4 ? SoundFormatSigned24_32 : SoundFormatSigned16, 0,
 		m_nSampleRate, nHWTXChannels, nHWRXChannels, FALSE);
 
 	if (!m_nDevice)
@@ -127,6 +133,15 @@ boolean CUSBSoundBaseDevice::Start (void)
 		|| m_State == StateIdle);
 	if (m_State == StateCreated)
 	{
+		if (   m_DeviceMode == DeviceModeTXRX
+		    && m_nTXSubframeSize != m_nRXSubframeSize)
+		{
+			LOGWARN ("Sub-frame size mismatch (%u/%u)",
+				 m_nTXSubframeSize, m_nRXSubframeSize);
+
+			return FALSE;
+		}
+
 		if (!m_pSoundController)
 		{
 			m_pSoundController = new CUSBSoundController (
@@ -157,6 +172,19 @@ boolean CUSBSoundBaseDevice::Start (void)
 				return FALSE;
 			}
 
+
+
+			if (   m_pTXUSBDevice->GetDeviceInfo ().NumChannels != GetHWTXChannels ()
+			    || m_pTXUSBDevice->GetDeviceInfo ().SubframeSize != m_nTXSubframeSize)
+			{
+				LOGWARN ("USB audio device has changed (%u channels)",
+					 m_pTXUSBDevice->GetDeviceInfo ().NumChannels);
+
+				m_pTXUSBDevice = nullptr;
+
+				return FALSE;
+			}
+
 			if (!m_pTXUSBDevice->Setup (m_nSampleRate))
 			{
 				LOGWARN ("USB audio device setup failed");
@@ -170,8 +198,12 @@ boolean CUSBSoundBaseDevice::Start (void)
 		if (m_DeviceMode != DeviceModeTXOnly)
 		{
 			m_pRXUSBDevice = GetStreamingDevice (FALSE, 0);
-			if (!m_pRXUSBDevice)
+			if (   !m_pRXUSBDevice
+			    || m_pRXUSBDevice->GetDeviceInfo ().NumChannels != GetHWRXChannels ()
+			    || m_pRXUSBDevice->GetDeviceInfo ().SubframeSize != m_nRXSubframeSize)
 			{
+				m_pRXUSBDevice = nullptr;
+
 				return FALSE;
 			}
 
@@ -239,7 +271,24 @@ boolean CUSBSoundBaseDevice::Start (void)
 		{
 			LOGWARN ("Cannot send chunk");
 
-			m_State = StateIdle;
+
+			StopAfterError ();
+
+			for (unsigned nStartTicks = CTimer::Get ()->GetTicks (); IsActive ();)
+			{
+				if (CTimer::Get ()->GetTicks () - nStartTicks > MSEC2HZ (200))
+				{
+					LOGWARN ("Timeout while going idle");
+
+					m_State = StateIdle;
+
+					break;
+				}
+
+#ifdef NO_BUSY_WAIT
+				CScheduler::Get ()->Yield ();
+#endif
+			}
 
 			return FALSE;
 		}
@@ -332,22 +381,33 @@ boolean CUSBSoundBaseDevice::SendChunk (void)
 	assert (m_pTXUSBDevice);
 	unsigned nChunkSizeBytes = m_pTXUSBDevice->GetChunkSizeBytes ();
 	assert (nChunkSizeBytes);
-	assert (nChunkSizeBytes % m_nSubframeSize == 0);
-	assert (nChunkSizeBytes <= m_nTXChunkSizeBytes * 2);
+	assert (nChunkSizeBytes % m_nTXSubframeSize == 0);
+	if (nChunkSizeBytes > m_nTXChunkSizeBytes * 2)
+	{
+		nChunkSizeBytes = m_nTXChunkSizeBytes * 2;
+	}
 
 	assert (m_nTXCurrentBuffer < 2);
 	assert (m_pTXBuffer[m_nTXCurrentBuffer]);
 	unsigned nChunkSize;
-	if (m_nSubframeSize == 2)
+	if (m_nTXSubframeSize == 2)
 	{
 		nChunkSize = GetChunk (reinterpret_cast<s16 *> (m_pTXBuffer[m_nTXCurrentBuffer]),
-				       nChunkSizeBytes / m_nSubframeSize);
+				       nChunkSizeBytes / m_nTXSubframeSize);
 	}
 	else
 	{
-		assert (m_nSubframeSize == 3);
-		nChunkSize = GetChunk (reinterpret_cast<u32 *> (m_pTXBuffer[m_nTXCurrentBuffer]),
-				       nChunkSizeBytes / m_nSubframeSize);
+		assert (m_nTXSubframeSize == 3 || m_nTXSubframeSize == 4);
+		u32 *pSample = reinterpret_cast<u32 *> (m_pTXBuffer[m_nTXCurrentBuffer]);
+		nChunkSize = GetChunk (pSample, nChunkSizeBytes / m_nTXSubframeSize);
+
+		if (m_nTXSubframeSize == 4)
+		{
+			for (unsigned i = 0; i < nChunkSize; i++)
+			{
+				pSample[i] <<= 8;
+			}
+		}
 	}
 
 	if (!nChunkSize)
@@ -357,7 +417,7 @@ boolean CUSBSoundBaseDevice::SendChunk (void)
 
 	AtomicIncrement (&m_nOutstanding);
 
-	if (!m_pTXUSBDevice->SendChunk (m_pTXBuffer[m_nTXCurrentBuffer], nChunkSize * m_nSubframeSize,
+	if (!m_pTXUSBDevice->SendChunk (m_pTXBuffer[m_nTXCurrentBuffer], nChunkSize * m_nTXSubframeSize,
 				        TXCompletionStub, this))
 	{
 		AtomicDecrement (&m_nOutstanding);
@@ -375,7 +435,7 @@ boolean CUSBSoundBaseDevice::ReceiveChunk (void)
 	assert (m_pRXUSBDevice);
 	unsigned nChunkSizeBytes = m_pRXUSBDevice->GetChunkSizeBytes ();
 	assert (nChunkSizeBytes);
-	assert (nChunkSizeBytes % m_nSubframeSize == 0);
+	assert (nChunkSizeBytes % m_nRXSubframeSize == 0);
 	assert (nChunkSizeBytes <= m_nRXChunkSizeBytes * 2);
 
 	AtomicIncrement (&m_nOutstanding);
@@ -393,6 +453,20 @@ boolean CUSBSoundBaseDevice::ReceiveChunk (void)
 	m_nRXCurrentBuffer ^= 1;
 
 	return TRUE;
+}
+
+
+void CUSBSoundBaseDevice::StopAfterError (void)
+{
+	m_SpinLock.Acquire ();
+
+	if (   m_State == StateRunning
+	    || m_State == StateCanceled)
+	{
+		m_State = m_nOutstanding > 0 ? StateCanceled : StateIdle;
+	}
+
+	m_SpinLock.Release ();
 }
 
 void CUSBSoundBaseDevice::TXCompletionRoutine (unsigned nBytesTransferred)
@@ -421,7 +495,6 @@ void CUSBSoundBaseDevice::TXCompletionRoutine (unsigned nBytesTransferred)
 
 	case StateIdle:
 	default:
-		assert (0);
 		break;
 	}
 
@@ -436,7 +509,7 @@ void CUSBSoundBaseDevice::TXCompletionRoutine (unsigned nBytesTransferred)
 	{
 		LOGWARN ("Cannot send chunk");
 
-		m_State = StateCanceled;
+		StopAfterError ();
 	}
 }
 
@@ -474,7 +547,6 @@ void CUSBSoundBaseDevice::RXCompletionRoutine (unsigned nBytesTransferred)
 
 	case StateIdle:
 	default:
-		assert (0);
 		break;
 	}
 
@@ -487,7 +559,7 @@ void CUSBSoundBaseDevice::RXCompletionRoutine (unsigned nBytesTransferred)
 
 	if (nBytesTransferred)
 	{
-		assert (nBytesTransferred % m_nSubframeSize == 0);
+		nBytesTransferred -= nBytesTransferred % m_nRXSubframeSize;
 		assert (nBytesTransferred <= m_nRXChunkSizeBytes * 2);
 
 #if RASPPI >= 4
@@ -502,16 +574,26 @@ void CUSBSoundBaseDevice::RXCompletionRoutine (unsigned nBytesTransferred)
 		assert (nRXCurrentBuffer < 2);
 		assert (m_pRXBuffer[nRXCurrentBuffer]);
 
-		if (m_nSubframeSize == 2)
+		if (m_nRXSubframeSize == 2)
 		{
 			PutChunk (reinterpret_cast<s16 *> (m_pRXBuffer[nRXCurrentBuffer]),
-							   nBytesTransferred / m_nSubframeSize);
+							   nBytesTransferred / m_nRXSubframeSize);
 		}
 		else
 		{
-			assert (m_nSubframeSize == 3);
-			PutChunk (reinterpret_cast<u32 *> (m_pRXBuffer[nRXCurrentBuffer]),
-							   nBytesTransferred / m_nSubframeSize);
+			assert (m_nRXSubframeSize == 3 || m_nRXSubframeSize == 4);
+			s32 *pSample = reinterpret_cast<s32 *> (m_pRXBuffer[nRXCurrentBuffer]);
+			unsigned nSamples = nBytesTransferred / m_nRXSubframeSize;
+
+			if (m_nRXSubframeSize == 4)
+			{
+				for (unsigned i = 0; i < nSamples; i++)
+				{
+					pSample[i] >>= 8;
+				}
+			}
+
+			PutChunk (reinterpret_cast<u32 *> (m_pRXBuffer[nRXCurrentBuffer]), nSamples);
 		}
 	}
 
@@ -519,7 +601,7 @@ void CUSBSoundBaseDevice::RXCompletionRoutine (unsigned nBytesTransferred)
 	{
 		LOGWARN ("Cannot receive chunk");
 
-		m_State = StateCanceled;
+		StopAfterError ();
 	}
 }
 

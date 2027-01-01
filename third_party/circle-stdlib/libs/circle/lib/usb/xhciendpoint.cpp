@@ -92,8 +92,20 @@ CXHCIEndpoint::CXHCIEndpoint (CXHCIUSBDevice *pDevice, const TUSBEndpointDescrip
 		return;
 	}
 
-	// copy endpoint descriptor
+
 	assert (pDesc != 0);
+	if (   (pDesc->bEndpointAddress & 0x0F) == 0
+	    || pDesc->bLength < sizeof *pDesc)
+	{
+		CLogger::Get ()->Write (From, LogWarning, "Invalid endpoint descriptor (0x%X)",
+					(unsigned) pDesc->bEndpointAddress);
+
+		m_bValid = FALSE;
+
+		return;
+	}
+
+	// copy endpoint descriptor
 	assert (pDesc->bLength >= sizeof *pDesc);	// may have class-specific trailer
 	assert (pDesc->bDescriptorType == DESCRIPTOR_ENDPOINT);
 
@@ -185,6 +197,18 @@ CXHCIEndpoint::~CXHCIEndpoint (void)
 {
 	assert (m_bTransferCompleted);
 	assert (m_pInputContextBuffer == 0);
+
+
+
+	if (m_pDevice != 0)
+	{
+		m_pDevice->UnregisterEndpoint (m_uchEndpointID, this);
+	}
+
+	delete m_pURB[0];
+	m_pURB[0] = 0;
+	delete m_pURB[1];
+	m_pURB[1] = 0;
 
 	m_uchEndpointID = 0;
 

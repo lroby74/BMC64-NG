@@ -661,8 +661,10 @@ bool SetClockRateAlmeno(unsigned clock_id, u32 rate) {
 }
 
 u32 MakeHdmiHorza(const Mode &mode) {
-  const u32 sync_flags = (mode.h_sync_positive ? (1U << 15) : 0) |
-                         (mode.v_sync_positive ? (1U << 14) : 0);
+
+
+  const u32 sync_flags = (mode.v_sync_positive ? (1U << 15) : 0) |
+                         (mode.h_sync_positive ? (1U << 14) : 0);
   return ((u32)mode.h_front_porch << 16) | sync_flags | mode.width;
 }
 

@@ -73,6 +73,10 @@ unsigned g_framebuffer_bytes_per_pixel = 2;
 int g_effective_width = 0;
 int g_effective_height = 0;
 bool g_kms_active = false;
+
+
+constexpr int kBmcTelaComposito = 576;
+bool g_bmc_solo_misura = false;
 bool g_interpolation_enabled = false;
 
 bool g_interpolation_low = false;
@@ -1383,6 +1387,9 @@ int fbl_stato_v3d(void) { return g_capture_v3d_layer != nullptr ? 1 : 0; }
 
 static void bmc_leggi_forma_edid(void);
 
+
+unsigned long g_bmc_fw_quadro_us = 0;
+
 namespace {
 
 
@@ -1392,6 +1399,11 @@ unsigned g_bmc_fw_pitch = 0;
 unsigned g_bmc_fw_bpp = 0;
 unsigned g_bmc_fw_w = 0;
 unsigned g_bmc_fw_h = 0;
+
+
+static inline int bmc_fondo_fw(int fondo) {
+  return g_bmc_fw_h != 0U && fondo > (int) g_bmc_fw_h ? (int) g_bmc_fw_h : fondo;
+}
 
 
 
@@ -1417,8 +1429,6 @@ volatile int g_bmc_via_chiesta = 0;
 
 
 
-
-unsigned long g_bmc_fw_quadro_us = 0;
 
 void bmc_misura_quadro_firmware(CBcmFrameBuffer *s) {
   if (s == nullptr) {
@@ -2192,6 +2202,47 @@ bool bmc_modo_uguale(const pi5kms::Mode &a, const pi5kms::Mode &b) {
          a.h_front_porch == b.h_front_porch && a.h_sync == b.h_sync && a.h_back_porch == b.h_back_porch &&
          a.v_front_porch == b.v_front_porch && a.v_sync == b.v_sync && a.v_back_porch == b.v_back_porch;
 }
+
+
+
+
+
+
+
+
+
+int g_bmc_hz_vero_mhz = 0;
+
+double bmc_hz_modo(const pi5kms::Mode &m) {
+  const double tot = static_cast<double>(m.width + m.h_front_porch + m.h_sync + m.h_back_porch) *
+                     static_cast<double>(m.height + m.v_front_porch + m.v_sync + m.v_back_porch);
+  return tot > 0.0 ? static_cast<double>(m.pixel_clock) / tot : 0.0;
+}
+
+
+unsigned bmc_hz_tondi(const pi5kms::Mode &m) {
+  const double hz = bmc_hz_modo(m);
+  if (hz >= 47.0 && hz <= 53.0) {
+    return 50U;
+  }
+  if (hz >= 57.0 && hz <= 63.0) {
+    return 60U;
+  }
+  return 0U;
+}
+
+
+bool bmc_modo_gemello_vero(const pi5kms::Mode &m, unsigned hz, int mhz, pi5kms::Mode *g) {
+  const double tot = static_cast<double>(m.width + m.h_front_porch + m.h_sync + m.h_back_porch) *
+                     static_cast<double>(m.height + m.v_front_porch + m.v_sync + m.v_back_porch);
+  const double vero = mhz / 1000.0;
+  *g = m;
+  if (tot <= 0.0 || mhz <= 0 || (hz == 50U && (vero < 47.0 || vero > 53.0)) || (hz == 60U && (vero < 57.0 || vero > 63.0))) {
+    return false;
+  }
+  g->pixel_clock = static_cast<uint32_t>(tot * vero + 0.5);
+  return true;
+}
 #endif
 
 bool g_bmc_composito = false;
@@ -2833,10 +2884,13 @@ void FrameBufferLayer::PresentIntoSecondPort(void) {
 
   int d2x, d2y, d2w, d2h;
   if (display_width_ > 0 && display_height_ > 0 && dst_w_ > 0 && dst_h_ > 0) {
-    d2x = (int)((int64_t)dst_x_ * W / display_width_);
-    d2y = (int)((int64_t)dst_y_ * H / display_height_);
-    d2w = (int)((int64_t)dst_w_ * W / display_width_);
-    d2h = (int)((int64_t)dst_h_ * H / display_height_);
+
+    const bool larga = (int64_t)W * display_height_ <= (int64_t)H * display_width_;
+    const int64_t su = larga ? W : H, giu = larga ? display_width_ : display_height_;
+    d2x = (int)((int64_t)dst_x_ * su / giu + (W - display_width_ * su / giu) / 2);
+    d2y = (int)((int64_t)dst_y_ * su / giu + (H - display_height_ * su / giu) / 2);
+    d2w = (int)((int64_t)dst_w_ * su / giu);
+    d2h = (int)((int64_t)dst_h_ * su / giu);
   } else {
     d2x = 0;
     d2y = 0;
@@ -3210,6 +3264,19 @@ bool FrameBufferLayer::CanUseKmsDirectScanout(FrameBufferLayer *layer,
   return true;
 }
 
+
+
+
+
+
+
+static unsigned s_bmc_copia_scelta[FB_NUM_LAYERS] = {};
+static bool bmc_copia_ancora_buona(unsigned slot, unsigned indice, const BmcRitaglio &r, int filtro) {
+  const int *copiato = s_bmc_copiato[slot][indice];
+  return g_kms_hwscale_framebuffer_valid[slot][indice] && s_bmc_pf_copiato[slot][indice] == filtro &&
+         copiato[0] == r.src_x && copiato[1] == r.src_y && copiato[2] == r.src_w && copiato[3] == r.src_h;
+}
+
 bool FrameBufferLayer::BuildKmsLayerPlane(FrameBufferLayer *layer,
                                           unsigned buffer_index,
                                           int screen_w,
@@ -3243,6 +3310,11 @@ bool FrameBufferLayer::BuildKmsLayerPlane(FrameBufferLayer *layer,
       selected_buffer_index = front_buffer_index ^ 1U;
     }
   }
+  if (!independent_overlay_buffer && g_kms_hwscale_front_buffer_valid[slot]) {
+    const unsigned a_schermo = g_kms_hwscale_front_buffer_index[slot];
+    const int filtro = (layer->pixelmode_ == 0 && (layer->layer_ == FB_LAYER_VIC || layer->layer_ == FB_LAYER_VDC) && !g_bmc_composito && bmc_pf_largo_ok(r.src_w)) ? g_bmc_pixfilter : 0;
+    selected_buffer_index = !layer->dirty_ && bmc_copia_ancora_buona(slot, a_schermo, r, filtro) ? a_schermo : a_schermo ^ 1U;
+  }
 
   s_bmc_ritaglio = &r;
   const bool copia_fatta = CopyLayerSourceToHwscaleFramebuffer(
@@ -3255,6 +3327,8 @@ bool FrameBufferLayer::BuildKmsLayerPlane(FrameBufferLayer *layer,
   if (independent_overlay_buffer) {
     g_kms_hwscale_front_buffer_index[slot] = selected_buffer_index;
     g_kms_hwscale_front_buffer_valid[slot] = true;
+  } else {
+    s_bmc_copia_scelta[slot] = selected_buffer_index;
   }
 
   const pi5kms::Framebuffer &fb =
@@ -3309,6 +3383,13 @@ bool FrameBufferLayer::TryKmsDirectScanout(FrameBufferLayer **layers,
     return false;
   }
 
+  for (unsigned i = 0; i < layer_count; ++i) {
+    const unsigned slot = (unsigned)layers[i]->layer_;
+    if (!layers[i]->transparency_ && slot != FB_LAYER_UI && slot != FB_LAYER_STATUS) {
+      g_kms_hwscale_front_buffer_index[slot] = s_bmc_copia_scelta[slot];
+      g_kms_hwscale_front_buffer_valid[slot] = true;
+    }
+  }
   g_kms_front_buffer_index = buffer_index;
   g_capture_v3d_layer = nullptr;
   return true;
@@ -3739,6 +3820,17 @@ bool bmc_v3d_esegui(BmcV3dLavoro &j) {
   }
   const u64 render_done_us = CTimer::GetClockTicks64();
   j.disegno_us = static_cast<u32>(render_done_us - disegno_da_us);
+#if RASPPI == 5
+
+
+
+  {
+    const u64 finito_us = v3dcrt::BmcDisegnoFinitoUs();
+    if (finito_us >= disegno_da_us && finito_us <= render_done_us) {
+      j.disegno_us = static_cast<u32>(finito_us - disegno_da_us);
+    }
+  }
+#endif
 
 #if RASPPI == 4
   v3dcrt::OutputReadback pi4_readback = {};
@@ -3896,7 +3988,9 @@ bool bmc_v3d_esegui(BmcV3dLavoro &j) {
 
 
 extern "C" int fbl_core3_libero(void) {
-  return !s_bmc_in_volo || __atomic_load_n(&fbl_done, __ATOMIC_ACQUIRE) != 0U;
+
+
+  return !s_bmc_bloccato && (!s_bmc_in_volo || __atomic_load_n(&fbl_done, __ATOMIC_ACQUIRE) != 0U);
 }
 
 extern "C" void fbl_worker_run(void) {
@@ -3919,11 +4013,6 @@ bool FrameBufferLayer::TryV3dPostprocess(FrameBufferLayer **layers,
 
   const bool bmc_finta = bmc_v3d_finta();
   if (s_bmc_bloccato) {
-    return false;
-  }
-
-
-  if (g_bmc_pixfilter != 0 && !g_bmc_composito) {
     return false;
   }
   if (!bmc_finta && !g_v3d_crt_enabled) {
@@ -4002,6 +4091,12 @@ bool FrameBufferLayer::TryV3dPostprocess(FrameBufferLayer **layers,
 
   if (layer == nullptr || !layer->Showing()) {
     record_v3d_fallback(kV3dFallbackUnsupportedLayer);
+    return false;
+  }
+
+
+
+  if (g_bmc_pixfilter != 0 && !g_bmc_composito && bmc_pf_largo_ok(layer->src_w_)) {
     return false;
   }
   if (layer->transparency_ || layer->layer_ == FB_LAYER_UI) {
@@ -4542,7 +4637,7 @@ bool FrameBufferLayer::Initialize() {
     if (kms_mode_resolved) {
       g_bmc_modo_avvio = kms_mode;
       g_bmc_modo_ora = kms_mode;
-      g_bmc_modo_valido = bmc_hz_cea(kms_mode) != 0U;
+      g_bmc_modo_valido = bmc_hz_cea(kms_mode) != 0U || bmc_hz_tondi(kms_mode) != 0U;
     }
 #endif
     if (hdmi1_chiesta && g_bmc_display_primo != 1U) {
@@ -4623,9 +4718,19 @@ bool FrameBufferLayer::Initialize() {
                          screen_bytes_per_pixel_ == 2;
     bool preso = provato &&
         pi5kms::SetCompositeMode(tela_w, tela_h, &canale_w, &canale_h);
+#if RASPPI == 4
+
+
+    const u32 tela_alta = tela_h > (u32) kBmcTelaComposito ? tela_h : (u32) kBmcTelaComposito;
+#else
+    const u32 tela_alta = tela_h;
+#endif
     for (unsigned i = 0; preso && i < kKmsBufferCount; ++i) {
-      preso = pi5kms::CreateFramebuffer(tela_w, tela_h, 16U,
+      preso = pi5kms::CreateFramebuffer(tela_w, tela_alta, 16U,
                                         &g_kms_framebuffers[i]);
+      if (preso) {
+        g_kms_framebuffers[i].height = tela_h;
+      }
     }
     if (preso) {
       g_kms_front_buffer_index = 0;
@@ -4658,8 +4763,14 @@ bool FrameBufferLayer::Initialize() {
 
 
 
+#if RASPPI == 4
+
+  const int bmc_righe_tela = composito && g_effective_height < kBmcTelaComposito ? kBmcTelaComposito : g_effective_height;
+#else
+  const int bmc_righe_tela = g_effective_height;
+#endif
   g_compose_grezzo = (uint8_t *) malloc((size_t) g_compose_pitch_bytes *
-                                        (size_t) g_effective_height + 64U);
+                                        (size_t) bmc_righe_tela + 64U);
   g_compose_pixels = g_compose_grezzo == nullptr ? nullptr :
       (uint8_t *) (((uintptr_t) g_compose_grezzo + 63U) & ~(uintptr_t) 63U);
   if (g_compose_pixels == nullptr) {
@@ -4931,6 +5042,7 @@ void FrameBufferLayer::Clear() {
 
 void FrameBufferLayer::FreeInternal(bool keepPixels) {
   bmc_v3d_aspetta();
+  bmc_colori_ = nullptr;
   if (!allocated_) {
     return;
   }
@@ -5102,6 +5214,9 @@ void FrameBufferLayer::Show() {
          layer_, src_x_, src_y_, src_w_, src_h_,
          dst_x_, dst_y_, dst_w_, dst_h_, display_width_, display_height_);
 
+  if (g_bmc_solo_misura) {
+    return;
+  }
   PresentLayer(false, this);
 }
 
@@ -5194,6 +5309,7 @@ void FrameBufferLayer::PresentLayerList(bool sync, FrameBufferLayer **layers,
 
   const u64 bmc_inizio_us = CTimer::GetClockTicks64();
   bmc_v3d_aspetta();
+  BmcColoriSu bmc_colori;
   {
     static u64 bmc_prima_us = 0;
     s_bmc_fw_attesa1_us =
@@ -5218,6 +5334,8 @@ void FrameBufferLayer::PresentLayerList(bool sync, FrameBufferLayer **layers,
     g_bmc_fw_pixels = screen_pixels_;
     g_bmc_fw_pitch = screen_pitch_bytes_;
     g_bmc_fw_bpp = screen_bytes_per_pixel_;
+
+    CompositoTela(effective_screen_height(screen_));
     g_bmc_fw_w = (unsigned) g_effective_width;
     g_bmc_fw_h = (unsigned) g_effective_height;
     memset(g_software_kms_pending, 0, sizeof g_software_kms_pending);
@@ -5443,7 +5561,7 @@ void FrameBufferLayer::PresentLayerList(bool sync, FrameBufferLayer **layers,
     bmc_copia_righe_allineate(screen_pixels_, screen_pitch_bytes_,
                               g_compose_pixels, g_compose_pitch_bytes,
                               dirty.left, dirty.right, dirty.top,
-                              dirty.bottom, screen_bytes_per_pixel_,
+                              bmc_fondo_fw(dirty.bottom), screen_bytes_per_pixel_,
                               g_effective_width);
   }
   if (!g_kms_active) {
@@ -5615,7 +5733,7 @@ void FrameBufferLayer::BmcLavoroFirmware(void) {
 
     bmc_copia_righe_allineate(screen_pixels_, screen_pitch_bytes_,
                               g_compose_pixels, g_compose_pitch_bytes,
-                              j.left, j.right, j.top, j.bottom,
+                              j.left, j.right, j.top, bmc_fondo_fw(j.bottom),
                               screen_bytes_per_pixel_, g_effective_width);
   }
   if (j.ombra2 != nullptr) {
@@ -5673,6 +5791,61 @@ bool FrameBufferLayer::CaptureProcessedSource(const uint8_t **pixels,
   *pixels = frame.pixels; *width = frame.width;
   *height = frame.height; *pitch = frame.pitch;
   return true;
+}
+
+
+
+
+
+static int s_bmc_colori_su = 0;
+static FrameBufferLayer *s_bmc_colori_strato = nullptr;
+static struct {
+  uint8_t *pixels;
+  int pitch;
+} s_bmc_colori_sua;
+
+void FrameBufferLayer::BmcColoriVeri(int layer, const uint16_t *pixels, int pitch) {
+  if (layer < 0 || layer >= FB_NUM_LAYERS || g_layers[layer] == nullptr) {
+    return;
+  }
+  g_layers[layer]->bmc_colori_ = pixels;
+  g_layers[layer]->bmc_colori_pitch_ = pitch;
+  g_layers[layer]->MarkDirty();
+}
+
+extern "C" void circle_tela_colori_fbl(int layer, const uint16_t *pixels, int pitch);
+extern "C" void circle_tela_colori_fbl(int layer, const uint16_t *pixels, int pitch) {
+  FrameBufferLayer::BmcColoriVeri(layer, pixels, pitch);
+}
+
+void FrameBufferLayer::BmcColoriVesti(bool su) {
+  if (!su) {
+    if (--s_bmc_colori_su == 0 && s_bmc_colori_strato != nullptr) {
+      FrameBufferLayer *const l = s_bmc_colori_strato;
+      s_bmc_colori_strato = nullptr;
+      l->pixels_ = s_bmc_colori_sua.pixels;
+      l->fb_pitch_ = s_bmc_colori_sua.pitch;
+      l->pixelmode_ = 0;
+      l->bytes_per_pixel_ = 1;
+    }
+    return;
+  }
+  if (s_bmc_colori_su++ != 0) {
+    return;
+  }
+  FrameBufferLayer *const l = g_layers[FB_LAYER_VIC];
+  if (l == nullptr || l->bmc_colori_ == nullptr || !l->allocated_ || l->pixels_ == nullptr || l->pixelmode_ != 0 || l->transparency_ ||
+      l->bmc_colori_pitch_ < l->fb_width_ * 2 || bmc_sul_secondo(l)) {
+    return;
+  }
+  bmc_v3d_aspetta();
+  s_bmc_colori_strato = l;
+  s_bmc_colori_sua.pixels = l->pixels_;
+  s_bmc_colori_sua.pitch = l->fb_pitch_;
+  l->pixels_ = reinterpret_cast<uint8_t *>(const_cast<uint16_t *>(l->bmc_colori_));
+  l->fb_pitch_ = l->bmc_colori_pitch_;
+  l->pixelmode_ = 1;
+  l->bytes_per_pixel_ = 2;
 }
 
 bool FrameBufferLayer::CaptureSnapshotScreen(
@@ -5797,6 +5970,7 @@ FrameBufferLayer *FrameBufferLayer::BmcFotoFiltrata(FrameBufferLayer *layer) {
 bool FrameBufferLayer::CaptureRgb888(uint8_t *output, int width, int height,
                                      unsigned pitch) {
   bmc_v3d_aspetta();
+  BmcColoriSu bmc_colori;
   if (output == nullptr || width <= 0 || height <= 0 ||
       pitch < (unsigned)width * 3U || !initialized_ ||
       g_effective_width <= 0 || g_effective_height <= 0 ||
@@ -5902,11 +6076,15 @@ void FrameBufferLayer::SetPalette(uint8_t index, uint32_t argb) {
   MarkDirty();
 }
 
+
+
+extern "C" int bmc_tavolozza_col_quadro(int layer) __attribute__((weak));
+
 void FrameBufferLayer::UpdatePalette() {
   ++palette_generation_;
   MarkDirty();
   bmc_secondo_tavolozza_se(this);
-  if (v3dcrt::Requested()) {
+  if (v3dcrt::Requested() && (palette_generation_ <= 12U || palette_generation_ % 1000U == 0U)) {
     printf("boot: v3dcrt palette update layer=%d generation=%u rgb565_sig=0x%08x showing=%u\r\n",
            layer_,
            palette_generation_,
@@ -5914,6 +6092,14 @@ void FrameBufferLayer::UpdatePalette() {
            showing_ ? 1U : 0U);
   }
   if (showing_) {
+
+
+
+
+
+    if (bmc_tavolozza_col_quadro != nullptr && bmc_tavolozza_col_quadro(layer_)) {
+      return;
+    }
     PresentLayer(false, this);
   }
 }
@@ -6085,7 +6271,81 @@ void FrameBufferLayer::SetShaderParams(
 
 
 
+
+
+void FrameBufferLayer::CompositoTela(int righe) {
+#if RASPPI == 4
+  if (!initialized_ || !g_bmc_composito || righe <= 0 || righe > kBmcTelaComposito || righe == g_effective_height) {
+    return;
+  }
+  bmc_v3d_aspetta();
+  const int prima = g_effective_height;
+  g_effective_height = righe;
+  raspi_disp_h = (unsigned) righe;
+  raspi_fb_got_h = (unsigned) righe;
+  for (unsigned i = 0; i < kKmsBufferCount; ++i) {
+    if (g_kms_framebuffers[i].pixels != nullptr) {
+      g_kms_framebuffers[i].height = (u32) righe;
+    }
+  }
+  if (g_compose_pixels != nullptr) {
+    memset(g_compose_pixels, 0, (size_t) g_compose_pitch_bytes * (size_t) righe);
+  }
+  memset(g_software_kms_pending, 0, sizeof g_software_kms_pending);
+  InvalidateSoftwareComposition();
+
+  if (!g_kms_active && g_bmc_fw_pixels != nullptr && righe < prima && (unsigned) prima <= g_bmc_fw_h) {
+    memset(g_bmc_fw_pixels + (size_t) righe * g_bmc_fw_pitch, 0, (size_t) (prima - righe) * g_bmc_fw_pitch);
+  }
+  g_bmc_solo_misura = true;
+  for (unsigned i = 0; i < FB_NUM_LAYERS; ++i) {
+    FrameBufferLayer *strato = g_layers[i];
+    if (strato == nullptr) {
+      continue;
+    }
+    strato->display_height_ = righe;
+    if (strato->showing_) {
+      strato->showing_ = false;
+      strato->Show();
+    }
+  }
+  g_bmc_solo_misura = false;
+  printf("[504] la tela del composito: %d righe (prima %d)\r\n", righe, prima);
+#else
+  (void) righe;
+#endif
+}
+
+
+
+
 unsigned long bmc_fw_quadro_misurato_us(void) { return g_bmc_fw_quadro_us; }
+
+
+
+
+
+extern "C" int banco_composito_finto(void) __attribute__((weak));
+#if RASPPI == 4
+static int s_bmc_comp_finto = -1;
+
+static bool bmc_comp_finta(void) {
+  return g_bmc_composito && !g_kms_active && banco_composito_finto != nullptr && banco_composito_finto() > 0;
+}
+
+
+static int bmc_comp_avvio(void) {
+  return bmc_comp_finta() ? (g_bmc_fw_h == 480U ? 1 : 0) : pi5kms::CompositeStandardAvvio();
+}
+
+static int bmc_comp_ora(void) {
+  if (bmc_comp_finta()) {
+    return s_bmc_comp_finto >= 0 ? s_bmc_comp_finto : bmc_comp_avvio();
+  }
+  return g_bmc_composito && g_kms_active ? pi5kms::CompositeStandardOra() : -1;
+}
+#endif
+
 
 
 
@@ -6094,6 +6354,17 @@ unsigned long bmc_fw_quadro_misurato_us(void) { return g_bmc_fw_quadro_us; }
 
 extern "C" int circle_hz_schermo(int *e_avvio) {
 #if RASPPI >= 4
+#if RASPPI == 4
+
+
+  const int comp = bmc_comp_ora();
+  if (comp >= 0) {
+    if (e_avvio != nullptr) {
+      *e_avvio = comp == bmc_comp_avvio() ? 1 : 0;
+    }
+    return comp == 1 ? 60 : 50;
+  }
+#endif
   if (g_kms_active && g_bmc_modo_valido) {
     if (e_avvio != nullptr) {
       *e_avvio = bmc_modo_uguale(g_bmc_modo_ora, g_bmc_modo_avvio) ? 1 : 0;
@@ -6108,16 +6379,99 @@ extern "C" int circle_hz_schermo(int *e_avvio) {
 }
 
 
+extern "C" void bmc_standard_cicli_veri(long pal, long ntsc) __attribute__((weak));
+
+
+extern "C" void circle_hz_vero(int mhz) {
+#if RASPPI >= 4
+  g_bmc_hz_vero_mhz = mhz;
+#else
+  (void)mhz;
+#endif
+}
+
+
+
+
+
+extern "C" long circle_cicli_quadro_hz(int hz, long quadro) {
+#if RASPPI == 4
+  if ((hz == 50 || hz == 60) && bmc_comp_ora() >= 0 && g_bmc_fw_quadro_us > 0UL) {
+    const int avvio = bmc_comp_avvio();
+    const double pal = 864.0 * 312.0;
+    const double ntsc = 858.0 * 262.0;
+    double vero = 1000000.0 / static_cast<double>(g_bmc_fw_quadro_us);
+    if (hz == 60 && avvio == 0) {
+      vero = vero * pal / ntsc;
+    } else if (hz == 50 && avvio == 1) {
+      vero = vero * ntsc / pal;
+    }
+    if (avvio >= 0 && vero >= hz * 0.98 && vero <= hz * 1.02) {
+      return static_cast<long>(static_cast<double>(quadro) * vero + 0.5);
+    }
+  }
+#endif
+  return static_cast<long>(hz) * quadro;
+}
+
+
+
+
+
+extern "C" unsigned long circle_schermo_quadro_us(void) {
+#if RASPPI >= 4
+  double us = 0.0;
+  if (!g_kms_active) {
+    return 0UL;
+  }
+#if RASPPI == 4
+  if (g_bmc_composito) {
+    const int ora = bmc_comp_ora();
+    us = ora == 0 ? 864.0 * 312.0 / 13.5 : (ora == 1 ? 858.0 * 262.0 / 13.5 : 0.0);
+  } else
+#endif
+  if (g_bmc_modo_valido) {
+    const double hz = bmc_hz_modo(g_bmc_modo_ora);
+    us = hz > 0.0 ? 1000000.0 / hz : 0.0;
+  }
+  return us >= 8000.0 && us <= 45000.0 ? static_cast<unsigned long>(us + 0.5) : 0UL;
+#else
+
+
+
+
+  const unsigned long us = g_kms_active ? g_bmc_fw_quadro_us : 0UL;
+  return us >= 8000UL && us <= 45000UL ? us : 0UL;
+#endif
+}
+
+
+
 extern "C" int circle_hz_gemello(int hz) {
 #if RASPPI >= 4
   pi5kms::Mode g;
-  if (!g_kms_active || !g_bmc_modo_valido || g_bmc_composito || s_fb2 != nullptr || (hz != 50 && hz != 60)) {
+#if RASPPI == 4
+
+  if (g_bmc_composito) {
+    const int ora = hz == 50 || hz == 60 ? bmc_comp_ora() : -1;
+    return ora < 0 ? 1 : (ora == (hz == 60 ? 1 : 0) ? 2 : 0);
+  }
+#endif
+
+  if (!g_kms_active || !g_bmc_modo_valido || g_bmc_composito || s_fb2 != nullptr || bmc_kms2_attivo() || (hz != 50 && hz != 60)) {
     return 1;
   }
   if (bmc_hz_cea(g_bmc_modo_ora) == static_cast<unsigned>(hz)) {
     return 2;
   }
-  return bmc_modo_gemello(g_bmc_modo_ora, static_cast<unsigned>(hz), &g) ? 0 : 1;
+  if (bmc_modo_gemello(g_bmc_modo_ora, static_cast<unsigned>(hz), &g)) {
+    return 0;
+  }
+
+  if (bmc_hz_cea(g_bmc_modo_ora) == 0U && bmc_hz_tondi(g_bmc_modo_ora) != 0U && bmc_standard_cicli_veri != nullptr) {
+    return bmc_hz_tondi(g_bmc_modo_ora) == static_cast<unsigned>(hz) ? 2 : 3;
+  }
+  return 1;
 #else
   (void)hz;
   return 1;
@@ -6125,10 +6479,14 @@ extern "C" int circle_hz_gemello(int hz) {
 }
 
 #if RASPPI >= 4
+extern "C" volatile int bmc_audio_hdmi_rifai;
 static bool bmc_metti_modo(const pi5kms::Mode &m) {
   if (!pi5kms::SetMode(m)) {
     return false;
   }
+#if RASPPI == 4
+  bmc_audio_hdmi_rifai = 1;
+#endif
 #if RASPPI == 5
 
   const unsigned quanti = g_bmc_quanti_piani;
@@ -6150,7 +6508,45 @@ extern "C" int circle_cambia_hz(int hz) {
   if (si == 2) {
     return 0;
   }
-  if (si != 0 || !bmc_modo_gemello(prima, static_cast<unsigned>(hz), &g)) {
+#if RASPPI == 4
+
+  if (g_bmc_composito) {
+    if (si != 0) {
+      return 1;
+    }
+    bmc_v3d_aspetta();
+    int e = 0;
+    int righe = 0;
+    if (bmc_comp_finta()) {
+      s_bmc_comp_finto = hz == 60 ? 1 : 0;
+      righe = banco_composito_finto() == 2 ? g_effective_height : (hz == 60 ? 480 : 576);
+    } else {
+      e = pi5kms::CompositeCambiaStandard(hz == 60, g_bmc_piani, g_bmc_quanti_piani,
+                                          static_cast<u32>(g_effective_width),
+                                          static_cast<u32>(g_effective_height));
+      righe = static_cast<int>(pi5kms::CompositeTela());
+    }
+    printf("[504] il composito a %d Hz (%s): esito %d\r\n", hz, hz == 60 ? "NTSC 240p" : "PAL 288p", e);
+    if (e == 0) {
+
+      FrameBufferLayer::CompositoTela(righe);
+    }
+    return e;
+  }
+#endif
+  if (si == 3) {
+
+    const int mhz = g_bmc_hz_vero_mhz;
+    g_bmc_hz_vero_mhz = 0;
+    if (bmc_hz_tondi(g_bmc_modo_avvio) == static_cast<unsigned>(hz)) {
+      g = g_bmc_modo_avvio;
+    } else if (!bmc_modo_gemello_vero(prima, static_cast<unsigned>(hz), mhz, &g)) {
+      printf("[499] niente gemello vero a %d Hz (gli Hz veri %d millesimi)\r\n", hz, mhz);
+      return 1;
+    }
+    printf("[499] il gemello vero a %d Hz: %ux%u, orologio %u (prima %u), %d millesimi\r\n", hz, static_cast<unsigned>(g.width),
+           static_cast<unsigned>(g.height), static_cast<unsigned>(g.pixel_clock), static_cast<unsigned>(prima.pixel_clock), mhz);
+  } else if (si != 0 || !bmc_modo_gemello(prima, static_cast<unsigned>(hz), &g)) {
     return 1;
   }
   bmc_v3d_aspetta();

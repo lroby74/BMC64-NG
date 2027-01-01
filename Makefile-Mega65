@@ -1,0 +1,16 @@
+#
+# Makefile for the MEGA65 kernel: the engine of Xemu (third_party/xemu) with the
+# menu, the drives and the libraries of the Plus4Emu kernel. make_machines.sh
+# builds third_party/xemu first.
+#
+
+MACHINE_CLASS = RASPI_PLUS4EMU
+
+VICELIBS := third_party/xemu/main.o third_party/xemu/m65_iec.o third_party/common/libbmc64common.a third_party/plus4emu/resid/libresid.a third_party/plus4emu/src/libplus4.a third_party/plus4emu/plus4lib/libplus4api.a third_party/xemu/libxmega65.a
+VICELIBS += third_party/xemu/m65_xum.o third_party/xemu/opencbm_xum1541.o
+VICELIBS += third_party/xemu/m65_resid.o third_party/xemu/libresid_m65.a
+
+include Makefile
+
+CFLAGS += -D RASPI_MEGA65
+CPPFLAGS += -D RASPI_MEGA65

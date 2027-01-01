@@ -74,11 +74,13 @@ CXHCIUSBDevice::~CXHCIUSBDevice (void)
 
 	if (m_uchSlotID != 0)
 	{
-#ifndef NDEBUG
-		int nResult =
-#endif
-			m_pXHCIDevice->GetCommandManager ()->DisableSlot (m_uchSlotID);
-		assert (XHCI_CMD_SUCCESS (nResult));
+
+		int nResult = m_pXHCIDevice->GetCommandManager ()->DisableSlot (m_uchSlotID);
+		if (!XHCI_CMD_SUCCESS (nResult))
+		{
+			CLogger::Get ()->Write (From, LogWarning, "Cannot disable slot %u (%d)",
+						(unsigned) m_uchSlotID, nResult);
+		}
 
 		m_pXHCIDevice->GetSlotManager ()->FreeSlot (m_uchSlotID);
 
@@ -183,10 +185,25 @@ void CXHCIUSBDevice::RegisterEndpoint (u8 uchEndpointID, CXHCIEndpoint *pEndpoin
 	m_pEndpoint[uchEndpointID-1] = pEndpoint;
 }
 
+
+
+void CXHCIUSBDevice::UnregisterEndpoint (u8 uchEndpointID, CXHCIEndpoint *pEndpoint)
+{
+	if (   XHCI_IS_ENDPOINTID (uchEndpointID)
+	    && m_pEndpoint[uchEndpointID-1] == pEndpoint)
+	{
+		m_pEndpoint[uchEndpointID-1] = 0;
+	}
+}
+
 void CXHCIUSBDevice::TransferEvent (u8 uchCompletionCode, u32 nTransferLength, u8 uchEndpointID)
 {
 	assert (XHCI_IS_ENDPOINTID (uchEndpointID));
-	assert (m_pEndpoint[uchEndpointID-1] != 0);
+	if (m_pEndpoint[uchEndpointID-1] == 0)
+	{
+		return;
+	}
+
 	m_pEndpoint[uchEndpointID-1]->TransferEvent (uchCompletionCode, nTransferLength);
 }
 

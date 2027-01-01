@@ -297,8 +297,14 @@ namespace Plus4 {
     // save I/O and TED registers
     buf.writeByte(ioRegister_0000);
     buf.writeByte(ioRegister_0001);
-    for (uint8_t i = 0x00; i <= 0x19; i++)
-      buf.writeByte(readMemoryCPU(uint16_t(0xFF00) | uint16_t(i)));
+    for (uint8_t i = 0x00; i <= 0x19; i++) {
+      uint8_t   c = readMemoryCPU(uint16_t(0xFF00) | uint16_t(i));
+
+
+      if (i == 0x07)
+        c = uint8_t((c & 0xBF) | (getIsNTSCMode() ? 0x40 : 0x00));
+      buf.writeByte(c);
+    }
     for (uint8_t i = 0x1A; i <= 0x1F; i++)
       buf.writeByte(tedRegisters[i]);
     // save memory paging

@@ -156,6 +156,45 @@ int radio_url_dividi(const char *url, char *nome, unsigned nn, int *porta, char 
   return 1;
 }
 
+int radio_url_unisci(const char *base, const char *dove, char *esce, unsigned n) {
+  char nome[128], perc[600], *fine;
+  int porta, k;
+
+  if (dove == NULL || n == 0 || dove[0] == '\0') {
+    return 0;
+  }
+  if (strncasecmp(dove, "http://", 7) == 0) {
+    k = snprintf(esce, n, "%s", dove);
+    return k > 0 && (unsigned)k < n;
+  }
+  if (strncmp(dove, "//", 2) == 0) {
+    k = snprintf(esce, n, "http:%s", dove);
+    return k > 0 && (unsigned)k < n;
+  }
+  for (k = 0; (dove[k] >= 'a' && dove[k] <= 'z') || (dove[k] >= 'A' && dove[k] <= 'Z'); k++) {
+  }
+  if (k > 0 && dove[k] == ':') {
+    return 0;
+  }
+  if (!radio_url_dividi(base, nome, sizeof(nome), &porta, perc, sizeof(perc))) {
+    return 0;
+  }
+  if (dove[0] == '/') {
+    perc[0] = '\0';
+  } else {
+    fine = strpbrk(perc, "?#");
+    if (fine != NULL) {
+      *fine = '\0';
+    }
+    fine = strrchr(perc, '/');
+    if (fine != NULL) {
+      fine[1] = '\0';
+    }
+  }
+  k = porta == 80 ? snprintf(esce, n, "http://%s%s%s", nome, perc, dove) : snprintf(esce, n, "http://%s:%d%s%s", nome, porta, perc, dove);
+  return k > 0 && (unsigned)k < n;
+}
+
 int radio_np_leggi(const char *json, char *testo, unsigned n, int *durata, int *passati) {
   const char *np, *fine, *song;
   char autore[96], titolo[120];

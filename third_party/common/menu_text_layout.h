@@ -19,6 +19,7 @@
 #define MENU_TEXT_LAYOUT_IT 1
 #define MENU_TEXT_LAYOUT_UK 2
 #define MENU_TEXT_LAYOUT_DE 3
+#define MENU_TEXT_LAYOUT_ES 4
 
 
 

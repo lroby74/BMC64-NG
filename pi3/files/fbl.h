@@ -191,6 +191,17 @@ public:
 
   static FrameBufferLayer *BmcFotoFiltrata(FrameBufferLayer *layer);
 
+#if !BMX_PI4_LEGACY_DISPLAY
+
+
+  static void BmcColoriVeri(int layer, const uint16_t *pixels, int pitch);
+  static void BmcColoriVesti(bool su);
+  struct BmcColoriSu {
+    BmcColoriSu() { BmcColoriVesti(true); }
+    ~BmcColoriSu() { BmcColoriVesti(false); }
+  };
+#endif
+
 
 
 
@@ -212,6 +223,9 @@ public:
   static void BmcFwManda(int left, int top, int right, int bottom,
                          bool valido, bool attendi, uint64_t inizio_us);
   static void BmcLavoroFirmware(void);
+
+
+  static void CompositoTela(int righe);
 
 private:
 
@@ -410,6 +424,8 @@ private:
   bool dirty_;
   uint32_t palette_generation_;
   uint32_t content_generation_;
+  const uint16_t *bmc_colori_ = nullptr;
+  int bmc_colori_pitch_ = 0;
 #endif
 
 #if BMX_PI4_LEGACY_DISPLAY

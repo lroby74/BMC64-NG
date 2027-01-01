@@ -94,6 +94,12 @@ void sid_durata_md5(const unsigned char *dati, unsigned long n, unsigned char ou
   }
 }
 
+static unsigned int firma_ora = 0;
+
+unsigned int sid_durata_firma(void) {
+  return firma_ora;
+}
+
 
 
 
@@ -230,7 +236,9 @@ static int leggi_tempo(const char **pp) {
   int cifre = 0, cms = 0;
 
   while (*p >= '0' && *p <= '9') {
-    m = m * 10 + (*p - '0');
+    if (cifre < 6) {
+      m = m * 10 + (*p - '0');
+    }
     p++;
     cifre++;
   }
@@ -240,7 +248,9 @@ static int leggi_tempo(const char **pp) {
   p++;
   cifre = 0;
   while (*p >= '0' && *p <= '9') {
-    s = s * 10 + (*p - '0');
+    if (cifre < 6) {
+      s = s * 10 + (*p - '0');
+    }
     p++;
     cifre++;
   }
@@ -273,6 +283,25 @@ static int leggi_tempo(const char **pp) {
   return (int)(m * 60 + s + (ms >= 500 ? 1 : 0));
 }
 
+
+
+static int durate_nel_file(const unsigned char *f, unsigned long n, int brani, int *durate) {
+  const unsigned long tabella = 4UL * (((unsigned long)f[0x0e] << 8) | f[0x0f]);
+  int i, lette = 0;
+
+  if (n < 0x7c || f[4] != 0 || f[5] != 5 || !(f[0x76] & 0x04) || tabella < 4UL * (unsigned long)brani || n < 0x7c + tabella) {
+    return 0;
+  }
+  for (i = 0; i < brani; i++) {
+    const unsigned char *p = f + n - tabella + i * 4;
+    const int t = ((p[0] >> 4) * 10 + (p[0] & 15)) * 60 + (p[1] >> 4) * 10 + (p[1] & 15) + ((p[2] & 15) >= 5 ? 1 : 0);
+
+    durate[i] = t > 0 ? t : -1;
+    lette += t > 0;
+  }
+  return lette;
+}
+
 int sid_durata_leggi(const char *percorso, int *durate, int max, int *partenza, int *nel_db) {
   unsigned long n = 0;
   unsigned char *f = leggi_tutto(percorso, 1024UL * 1024UL, 0, &n);
@@ -286,6 +315,7 @@ int sid_durata_leggi(const char *percorso, int *durate, int max, int *partenza, 
   if (nel_db != NULL) {
     *nel_db = 0;
   }
+  firma_ora = 0;
   if (f == NULL) {
     return 0;
   }
@@ -311,6 +341,16 @@ int sid_durata_leggi(const char *percorso, int *durate, int max, int *partenza, 
     durate[i] = -1;
   }
   sid_durata_md5(f, n, md5);
+  firma_ora = ((unsigned int)md5[0] << 24) | ((unsigned int)md5[1] << 16) | ((unsigned int)md5[2] << 8) | md5[3];
+  firma_ora += firma_ora == 0;
+  if (durate_nel_file(f, n, brani, durate) == brani) {
+    printf("[DURATA] nel file: %d brani, il primo %d s\n", brani, durate[0]);
+    if (nel_db != NULL) {
+      *nel_db = 1;
+    }
+    free(f);
+    return brani;
+  }
   free(f);
   chiave[0] = '\n';
   for (i = 0; i < 16; i++) {
@@ -341,7 +381,9 @@ int sid_durata_leggi(const char *percorso, int *durate, int max, int *partenza, 
         if (t < 0) {
           break;
         }
-        durate[i] = t;
+        if (durate[i] <= 0) {
+          durate[i] = t;
+        }
       }
       printf("[DURATA] %s: %d brani, il primo %d s\n", chiave + 1, brani, durate[0]);
     }

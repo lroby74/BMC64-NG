@@ -26,9 +26,13 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   // Constructor.
   // --------------------------------------------------------------------------
-  SID::SID(int32_t& soundOutputAccumulator_)
-    : soundOutputAccumulator(soundOutputAccumulator_)
+  SID::SID()
+    : sospesi(0),
+      doppi_n(0),
+      campioni(0),
+      pronti(0)
   {
+    somma[0] = 0;
     sid_model = MOS6581;
     voice[0].set_sync_source(&voice[2]);
     voice[1].set_sync_source(&voice[0]);
@@ -53,6 +57,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   void SID::set_chip_model(chip_model model)
   {
+    porta();
     sid_model = model;
 
     /*
@@ -86,6 +91,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   void SID::reset()
   {
+    porta();
     for (int i = 0; i < 3; i++) {
       voice[i].reset();
     }
@@ -103,6 +109,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   void SID::input(short sample)
   {
+    porta();
     // The input can be used to simulate the MOS8580 "digi boost" hardware hack.
     filter.input(sample);
   }
@@ -127,6 +134,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   reg8 SID::read(reg8 offset)
   {
+    porta();
     switch (offset) {
     case 0x19:
       bus_value = potx.readPOT();
@@ -170,6 +178,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   void SID::write(reg8 offset, reg8 value)
   {
+    porta();
     // if there is already a pending write, complete it first
     if (PLUS4EMU_UNLIKELY(write_pipeline))
       write();
@@ -282,6 +291,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   void SID::set_voice_mask(reg4 mask)
   {
+    porta();
     filter.set_voice_mask(mask);
   }
 
@@ -290,6 +300,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   void SID::enable_filter(bool enable)
   {
+    porta();
     filter.enable_filter(enable);
   }
 
@@ -301,6 +312,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   void SID::adjust_filter_bias(double dac_bias)
   {
+    porta();
     filter.adjust_filter_bias(dac_bias);
   }
 
@@ -315,7 +327,7 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   // SID clocking - 1 cycle.
   // --------------------------------------------------------------------------
-  PLUS4EMU_INLINE void SID::clock_fast()
+  PLUS4EMU_INLINE int SID::clock_fast()
   {
     int i;
 
@@ -342,8 +354,7 @@ namespace Plus4 {
     // Clock filter.
     filter.clock(voice[0].output(), voice[1].output(), voice[2].output());
 
-    soundOutputAccumulator =
-        soundOutputAccumulator + (int32_t(filter.output()) << 3);
+    const int uscita = filter.output();
 
     // Pipelined writes on the MOS8580.
     if (PLUS4EMU_UNLIKELY(write_pipeline)) {
@@ -354,6 +365,7 @@ namespace Plus4 {
     if (PLUS4EMU_UNLIKELY(!--bus_value_ttl)) {
       bus_value = 0;
     }
+    return uscita;
   }
 
   // --------------------------------------------------------------------------
@@ -361,7 +373,535 @@ namespace Plus4 {
   // --------------------------------------------------------------------------
   PLUS4EMU_REGPARM1 void SID::clockCallback(void *userData)
   {
-    reinterpret_cast< SID * >(userData)->clock_fast();
+    SID& s = *(reinterpret_cast< SID * >(userData));
+    if (PLUS4EMU_UNLIKELY(++s.sospesi >= BLOCCO))
+      s.porta();
+  }
+
+  // --------------------------------------------------------------------------
+
+
+
+
+
+
+  // --------------------------------------------------------------------------
+
+
+  int SID::veloce_inviluppo(EnvelopeGenerator& g, int n, tratto_t *t)
+  {
+    int k = 1, i = 0;
+
+    t[0].da = 0;
+    t[0].val = (unsigned short) g.envelope_counter;
+    while (i < n) {
+      int c = i;
+      if (PLUS4EMU_EXPECT(!g.envelope_pipeline && g.rate_period - 1U < 0x7fffU && g.rate_counter < 0x8000U)) {
+
+        int d = int(g.rate_period) - int(g.rate_counter);
+        if (d <= 0)
+          d += 0x7fff;
+        if (d > n - i) {
+          const int r = int(g.rate_counter) + (n - i);
+          g.rate_counter = reg16(r > 0x7fff ? r - 0x7fff : r);
+          break;
+        }
+        g.rate_counter = g.rate_period - 1;
+        c = i + d - 1;
+      }
+      g.clock();
+      i = c + 1;
+      if (g.envelope_counter != t[k - 1].val) {
+        if (t[k - 1].da != c)
+          t[k++].da = (unsigned short) c;
+        t[k - 1].val = (unsigned short) g.envelope_counter;
+      }
+    }
+    return k;
+  }
+
+
+  void SID::veloce_rumore(WaveformGenerator& g, int n, onda_t *o)
+  {
+    const reg24 f = g.freq;
+
+    if (o) {
+      o->tratti = 1;
+      o->t[0].da = 0;
+      o->t[0].val = g.noise_output;
+    }
+#define PASSO_RUMORE(c) \
+    { \
+      g.shift_pipeline = 0; \
+      g.clock_shift_register(); \
+      if (o) { \
+        if (o->t[o->tratti - 1].da == (c)) { \
+          o->t[o->tratti - 1].val = g.noise_output; \
+        } \
+        else if (o->t[o->tratti - 1].val != g.noise_output) { \
+          o->t[o->tratti].da = (unsigned short) (c); \
+          o->t[o->tratti++].val = g.noise_output; \
+        } \
+      } \
+    }
+    if (g.shift_pipeline == 2) {
+      g.shift_pipeline = 1;
+      if (n > 1)
+        PASSO_RUMORE(1)
+    }
+    else if (g.shift_pipeline == 1) {
+      PASSO_RUMORE(0)
+    }
+    if (f) {
+      reg24 d = (0x80000 - g.accumulator) & 0xfffff;
+      if (!d)
+        d = 0x100000;
+      for (reg24 m = (d + f - 1) / f; m <= reg24(n); m = (d + f - 1) / f) {
+        const int c = int(m) - 1;
+        g.shift_pipeline = c + 1 < n ? 1 : 2;
+        if (c + 2 < n)
+          PASSO_RUMORE(c + 2)
+        d += 0x100000;
+      }
+    }
+#undef PASSO_RUMORE
+  }
+
+  template<bool ANELLO, bool IMPULSO>
+  static void veloce_campioni(const unsigned short *wave, reg24 a, reg24 f, reg24 altra, reg24 altra_passo, reg24 anello, reg24 larga, reg24 p,
+                              int n, unsigned short *w)
+  {
+    for (int i = 0; i < n; i++) {
+      a = (a + f) & 0xffffff;
+      reg24 ix = a;
+      if (ANELLO) {
+        altra += altra_passo;
+        ix ^= ~altra & anello;
+      }
+      reg24 v = wave[ix >> 12];
+      if (IMPULSO) {
+        v &= p;
+        p = a >= larga ? 0xfff : 0;
+      }
+      w[i] = (unsigned short) v;
+    }
+  }
+
+
+  void SID::veloce_onda(WaveformGenerator& g, reg24 altra, reg24 altra_passo, int n, onda_t& o, bool serve)
+  {
+    const reg24 f = g.test ? 0 : g.freq;
+    const reg24 a0 = g.accumulator;
+    const reg24 larga = g.pw << 12;
+    const reg24 p0 = g.test ? 0xfff : g.pulse_output;
+    const reg24 ultimo = (a0 + n * f) & 0xffffff;
+    const reg24 penultimo = (ultimo - f) & 0xffffff;
+    const reg24 pn = (g.test || n == 1) ? p0 : (penultimo >= larga ? 0xfff : 0);
+
+    o.tratti = 1;
+    o.t[0].da = 0;
+    if (!g.waveform) {
+      o.t[0].val = (unsigned short) g.waveform_output;
+      g.floating_output_ttl = cycle_count(unsigned(g.floating_output_ttl) - unsigned(n));
+    }
+    else if (serve && g.waveform == 4) {
+
+      int i = 1;
+      reg24 a = (a0 + f) & 0xffffff;
+
+      o.t[0].val = (unsigned short) p0;
+      if (!g.test) {
+        while (i < n) {
+          const reg24 l = a >= larga ? 0xfff : 0;
+          if (l != o.t[o.tratti - 1].val) {
+            o.t[o.tratti].da = (unsigned short) i;
+            o.t[o.tratti++].val = (unsigned short) l;
+          }
+          if (!f || !larga)
+            break;
+          const reg24 k = ((l ? 0x1000000 : larga) - a + f - 1) / f;
+          if (k >= reg24(n - i))
+            break;
+          i += int(k);
+          a = (a + k * f) & 0xffffff;
+        }
+      }
+    }
+    else if (serve && g.waveform < 8 && !g.test && (f || g.ring_msb_mask)) {
+      o.tratti = 0;
+      if (g.ring_msb_mask) {
+        if (g.waveform & 4)
+          veloce_campioni<true, true>(g.wave, a0, f, altra, altra_passo, g.ring_msb_mask, larga, p0, n, o.w);
+        else
+          veloce_campioni<true, false>(g.wave, a0, f, altra, altra_passo, g.ring_msb_mask, larga, p0, n, o.w);
+      }
+      else if (g.waveform & 4)
+        veloce_campioni<false, true>(g.wave, a0, f, altra, altra_passo, 0, larga, p0, n, o.w);
+      else
+        veloce_campioni<false, false>(g.wave, a0, f, altra, altra_passo, 0, larga, p0, n, o.w);
+    }
+    else if (g.waveform < 8 && !g.test && !f) {
+
+      const reg24 x = g.wave[a0 >> 12] & (g.no_pulse | p0), y = g.wave[a0 >> 12] & (g.no_pulse | (a0 >= larga ? 0xfff : 0));
+      o.t[0].val = (unsigned short) x;
+      if (x != y && n > 1) {
+        o.t[1].da = 1;
+        o.t[1].val = (unsigned short) y;
+        o.tratti = 2;
+      }
+    }
+
+    if (g.test) {
+      if (g.shift_register_reset)
+        g.shift_register_reset -= n;
+    }
+    else {
+      veloce_rumore(g, n, g.waveform == 8 ? &o : (onda_t *) 0);
+    }
+
+    if (g.waveform) {
+
+      const reg24 altra_n = altra + n * altra_passo;
+      const reg24 w1 = g.wave[(ultimo ^ (~altra_n & g.ring_msb_mask)) >> 12];
+      g.waveform_output = w1 & (g.no_pulse | pn) & g.no_noise_or_noise_output;
+      if (g.test)
+        o.t[0].val = (unsigned short) g.waveform_output;
+      if ((g.waveform & 3) && g.sid_model == MOS8580) {
+        const reg24 w0 = n > 1 ? reg24(g.wave[(penultimo ^ (~(altra_n - altra_passo) & g.ring_msb_mask)) >> 12]) : g.tri_saw_pipeline;
+        g.osc3 = w0 & (g.no_pulse | pn) & g.no_noise_or_noise_output;
+        g.tri_saw_pipeline = w1;
+      }
+      else {
+        g.osc3 = g.waveform_output;
+      }
+    }
+
+    if (!g.test) {
+      g.accumulator = ultimo;
+      g.msb_rising = (~penultimo & ultimo & 0x800000) ? true : false;
+    }
+    g.pulse_output = g.accumulator >= larga ? 0xfff : 0;
+  }
+
+
+  template<bool MOS6581_>
+  void SID::veloce_filtro(int n, const int *in, int in0, const int *mx, int mx0, int *fuori)
+  {
+    Filter& g = filter;
+    Filter::model_filter_t& f = *Filter::model_filter[g.sid_model];
+    int Vhp = g.Vhp, Vbp = g.Vbp, Vlp = g.Vlp, x1 = g.Vlp_x, c1 = g.Vlp_vc, x2 = g.Vbp_x, c2 = g.Vbp_vc;
+    const int ml = g.mix & 0x10 ? -1 : 0, mb = g.mix & 0x20 ? -1 : 0, mh = g.mix & 0x40 ? -1 : 0;
+    const unsigned short *const summer = f.summer, *const ritorno = f.gain[g._8_div_Q], *const volume = f.gain[g.vol], *const mixer = f.mixer;
+    const unsigned short *const rev = f.opamp_rev + (1 << 15), *const kvg = Filter::vcr_kVg, *const ids = Filter::vcr_n_Ids_term;
+    const int kVddt = f.kVddt, vw2 = g.Vddt_Vw_2, snake = f.n_snake, w0 = g.w0, q = g._1024_div_Q, vol = int(g.vol);
+
+#define INTEGRA(vi, vx, vc, vo) \
+    { \
+      const unsigned int Vgst = kVddt - vx, Vgdt = kVddt - vi, Vgdt_2 = Vgdt * Vgdt; \
+      const int kVg = kvg[(vw2 + (Vgdt_2 >> 1)) >> 16]; \
+      const int Vgs = kVg - vx, Vgd = kVg - vi; \
+      vc -= snake * (int(Vgst * Vgst - Vgdt_2) >> 15) + int(unsigned(ids[Vgs < 0 ? 0 : Vgs] - ids[Vgd < 0 ? 0 : Vgd]) << 15); \
+      vx = rev[vc >> 15]; \
+      vo = vx + (vc >> 14); \
+    }
+#define FILTRO(ingresso) \
+    { \
+      if (MOS6581_) { \
+        int nuovo; \
+        INTEGRA(Vbp, x1, c1, Vlp) \
+        INTEGRA(Vhp, x2, c2, nuovo) \
+        Vbp = nuovo; \
+        Vhp = summer[(ingresso) + ritorno[Vbp] + Vlp]; \
+      } \
+      else { \
+        const int dVbp = w0 * (Vhp >> 4) >> 16, dVlp = w0 * (Vbp >> 4) >> 16; \
+        Vbp -= dVbp; \
+        Vlp -= dVlp; \
+        Vhp = (Vbp * q >> 10) - Vlp - (ingresso); \
+      } \
+    }
+#define DAL_FILTRO ((Vlp & ml) + (Vbp & mb) + (Vhp & mh))
+#define USCITA(vi) (MOS6581_ ? int(volume[mixer[vi]]) - (1 << 15) : (vi) * vol >> 4)
+
+    int k = 0;
+    if (!in) {
+
+
+      bool fermo = false;
+      while (k < n) {
+        const int p1 = c1, p2 = c2, q1 = x1, q2 = x2, h = Vhp, b = Vbp, l = Vlp;
+        FILTRO(in0)
+        fuori[k] = USCITA(mx0 + (mx ? mx[k] : 0) + DAL_FILTRO);
+        k++;
+        if (((p1 ^ c1) | (p2 ^ c2) | (q1 ^ x1) | (q2 ^ x2) | (h ^ Vhp) | (b ^ Vbp) | (l ^ Vlp)) == 0) {
+          fermo = true;
+          break;
+        }
+        const int fino = n < k + 15 ? n : k + 15;
+        for (; k < fino; k++) {
+          FILTRO(in0)
+          fuori[k] = USCITA(mx0 + (mx ? mx[k] : 0) + DAL_FILTRO);
+        }
+      }
+      if (fermo) {
+        const int v = mx0 + DAL_FILTRO;
+        if (mx) {
+          for (; k < n; k++)
+            fuori[k] = USCITA(v + mx[k]);
+        }
+        else {
+          const int u = USCITA(v);
+          for (; k < n; k++)
+            fuori[k] = u;
+        }
+      }
+    }
+    else if (mx) {
+      for (; k < n; k++) {
+        FILTRO(in0 + in[k])
+        fuori[k] = USCITA(mx0 + mx[k] + DAL_FILTRO);
+      }
+    }
+    else {
+      for (; k < n; k++) {
+        FILTRO(in0 + in[k])
+        fuori[k] = USCITA(mx0 + DAL_FILTRO);
+      }
+    }
+#undef INTEGRA
+#undef FILTRO
+#undef DAL_FILTRO
+#undef USCITA
+
+    g.Vhp = Vhp;
+    g.Vbp = Vbp;
+    g.Vlp = Vlp;
+    if (MOS6581_) {
+      g.Vlp_x = x1;
+      g.Vlp_vc = c1;
+      g.Vbp_x = x2;
+      g.Vbp_vc = c2;
+    }
+  }
+
+
+  int SID::veloce_quanti(int n) const
+  {
+    if (write_pipeline)
+      return 0;
+    for (int v = 0; v < 3; v++) {
+      const WaveformGenerator& g = voice[v].wave;
+      if (g.waveform > 8 || (g.waveform < 8 && g.no_noise_or_noise_output != 0xfff))
+        return -1;
+      if (g.test) {
+        if (g.ring_msb_mask || (g.msb_rising && g.sync_dest->sync))
+          return -1;
+        if (g.shift_register_reset && g.shift_register_reset <= n)
+          return 0;
+      }
+      else if (g.sync_dest->sync && g.freq) {
+
+        reg24 d = (0x800000 - g.accumulator) & 0xffffff;
+        if (!d)
+          d = 0x1000000;
+        const int m = int((d + g.freq - 1) / g.freq) - 1;
+        if (m < n)
+          n = m;
+      }
+      if (!g.waveform && g.floating_output_ttl > 0 && g.floating_output_ttl <= n)
+        return 0;
+    }
+    return n;
+  }
+
+  void SID::veloce_blocco(int n, int *fuori)
+  {
+    Filter& g = filter;
+    const Filter::model_filter_t& f = *Filter::model_filter[g.sid_model];
+    int in[BLOCCO], mx[BLOCCO], in0 = 0, mx0 = 0;
+    bool in_c = false, mx_c = false;
+    reg24 acc[3], passo[3];
+    onda_t o;
+    tratto_t e[BLOCCO + 1];
+
+    if (g.sid_model == MOS6581) {
+
+      static const int posto_sum[5] = { summer_offset<0>::value, summer_offset<1>::value, summer_offset<2>::value, summer_offset<3>::value,
+                                        summer_offset<4>::value };
+      static const int posto_mix[8] = { mixer_offset<0>::value, mixer_offset<1>::value, mixer_offset<2>::value, mixer_offset<3>::value,
+                                        mixer_offset<4>::value, mixer_offset<5>::value, mixer_offset<6>::value, mixer_offset<7>::value };
+      int s = 0, m = 0;
+      for (int i = 0; i < 4; i++)
+        s += int(g.sum >> i & 1);
+      for (int i = 0; i < 7; i++)
+        m += int(g.mix >> i & 1);
+      in0 = posto_sum[s];
+      mx0 = posto_mix[m];
+    }
+    if (g.sum & 8)
+      in0 += g.ve;
+    if (g.mix & 8)
+      mx0 += g.ve;
+
+    for (int v = 0; v < 3; v++) {
+      acc[v] = voice[v].wave.accumulator;
+      passo[v] = voice[v].wave.test ? 0 : voice[v].wave.freq;
+    }
+    for (int v = 0; v < 3; v++) {
+      const bool nel_filtro = (g.sum >> v & 1) != 0;
+      const bool fuori_ = (g.mix >> v & 1) != 0;
+      const bool serve = nel_filtro || fuori_;
+      const int prima = v ? v - 1 : 2;
+
+      veloce_onda(voice[v].wave, acc[prima], passo[prima], n, o, serve);
+      const int ne = veloce_inviluppo(voice[v].envelope, n, e);
+      if (!serve)
+        continue;
+
+      const unsigned short *const onde = WaveformGenerator::model_dac[voice[v].wave.sid_model];
+      const unsigned short *const livelli = EnvelopeGenerator::model_dac[voice[v].envelope.sid_model];
+      const int scala = f.voice_scale_s14, zero = voice[v].wave_zero;
+      int *__restrict d = nel_filtro ? in : mx;
+      bool& c_e = nel_filtro ? in_c : mx_c;
+      (nel_filtro ? in0 : mx0) += f.voice_DC;
+      const bool prima_volta = !c_e;
+      c_e = true;
+      if (o.tratti) {
+        int a = 0, b = 0, da = 0;
+        while (da < n) {
+          const int fino_a = a + 1 < o.tratti ? o.t[a + 1].da : n, fino_b = b + 1 < ne ? e[b + 1].da : n;
+          const int fino = fino_a < fino_b ? fino_a : fino_b;
+          const int x = (int(short(onde[o.t[a].val])) - zero) * int(short(livelli[e[b].val])) * scala >> 18;
+          if (prima_volta) {
+            for (int i = da; i < fino; i++)
+              d[i] = x;
+          }
+          else {
+            for (int i = da; i < fino; i++)
+              d[i] += x;
+          }
+          da = fino;
+          if (fino == fino_a)
+            a++;
+          if (fino == fino_b)
+            b++;
+        }
+      }
+      else {
+        int y[BLOCCO];
+        for (int i = 0; i < n; i++)
+          y[i] = int(short(onde[o.w[i]])) - zero;
+        for (int b = 0; b < ne; b++) {
+          const int da = e[b].da, fino = b + 1 < ne ? e[b + 1].da : n;
+          const int m = int(short(livelli[e[b].val])) * scala;
+          if (prima_volta) {
+            for (int i = da; i < fino; i++)
+              d[i] = y[i] * m >> 18;
+          }
+          else {
+            for (int i = da; i < fino; i++)
+              d[i] += y[i] * m >> 18;
+          }
+        }
+      }
+    }
+
+    if (g.sid_model == MOS6581)
+      veloce_filtro<true>(n, in_c ? in : (const int *) 0, in0, mx_c ? mx : (const int *) 0, mx0, fuori);
+    else
+      veloce_filtro<false>(n, in_c ? in : (const int *) 0, in0, mx_c ? mx : (const int *) 0, mx0, fuori);
+
+    if (bus_value_ttl > 0 && bus_value_ttl <= n)
+      bus_value = 0;
+    bus_value_ttl = cycle_count(unsigned(bus_value_ttl) - unsigned(n));
+  }
+
+
+  void SID::veloce_cicli(int n, int *fuori)
+  {
+    while (n > 0) {
+      const int m = veloce_quanti(n < BLOCCO ? n : int(BLOCCO));
+      if (PLUS4EMU_EXPECT(m >= POCHI)) {
+        veloce_blocco(m, fuori);
+        fuori += m;
+        n -= m;
+      }
+      else {
+
+        int k = m < 0 ? (n < 16 ? n : 16) : m > 1 ? m : 1;
+        n -= k;
+        do {
+          *fuori++ = clock_fast();
+        } while (--k > 0);
+      }
+    }
+  }
+
+
+  void SID::porta()
+  {
+    const int n = sospesi, dd = doppi_n;
+    if (n) {
+      int uscite[BLOCCO + DOPPI];
+      const int *u = uscite;
+      int i = 0, d = 0, c = pronti;
+
+      sospesi = 0;
+      doppi_n = 0;
+      veloce_cicli(n + dd, uscite);
+      for (;;) {
+        const int fino = c < campioni ? int(fine[c]) : n;
+        int32_t s = 0;
+        while (i < fino) {
+          if (d < dd && int(doppi[d]) == i) {
+            s += (u[0] + u[1]) << 2;
+            u += 2;
+            i++;
+            d++;
+          }
+          else {
+            const int m = d < dd && int(doppi[d]) < fino ? int(doppi[d]) : fino;
+            int32_t p = 0;
+            for (; i < m; i++)
+              p += *u++;
+            s += p << 3;
+          }
+        }
+        somma[c] += s;
+        if (c >= campioni)
+          break;
+        c++;
+      }
+    }
+    pronti = campioni;
+  }
+
+  void SID::cicloDoppio()
+  {
+    doppi[doppi_n++] = (unsigned short) sospesi;
+    if (PLUS4EMU_UNLIKELY(++sospesi >= BLOCCO))
+      porta();
+  }
+
+  int SID::chiudi()
+  {
+    fine[campioni] = (unsigned short) sospesi;
+    somma[campioni + 1] = 0;
+    return campioni++;
+  }
+
+  void SID::presi()
+  {
+    somma[0] = somma[campioni];
+    campioni = 0;
+    pronti = 0;
+  }
+
+  int32_t SID::resto()
+  {
+    const int32_t r = somma[0];
+    somma[0] = 0;
+    return r;
   }
 
   // --------------------------------------------------------------------------
@@ -483,6 +1023,7 @@ namespace Plus4 {
 
   void SID::saveState(Plus4Emu::File::Buffer& buf)
   {
+    porta();
     buf.setPosition(0);
     buf.writeUInt32(0x01000001);        // version number
     buf.writeBoolean(sid_model == MOS6581);
@@ -555,6 +1096,7 @@ namespace Plus4 {
 
   void SID::loadState(Plus4Emu::File::Buffer& buf)
   {
+    porta();
     buf.setPosition(0);
     // check version number
     unsigned int  version = buf.readUInt32();

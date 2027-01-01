@@ -467,6 +467,14 @@ bool RenderFrame(const InputFramebuffer &source,
 #endif
 }
 
+u64 BmcDisegnoFinitoUs() {
+#if RASPPI == 5
+  return pi5v3d::BmcDisegnoFinitoUs();
+#else
+  return 0ULL;
+#endif
+}
+
 bool ReadCompletedFrame(OutputReadback *readback) {
   if (readback == nullptr) {
     return false;

@@ -217,6 +217,13 @@ PLUS4EMU_EXPORT void Plus4VM_SetCPUFrequency(Plus4VM *vm, size_t cpuFrequency);
  */
 PLUS4EMU_EXPORT void Plus4VM_SetVideoClockFrequency(
     Plus4VM *vm, size_t videoFrequency);
+
+
+
+
+
+PLUS4EMU_EXPORT void Plus4VM_SetVideoStandard(Plus4VM *vm, int standard);
+PLUS4EMU_EXPORT int Plus4VM_GetVideoStandard(Plus4VM *vm);
 /*!
  * Set if the 6551 ACIA should be emulated (0: no).
  */
@@ -459,6 +466,15 @@ PLUS4EMU_EXPORT int Plus4VM_GetFloppyDriveType(Plus4VM *vm, int n);
 
 PLUS4EMU_EXPORT Plus4Emu_Error Plus4VM_SetEmptyFloppyDrive(
     Plus4VM *vm, int n, int driveType);
+
+
+
+
+PLUS4EMU_EXPORT void Plus4VM_FlushFloppyDrives(Plus4VM *vm);
+
+
+
+PLUS4EMU_EXPORT void Plus4VM_FlushFloppyDrive(Plus4VM *vm, int n);
 /*!
  * Set if the floppy drive emulation should use higher timing resolution at the
  * expense of increased CPU usage (non-zero: yes). This is enabled by default,

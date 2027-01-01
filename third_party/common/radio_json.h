@@ -17,6 +17,8 @@ extern "C" {
 
 int radio_url_dividi(const char *url, char *nome, unsigned nn, int *porta, char *percorso, unsigned np);
 
+int radio_url_unisci(const char *base, const char *dove, char *esce, unsigned n);
+
 
 
 int radio_np_leggi(const char *json, char *testo, unsigned n, int *durata, int *passati);
